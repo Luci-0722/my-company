@@ -15,6 +15,9 @@ type MemoryStore struct {
 	employees     map[domain.ID]domain.Employee
 	conversations map[domain.ID]domain.Conversation
 	messages      map[domain.ID][]domain.Message
+	turns         map[domain.ID]domain.ConversationTurn
+	items         map[domain.ID][]domain.ConversationItem
+	nextSequence  int64
 	compactions   map[string]domain.AgentContextCompaction
 	agentInbox    map[domain.ID]domain.AgentInboxMessage
 	reminderTasks map[domain.ID]domain.ReminderTask
@@ -34,6 +37,8 @@ func NewMemoryStore() *MemoryStore {
 		employees:     make(map[domain.ID]domain.Employee),
 		conversations: make(map[domain.ID]domain.Conversation),
 		messages:      make(map[domain.ID][]domain.Message),
+		turns:         make(map[domain.ID]domain.ConversationTurn),
+		items:         make(map[domain.ID][]domain.ConversationItem),
 		compactions:   make(map[string]domain.AgentContextCompaction),
 		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
 		reminderTasks: make(map[domain.ID]domain.ReminderTask),
@@ -204,6 +209,12 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	}
 	delete(s.conversations, id)
 	delete(s.messages, id)
+	delete(s.items, id)
+	for turnID, turn := range s.turns {
+		if turn.ConversationID == id {
+			delete(s.turns, turnID)
+		}
+	}
 	for key, compaction := range s.compactions {
 		if compaction.ConversationID == id {
 			delete(s.compactions, key)
@@ -239,7 +250,108 @@ func (s *MemoryStore) AddMessage(ctx context.Context, message domain.Message) er
 		return ErrNotFound
 	}
 	s.messages[message.ConversationID] = append(s.messages[message.ConversationID], message)
+	s.appendMessageItemLocked(message)
 	return nil
+}
+
+func (s *MemoryStore) appendMessageItemLocked(message domain.Message) {
+	if message.TurnID == "" || message.ContextOnly || message.Role == domain.RoleTool {
+		return
+	}
+	s.nextSequence++
+	item := domain.ConversationItem{
+		ID: domain.ID("item-" + string(message.ID)), Sequence: s.nextSequence,
+		ConversationID: message.ConversationID, TurnID: message.TurnID, RunID: message.RunID,
+		AgentID: message.AgentID, CreatedAt: message.CreatedAt,
+	}
+	if message.Notice != nil {
+		item.Kind = domain.ConversationItemNotice
+		item.Notice = message.Notice
+		copy := message
+		item.Message = &copy
+	} else {
+		item.Kind = domain.ConversationItemMessage
+		copy := message
+		item.Message = &copy
+	}
+	s.items[message.ConversationID] = append(s.items[message.ConversationID], item)
+}
+
+func (s *MemoryStore) CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[turn.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	if _, ok := s.turns[turn.ID]; ok {
+		return ErrAlreadyExists
+	}
+	turn.TriggerMessageID = message.ID
+	message.ConversationID = turn.ConversationID
+	message.AgentID = turn.AgentID
+	message.TurnID = turn.ID
+	s.turns[turn.ID] = turn
+	s.messages[turn.ConversationID] = append(s.messages[turn.ConversationID], message)
+	s.appendMessageItemLocked(message)
+	return nil
+}
+
+func (s *MemoryStore) GetConversationTurn(ctx context.Context, id domain.ID) (domain.ConversationTurn, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	turn, ok := s.turns[id]
+	if !ok {
+		return domain.ConversationTurn{}, ErrNotFound
+	}
+	return turn, nil
+}
+
+func (s *MemoryStore) UpdateConversationTurn(ctx context.Context, turn domain.ConversationTurn) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.turns[turn.ID]; !ok {
+		return ErrNotFound
+	}
+	s.turns[turn.ID] = turn
+	return nil
+}
+
+func (s *MemoryStore) ClaimNextConversationTurn(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (domain.ConversationTurn, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, turn := range s.turns {
+		if turn.ConversationID == conversationID && turn.AgentID == agentID && !isTerminalRunStatus(turn.Status) && turn.Status != domain.RunQueued {
+			return domain.ConversationTurn{}, false, nil
+		}
+	}
+	var selected domain.ConversationTurn
+	for _, turn := range s.turns {
+		if turn.ConversationID != conversationID || turn.AgentID != agentID || turn.Status != domain.RunQueued {
+			continue
+		}
+		if selected.ID == "" || turn.CreatedAt.Before(selected.CreatedAt) || (turn.CreatedAt.Equal(selected.CreatedAt) && turn.ID < selected.ID) {
+			selected = turn
+		}
+	}
+	if selected.ID == "" {
+		return domain.ConversationTurn{}, false, nil
+	}
+	selected.Status = domain.RunRunning
+	selected.StartedAt = now
+	s.turns[selected.ID] = selected
+	return selected, true, nil
 }
 
 // ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
@@ -321,23 +433,23 @@ func (s *MemoryStore) ListConversationTurnPage(ctx context.Context, conversation
 	if _, ok := s.conversations[conversationID]; !ok {
 		return ConversationTurnPage{}, ErrNotFound
 	}
-	messages := append([]domain.Message(nil), s.messages[conversationID]...)
+	turns := make([]domain.ConversationTurn, 0)
+	for _, turn := range s.turns {
+		if turn.ConversationID == conversationID {
+			turns = append(turns, turn)
+		}
+	}
 	runs := make([]domain.Run, 0)
 	for _, run := range s.runs {
 		if run.ConversationID == conversationID {
 			runs = append(runs, run)
 		}
 	}
-	selection := selectConversationTurnPage(messages, runs, options)
-	runEvents := make(map[domain.ID][]domain.Event, len(selection.runIDs))
-	for _, runID := range selection.runIDs {
-		runEvents[runID] = append([]domain.Event(nil), s.events[runID]...)
-	}
+	selection := selectConversationTurnPage(turns, options)
+	items := append([]domain.ConversationItem(nil), s.items[conversationID]...)
 	return ConversationTurnPage{
-		Messages:  selection.messages,
-		Runs:      selection.runs,
-		RunEvents: runEvents,
-		PageInfo:  selection.pageInfo,
+		Turns: buildConversationTurnSnapshots(selection, runs, items), PageInfo: selection.pageInfo,
+		EventCursor: s.nextSequence,
 	}, nil
 }
 
@@ -776,7 +888,20 @@ func (s *MemoryStore) AppendEvent(ctx context.Context, event domain.Event) error
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	run, hasRun := s.runs[event.RunID]
+	if event.ConversationID == "" && hasRun {
+		event.ConversationID = run.ConversationID
+	}
 	s.events[event.RunID] = append(s.events[event.RunID], event)
+	if hasRun && run.TurnID != "" {
+		s.nextSequence++
+		copy := event
+		s.items[event.ConversationID] = append(s.items[event.ConversationID], domain.ConversationItem{
+			ID: domain.ID("item-" + string(event.ID)), Sequence: s.nextSequence, ConversationID: event.ConversationID,
+			TurnID: run.TurnID, RunID: event.RunID, AgentID: run.AgentID,
+			Kind: domain.ConversationItemEvent, Event: &copy, CreatedAt: event.CreatedAt,
+		})
+	}
 	return nil
 }
 
@@ -788,6 +913,15 @@ func (s *MemoryStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]dom
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]domain.Event(nil), s.events[runID]...), nil
+}
+
+func (s *MemoryStore) ListConversationEventsAfter(ctx context.Context, conversationID domain.ID, sequence int64) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return conversationEventsAfter(s.items[conversationID], sequence), nil
 }
 
 // GetSettings 读取 Web 设置。

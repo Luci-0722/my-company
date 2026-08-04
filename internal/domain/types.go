@@ -69,8 +69,86 @@ type Message struct {
 	ToolResult *ToolResult `json:"toolResult,omitempty"`
 	// RunID 将 assistant 或 tool 消息关联到生成它们的 run。
 	RunID ID `json:"runId,omitempty"`
+	// TurnID 将消息关联到所属的会话轮次。
+	TurnID ID `json:"turnId,omitempty"`
+	// ContextOnly 表示消息只参与模型上下文，不进入用户可见时间线。
+	ContextOnly bool `json:"contextOnly,omitempty"`
+	// Notice 在消息属于员工通讯通知时保存结构化展示信息。
+	Notice *ConversationNotice `json:"notice,omitempty"`
 	// CreatedAt 记录消息创建时间。
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+// ConversationTurnSourceKind 表示一次会话轮次的触发来源。
+type ConversationTurnSourceKind string
+
+const (
+	ConversationTurnSourceHuman        ConversationTurnSourceKind = "human"
+	ConversationTurnSourceAgent        ConversationTurnSourceKind = "agent"
+	ConversationTurnSourceExternal     ConversationTurnSourceKind = "external"
+	ConversationTurnSourceSchedule     ConversationTurnSourceKind = "schedule"
+	ConversationTurnSourceSystemAction ConversationTurnSourceKind = "system_action"
+)
+
+// ConversationTurnSource 保存轮次来源，避免把所有模型输入都误认为真人消息。
+type ConversationTurnSource struct {
+	Kind            ConversationTurnSourceKind `json:"kind"`
+	Channel         string                     `json:"channel,omitempty"`
+	SourceMessageID ID                         `json:"sourceMessageId,omitempty"`
+	ParentTurnID    ID                         `json:"parentTurnId,omitempty"`
+	SenderAgentID   string                     `json:"senderAgentId,omitempty"`
+	SenderName      string                     `json:"senderName,omitempty"`
+}
+
+// ConversationTurn 是一个触发输入及其完整执行过程。
+type ConversationTurn struct {
+	ID                 ID                     `json:"id"`
+	ConversationID     ID                     `json:"conversationId"`
+	AgentID            string                 `json:"agentId"`
+	TriggerMessageID   ID                     `json:"triggerMessageId,omitempty"`
+	Source             ConversationTurnSource `json:"source"`
+	Status             RunStatus              `json:"status"`
+	ReasoningEffort    string                 `json:"reasoningEffort,omitempty"`
+	ToolPermissionMode string                 `json:"toolPermissionMode,omitempty"`
+	CreatedAt          time.Time              `json:"createdAt"`
+	StartedAt          time.Time              `json:"startedAt,omitempty"`
+	FinishedAt         time.Time              `json:"finishedAt,omitempty"`
+	Error              string                 `json:"error,omitempty"`
+}
+
+// ConversationItemKind 表示可恢复时间线中的持久化项目类型。
+type ConversationItemKind string
+
+const (
+	ConversationItemMessage ConversationItemKind = "message"
+	ConversationItemNotice  ConversationItemKind = "notice"
+	ConversationItemEvent   ConversationItemKind = "event"
+)
+
+// ConversationNotice 是面向用户展示的员工通讯通知，不包含模型内部指令。
+type ConversationNotice struct {
+	Channel         string `json:"channel"`
+	SourceMessageID ID     `json:"sourceMessageId,omitempty"`
+	SenderAgentID   string `json:"senderAgentId,omitempty"`
+	SenderName      string `json:"senderName,omitempty"`
+	Title           string `json:"title"`
+	Summary         string `json:"summary,omitempty"`
+	Status          string `json:"status,omitempty"`
+}
+
+// ConversationItem 是会话级追加日志中的一项，Sequence 决定唯一恢复顺序。
+type ConversationItem struct {
+	ID             ID                   `json:"id"`
+	Sequence       int64                `json:"sequence"`
+	ConversationID ID                   `json:"conversationId"`
+	TurnID         ID                   `json:"turnId,omitempty"`
+	RunID          ID                   `json:"runId,omitempty"`
+	AgentID        string               `json:"agentId,omitempty"`
+	Kind           ConversationItemKind `json:"kind"`
+	Message        *Message             `json:"message,omitempty"`
+	Notice         *ConversationNotice  `json:"notice,omitempty"`
+	Event          *Event               `json:"event,omitempty"`
+	CreatedAt      time.Time            `json:"createdAt"`
 }
 
 // AgentContextCompaction 是某个员工在指定会话中的持久上下文压缩快照。
@@ -156,7 +234,8 @@ func (m AgentInboxMessage) ToMessage() Message {
 			Type: ContentText,
 			Text: m.Content,
 		}},
-		CreatedAt: m.CreatedAt,
+		ContextOnly: m.Mode == AgentInboxModeInjectOnly,
+		CreatedAt:   m.CreatedAt,
 	}
 }
 
@@ -381,7 +460,7 @@ const (
 	RunFailed RunStatus = "failed"
 )
 
-// Run 表示 agent 针对一条用户消息的一次执行。
+// Run 表示 agent 在一个会话轮次中的一次执行。
 type Run struct {
 	// ID 唯一标识这次 run。
 	ID ID `json:"id"`
@@ -389,8 +468,8 @@ type Run struct {
 	ConversationID ID `json:"conversationId"`
 	// AgentID 标识本次运行的目标 Agent。
 	AgentID string `json:"agentId"`
-	// UserMessageID 是触发这次 run 的用户消息。
-	UserMessageID ID `json:"userMessageId"`
+	// TurnID 是本次执行所属的会话轮次。
+	TurnID ID `json:"turnId"`
 	// Status 是当前生命周期状态。
 	Status RunStatus `json:"status"`
 	// CreatedAt 记录 run 入队时间。
@@ -613,6 +692,8 @@ const (
 
 // Event 是用于流式输出和回放的追加式运行时信号。
 type Event struct {
+	// Sequence 是会话追加日志中的内部顺序，不进入 SSE/API 协议。
+	Sequence int64 `json:"-"`
 	// ID 唯一标识这个事件。
 	ID ID `json:"id"`
 	// Type 表示事件契约名称。

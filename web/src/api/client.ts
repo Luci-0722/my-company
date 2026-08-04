@@ -1,7 +1,7 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
 import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PendingPermission, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
-const API_BASE = import.meta.env.VITE_NOCODE_API_BASE ?? '';
+const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers ?? {});
@@ -740,12 +740,14 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
-export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = []): Promise<Message> {
+export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access'): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
     body: JSON.stringify({
       content,
       agent_id: agentId,
+      reasoning_effort: reasoningEffort,
+      tool_permission_mode: toolPermissionMode,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });

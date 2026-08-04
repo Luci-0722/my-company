@@ -53,6 +53,8 @@ type RunInput struct {
 	AgentID domain.ID `json:"agentId"`
 	// MessageID 标识启动本次 run 的用户消息。
 	MessageID domain.ID `json:"messageId"`
+	// TurnID 标识本次执行所属的持久化会话轮次。
+	TurnID domain.ID `json:"turnId"`
 	// ReasoningEffort 承载供应商相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
 	// ToolPermissionMode 控制本次 run 的工具授权策略。
@@ -156,6 +158,18 @@ var (
 
 // Run 从一条用户消息开始执行一次 agent run，直到进入终态。
 func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
+	if input.TurnID == "" && input.MessageID != "" && r != nil && r.Store != nil {
+		messages, err := r.Store.ListMessages(durableContext(ctx), input.ConversationID)
+		if err != nil {
+			return domain.Run{}, err
+		}
+		for _, message := range messages {
+			if message.ID == input.MessageID {
+				input.TurnID = message.TurnID
+				break
+			}
+		}
+	}
 	runAgent, err := r.SessionManager().GetAgent(durableContext(ctx), input.ConversationID, agent.Options{
 		AgentID:         string(input.AgentID),
 		ReasoningEffort: input.ReasoningEffort,
@@ -165,7 +179,8 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 	}
 	return runAgent.Run(ctx, agent.RunInput{
 		RunID:              input.RunID,
-		UserMessageID:      input.MessageID,
+		TurnID:             input.TurnID,
+		TriggerMessageID:   input.MessageID,
 		ToolPermissionMode: input.ToolPermissionMode,
 	})
 }
@@ -193,7 +208,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		ID:             input.RunID,
 		ConversationID: conversation.ID,
 		AgentID:        agentConfig.ID,
-		UserMessageID:  input.UserMessageID,
+		TurnID:         input.TurnID,
 		Status:         domain.RunQueued,
 		CreatedAt:      time.Now().UTC(),
 	}
@@ -239,11 +254,12 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if err := r.startRun(durableContext(ctx), state); err != nil {
 		return state.Run, err
 	}
-	if input.UserMessageID == "" {
-		if _, err := r.drainInboxMessages(ctx, state); err != nil {
-			messages = state.Messages
-			return state.Run, r.failRun(ctx, state, err)
-		}
+	if input.TurnID == "" {
+		return state.Run, r.failRun(ctx, state, errors.New("运行缺少会话轮次"))
+	}
+	if _, err := r.drainInboxMessages(ctx, state); err != nil {
+		messages = state.Messages
+		return state.Run, r.failRun(ctx, state, err)
 	}
 
 	for state.Iteration = 0; limits.MaxIterations <= 0 || state.Iteration < limits.MaxIterations; state.Iteration++ {
@@ -321,6 +337,9 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 	state.Run.Status = domain.RunRunning
 	state.Run.StartedAt = now
 	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+		return err
+	}
+	if err := r.syncTurnState(ctx, state.Run); err != nil {
 		return err
 	}
 	runLogger(state).Info("Agent run 开始", "operation", "run_start")
@@ -755,6 +774,7 @@ func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *doma
 		Content:          textContent(turn.Text),
 		ReasoningContent: turn.Thinking,
 		RunID:            state.Run.ID,
+		TurnID:           state.Run.TurnID,
 		CreatedAt:        time.Now().UTC(),
 	}
 	if err := r.Store.AddMessage(ctx, message); err != nil {
@@ -777,6 +797,9 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 	state.Run.Status = domain.RunCompleted
 	state.Run.FinishedAt = now
 	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+		return err
+	}
+	if err := r.syncTurnState(ctx, state.Run); err != nil {
 		return err
 	}
 	r.createRunNotice(ctx, state)
@@ -809,8 +832,10 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
-		if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
-			return 0, err
+		if !message.ContextOnly {
+			if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return len(messages), nil
@@ -839,6 +864,7 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 		ReasoningContent: turn.Thinking,
 		ToolCalls:        turn.ToolCalls,
 		RunID:            state.Run.ID,
+		TurnID:           state.Run.TurnID,
 		CreatedAt:        time.Now().UTC(),
 	}
 	if err := r.Store.AddMessage(ctx, message); err != nil {
@@ -921,6 +947,7 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			Content:        textContent(persistedResult.Content),
 			ToolResult:     &persistedResult,
 			RunID:          state.Run.ID,
+			TurnID:         state.Run.TurnID,
 			CreatedAt:      time.Now().UTC(),
 		}
 		if err := r.Store.AddMessage(durableContext(ctx), message); err != nil {
@@ -1150,12 +1177,34 @@ func (r *Runtime) leavePermissionWait(ctx context.Context, state *domain.AgentSt
 
 func (r *Runtime) setRunStatus(ctx context.Context, state *domain.AgentState, status domain.RunStatus) error {
 	state.Run.Status = status
-	return r.Store.UpdateRun(ctx, state.Run)
+	if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+		return err
+	}
+	return r.syncTurnState(ctx, state.Run)
+}
+
+func (r *Runtime) syncTurnState(ctx context.Context, run domain.Run) error {
+	if run.TurnID == "" {
+		return errors.New("运行缺少会话轮次")
+	}
+	turn, err := r.Store.GetConversationTurn(ctx, run.TurnID)
+	if err != nil {
+		return err
+	}
+	turn.Status = run.Status
+	turn.StartedAt = run.StartedAt
+	turn.FinishedAt = run.FinishedAt
+	turn.Error = run.Error
+	return r.Store.UpdateConversationTurn(ctx, turn)
 }
 
 func (r *Runtime) clearSensitiveUserTurn(ctx context.Context, state *domain.AgentState) error {
-	if r == nil || r.Store == nil || state == nil || state.Run.UserMessageID == "" {
+	if r == nil || r.Store == nil || state == nil || state.Run.TurnID == "" {
 		return nil
+	}
+	turn, err := r.Store.GetConversationTurn(ctx, state.Run.TurnID)
+	if err != nil || turn.TriggerMessageID == "" {
+		return err
 	}
 	replacement := domain.Message{
 		ID:             domain.NewID("msg"),
@@ -1164,9 +1213,11 @@ func (r *Runtime) clearSensitiveUserTurn(ctx context.Context, state *domain.Agen
 		Role:           domain.RoleUser,
 		Content:        textContent(sensitiveTurnClearedMessage),
 		RunID:          state.Run.ID,
+		TurnID:         state.Run.TurnID,
 		CreatedAt:      time.Now().UTC(),
 	}
-	if err := r.Store.ReplaceMessagesFrom(ctx, state.Conversation.ID, state.Run.UserMessageID, replacement); err != nil {
+	replacement.TurnID = state.Run.TurnID
+	if err := r.Store.ReplaceMessagesFrom(ctx, state.Conversation.ID, turn.TriggerMessageID, replacement); err != nil {
 		return err
 	}
 	messages, err := r.Store.ListMessages(ctx, state.Conversation.ID)
@@ -1201,6 +1252,9 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 		if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
 			return err
 		}
+		if err := r.syncTurnState(ctx, state.Run); err != nil {
+			return err
+		}
 	}
 	r.createRunNotice(ctx, state)
 	runLogger(state).Error("Agent run 失败",
@@ -1226,6 +1280,9 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 	state.Run.Error = cause.Error()
 	if r.Store != nil {
 		if err := r.Store.UpdateRun(ctx, state.Run); err != nil {
+			return err
+		}
+		if err := r.syncTurnState(ctx, state.Run); err != nil {
 			return err
 		}
 	}

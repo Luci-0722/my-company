@@ -21,14 +21,7 @@ func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *test
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	if err := mem.CreateRun(ctx, domain.Run{
-		ID:             "run-main",
-		ConversationID: conversation.ID,
-		AgentID:        "main",
-		Status:         domain.RunRunning,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-main")
 	startedNewRun := false
 	service.StartRun = func(domain.ID, runtime.RunInput) {
 		startedNewRun = true
@@ -56,7 +49,7 @@ func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
+	if len(messages) != 1 || messages[0].ID != "msg-run-main" {
 		t.Fatalf("stored messages = %#v", messages)
 	}
 	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
@@ -126,7 +119,7 @@ func TestDeliverUserMessageWhenIdleReservesRunForConcurrentSubmissions(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 1 || runs[0].AgentID != "main" || runs[0].UserMessageID != messages[0].ID || runs[0].Status != domain.RunQueued {
+	if len(runs) != 1 || runs[0].AgentID != "main" || runs[0].TurnID != messages[0].TurnID || runs[0].Status != domain.RunQueued {
 		t.Fatalf("runs = %#v", runs)
 	}
 	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"); len(queued) != 0 {
@@ -171,8 +164,8 @@ func TestDeliverUserMessageWhenIdleCancelsReservationWhenMessageSaveFails(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 1 || runs[0].Status != domain.RunCancelled || runs[0].FinishedAt.IsZero() || runs[0].Error != "消息保存失败，运行未启动" {
-		t.Fatalf("runs = %#v", runs)
+	if len(runs) != 0 {
+		t.Fatalf("atomic turn creation must not leave a run: %#v", runs)
 	}
 
 	failingStore.fail = false
@@ -262,8 +255,9 @@ func TestDeliverUserMessageWhenIdleFailsClosedWhenRunLookupFails(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	lookupErr := errors.New("run lookup failed")
 	service := &Service{
-		Store: &failingListRunsStore{Store: mem, err: lookupErr},
-		Inbox: runtime.NewMemoryAgentInbox(),
+		Store:   &failingListRunsStore{Store: mem, err: lookupErr},
+		Inbox:   runtime.NewMemoryAgentInbox(),
+		Runtime: &runtime.Runtime{Store: mem},
 	}
 
 	_, err := service.DeliverUserMessageWhenIdle(
@@ -307,8 +301,8 @@ func TestDeliverUserMessageCancelsReservationWhenRuntimeIsMissing(t *testing.T) 
 	if listErr != nil {
 		t.Fatal(listErr)
 	}
-	if len(runs) != 1 || runs[0].Status != domain.RunCancelled {
-		t.Fatalf("runs = %#v", runs)
+	if len(runs) != 0 {
+		t.Fatalf("missing runtime must not leave an unstarted run: %#v", runs)
 	}
 }
 
@@ -370,46 +364,8 @@ func TestDeliverUserGroupMessageCancelsEveryUnstartedReservationOnFailure(t *tes
 	if listErr != nil {
 		t.Fatal(listErr)
 	}
-	if len(runs) != len(conversation.Participants) {
-		t.Fatalf("runs = %#v", runs)
-	}
-	for _, run := range runs {
-		if run.Status != domain.RunCancelled || run.FinishedAt.IsZero() {
-			t.Fatalf("run = %#v", run)
-		}
-	}
-}
-
-func TestDeliverUserGroupMessageCancelsReservationsWhenEventPersistenceFails(t *testing.T) {
-	ctx := context.Background()
-	mem := store.NewMemoryStore()
-	conversation := seedGatewayConversation(t, ctx, mem)
-	eventErr := errors.New("event persistence failed")
-	service := &Service{
-		Store:   &failingAppendEventStore{Store: mem, err: eventErr},
-		Inbox:   runtime.NewMemoryAgentInbox(),
-		Runtime: &runtime.Runtime{Store: mem},
-	}
-
-	_, err := service.DeliverUserMessage(
-		ctx,
-		conversation.ID,
-		"group",
-		[]domain.ContentBlock{{Type: domain.ContentText, Text: "事件失败"}},
-		"",
-		"",
-	)
-	if !errors.Is(err, eventErr) {
-		t.Fatalf("err = %v, want event error", err)
-	}
-	runs, listErr := mem.ListRunsByConversation(ctx, conversation.ID)
-	if listErr != nil {
-		t.Fatal(listErr)
-	}
-	for _, run := range runs {
-		if run.Status != domain.RunCancelled {
-			t.Fatalf("run = %#v", run)
-		}
+	if len(runs) != 0 {
+		t.Fatalf("missing runtime must not leave group runs: %#v", runs)
 	}
 }
 
@@ -418,15 +374,8 @@ func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
-	service := &Service{Store: mem, Inbox: inbox}
-	if err := mem.CreateRun(ctx, domain.Run{
-		ID:             "run-main",
-		ConversationID: conversation.ID,
-		AgentID:        "main",
-		Status:         domain.RunRunning,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-main")
 
 	result, err := service.DeliverUserMessage(
 		ctx,
@@ -442,9 +391,19 @@ func TestDeliverUserMessageStillQueuesRunningAgent(t *testing.T) {
 	if result.Message.ID == "" || result.RunID != "" {
 		t.Fatalf("result = %#v", result)
 	}
-	queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
-	if len(queued) != 1 || queued[0].ID != result.Message.ID {
-		t.Fatalf("queued messages = %#v", queued)
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 || messages[1].ID != result.Message.ID {
+		t.Fatalf("each queued input must persist as its own turn: %#v", messages)
+	}
+	turn, err := mem.GetConversationTurn(ctx, result.TurnID)
+	if err != nil || turn.Status != domain.RunQueued {
+		t.Fatalf("queued turn = %#v, err = %v", turn, err)
+	}
+	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "main"); len(queued) != 0 {
+		t.Fatalf("trigger input must not enter inbox: %#v", queued)
 	}
 }
 
@@ -459,15 +418,6 @@ type failingListRunsStore struct {
 	err error
 }
 
-type failingAppendEventStore struct {
-	store.Store
-	err error
-}
-
-func (s *failingAppendEventStore) AppendEvent(context.Context, domain.Event) error {
-	return s.err
-}
-
 func (s *failingListRunsStore) ListRunsByConversation(context.Context, domain.ID) ([]domain.Run, error) {
 	return nil, s.err
 }
@@ -477,6 +427,13 @@ func (s *failingAddMessageStore) AddMessage(ctx context.Context, message domain.
 		return s.err
 	}
 	return s.Store.AddMessage(ctx, message)
+}
+
+func (s *failingAddMessageStore) CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error {
+	if s.fail {
+		return s.err
+	}
+	return s.Store.CreateConversationTurnWithMessage(ctx, turn, message)
 }
 
 func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
@@ -540,11 +497,7 @@ func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
-		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
 	runID, err := service.DeliverSystemMessageToAgent(ctx, conversation.ID, "general-1", "定时提醒：整理日报")
 	if err != nil {
@@ -574,10 +527,8 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
-	service := &Service{Store: mem, Inbox: inbox}
-	if err := mem.CreateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunRunning}); err != nil {
-		t.Fatal(err)
-	}
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
 
 	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, "")
 	if err != nil {
@@ -590,19 +541,11 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
-		t.Fatalf("running agent message should wait in inbox, messages=%#v", messages)
+	if len(messages) != 2 || messages[1].Notice == nil || messages[1].Notice.Summary != "继续探索" {
+		t.Fatalf("running agent message should persist as a notice turn, messages=%#v", messages)
 	}
-	queued, err := inbox.Drain(ctx, conversation.ID, "general-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(queued) != 1 || queued[0].Role != domain.RoleUser {
-		t.Fatalf("queued = %#v", queued)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(queued[0].Content[0].Text), &payload); err != nil || payload["content"] != "继续探索" {
-		t.Fatalf("queued message should contain content directly: %#v", queued[0])
+	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1"); len(queued) != 0 {
+		t.Fatalf("agent trigger must not enter inbox: %#v", queued)
 	}
 }
 
@@ -612,9 +555,7 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	if err := mem.CreateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunRunning}); err != nil {
-		t.Fatal(err)
-	}
+	activeTurnID := seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
 	started := make(chan runtime.RunInput, 1)
 	service.StartRun = func(_ domain.ID, input runtime.RunInput) {
 		started <- input
@@ -627,13 +568,22 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 	if runID != "" {
 		t.Fatalf("running agent should queue message first: %s", runID)
 	}
-	if err := mem.UpdateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", Status: domain.RunCompleted}); err != nil {
+	if err := mem.UpdateRun(ctx, domain.Run{ID: "run-general", ConversationID: conversation.ID, AgentID: "general-1", TurnID: activeTurnID, Status: domain.RunCompleted, FinishedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
+	activeTurn, err := mem.GetConversationTurn(ctx, activeTurnID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeTurn.Status, activeTurn.FinishedAt = domain.RunCompleted, time.Now().UTC()
+	if err := mem.UpdateConversationTurn(ctx, activeTurn); err != nil {
+		t.Fatal(err)
+	}
+	service.WakeNextTurn(conversation.ID, "general-1")
 
 	select {
 	case input := <-started:
-		if input.AgentID != "general-1" || input.MessageID != "" {
+		if input.AgentID != "general-1" || input.MessageID == "" || input.TurnID == "" {
 			t.Fatalf("started input = %#v", input)
 		}
 	case <-time.After(time.Second):
@@ -643,15 +593,49 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 0 {
+	if len(messages) != 2 {
 		t.Fatalf("messages = %#v", messages)
 	}
 	hasPending, err := inbox.HasPending(ctx, conversation.ID, "general-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasPending {
-		t.Fatal("queued message should stay in inbox for runtime drain")
+	if hasPending {
+		t.Fatal("queued turn must not use runtime inbox")
+	}
+}
+
+func TestQueuedTurnsRunIndependentlyInCreatedOrder(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	activeTurnID := seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-active")
+	service := &Service{Store: mem, Runtime: &runtime.Runtime{Store: mem}}
+	started := make(chan runtime.RunInput, 2)
+	service.StartRun = func(_ domain.ID, input runtime.RunInput) { started <- input }
+
+	first, err := service.DeliverUserMessage(ctx, conversation.ID, "main", []domain.ContentBlock{{Type: domain.ContentText, Text: "排队一"}}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.DeliverUserMessage(ctx, conversation.ID, "main", []domain.ContentBlock{{Type: domain.ContentText, Text: "排队二"}}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.RunID != "" || second.RunID != "" || first.TurnID == second.TurnID {
+		t.Fatalf("queued results = %#v %#v", first, second)
+	}
+	completeGatewayTurn(t, ctx, mem, activeTurnID, "run-active")
+	service.WakeNextTurn(conversation.ID, "main")
+	firstInput := <-started
+	if firstInput.MessageID != first.Message.ID || firstInput.TurnID != first.TurnID {
+		t.Fatalf("first claimed input = %#v", firstInput)
+	}
+	completeGatewayTurn(t, ctx, mem, firstInput.TurnID, firstInput.RunID)
+	service.WakeNextTurn(conversation.ID, "main")
+	secondInput := <-started
+	if secondInput.MessageID != second.Message.ID || secondInput.TurnID != second.TurnID {
+		t.Fatalf("second claimed input = %#v", secondInput)
 	}
 }
 
@@ -661,11 +645,7 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
-		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
 	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-general", domain.AgentConfig{ID: "general-1", Name: "通用工程师"}, "main", "已收到", map[string]any{"need_reply": false}, "")
 	if err != nil {
@@ -707,11 +687,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
-		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
 	result, err := service.DeliverUserMessage(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "大家同步一下进展"}}, "", "")
 	if err != nil {
@@ -724,26 +700,23 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 3 {
+	if len(messages) != 2 {
 		t.Fatalf("messages = %#v", messages)
 	}
 	seen := map[string]int{}
 	for _, message := range messages {
 		seen[message.AgentID]++
 	}
-	if seen["group"] != 1 || seen["main"] != 1 || seen["general-1"] != 1 {
+	if seen["main"] != 1 || seen["general-1"] != 1 {
 		t.Fatalf("seen messages = %#v", seen)
 	}
 	for _, message := range messages {
-		if message.AgentID == "group" {
-			continue
+		if message.Content[0].Text != "大家同步一下进展" {
+			t.Fatalf("group trigger = %#v", message)
 		}
-		var notice map[string]any
-		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
-			t.Fatalf("notice is not json: %q", message.Content[0].Text)
-		}
-		if notice["scope"] != "group" || notice["from_agent_id"] != "user" || notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" || notice["content"] != "大家同步一下进展" || notice["read_tool"] != nil {
-			t.Fatalf("notice = %#v", notice)
+		turn, turnErr := mem.GetConversationTurn(ctx, message.TurnID)
+		if turnErr != nil || turn.Source.Channel != "group" || turn.Source.SourceMessageID != result.Message.ID {
+			t.Fatalf("turn = %#v, err = %v", turn, turnErr)
 		}
 	}
 	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
@@ -752,20 +725,6 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	}
 	if len(runs) != 2 {
 		t.Fatalf("runs = %#v", runs)
-	}
-	for _, run := range runs {
-		events, err := mem.ListRunEvents(ctx, run.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
-		if !ok {
-			t.Fatalf("events for %s = %#v", run.ID, events)
-		}
-		payload, ok := deliveredEvent.Payload.(map[string]any)
-		if !ok || payload["scope"] != "group" || payload["fromAgentId"] != "user" || payload["fromAgentName"] != "路总" || payload["fromAgentRole"] != "董事长" {
-			t.Fatalf("payload = %#v", deliveredEvent.Payload)
-		}
 	}
 }
 
@@ -783,11 +742,7 @@ func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 	conversation := seedAssistantConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(runID domain.ID, input runtime.RunInput) {
-		if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: input.ConversationID, AgentID: string(input.AgentID), Status: domain.RunQueued}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
 	_, err = service.DeliverUserMessage(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "同步公司事项"}}, "", "")
 	if err != nil {
@@ -797,23 +752,13 @@ func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 2 {
+	if len(messages) != 1 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	for _, message := range messages {
-		if message.AgentID == "group" {
-			continue
-		}
-		var notice map[string]any
-		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
-			t.Fatalf("notice is not json: %q", message.Content[0].Text)
-		}
-		if notice["from_agent_name"] != "路总（董事长）" || notice["from_agent_role"] != "董事长" {
-			t.Fatalf("notice = %#v", notice)
-		}
-		return
+	turn, turnErr := mem.GetConversationTurn(ctx, messages[0].TurnID)
+	if turnErr != nil || turn.Source.Channel != "group" || turn.Source.Kind != domain.ConversationTurnSourceHuman {
+		t.Fatalf("turn = %#v, err = %v", turn, turnErr)
 	}
-	t.Fatal("missing assistant notice")
 }
 
 func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
@@ -977,6 +922,42 @@ func TestDeliverCompanyMessageToEmployeeRejectsMismatchedName(t *testing.T) {
 func seedGatewayConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore) domain.Conversation {
 	t.Helper()
 	return seedGatewayConversationInStore(t, ctx, mem)
+}
+
+func seedRunningGatewayTurn(t *testing.T, ctx context.Context, mem *store.MemoryStore, conversationID domain.ID, agentID string, runID domain.ID) domain.ID {
+	t.Helper()
+	now := time.Now().UTC()
+	turnID := domain.ID("turn-" + string(runID))
+	message := domain.Message{ID: domain.ID("msg-" + string(runID)), ConversationID: conversationID, AgentID: agentID, Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "运行中任务"}}, CreatedAt: now}
+	turn := domain.ConversationTurn{ID: turnID, ConversationID: conversationID, AgentID: agentID, Status: domain.RunRunning, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: message.ID}, CreatedAt: now, StartedAt: now}
+	if err := mem.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateRun(ctx, domain.Run{ID: runID, ConversationID: conversationID, AgentID: agentID, TurnID: turnID, Status: domain.RunRunning, CreatedAt: now, StartedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	return turnID
+}
+
+func completeGatewayTurn(t *testing.T, ctx context.Context, mem *store.MemoryStore, turnID, runID domain.ID) {
+	t.Helper()
+	finishedAt := time.Now().UTC()
+	run, err := mem.GetRun(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Status, run.FinishedAt = domain.RunCompleted, finishedAt
+	if err := mem.UpdateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	turn, err := mem.GetConversationTurn(ctx, turnID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn.Status, turn.FinishedAt = domain.RunCompleted, finishedAt
+	if err := mem.UpdateConversationTurn(ctx, turn); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func seedEmployeeRoutedConversation(t *testing.T, ctx context.Context, mem *store.MemoryStore, conversationID domain.ID, teamID string, teamName string, participantID string, employeeID domain.ID, leader bool) domain.Conversation {

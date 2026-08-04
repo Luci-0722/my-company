@@ -39,6 +39,14 @@ type Store interface {
 	ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error
 	// ListMessages 按对话顺序返回某个会话的消息。
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+	// CreateConversationTurnWithMessage 原子创建会话轮次及其触发消息。
+	CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error
+	// GetConversationTurn 根据 ID 读取会话轮次。
+	GetConversationTurn(ctx context.Context, id domain.ID) (domain.ConversationTurn, error)
+	// UpdateConversationTurn 持久化会话轮次状态。
+	UpdateConversationTurn(ctx context.Context, turn domain.ConversationTurn) error
+	// ClaimNextConversationTurn 原子领取目标 Agent 最早的排队轮次；没有可领取轮次时返回 found=false。
+	ClaimNextConversationTurn(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (turn domain.ConversationTurn, found bool, err error)
 	// ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
 	ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error)
 	// GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
@@ -106,6 +114,8 @@ type Store interface {
 	AppendEvent(ctx context.Context, event domain.Event) error
 	// ListRunEvents 按追加顺序返回某个 run 的事件。
 	ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error)
+	// ListConversationEventsAfter 返回会话追加序号之后的持久化事件。
+	ListConversationEventsAfter(ctx context.Context, conversationID domain.ID, sequence int64) ([]domain.Event, error)
 
 	// GetSettings 读取 Web 设置。
 	GetSettings(ctx context.Context) (domain.Settings, error)
@@ -124,10 +134,16 @@ type ConversationTurnPageOptions struct {
 
 // ConversationTurnPage 是一页完整会话轮次所需的重放数据。
 type ConversationTurnPage struct {
-	Messages  []domain.Message
-	Runs      []domain.Run
-	RunEvents map[domain.ID][]domain.Event
-	PageInfo  ConversationTurnPageInfo
+	Turns       []ConversationTurnSnapshot
+	PageInfo    ConversationTurnPageInfo
+	EventCursor int64
+}
+
+// ConversationTurnSnapshot 是一个可独立重放的完整轮次。
+type ConversationTurnSnapshot struct {
+	Turn  domain.ConversationTurn
+	Runs  []domain.Run
+	Items []domain.ConversationItem
 }
 
 // ConversationTurnPageInfo 描述当前轮次页和更早历史状态。

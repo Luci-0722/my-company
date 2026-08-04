@@ -29,6 +29,8 @@ const (
 	recordingsFile    = "audio_recordings.json"
 	segmentsFile      = "audio_recording_segments.json"
 	messagesFile      = "messages.json"
+	turnsFile         = "turns.json"
+	itemsFile         = "items.json"
 	agentInboxFile    = "agent_inbox.json"
 	runsFile          = "runs.json"
 	eventsFile        = "events.json"
@@ -54,6 +56,9 @@ type jsonState struct {
 	Segments       map[domain.ID][]domain.AudioRecordingSegment
 	Conversations  map[domain.ID]domain.Conversation
 	Messages       map[domain.ID][]domain.Message
+	Turns          map[domain.ID]domain.ConversationTurn
+	Items          map[domain.ID][]domain.ConversationItem
+	NextSequence   int64
 	AgentInbox     map[domain.ID]domain.AgentInboxMessage
 	Runs           map[domain.ID]domain.Run
 	Events         map[domain.ID][]domain.Event
@@ -272,6 +277,12 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 			delete(s.state.Events, runID)
 		}
 	}
+	for turnID, turn := range s.state.Turns {
+		if turn.ConversationID == id {
+			delete(s.state.Turns, turnID)
+		}
+	}
+	delete(s.state.Items, id)
 	for noticeID, notice := range s.state.MessageNotices {
 		if notice.ConversationID == id {
 			delete(s.state.MessageNotices, noticeID)
@@ -297,7 +308,106 @@ func (s *JSONFileStore) AddMessage(ctx context.Context, message domain.Message) 
 		return ErrNotFound
 	}
 	s.state.Messages[message.ConversationID] = append(s.state.Messages[message.ConversationID], message)
+	s.appendMessageItemLocked(message)
 	return s.saveConversationLocked(message.ConversationID)
+}
+
+func (s *JSONFileStore) appendMessageItemLocked(message domain.Message) {
+	if message.TurnID == "" || message.ContextOnly || message.Role == domain.RoleTool {
+		return
+	}
+	s.state.NextSequence++
+	item := domain.ConversationItem{
+		ID: domain.ID("item-" + string(message.ID)), Sequence: s.state.NextSequence,
+		ConversationID: message.ConversationID, TurnID: message.TurnID, RunID: message.RunID,
+		AgentID: message.AgentID, CreatedAt: message.CreatedAt,
+	}
+	if message.Notice != nil {
+		item.Kind, item.Notice = domain.ConversationItemNotice, message.Notice
+		copy := message
+		item.Message = &copy
+	} else {
+		copy := message
+		item.Kind, item.Message = domain.ConversationItemMessage, &copy
+	}
+	s.state.Items[message.ConversationID] = append(s.state.Items[message.ConversationID], item)
+}
+
+func (s *JSONFileStore) CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[turn.ConversationID]; !ok {
+		return ErrNotFound
+	}
+	if _, ok := s.state.Turns[turn.ID]; ok {
+		return ErrAlreadyExists
+	}
+	turn.TriggerMessageID = message.ID
+	message.ConversationID, message.AgentID, message.TurnID = turn.ConversationID, turn.AgentID, turn.ID
+	s.state.Turns[turn.ID] = turn
+	s.state.Messages[turn.ConversationID] = append(s.state.Messages[turn.ConversationID], message)
+	s.appendMessageItemLocked(message)
+	return s.saveConversationLocked(turn.ConversationID)
+}
+
+func (s *JSONFileStore) GetConversationTurn(ctx context.Context, id domain.ID) (domain.ConversationTurn, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	turn, ok := s.state.Turns[id]
+	if !ok {
+		return domain.ConversationTurn{}, ErrNotFound
+	}
+	return turn, nil
+}
+
+func (s *JSONFileStore) UpdateConversationTurn(ctx context.Context, turn domain.ConversationTurn) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Turns[turn.ID]; !ok {
+		return ErrNotFound
+	}
+	s.state.Turns[turn.ID] = turn
+	return s.saveConversationLocked(turn.ConversationID)
+}
+
+func (s *JSONFileStore) ClaimNextConversationTurn(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (domain.ConversationTurn, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, turn := range s.state.Turns {
+		if turn.ConversationID == conversationID && turn.AgentID == agentID && !isTerminalRunStatus(turn.Status) && turn.Status != domain.RunQueued {
+			return domain.ConversationTurn{}, false, nil
+		}
+	}
+	var selected domain.ConversationTurn
+	for _, turn := range s.state.Turns {
+		if turn.ConversationID != conversationID || turn.AgentID != agentID || turn.Status != domain.RunQueued {
+			continue
+		}
+		if selected.ID == "" || turn.CreatedAt.Before(selected.CreatedAt) || (turn.CreatedAt.Equal(selected.CreatedAt) && turn.ID < selected.ID) {
+			selected = turn
+		}
+	}
+	if selected.ID == "" {
+		return domain.ConversationTurn{}, false, nil
+	}
+	selected.Status, selected.StartedAt = domain.RunRunning, now
+	s.state.Turns[selected.ID] = selected
+	if err := s.saveConversationLocked(conversationID); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	return selected, true, nil
 }
 
 // GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
@@ -374,23 +484,22 @@ func (s *JSONFileStore) ListConversationTurnPage(ctx context.Context, conversati
 	if _, ok := s.state.Conversations[conversationID]; !ok {
 		return ConversationTurnPage{}, ErrNotFound
 	}
-	messages := append([]domain.Message(nil), s.state.Messages[conversationID]...)
+	turns := make([]domain.ConversationTurn, 0)
+	for _, turn := range s.state.Turns {
+		if turn.ConversationID == conversationID {
+			turns = append(turns, turn)
+		}
+	}
 	runs := make([]domain.Run, 0)
 	for _, run := range s.state.Runs {
 		if run.ConversationID == conversationID {
 			runs = append(runs, run)
 		}
 	}
-	selection := selectConversationTurnPage(messages, runs, options)
-	runEvents := make(map[domain.ID][]domain.Event, len(selection.runIDs))
-	for _, runID := range selection.runIDs {
-		runEvents[runID] = append([]domain.Event(nil), s.state.Events[runID]...)
-	}
+	selection := selectConversationTurnPage(turns, options)
 	return ConversationTurnPage{
-		Messages:  selection.messages,
-		Runs:      selection.runs,
-		RunEvents: runEvents,
-		PageInfo:  selection.pageInfo,
+		Turns:    buildConversationTurnSnapshots(selection, runs, append([]domain.ConversationItem(nil), s.state.Items[conversationID]...)),
+		PageInfo: selection.pageInfo, EventCursor: s.state.NextSequence,
 	}, nil
 }
 
@@ -813,6 +922,15 @@ func (s *JSONFileStore) AppendEvent(ctx context.Context, event domain.Event) err
 		event.ConversationID = conversationID
 	}
 	s.state.Events[event.RunID] = append(s.state.Events[event.RunID], event)
+	if run, ok := s.state.Runs[event.RunID]; ok && run.TurnID != "" {
+		s.state.NextSequence++
+		copy := event
+		s.state.Items[conversationID] = append(s.state.Items[conversationID], domain.ConversationItem{
+			ID: domain.ID("item-" + string(event.ID)), Sequence: s.state.NextSequence,
+			ConversationID: conversationID, TurnID: run.TurnID, RunID: run.ID, AgentID: run.AgentID,
+			Kind: domain.ConversationItemEvent, Event: &copy, CreatedAt: event.CreatedAt,
+		})
+	}
 	return s.saveConversationLocked(conversationID)
 }
 
@@ -824,6 +942,15 @@ func (s *JSONFileStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]d
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]domain.Event(nil), s.state.Events[runID]...), nil
+}
+
+func (s *JSONFileStore) ListConversationEventsAfter(ctx context.Context, conversationID domain.ID, sequence int64) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return conversationEventsAfter(s.state.Items[conversationID], sequence), nil
 }
 
 // GetSettings 读取 Web 设置。
@@ -1130,6 +1257,25 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 	}
 	s.state.Messages[conversation.ID] = messages
 
+	var turns []domain.ConversationTurn
+	if err := readOptionalJSON(filepath.Join(dir, turnsFile), &turns); err != nil {
+		return err
+	}
+	for _, turn := range turns {
+		s.state.Turns[turn.ID] = turn
+	}
+
+	var items []domain.ConversationItem
+	if err := readOptionalJSON(filepath.Join(dir, itemsFile), &items); err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.Sequence > s.state.NextSequence {
+			s.state.NextSequence = item.Sequence
+		}
+	}
+	s.state.Items[conversation.ID] = items
+
 	var inboxMessages []domain.AgentInboxMessage
 	if err := readOptionalJSON(filepath.Join(dir, agentInboxFile), &inboxMessages); err != nil {
 		return err
@@ -1280,6 +1426,18 @@ func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
 	if err := writeJSON(filepath.Join(dir, messagesFile), s.state.Messages[conversationID]); err != nil {
 		return err
 	}
+	turns := make([]domain.ConversationTurn, 0)
+	for _, turn := range s.state.Turns {
+		if turn.ConversationID == conversationID {
+			turns = append(turns, turn)
+		}
+	}
+	if err := writeJSON(filepath.Join(dir, turnsFile), turns); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(dir, itemsFile), s.state.Items[conversationID]); err != nil {
+		return err
+	}
 	inboxMessages := make([]domain.AgentInboxMessage, 0)
 	for _, message := range s.state.AgentInbox {
 		if message.ConversationID == conversationID {
@@ -1402,6 +1560,8 @@ func newJSONState() jsonState {
 		Segments:       make(map[domain.ID][]domain.AudioRecordingSegment),
 		Conversations:  make(map[domain.ID]domain.Conversation),
 		Messages:       make(map[domain.ID][]domain.Message),
+		Turns:          make(map[domain.ID]domain.ConversationTurn),
+		Items:          make(map[domain.ID][]domain.ConversationItem),
 		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),
 		Runs:           make(map[domain.ID]domain.Run),
 		Events:         make(map[domain.ID][]domain.Event),

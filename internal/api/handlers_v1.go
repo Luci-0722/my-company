@@ -85,28 +85,16 @@ func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request, c
 		writeError(w, status, err)
 		return
 	}
-	if turnLimit := parseTurnLimit(r); turnLimit > 0 {
-		page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
-			Limit:   turnLimit,
-			Before:  r.URL.Query().Get("before"),
-			AgentID: strings.TrimSpace(r.URL.Query().Get("agentId")),
-		})
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
-		return
-	}
-	messages, err := s.store.ListMessages(r.Context(), conversationID)
+	page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
+		Limit:   parseTurnLimit(r),
+		Before:  r.URL.Query().Get("before"),
+		AgentID: strings.TrimSpace(r.URL.Query().Get("agentId")),
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"conversation": conversation,
-		"messages":     messages,
-	})
+	writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
 }
 
 func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
@@ -124,27 +112,19 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 		writeError(w, http.StatusBadRequest, fmt.Errorf("请先为团队创建一名员工"))
 		return
 	}
-	now := time.Now().UTC()
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversationID,
-		AgentID:        conversationDefaultAgentID(conversation),
-		Role:           domain.RoleUser,
-		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
-		CreatedAt:      now,
-	}
-	if err := s.store.AddMessage(r.Context(), message); err != nil {
-		status := http.StatusInternalServerError
-		if err == store.ErrNotFound {
-			status = http.StatusNotFound
-		}
-		writeError(w, status, err)
+	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, conversationDefaultAgentID(conversation), []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}}, "", runtime.ToolPermissionFullAccess)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	if err := autoUpdateConversationTitle(r.Context(), s.store, conversation, req.Text); err != nil {
 		// 标题自动更新非关键路径，失败仅日志，不阻断响应
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
+	response := map[string]any{"message": result.Message, "turnId": result.TurnID}
+	if result.RunID != "" {
+		response["run"] = map[string]any{"id": result.RunID, "turnId": result.TurnID, "agentId": result.Message.AgentID, "status": domain.RunQueued}
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
@@ -174,19 +154,12 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversationID,
-		AgentID:        agentID,
-		Role:           domain.RoleUser,
-		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}},
-		CreatedAt:      time.Now().UTC(),
-	}
-	if err := s.inbox.Add(r.Context(), message); err != nil {
+	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}}, req.ReasoningEffort, req.ToolPermissionMode)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
+	writeJSON(w, http.StatusCreated, map[string]any{"message": result.Message, "turnId": result.TurnID, "runId": result.RunID})
 }
 
 func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
@@ -195,17 +168,62 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	runID := domain.NewID("run")
-	input := runtime.RunInput{
-		RunID:              runID,
-		ConversationID:     req.ConversationID,
-		AgentID:            req.AgentID,
-		MessageID:          req.MessageID,
-		ReasoningEffort:    req.ReasoningEffort,
-		ToolPermissionMode: req.ToolPermissionMode,
+	turnID, err := s.turnIDForMessage(r.Context(), req.ConversationID, req.MessageID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
-	s.StartTrackedRun(runID, input)
-	writeJSON(w, http.StatusAccepted, map[string]any{"runId": runID})
+	run, err := s.startOrGetTurnRun(r.Context(), turnID, req.ReasoningEffort, req.ToolPermissionMode)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"runId": run.ID, "turnId": turnID, "status": run.Status})
+}
+
+func (s *Server) startOrGetTurnRun(ctx context.Context, turnID domain.ID, reasoningEffort, toolPermissionMode string) (domain.Run, error) {
+	turn, err := s.store.GetConversationTurn(ctx, turnID)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	runs, err := s.store.ListRunsByConversation(ctx, turn.ConversationID)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	for _, run := range runs {
+		if run.TurnID == turnID {
+			return run, nil
+		}
+	}
+	if turn.Status != domain.RunQueued {
+		return domain.Run{}, fmt.Errorf("会话轮次当前不可启动")
+	}
+	turn.ReasoningEffort = reasoningEffort
+	turn.ToolPermissionMode = toolPermissionMode
+	if err := s.store.UpdateConversationTurn(ctx, turn); err != nil {
+		return domain.Run{}, err
+	}
+	runID, startedTurnID, err := s.gateway.StartNextTurn(ctx, turn.ConversationID, turn.AgentID)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if runID == "" || startedTurnID != turnID {
+		return domain.Run{ConversationID: turn.ConversationID, AgentID: turn.AgentID, TurnID: turnID, Status: domain.RunQueued, CreatedAt: turn.CreatedAt}, nil
+	}
+	return s.store.GetRun(ctx, runID)
+}
+
+func (s *Server) turnIDForMessage(ctx context.Context, conversationID, messageID domain.ID) (domain.ID, error) {
+	messages, err := s.store.ListMessages(ctx, conversationID)
+	if err != nil {
+		return "", err
+	}
+	for _, message := range messages {
+		if message.ID == messageID && message.TurnID != "" {
+			return message.TurnID, nil
+		}
+	}
+	return "", fmt.Errorf("消息未关联会话轮次")
 }
 
 func (s *Server) handleRunAction(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +333,7 @@ func (s *Server) streamRunEvents(w http.ResponseWriter, r *http.Request, runID d
 	}
 }
 
-func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request, conversationID domain.ID, after int) {
+func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request, conversationID domain.ID, after int64) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -326,29 +344,77 @@ func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	replay, err := s.conversationEvents(r.Context(), conversationID)
+	// 先订阅再回放，配合持久化序号消除快照和 SSE 建连之间的事件缺口。
+	ch, cancel := s.events.SubscribeConversation(conversationID)
+	defer cancel()
+	replay, err := s.store.ListConversationEventsAfter(r.Context(), conversationID, after)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if after > len(replay) {
-		after = len(replay)
-	}
-	for _, event := range replay[after:] {
+	seen := make(map[domain.ID]bool, len(replay))
+	cursor := after
+	for _, event := range replay {
+		seen[event.ID] = true
 		writeSSE(w, event)
+		if event.Sequence > cursor {
+			cursor = event.Sequence
+		}
 	}
 	flusher.Flush()
-
-	ch, cancel := s.events.SubscribeConversation(conversationID)
-	defer cancel()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case event := <-ch:
-			writeSSE(w, event)
+			persisted, replayErr := s.store.ListConversationEventsAfter(r.Context(), conversationID, cursor)
+			if replayErr != nil {
+				return
+			}
+			persistedMessageIDs := make(map[domain.ID]bool)
+			for _, persistedEvent := range persisted {
+				if messageID := messageAddedEventID(persistedEvent); messageID != "" {
+					persistedMessageIDs[messageID] = true
+				}
+				if !seen[persistedEvent.ID] {
+					seen[persistedEvent.ID] = true
+					writeSSE(w, persistedEvent)
+				}
+				if persistedEvent.Sequence > cursor {
+					cursor = persistedEvent.Sequence
+				}
+			}
+			messageAlreadyReplayed := false
+			if messageID := messageAddedEventID(event); messageID != "" {
+				messageAlreadyReplayed = persistedMessageIDs[messageID]
+			}
+			if !seen[event.ID] && !messageAlreadyReplayed {
+				seen[event.ID] = true
+				writeSSE(w, event)
+			}
 			flusher.Flush()
 		}
+	}
+}
+
+func messageAddedEventID(event domain.Event) domain.ID {
+	if event.Type != domain.EventMessageAdded {
+		return ""
+	}
+	payload, ok := event.Payload.(map[string]any)
+	if !ok {
+		return ""
+	}
+	switch message := payload["message"].(type) {
+	case domain.Message:
+		return message.ID
+	case *domain.Message:
+		return message.ID
+	case map[string]any:
+		id, _ := message["id"].(string)
+		return domain.ID(id)
+	default:
+		return ""
 	}
 }
 

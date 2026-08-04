@@ -295,14 +295,16 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		}
 	}
 	now := time.Now().UTC()
-	if err := s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
-		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleUser, Content: renderSocialGroupAgentMessage(group, message),
-		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger,
-		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "message_id": message.ID},
-	}); err != nil {
-		return err
+	trigger := domain.Message{
+		ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: renderSocialGroupAgentMessage(group, message)}}, CreatedAt: now,
+		Notice: &domain.ConversationNotice{
+			Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
+			Title: "在在线好友群发来一条消息", Summary: message.Content, Status: "received",
+		},
 	}
-	s.gateway.WakeAgentInbox(conversation, secretary.ID, runtime.ToolPermissionFullAccess)
-	return nil
+	_, err = s.gateway.DeliverExternalTrigger(ctx, conversation, secretary.ID, trigger, domain.ConversationTurnSource{
+		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
+	}, runtime.ToolPermissionFullAccess)
+	return err
 }

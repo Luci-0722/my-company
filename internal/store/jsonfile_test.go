@@ -541,7 +541,7 @@ func TestJSONFileStorePersistsConversationStateByWorkspaceAndConversation(t *tes
 	run := domain.Run{
 		ID:             "run-1",
 		ConversationID: conversation.ID,
-		UserMessageID:  message.ID,
+		TurnID:         message.ID,
 		Status:         domain.RunCompleted,
 		CreatedAt:      time.Now(),
 	}

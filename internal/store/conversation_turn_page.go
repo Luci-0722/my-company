@@ -8,80 +8,35 @@ import (
 	"nocode_go/internal/domain"
 )
 
-const defaultConversationTurnPageLimit = 20
-
-type conversationTurn struct {
-	id        string
-	createdAt time.Time
-	messageID domain.ID
-	runIDs    []domain.ID
-}
+const defaultConversationTurnPageLimit = 50
 
 type conversationTurnSelection struct {
-	messages []domain.Message
-	runs     []domain.Run
-	runIDs   []domain.ID
+	turns    []domain.ConversationTurn
+	turnIDs  map[domain.ID]bool
 	pageInfo ConversationTurnPageInfo
 }
 
-func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, options ConversationTurnPageOptions) conversationTurnSelection {
+func selectConversationTurnPage(turns []domain.ConversationTurn, options ConversationTurnPageOptions) conversationTurnSelection {
 	limit := options.Limit
 	if limit <= 0 {
 		limit = defaultConversationTurnPageLimit
 	}
-	sortMessages(messages)
-	sortRuns(runs)
-
-	userMessagesByID := make(map[domain.ID]domain.Message)
-	runsByID := make(map[domain.ID]domain.Run, len(runs))
-	runsByUserMessage := make(map[domain.ID][]domain.ID)
-	for _, message := range messages {
-		if message.Role == domain.RoleUser {
-			userMessagesByID[message.ID] = message
-		}
-	}
-	for _, run := range runs {
-		runsByID[run.ID] = run
-		if options.AgentID != "" && run.AgentID != options.AgentID {
-			continue
-		}
-		if _, ok := userMessagesByID[run.UserMessageID]; ok {
-			runsByUserMessage[run.UserMessageID] = append(runsByUserMessage[run.UserMessageID], run.ID)
-		}
-	}
-	for messageID := range runsByUserMessage {
-		sort.SliceStable(runsByUserMessage[messageID], func(i, j int) bool {
-			return runLess(runsByID[runsByUserMessage[messageID][i]], runsByID[runsByUserMessage[messageID][j]])
-		})
-	}
-
-	turns := make([]conversationTurn, 0, len(userMessagesByID))
-	for _, message := range messages {
-		if message.Role != domain.RoleUser {
-			continue
-		}
-		messageRunIDs := runsByUserMessage[message.ID]
-		if options.AgentID != "" && message.AgentID != options.AgentID && len(messageRunIDs) == 0 {
-			continue
-		}
-		turn := conversationTurn{
-			id:        "message:" + string(message.ID),
-			createdAt: message.CreatedAt,
-			messageID: message.ID,
-			runIDs:    append([]domain.ID(nil), messageRunIDs...),
-		}
-		turns = append(turns, turn)
+	if limit > 100 {
+		limit = 100
 	}
 	sort.SliceStable(turns, func(i, j int) bool {
-		if !turns[i].createdAt.Equal(turns[j].createdAt) {
-			return turns[i].createdAt.Before(turns[j].createdAt)
+		if !turns[i].CreatedAt.Equal(turns[j].CreatedAt) {
+			return turns[i].CreatedAt.Before(turns[j].CreatedAt)
 		}
-		return turns[i].id < turns[j].id
+		return turns[i].ID < turns[j].ID
 	})
 
 	beforeTime, beforeID, hasBefore := parseConversationTurnCursor(options.Before)
-	filtered := make([]conversationTurn, 0, len(turns))
+	filtered := make([]domain.ConversationTurn, 0, len(turns))
 	for _, turn := range turns {
+		if options.AgentID != "" && turn.AgentID != options.AgentID {
+			continue
+		}
 		if hasBefore && !turnBeforeCursor(turn, beforeTime, beforeID) {
 			continue
 		}
@@ -91,99 +46,106 @@ func selectConversationTurnPage(messages []domain.Message, runs []domain.Run, op
 	if start < 0 {
 		start = 0
 	}
-	selected := append([]conversationTurn(nil), filtered[start:]...)
-	selectedRunIDs := make(map[domain.ID]bool)
-	selectedUserMessageIDs := make(map[domain.ID]bool)
+	regular := append([]domain.ConversationTurn(nil), filtered[start:]...)
+	selected := append([]domain.ConversationTurn(nil), regular...)
+	selectedIDs := make(map[domain.ID]bool, len(selected))
 	for _, turn := range selected {
-		selectedUserMessageIDs[turn.messageID] = true
-		for _, runID := range turn.runIDs {
-			selectedRunIDs[runID] = true
-		}
+		selectedIDs[turn.ID] = true
 	}
+	// 只有初始恢复需要强制合并全部非终态轮次；加载历史页不重复携带活动轮次。
+	if !hasBefore {
+		for _, turn := range turns {
+			if options.AgentID != "" && turn.AgentID != options.AgentID {
+				continue
+			}
+			if isTerminalRunStatus(turn.Status) || selectedIDs[turn.ID] {
+				continue
+			}
+			selected = append(selected, turn)
+			selectedIDs[turn.ID] = true
+		}
+		sort.SliceStable(selected, func(i, j int) bool {
+			if !selected[i].CreatedAt.Equal(selected[j].CreatedAt) {
+				return selected[i].CreatedAt.Before(selected[j].CreatedAt)
+			}
+			return selected[i].ID < selected[j].ID
+		})
+	}
+
+	pageInfo := ConversationTurnPageInfo{TurnLimit: limit, HasMoreBefore: start > 0}
+	if len(regular) > 0 {
+		pageInfo.OldestCursor = formatConversationTurnCursor(regular[0])
+		pageInfo.NewestCursor = formatConversationTurnCursor(regular[len(regular)-1])
+	}
+	return conversationTurnSelection{turns: selected, turnIDs: selectedIDs, pageInfo: pageInfo}
+}
+
+func buildConversationTurnSnapshots(selection conversationTurnSelection, runs []domain.Run, items []domain.ConversationItem) []ConversationTurnSnapshot {
+	runsByTurn := make(map[domain.ID][]domain.Run)
 	for _, run := range runs {
-		if isTerminalRunStatus(run.Status) || selectedRunIDs[run.ID] {
+		if selection.turnIDs[run.TurnID] {
+			runsByTurn[run.TurnID] = append(runsByTurn[run.TurnID], run)
+		}
+	}
+	itemsByTurn := make(map[domain.ID][]domain.ConversationItem)
+	for _, item := range items {
+		if selection.turnIDs[item.TurnID] {
+			itemsByTurn[item.TurnID] = append(itemsByTurn[item.TurnID], item)
+		}
+	}
+	for turnID := range runsByTurn {
+		sort.SliceStable(runsByTurn[turnID], func(i, j int) bool {
+			if !runsByTurn[turnID][i].CreatedAt.Equal(runsByTurn[turnID][j].CreatedAt) {
+				return runsByTurn[turnID][i].CreatedAt.Before(runsByTurn[turnID][j].CreatedAt)
+			}
+			return runsByTurn[turnID][i].ID < runsByTurn[turnID][j].ID
+		})
+	}
+	for turnID := range itemsByTurn {
+		sort.SliceStable(itemsByTurn[turnID], func(i, j int) bool {
+			return itemsByTurn[turnID][i].Sequence < itemsByTurn[turnID][j].Sequence
+		})
+	}
+	snapshots := make([]ConversationTurnSnapshot, 0, len(selection.turns))
+	for _, turn := range selection.turns {
+		snapshots = append(snapshots, ConversationTurnSnapshot{
+			Turn: turn, Runs: runsByTurn[turn.ID], Items: itemsByTurn[turn.ID],
+		})
+	}
+	return snapshots
+}
+
+// conversationEventsAfter 把游标后的追加项统一还原为 SSE 事件。
+// 消息和通知也必须参与补发，否则快照完成到订阅建立之间会出现不可恢复的空窗。
+func conversationEventsAfter(items []domain.ConversationItem, sequence int64) []domain.Event {
+	out := make([]domain.Event, 0)
+	for _, item := range items {
+		if item.Sequence <= sequence {
 			continue
 		}
-		if options.AgentID != "" && run.AgentID != options.AgentID {
+		if item.Kind == domain.ConversationItemEvent && item.Event != nil {
+			event := *item.Event
+			event.Sequence = item.Sequence
+			out = append(out, event)
 			continue
 		}
-		if _, ok := userMessagesByID[run.UserMessageID]; !ok {
-			continue
-		}
-		selectedRunIDs[run.ID] = true
-		selectedUserMessageIDs[run.UserMessageID] = true
-	}
-	for userMessageID := range selectedUserMessageIDs {
-		for _, runID := range runsByUserMessage[userMessageID] {
-			selectedRunIDs[runID] = true
-		}
-	}
-
-	selectedMessages := make([]domain.Message, 0)
-	for _, message := range messages {
-		if selectedUserMessageIDs[message.ID] {
-			selectedMessages = append(selectedMessages, message)
-			continue
-		}
-		if message.Role != domain.RoleTool && message.RunID != "" && selectedRunIDs[message.RunID] {
-			selectedMessages = append(selectedMessages, message)
+		if (item.Kind == domain.ConversationItemMessage || item.Kind == domain.ConversationItemNotice) && item.Message != nil {
+			out = append(out, domain.Event{
+				Sequence:       item.Sequence,
+				ID:             domain.ID("replay-" + string(item.ID)),
+				Type:           domain.EventMessageAdded,
+				RunID:          item.RunID,
+				ConversationID: item.ConversationID,
+				Payload:        map[string]any{"message": *item.Message},
+				CreatedAt:      item.CreatedAt,
+			})
 		}
 	}
-
-	selectedRuns := make([]domain.Run, 0, len(selectedRunIDs))
-	for _, run := range runs {
-		if selectedRunIDs[run.ID] {
-			selectedRuns = append(selectedRuns, run)
-		}
-	}
-
-	pageInfo := ConversationTurnPageInfo{TurnLimit: limit}
-	if len(selected) > 0 {
-		pageInfo.OldestCursor = formatConversationTurnCursor(selected[0])
-		pageInfo.NewestCursor = formatConversationTurnCursor(selected[len(selected)-1])
-	}
-	pageInfo.HasMoreBefore = start > 0
-
-	runIDs := make([]domain.ID, 0, len(selectedRuns))
-	for _, run := range selectedRuns {
-		runIDs = append(runIDs, run.ID)
-	}
-	return conversationTurnSelection{
-		messages: selectedMessages,
-		runs:     selectedRuns,
-		runIDs:   runIDs,
-		pageInfo: pageInfo,
-	}
+	return out
 }
 
-func sortMessages(messages []domain.Message) {
-	sort.SliceStable(messages, func(i, j int) bool {
-		if !messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
-			return messages[i].CreatedAt.Before(messages[j].CreatedAt)
-		}
-		return messages[i].ID < messages[j].ID
-	})
-}
-
-func sortRuns(runs []domain.Run) {
-	sort.SliceStable(runs, func(i, j int) bool {
-		return runLess(runs[i], runs[j])
-	})
-}
-
-func runLess(left domain.Run, right domain.Run) bool {
-	if !left.CreatedAt.Equal(right.CreatedAt) {
-		return left.CreatedAt.Before(right.CreatedAt)
-	}
-	return left.ID < right.ID
-}
-
-func isTerminalRunStatus(status domain.RunStatus) bool {
-	return status == domain.RunCompleted || status == domain.RunCancelled || status == domain.RunFailed
-}
-
-func formatConversationTurnCursor(turn conversationTurn) string {
-	return turn.createdAt.UTC().Format(time.RFC3339Nano) + "|" + turn.id
+func formatConversationTurnCursor(turn domain.ConversationTurn) string {
+	return turn.CreatedAt.UTC().Format(time.RFC3339Nano) + "|turn:" + string(turn.ID)
 }
 
 func parseConversationTurnCursor(cursor string) (time.Time, string, bool) {
@@ -198,12 +160,17 @@ func parseConversationTurnCursor(cursor string) (time.Time, string, bool) {
 	return parsed, parts[1], true
 }
 
-func turnBeforeCursor(turn conversationTurn, beforeTime time.Time, beforeID string) bool {
-	if turn.createdAt.Before(beforeTime) {
+func turnBeforeCursor(turn domain.ConversationTurn, beforeTime time.Time, beforeID string) bool {
+	id := "turn:" + string(turn.ID)
+	if turn.CreatedAt.Before(beforeTime) {
 		return true
 	}
-	if turn.createdAt.After(beforeTime) {
+	if turn.CreatedAt.After(beforeTime) {
 		return false
 	}
-	return turn.id < beforeID
+	return id < beforeID
+}
+
+func isTerminalRunStatus(status domain.RunStatus) bool {
+	return status == domain.RunCompleted || status == domain.RunCancelled || status == domain.RunFailed
 }

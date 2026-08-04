@@ -114,6 +114,23 @@
   color: #74624a;
   font-size: 13px;
 }
+
+.pixel-office-chat-panel .notice-group-card {
+  border: 2px solid #7a7468;
+  border-radius: 3px;
+  background: #f5eddc;
+  box-shadow: 3px 3px 0 rgb(92 65 36 / 42%);
+}
+
+.pixel-office-chat-panel .notice-group-card > summary {
+  min-height: 40px;
+  padding: 7px 12px;
+}
+
+.pixel-office-chat-panel .notice-group-list,
+.pixel-office-chat-panel .notice-group-list article + article {
+  border-color: #c9bda8;
+}
 .system-notice-content {
   gap: 2px;
 }

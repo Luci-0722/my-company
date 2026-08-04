@@ -14,7 +14,6 @@ import (
 	"nocode_go/internal/application/teamcreation"
 	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
-	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
 )
@@ -72,7 +71,7 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 	case r.Method == http.MethodGet && len(parts) == 1:
 		s.handleCompatGetConversation(w, r, conversationID)
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "events":
-		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		s.streamConversationEvents(w, r, conversationID, after)
 	case r.Method == http.MethodDelete && len(parts) == 1:
 		s.handleCompatDeleteConversation(w, r, conversationID)
@@ -107,49 +106,16 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	if turnLimit := parseTurnLimit(r); turnLimit > 0 {
-		page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
-			Limit:   turnLimit,
-			Before:  r.URL.Query().Get("before"),
-			AgentID: strings.TrimSpace(r.URL.Query().Get("agentId")),
-		})
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
-		return
-	}
-	messages, err := s.store.ListMessages(r.Context(), conversationID)
+	page, err := s.store.ListConversationTurnPage(r.Context(), conversationID, store.ConversationTurnPageOptions{
+		Limit:   parseTurnLimit(r),
+		Before:  r.URL.Query().Get("before"),
+		AgentID: strings.TrimSpace(r.URL.Query().Get("agentId")),
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	sort.Slice(runs, func(i, j int) bool {
-		return runs[i].CreatedAt.Before(runs[j].CreatedAt)
-	})
-	messagePayloads := make([]map[string]any, 0, len(messages))
-	for _, message := range messages {
-		if message.Role == domain.RoleTool {
-			continue
-		}
-		messagePayloads = append(messagePayloads, messagePayload(message))
-	}
-	runPayloads := make([]map[string]any, 0, len(runs))
-	for _, run := range runs {
-		events, _ := s.store.ListRunEvents(r.Context(), run.ID)
-		runPayloads = append(runPayloads, runSnapshotPayload(run, events))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"conversation": conversationPayload(conversation),
-		"messages":     messagePayloads,
-		"runs":         runPayloads,
-	})
+	writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
 }
 
 func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
@@ -361,7 +327,12 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 	if err := autoUpdateConversationTitle(r.Context(), s.store, conversation, req.Content); err != nil {
 		// 标题自动更新非关键路径，失败仅日志，不阻断响应
 	}
-	response := map[string]any{"message": messagePayload(result.Message)}
+	response := map[string]any{
+		"message": messagePayload(result.Message),
+		"turn": map[string]any{
+			"id": result.TurnID, "conversationId": conversationID, "agentId": agentID, "status": string(domain.RunQueued),
+		},
+	}
 	if result.RunID != "" {
 		response["run"] = map[string]any{
 			"id":             result.RunID,
@@ -402,19 +373,12 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
 		}
 	}
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversationID,
-		AgentID:        agentID,
-		Role:           domain.RoleUser,
-		Content:        content,
-		CreatedAt:      time.Now().UTC(),
-	}
-	if err := s.inbox.Add(r.Context(), message); err != nil {
+	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, content, req.ReasoningEffort, req.ToolPermissionMode)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(message)})
+	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(result.Message), "turnId": result.TurnID, "runId": result.RunID})
 }
 
 func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
@@ -432,7 +396,6 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		conversation.ReasoningEffort = req.ReasoningEffort
 	}
 	_ = s.store.UpdateConversation(r.Context(), conversation)
-	runID := domain.NewID("run")
 	agentID := req.AgentID
 	if agentID == "" {
 		agentID = domain.ID(conversationDefaultAgentID(conversation))
@@ -441,20 +404,26 @@ func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, c
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
-	input := runtime.RunInput{
-		RunID:              runID,
-		ConversationID:     conversationID,
-		AgentID:            agentID,
-		MessageID:          req.MessageID,
-		ReasoningEffort:    req.ReasoningEffort,
-		ToolPermissionMode: req.ToolPermissionMode,
+	if req.MessageID == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("message_id is required"))
+		return
 	}
-	s.StartTrackedRun(runID, input)
+	turnID, err := s.turnIDForMessage(r.Context(), conversationID, req.MessageID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	run, err := s.startOrGetTurnRun(r.Context(), turnID, req.ReasoningEffort, req.ToolPermissionMode)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
-		"id":             runID,
+		"id":             run.ID,
 		"conversationId": conversationID,
 		"agentId":        agentID,
-		"status":         string(domain.RunQueued),
+		"turnId":         turnID,
+		"status":         string(run.Status),
 	}})
 }
 
@@ -481,18 +450,47 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
+	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	for _, existing := range runs {
+		if existing.AgentID != agentID {
+			continue
+		}
+		switch existing.Status {
+		case domain.RunQueued, domain.RunRunning, domain.RunWaitingPermission, domain.RunCancelling:
+			writeError(w, http.StatusConflict, fmt.Errorf("该员工正在工作，请稍后再试"))
+			return
+		}
+	}
 	runID := domain.NewID("run")
+	now := time.Now().UTC()
+	trigger := domain.Message{ID: domain.NewID("msg"), ConversationID: conversationID, AgentID: agentID, Role: domain.RoleSystem, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 用户启动了会话自审。"}}, ContextOnly: true, CreatedAt: now}
+	turn := domain.ConversationTurn{
+		ID: domain.NewID("turn"), ConversationID: conversationID, AgentID: agentID, TriggerMessageID: trigger.ID,
+		Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSystemAction, Channel: "self_review", SourceMessageID: trigger.ID},
+		Status: domain.RunRunning, ReasoningEffort: req.ReasoningEffort, CreatedAt: now, StartedAt: now,
+	}
+	if err := s.store.CreateConversationTurnWithMessage(r.Context(), turn, trigger); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	input := selfreview.Input{
-		RunID:           runID,
-		ConversationID:  conversationID,
-		AgentID:         agentID,
-		ReasoningEffort: req.ReasoningEffort,
-		Prompt:          req.Prompt,
+		RunID:            runID,
+		TurnID:           turn.ID,
+		TriggerMessageID: trigger.ID,
+		ConversationID:   conversationID,
+		AgentID:          agentID,
+		ReasoningEffort:  req.ReasoningEffort,
+		Prompt:           req.Prompt,
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	s.setRunCancel(runID, cancel)
 	go func() {
 		defer s.clearRunCancel(runID)
+		defer s.gateway.WakeNextTurn(conversationID, agentID)
 		_, _ = selfreview.Run(runCtx, s.runtime, input)
 	}()
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
@@ -542,12 +540,24 @@ func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *
 			return
 		}
 	}
+	now := time.Now().UTC()
+	trigger := domain.Message{ID: domain.NewID("msg"), ConversationID: conversationID, AgentID: agentID, Role: domain.RoleSystem, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 用户启动了手动上下文压缩。"}}, ContextOnly: true, CreatedAt: now}
+	turn := domain.ConversationTurn{
+		ID: domain.NewID("turn"), ConversationID: conversationID, AgentID: agentID, TriggerMessageID: trigger.ID,
+		Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSystemAction, Channel: "context_compression", SourceMessageID: trigger.ID},
+		Status: domain.RunRunning, ReasoningEffort: req.ReasoningEffort, CreatedAt: now, StartedAt: now,
+	}
+	if err := s.store.CreateConversationTurnWithMessage(r.Context(), turn, trigger); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	run := domain.Run{
 		ID:             domain.NewID("run"),
 		ConversationID: conversationID,
 		AgentID:        agentID,
+		TurnID:         turn.ID,
 		Status:         domain.RunQueued,
-		CreatedAt:      time.Now().UTC(),
+		CreatedAt:      now,
 	}
 	if err := s.store.CreateRun(r.Context(), run); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -557,6 +567,7 @@ func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *
 	s.setRunCancel(run.ID, cancel)
 	go func() {
 		defer s.clearRunCancel(run.ID)
+		defer s.gateway.WakeNextTurn(conversationID, agentID)
 		_, _ = s.runtime.CompressAgentContext(runCtx, run, req.ReasoningEffort)
 	}()
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{

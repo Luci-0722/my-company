@@ -28,6 +28,9 @@ func (r *Runtime) CompressAgentContext(ctx context.Context, run domain.Run, reas
 	if err := r.Store.UpdateRun(ctx, run); err != nil {
 		return ContextCompressionResult{}, err
 	}
+	if err := r.syncTurnState(ctx, run); err != nil {
+		return ContextCompressionResult{}, err
+	}
 	if err := r.publish(ctx, domain.EventRunStarted, run.ID, map[string]any{"agentId": run.AgentID}); err != nil {
 		return ContextCompressionResult{}, r.finishContextCompressionRun(ctx, run, ContextCompressionResult{}, err)
 	}
@@ -129,6 +132,9 @@ func (r *Runtime) finishContextCompressionRun(ctx context.Context, run domain.Ru
 		if err := r.Store.UpdateRun(terminalCtx, run); err != nil {
 			return err
 		}
+		if err := r.syncTurnState(terminalCtx, run); err != nil {
+			return err
+		}
 		if err := r.publish(terminalCtx, eventType, run.ID, map[string]any{
 			"agentId": run.AgentID,
 			"error":   run.Error,
@@ -145,6 +151,9 @@ func (r *Runtime) finishContextCompressionRun(ctx context.Context, run domain.Ru
 	run.Status = domain.RunCompleted
 	run.FinishedAt = now
 	if err := r.Store.UpdateRun(terminalCtx, run); err != nil {
+		return err
+	}
+	if err := r.syncTurnState(terminalCtx, run); err != nil {
 		return err
 	}
 	return r.publish(terminalCtx, domain.EventRunCompleted, run.ID, payload)

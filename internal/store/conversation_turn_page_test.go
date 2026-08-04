@@ -2,350 +2,194 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"sort"
 	"testing"
 	"time"
 
 	"nocode_go/internal/domain"
 )
 
-type conversationTurnPageStore interface {
-	Store
-	Close() error
-}
-
-func TestMemoryStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
+func TestConversationItemsKeepGlobalInterleavingAcrossTurns(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemoryStore()
-	seedConversationTurnPage(t, ctx, st)
-
-	assertRecentConversationTurnPage(t, ctx, st)
-	assertPreviousConversationTurnPage(t, ctx, st)
-}
-
-func TestSQLiteStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
-	ctx := context.Background()
-	st, err := NewSQLiteStoreWithConfig(t.TempDir()+"/state.db", t.TempDir()+"/config.yaml")
-	if err != nil {
-		t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+	base := time.Date(2026, 8, 4, 11, 39, 0, 0, time.Local)
+	conversation := domain.Conversation{ID: "conv-interleaved", Title: "交错恢复", CreatedAt: base, UpdatedAt: base}
+	if err := st.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
 	}
-	defer st.Close()
-	seedConversationTurnPage(t, ctx, st)
-
-	assertRecentConversationTurnPage(t, ctx, st)
-	assertPreviousConversationTurnPage(t, ctx, st)
-}
-
-func TestJSONFileStoreListConversationTurnPageKeepsWholeTurns(t *testing.T) {
-	ctx := context.Background()
-	st, err := NewJSONFileStore(t.TempDir())
-	if err != nil {
-		t.Fatalf("NewJSONFileStore() error = %v", err)
+	rootMessage := domain.Message{ID: "msg-root", ConversationID: conversation.ID, AgentID: "agent-main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "开始处理"}}, CreatedAt: base}
+	rootTurn := domain.ConversationTurn{ID: "turn-root", ConversationID: conversation.ID, AgentID: "agent-main", Status: domain.RunRunning, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: rootMessage.ID}, CreatedAt: base}
+	if err := st.CreateConversationTurnWithMessage(ctx, rootTurn, rootMessage); err != nil {
+		t.Fatal(err)
 	}
-	seedConversationTurnPage(t, ctx, st)
-
-	assertRecentConversationTurnPage(t, ctx, st)
-	assertPreviousConversationTurnPage(t, ctx, st)
-}
-
-func TestSelectConversationTurnPageFiltersTurnsByAgent(t *testing.T) {
-	base := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
-	messages := []domain.Message{
-		{ID: "msg-a-1", AgentID: "agent-a", Role: domain.RoleUser, CreatedAt: base.Add(time.Minute)},
-		{ID: "msg-a-reply-1", AgentID: "agent-a", Role: domain.RoleAssistant, RunID: "run-a-1", CreatedAt: base.Add(2 * time.Minute)},
-		{ID: "msg-b-1", AgentID: "agent-b", Role: domain.RoleUser, CreatedAt: base.Add(3 * time.Minute)},
-		{ID: "msg-b-reply-1", AgentID: "agent-b", Role: domain.RoleAssistant, RunID: "run-b-1", CreatedAt: base.Add(4 * time.Minute)},
-		{ID: "msg-a-2", AgentID: "agent-a", Role: domain.RoleUser, CreatedAt: base.Add(5 * time.Minute)},
-		{ID: "msg-a-reply-2", AgentID: "agent-a", Role: domain.RoleAssistant, RunID: "run-a-2", CreatedAt: base.Add(6 * time.Minute)},
-		{ID: "msg-a-shared", AgentID: "group", Role: domain.RoleUser, CreatedAt: base.Add(7 * time.Minute)},
-		{ID: "msg-b-shared-reply", AgentID: "agent-b", Role: domain.RoleAssistant, RunID: "run-b-shared", CreatedAt: base.Add(8 * time.Minute)},
+	if err := st.CreateRun(ctx, domain.Run{ID: "run-root", ConversationID: conversation.ID, AgentID: "agent-main", TurnID: rootTurn.ID, Status: domain.RunRunning, CreatedAt: base}); err != nil {
+		t.Fatal(err)
 	}
-	runs := []domain.Run{
-		{ID: "run-a-1", AgentID: "agent-a", UserMessageID: "msg-a-1", Status: domain.RunCompleted, CreatedAt: base.Add(90 * time.Second)},
-		{ID: "run-b-1", AgentID: "agent-b", UserMessageID: "msg-b-1", Status: domain.RunCompleted, CreatedAt: base.Add(210 * time.Second)},
-		{ID: "run-a-2", AgentID: "agent-a", UserMessageID: "msg-a-2", Status: domain.RunCompleted, CreatedAt: base.Add(330 * time.Second)},
-		{ID: "run-b-shared", AgentID: "agent-b", UserMessageID: "msg-a-shared", Status: domain.RunCompleted, CreatedAt: base.Add(450 * time.Second)},
-	}
-
-	recent := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, AgentID: "agent-a"})
-	assertMessageIDs(t, recent.messages, []domain.ID{"msg-a-2", "msg-a-reply-2"})
-	assertRunIDs(t, recent.runs, []domain.ID{"run-a-2"})
-	if !recent.pageInfo.HasMoreBefore {
-		t.Fatalf("agent-a recent page should expose earlier agent-a turns: %#v", recent.pageInfo)
-	}
-
-	previous := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, Before: recent.pageInfo.OldestCursor, AgentID: "agent-a"})
-	assertMessageIDs(t, previous.messages, []domain.ID{"msg-a-1", "msg-a-reply-1"})
-	assertRunIDs(t, previous.runs, []domain.ID{"run-a-1"})
-	if previous.pageInfo.HasMoreBefore {
-		t.Fatalf("agent-a previous page should be the oldest agent-a turn: %#v", previous.pageInfo)
-	}
-
-	shared := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, AgentID: "agent-b"})
-	assertMessageIDs(t, shared.messages, []domain.ID{"msg-a-shared", "msg-b-shared-reply"})
-	assertRunIDs(t, shared.runs, []domain.ID{"run-b-shared"})
-	assertRunUserMessagesIncluded(t, shared.messages, shared.runs)
-	if !shared.pageInfo.HasMoreBefore {
-		t.Fatalf("agent-b shared run should retain earlier agent-b turns: %#v", shared.pageInfo)
-	}
-}
-
-func TestSelectConversationTurnPageCountsOnlyUserMessagesAsTurns(t *testing.T) {
-	base := time.Date(2026, 8, 4, 9, 0, 0, 0, time.UTC)
-	messages := []domain.Message{
-		{ID: "msg-user-1", AgentID: "agent-main", Role: domain.RoleUser, CreatedAt: base},
-	}
-	for index := 0; index < 25; index++ {
-		role := domain.RoleTool
-		if index%2 == 0 {
-			role = domain.RoleAssistant
+	for index, minute := range []int{1, 2} {
+		message := domain.Message{
+			ID: domain.ID(fmt.Sprintf("msg-notice-%d", index+1)), ConversationID: conversation.ID, AgentID: "agent-main", Role: domain.RoleUser,
+			Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "模型上下文"}}, Notice: &domain.ConversationNotice{Channel: "group", SenderName: fmt.Sprintf("员工%d", index+1), Title: "在群聊发来一条消息", Summary: "进展同步"}, CreatedAt: base.Add(time.Duration(minute) * time.Minute),
 		}
-		messages = append(messages, domain.Message{
-			ID:        domain.ID("msg-generated-" + string(rune('a'+index))),
-			AgentID:   "agent-main",
-			Role:      role,
-			RunID:     "run-1",
-			CreatedAt: base.Add(time.Duration(index+1) * time.Second),
+		turn := domain.ConversationTurn{ID: domain.ID(fmt.Sprintf("turn-notice-%d", index+1)), ConversationID: conversation.ID, AgentID: "agent-main", Status: domain.RunQueued, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceAgent, Channel: "group", SourceMessageID: message.ID}, CreatedAt: message.CreatedAt}
+		if err := st.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.AddMessage(ctx, domain.Message{ID: "msg-reply", ConversationID: conversation.ID, AgentID: "agent-main", Role: domain.RoleAssistant, TurnID: rootTurn.ID, RunID: "run-root", Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "11:44 回复"}}, CreatedAt: base.Add(5 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.ListConversationTurnPage(ctx, conversation.ID, ConversationTurnPageOptions{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]domain.ConversationItem, 0)
+	for _, snapshot := range page.Turns {
+		items = append(items, snapshot.Items...)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Sequence < items[j].Sequence })
+	if len(items) != 4 || items[0].Message == nil || items[0].Message.ID != "msg-root" || items[1].Notice == nil || items[1].Notice.SenderName != "员工1" || items[2].Notice == nil || items[2].Notice.SenderName != "员工2" || items[3].Message == nil || items[3].Message.ID != "msg-reply" {
+		t.Fatalf("interleaved items = %#v", items)
+	}
+}
+
+func TestConversationTurnPageUsesExplicitTurnsAndMergesActiveTurns(t *testing.T) {
+	tests := []struct {
+		name string
+		open func(*testing.T) Store
+	}{
+		{name: "memory", open: func(*testing.T) Store { return NewMemoryStore() }},
+		{name: "json", open: func(t *testing.T) Store {
+			st, err := NewJSONFileStore(t.TempDir())
+			if err != nil {
+				t.Fatalf("NewJSONFileStore() error = %v", err)
+			}
+			return st
+		}},
+		{name: "sqlite", open: func(t *testing.T) Store {
+			st, err := NewSQLiteStoreWithConfig(t.TempDir()+"/state.db", t.TempDir()+"/config.yaml")
+			if err != nil {
+				t.Fatalf("NewSQLiteStoreWithConfig() error = %v", err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			return st
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			st := test.open(t)
+			seedExplicitTurnPage(t, ctx, st)
+
+			page, err := st.ListConversationTurnPage(ctx, "conv-turn-page", ConversationTurnPageOptions{Limit: 2})
+			if err != nil {
+				t.Fatalf("ListConversationTurnPage() error = %v", err)
+			}
+			if got := snapshotTurnIDs(page.Turns); fmt.Sprint(got) != "[turn-1 turn-4 turn-plan]" {
+				t.Fatalf("turns = %v, want active turn plus latest two turns", got)
+			}
+			if !page.PageInfo.HasMoreBefore || page.PageInfo.TurnLimit != 2 || page.EventCursor == 0 {
+				t.Fatalf("page info = %#v, cursor = %d", page.PageInfo, page.EventCursor)
+			}
+			for _, snapshot := range page.Turns {
+				for _, run := range snapshot.Runs {
+					if run.TurnID != snapshot.Turn.ID {
+						t.Fatalf("run %s references turn %s, nested under %s", run.ID, run.TurnID, snapshot.Turn.ID)
+					}
+				}
+			}
+			if len(page.Turns[0].Items) != 62 {
+				t.Fatalf("first turn item count = %d, want trigger + 60 assistant messages + event", len(page.Turns[0].Items))
+			}
+
+			filtered, err := st.ListConversationTurnPage(ctx, "conv-turn-page", ConversationTurnPageOptions{Limit: 1, AgentID: "agent-plan"})
+			if err != nil {
+				t.Fatalf("ListConversationTurnPage(agent) error = %v", err)
+			}
+			if got := snapshotTurnIDs(filtered.Turns); fmt.Sprint(got) != "[turn-plan]" {
+				t.Fatalf("filtered turns = %v", got)
+			}
+
+			lateMessage := domain.Message{ID: "msg-after-snapshot", ConversationID: "conv-turn-page", AgentID: "agent-main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "快照后的消息"}}, CreatedAt: time.Now().UTC()}
+			lateTurn := domain.ConversationTurn{ID: "turn-after-snapshot", ConversationID: "conv-turn-page", AgentID: "agent-main", Status: domain.RunQueued, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: lateMessage.ID}, CreatedAt: lateMessage.CreatedAt}
+			if err := st.CreateConversationTurnWithMessage(ctx, lateTurn, lateMessage); err != nil {
+				t.Fatalf("CreateConversationTurnWithMessage(late) error = %v", err)
+			}
+			replay, err := st.ListConversationEventsAfter(ctx, "conv-turn-page", page.EventCursor)
+			if err != nil {
+				t.Fatalf("ListConversationEventsAfter() error = %v", err)
+			}
+			if len(replay) != 1 || replay[0].Type != domain.EventMessageAdded {
+				t.Fatalf("cursor replay = %#v", replay)
+			}
+			payload, ok := replay[0].Payload.(map[string]any)
+			message, messageOK := payload["message"].(domain.Message)
+			if !ok || !messageOK || message.ID != lateMessage.ID {
+				t.Fatalf("replayed message = %#v", replay[0].Payload)
+			}
 		})
 	}
-	messages = append(messages,
-		domain.Message{ID: "msg-system-1", AgentID: "agent-main", Role: domain.RoleSystem, RunID: "run-1", CreatedAt: base.Add(30 * time.Second)},
-		domain.Message{ID: "msg-user-2", AgentID: "agent-main", Role: domain.RoleUser, CreatedAt: base.Add(time.Minute)},
-		domain.Message{ID: "msg-assistant-2", AgentID: "agent-main", Role: domain.RoleAssistant, RunID: "run-2", CreatedAt: base.Add(70 * time.Second)},
-	)
-	runs := []domain.Run{
-		{ID: "run-1", AgentID: "agent-main", UserMessageID: "msg-user-1", Status: domain.RunCompleted, CreatedAt: base.Add(time.Second)},
-		{ID: "run-2", AgentID: "agent-main", UserMessageID: "msg-user-2", Status: domain.RunCompleted, CreatedAt: base.Add(65 * time.Second)},
-		{ID: "run-without-user-message", AgentID: "agent-main", UserMessageID: "msg-missing", Status: domain.RunRunning, CreatedAt: base.Add(80 * time.Second)},
-	}
-
-	recent := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1})
-	assertMessageIDs(t, recent.messages, []domain.ID{"msg-user-2", "msg-assistant-2"})
-	assertRunIDs(t, recent.runs, []domain.ID{"run-2"})
-	assertRunUserMessagesIncluded(t, recent.messages, recent.runs)
-	if !recent.pageInfo.HasMoreBefore {
-		t.Fatalf("recent page should expose the earlier user message: %#v", recent.pageInfo)
-	}
-
-	previous := selectConversationTurnPage(messages, runs, ConversationTurnPageOptions{Limit: 1, Before: recent.pageInfo.OldestCursor})
-	if len(previous.messages) != 15 {
-		t.Fatalf("previous page should return one user turn and its 13 assistant/system messages, got %d messages", len(previous.messages))
-	}
-	if previous.messages[0].ID != "msg-user-1" || previous.messages[len(previous.messages)-1].ID != "msg-system-1" {
-		t.Fatalf("previous messages = %v", messageIDs(previous.messages))
-	}
-	assertRunIDs(t, previous.runs, []domain.ID{"run-1"})
-	assertRunUserMessagesIncluded(t, previous.messages, previous.runs)
-	if previous.pageInfo.HasMoreBefore {
-		t.Fatalf("previous page should contain the oldest user turn: %#v", previous.pageInfo)
-	}
 }
 
-func seedConversationTurnPage(t *testing.T, ctx context.Context, st Store) {
+func seedExplicitTurnPage(t *testing.T, ctx context.Context, st Store) {
 	t.Helper()
-	base := time.Date(2026, 6, 19, 8, 0, 0, 0, time.UTC)
-	conversation := domain.Conversation{
-		ID:            "conv-turn-page",
-		Title:         "轮次分页",
-		WorkspacePath: t.TempDir(),
-		CreatedAt:     base,
-		UpdatedAt:     base,
-	}
+	base := time.Date(2026, 8, 4, 8, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-turn-page", Title: "轮次分页", WorkspacePath: t.TempDir(), CreatedAt: base, UpdatedAt: base}
 	if err := st.CreateConversation(ctx, conversation); err != nil {
 		t.Fatalf("CreateConversation() error = %v", err)
 	}
 	for index := 1; index <= 4; index++ {
+		turnID := domain.ID(fmt.Sprintf("turn-%d", index))
+		messageID := domain.ID(fmt.Sprintf("msg-%d", index))
+		status := domain.RunCompleted
+		if index == 1 {
+			status = domain.RunRunning
+		}
+		turn := domain.ConversationTurn{
+			ID: turnID, ConversationID: conversation.ID, AgentID: "agent-main", Status: status,
+			Source:    domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: messageID},
+			CreatedAt: base.Add(time.Duration(index) * time.Minute),
+		}
 		message := domain.Message{
-			ID:             domain.ID("msg-user-" + string(rune('0'+index))),
-			ConversationID: conversation.ID,
-			AgentID:        "agent-main",
-			Role:           domain.RoleUser,
-			Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "第" + string(rune('0'+index)) + "轮"}},
-			CreatedAt:      base.Add(time.Duration(index) * time.Minute),
+			ID: messageID, ConversationID: conversation.ID, AgentID: "agent-main", Role: domain.RoleUser,
+			Content: []domain.ContentBlock{{Type: domain.ContentText, Text: fmt.Sprintf("第%d轮", index)}}, CreatedAt: turn.CreatedAt,
 		}
-		if err := st.AddMessage(ctx, message); err != nil {
-			t.Fatalf("AddMessage(%s) error = %v", message.ID, err)
+		if err := st.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+			t.Fatalf("CreateConversationTurnWithMessage(%s) error = %v", turnID, err)
 		}
-		run := domain.Run{
-			ID:             domain.ID("run-" + string(rune('0'+index))),
-			ConversationID: conversation.ID,
-			AgentID:        "agent-main",
-			UserMessageID:  message.ID,
-			Status:         domain.RunCompleted,
-			CreatedAt:      message.CreatedAt.Add(10 * time.Second),
-		}
+		run := domain.Run{ID: domain.ID(fmt.Sprintf("run-%d", index)), ConversationID: conversation.ID, AgentID: "agent-main", TurnID: turnID, Status: status, CreatedAt: turn.CreatedAt.Add(time.Second)}
 		if err := st.CreateRun(ctx, run); err != nil {
 			t.Fatalf("CreateRun(%s) error = %v", run.ID, err)
 		}
-		event := domain.Event{
-			ID:             domain.ID("event-" + string(rune('0'+index))),
-			RunID:          run.ID,
-			ConversationID: conversation.ID,
-			Type:           domain.EventRunCompleted,
-			CreatedAt:      run.CreatedAt.Add(10 * time.Second),
+		messageCount := 1
+		if index == 1 {
+			messageCount = 60
 		}
-		if err := st.AppendEvent(ctx, event); err != nil {
-			t.Fatalf("AppendEvent(%s) error = %v", event.ID, err)
+		for itemIndex := 0; itemIndex < messageCount; itemIndex++ {
+			assistant := domain.Message{
+				ID: domain.ID(fmt.Sprintf("assistant-%d-%d", index, itemIndex)), ConversationID: conversation.ID,
+				AgentID: "agent-main", Role: domain.RoleAssistant, TurnID: turnID, RunID: run.ID,
+				Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "回复"}}, CreatedAt: run.CreatedAt.Add(time.Duration(itemIndex+1) * time.Second),
+			}
+			if err := st.AddMessage(ctx, assistant); err != nil {
+				t.Fatalf("AddMessage(%s) error = %v", assistant.ID, err)
+			}
 		}
-		assistant := domain.Message{
-			ID:             domain.ID("msg-assistant-" + string(rune('0'+index))),
-			ConversationID: conversation.ID,
-			AgentID:        "agent-main",
-			Role:           domain.RoleAssistant,
-			RunID:          run.ID,
-			Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: "第" + string(rune('0'+index)) + "轮回复"}},
-			CreatedAt:      event.CreatedAt.Add(10 * time.Second),
-		}
-		if err := st.AddMessage(ctx, assistant); err != nil {
-			t.Fatalf("AddMessage(%s) error = %v", assistant.ID, err)
+		if err := st.AppendEvent(ctx, domain.Event{ID: domain.ID(fmt.Sprintf("event-%d", index)), RunID: run.ID, ConversationID: conversation.ID, Type: domain.EventRunCompleted, CreatedAt: run.CreatedAt.Add(90 * time.Second)}); err != nil {
+			t.Fatalf("AppendEvent(%s) error = %v", run.ID, err)
 		}
 	}
-	secondAgentRun := domain.Run{
-		ID:             "run-4b",
-		ConversationID: conversation.ID,
-		AgentID:        "agent-plan",
-		UserMessageID:  "msg-user-4",
-		Status:         domain.RunCompleted,
-		CreatedAt:      base.Add(4*time.Minute + 20*time.Second),
-	}
-	if err := st.CreateRun(ctx, secondAgentRun); err != nil {
-		t.Fatalf("CreateRun(%s) error = %v", secondAgentRun.ID, err)
-	}
-	if err := st.AppendEvent(ctx, domain.Event{ID: "event-4b", RunID: secondAgentRun.ID, ConversationID: conversation.ID, Type: domain.EventRunCompleted, CreatedAt: secondAgentRun.CreatedAt.Add(10 * time.Second)}); err != nil {
-		t.Fatalf("AppendEvent(event-4b) error = %v", err)
-	}
-	unattached := domain.Run{
-		ID:             "run-unattached",
-		ConversationID: conversation.ID,
-		AgentID:        "agent-main",
-		Status:         domain.RunCompleted,
-		CreatedAt:      base.Add(5 * time.Minute),
-	}
-	if err := st.CreateRun(ctx, unattached); err != nil {
-		t.Fatalf("CreateRun(%s) error = %v", unattached.ID, err)
-	}
-	if err := st.AppendEvent(ctx, domain.Event{ID: "event-unattached", RunID: unattached.ID, ConversationID: conversation.ID, Type: domain.EventRunCompleted, CreatedAt: unattached.CreatedAt.Add(10 * time.Second)}); err != nil {
-		t.Fatalf("AppendEvent(event-unattached) error = %v", err)
-	}
-	oldRunning := domain.Run{
-		ID:             "run-old-running",
-		ConversationID: conversation.ID,
-		AgentID:        "agent-main",
-		UserMessageID:  "msg-user-1",
-		Status:         domain.RunRunning,
-		CreatedAt:      base.Add(90 * time.Second),
-	}
-	if err := st.CreateRun(ctx, oldRunning); err != nil {
-		t.Fatalf("CreateRun(%s) error = %v", oldRunning.ID, err)
-	}
-	if err := st.AppendEvent(ctx, domain.Event{ID: "event-old-running", RunID: oldRunning.ID, ConversationID: conversation.ID, Type: domain.EventRunStarted, CreatedAt: oldRunning.CreatedAt.Add(time.Second)}); err != nil {
-		t.Fatalf("AppendEvent(event-old-running) error = %v", err)
+	planMessage := domain.Message{ID: "msg-plan", ConversationID: conversation.ID, AgentID: "agent-plan", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "规划"}}, CreatedAt: base.Add(5 * time.Minute)}
+	planTurn := domain.ConversationTurn{ID: "turn-plan", ConversationID: conversation.ID, AgentID: "agent-plan", Status: domain.RunCompleted, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceAgent, Channel: "direct", SourceMessageID: planMessage.ID}, CreatedAt: planMessage.CreatedAt}
+	if err := st.CreateConversationTurnWithMessage(ctx, planTurn, planMessage); err != nil {
+		t.Fatalf("CreateConversationTurnWithMessage(plan) error = %v", err)
 	}
 }
 
-func assertRecentConversationTurnPage(t *testing.T, ctx context.Context, st Store) {
-	t.Helper()
-	page, err := st.ListConversationTurnPage(ctx, "conv-turn-page", ConversationTurnPageOptions{Limit: 2})
-	if err != nil {
-		t.Fatalf("ListConversationTurnPage() error = %v", err)
-	}
-	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-1", "msg-assistant-1", "msg-user-3", "msg-assistant-3", "msg-user-4", "msg-assistant-4"})
-	assertRunIDs(t, page.Runs, []domain.ID{"run-1", "run-old-running", "run-3", "run-4", "run-4b"})
-	assertRunEventIDs(t, page.RunEvents, map[domain.ID][]domain.ID{
-		"run-1":           {"event-1"},
-		"run-3":           {"event-3"},
-		"run-4":           {"event-4"},
-		"run-4b":          {"event-4b"},
-		"run-old-running": {"event-old-running"},
-	})
-	assertRunUserMessagesIncluded(t, page.Messages, page.Runs)
-	if !page.PageInfo.HasMoreBefore || page.PageInfo.OldestCursor == "" || page.PageInfo.TurnLimit != 2 {
-		t.Fatalf("page info = %#v", page.PageInfo)
-	}
-}
-
-func assertPreviousConversationTurnPage(t *testing.T, ctx context.Context, st Store) {
-	t.Helper()
-	recent, err := st.ListConversationTurnPage(ctx, "conv-turn-page", ConversationTurnPageOptions{Limit: 2})
-	if err != nil {
-		t.Fatalf("recent ListConversationTurnPage() error = %v", err)
-	}
-	page, err := st.ListConversationTurnPage(ctx, "conv-turn-page", ConversationTurnPageOptions{Limit: 2, Before: recent.PageInfo.OldestCursor})
-	if err != nil {
-		t.Fatalf("previous ListConversationTurnPage() error = %v", err)
-	}
-	assertMessageIDs(t, page.Messages, []domain.ID{"msg-user-1", "msg-assistant-1", "msg-user-2", "msg-assistant-2"})
-	assertRunIDs(t, page.Runs, []domain.ID{"run-1", "run-old-running", "run-2"})
-	assertRunEventIDs(t, page.RunEvents, map[domain.ID][]domain.ID{
-		"run-1":           {"event-1"},
-		"run-2":           {"event-2"},
-		"run-old-running": {"event-old-running"},
-	})
-	assertRunUserMessagesIncluded(t, page.Messages, page.Runs)
-	if page.PageInfo.HasMoreBefore || page.PageInfo.OldestCursor == "" || page.PageInfo.NewestCursor == "" {
-		t.Fatalf("page info = %#v", page.PageInfo)
-	}
-}
-
-func assertMessageIDs(t *testing.T, messages []domain.Message, want []domain.ID) {
-	t.Helper()
-	assertIDs(t, messageIDs(messages), want)
-}
-
-func messageIDs(messages []domain.Message) []domain.ID {
-	ids := make([]domain.ID, 0, len(messages))
-	for _, message := range messages {
-		ids = append(ids, message.ID)
+func snapshotTurnIDs(snapshots []ConversationTurnSnapshot) []domain.ID {
+	ids := make([]domain.ID, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		ids = append(ids, snapshot.Turn.ID)
 	}
 	return ids
-}
-
-func assertRunUserMessagesIncluded(t *testing.T, messages []domain.Message, runs []domain.Run) {
-	t.Helper()
-	userMessageIDs := make(map[domain.ID]bool)
-	for _, message := range messages {
-		if message.Role == domain.RoleUser {
-			userMessageIDs[message.ID] = true
-		}
-	}
-	for _, run := range runs {
-		if !userMessageIDs[run.UserMessageID] {
-			t.Fatalf("run %s references missing user message %s", run.ID, run.UserMessageID)
-		}
-	}
-}
-
-func assertRunIDs(t *testing.T, runs []domain.Run, want []domain.ID) {
-	t.Helper()
-	got := make([]domain.ID, 0, len(runs))
-	for _, run := range runs {
-		got = append(got, run.ID)
-	}
-	assertIDs(t, got, want)
-}
-
-func assertRunEventIDs(t *testing.T, runEvents map[domain.ID][]domain.Event, want map[domain.ID][]domain.ID) {
-	t.Helper()
-	for runID, wantIDs := range want {
-		gotEvents, ok := runEvents[runID]
-		if !ok {
-			t.Fatalf("run %s does not expose events for page response", runID)
-		}
-		got := make([]domain.ID, 0, len(gotEvents))
-		for _, event := range gotEvents {
-			got = append(got, event.ID)
-		}
-		assertIDs(t, got, wantIDs)
-	}
-}
-
-func assertIDs(t *testing.T, got []domain.ID, want []domain.ID) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("ids = %v, want %v", got, want)
-	}
-	for index := range want {
-		if got[index] != want[index] {
-			t.Fatalf("ids = %v, want %v", got, want)
-		}
-	}
 }

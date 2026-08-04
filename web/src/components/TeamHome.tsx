@@ -126,6 +126,9 @@ function latestAgentTask(agent: ConversationAgent, items: TimelineItem[]) {
   if (matched.kind === 'context-compression') {
     return matched.status === 'running' ? '正在压缩上下文' : '上下文压缩完成';
   }
+  if (matched.kind === 'notice') {
+    return compactText(matched.summary?.trim() || matched.title);
+  }
   return compactText(matched.text);
 }
 

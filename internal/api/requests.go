@@ -14,8 +14,10 @@ type createMessageRequest struct {
 }
 
 type createPendingInputRequest struct {
-	AgentID string `json:"agent_id"`
-	Text    string `json:"text"`
+	AgentID            string `json:"agent_id"`
+	Text               string `json:"text"`
+	ReasoningEffort    string `json:"reasoning_effort"`
+	ToolPermissionMode string `json:"tool_permission_mode"`
 }
 
 type createRunRequest struct {
@@ -163,9 +165,11 @@ type compatCreateMessageRequest struct {
 }
 
 type compatCreatePendingInputRequest struct {
-	AgentID     string                  `json:"agent_id"`
-	Content     string                  `json:"content"`
-	Attachments []compatImageAttachment `json:"attachments"`
+	AgentID            string                  `json:"agent_id"`
+	Content            string                  `json:"content"`
+	Attachments        []compatImageAttachment `json:"attachments"`
+	ReasoningEffort    string                  `json:"reasoning_effort"`
+	ToolPermissionMode string                  `json:"tool_permission_mode"`
 }
 
 type markMessageNoticesReadRequest struct {

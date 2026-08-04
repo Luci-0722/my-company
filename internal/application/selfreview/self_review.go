@@ -14,11 +14,13 @@ import (
 
 // Input 标识一次会话自审使用的会话和运行设置。
 type Input struct {
-	RunID           domain.ID `json:"runId"`
-	ConversationID  domain.ID `json:"conversationId"`
-	AgentID         string    `json:"agentId"`
-	ReasoningEffort string    `json:"reasoningEffort"`
-	Prompt          string    `json:"prompt"`
+	RunID            domain.ID `json:"runId"`
+	TurnID           domain.ID `json:"turnId"`
+	TriggerMessageID domain.ID `json:"triggerMessageId"`
+	ConversationID   domain.ID `json:"conversationId"`
+	AgentID          string    `json:"agentId"`
+	ReasoningEffort  string    `json:"reasoningEffort"`
+	Prompt           string    `json:"prompt"`
 }
 
 // Run 从会话管理器拿到当前 agent，fork 后追加自审消息并运行 fork。
@@ -46,7 +48,7 @@ func Run(ctx context.Context, rt *runtime.Runtime, input Input) (domain.Run, err
 	reviewRuntime.Inbox = nil
 	reviewer.WithRunner(&reviewRuntime)
 	return reviewer.Run(ctx, agent.RunInput{
-		RunID: input.RunID,
+		RunID: input.RunID, TurnID: input.TurnID, TriggerMessageID: input.TriggerMessageID,
 	})
 }
 

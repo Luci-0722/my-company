@@ -80,9 +80,10 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 		ID:             domain.NewID("msg"),
 		ConversationID: exec.Conversation.ID,
 		AgentID:        participant.ID,
-		Role:           domain.RoleUser,
+		Role:           domain.RoleSystem,
 		Content:        textContent(fmt.Sprintf("<system message> 你已被 %q 招聘进入当前会话。招聘者: %s。你的姓名: %s。", exec.AgentConfig.Name, exec.AgentConfig.Name, participant.Name)),
 		RunID:          exec.RunID,
+		ContextOnly:    true,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
 		return domain.ToolResult{}, err

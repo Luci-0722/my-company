@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
@@ -97,27 +96,12 @@ func (s *Server) handleDesktopPetReply(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("请先在主界面生成董事长助理"))
 		return
 	}
-	message := domain.Message{
-		ID:             domain.NewID("msg"),
-		ConversationID: conversation.ID,
-		AgentID:        conversationDefaultAgentID(conversation),
-		Role:           domain.RoleUser,
-		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: text}},
-		CreatedAt:      time.Now().UTC(),
-	}
-	if err := s.store.AddMessage(r.Context(), message); err != nil {
+	result, err := s.gateway.DeliverUserMessage(r.Context(), conversation.ID, conversationDefaultAgentID(conversation), []domain.ContentBlock{{Type: domain.ContentText, Text: text}}, "", runtime.ToolPermissionFullAccess)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Errorf("发送给董事长助理失败"))
 		return
 	}
-	runID := domain.NewID("run")
-	s.StartTrackedRun(runID, runtime.RunInput{
-		RunID:              runID,
-		ConversationID:     conversation.ID,
-		AgentID:            domain.ID(message.AgentID),
-		MessageID:          message.ID,
-		ToolPermissionMode: runtime.ToolPermissionFullAccess,
-	})
-	writeJSON(w, http.StatusAccepted, map[string]any{"message": message, "runId": runID})
+	writeJSON(w, http.StatusAccepted, map[string]any{"message": result.Message, "turnId": result.TurnID, "runId": result.RunID})
 }
 
 func (s *Server) handleDesktopPetEvents(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,5 @@
-import { appendUniqueMessageItem, createComposerQueuedMessage, enqueueComposerMessage, itemsForAgent, markQueuedMessageSending, queuedMessagesReadyForFlush, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './App';
+import { createComposerQueuedMessage, enqueueComposerMessage, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './composerQueue';
+import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
 import type { Message, TimelineItem } from './types/events';
 
 const queued: Record<string, ComposerQueuedMessage[]> = {};
@@ -25,16 +26,6 @@ if (replayedMessage?.id !== queuedMessage.id || replayedMessage?.createdAt !== q
   throw new Error('重复计算入队状态时不能重新生成队列项身份');
 }
 
-const firstTerminalFlush = queuedMessagesReadyForFlush(afterEnqueue, 'conv-1', 'agent-1', new Set());
-if (firstTerminalFlush.length !== 1 || firstTerminalFlush[0]?.id !== queuedMessage.id) {
-  throw new Error('运行结束后应选中唯一待发送队列项');
-}
-
-const duplicateTerminalFlush = queuedMessagesReadyForFlush(afterEnqueue, 'conv-1', 'agent-1', new Set([queuedMessage.id]));
-if (duplicateTerminalFlush.length !== 0) {
-  throw new Error('队列项发送期间重复收到终止事件时不能再次发送');
-}
-
 const sending = markQueuedMessageSending(afterEnqueue, targetQueue[0].id);
 if (queuedMessagesForTarget(sending, 'conv-1', 'agent-1')[0]?.status !== 'sending') {
   throw new Error('点击立即发送后队列项应进入发送中状态');
@@ -53,9 +44,6 @@ const deliveredMessage: Message = {
 const withoutQueuedItem = removeQueuedMessage(sending, targetQueue[0].id);
 if (queuedMessagesForTarget(withoutQueuedItem, 'conv-1', 'agent-1').length !== 0) {
   throw new Error('立即发送成功后应移除对应队列项');
-}
-if (queuedMessagesReadyForFlush(withoutQueuedItem, 'conv-1', 'agent-1', new Set()).length !== 0) {
-  throw new Error('后续运行结束事件不能再次发送已经成功移除的队列项');
 }
 
 const timeline: TimelineItem[] = appendUniqueMessageItem([], deliveredMessage);

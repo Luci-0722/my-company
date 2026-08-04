@@ -58,21 +58,45 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 }
 
 func conversationTurnPagePayload(conversation domain.Conversation, page store.ConversationTurnPage) map[string]any {
-	messagePayloads := make([]map[string]any, 0, len(page.Messages))
-	for _, message := range page.Messages {
-		if message.Role == domain.RoleTool {
-			continue
+	turnPayloads := make([]map[string]any, 0, len(page.Turns))
+	for _, snapshot := range page.Turns {
+		eventsByRun := make(map[domain.ID][]domain.Event)
+		itemPayloads := make([]map[string]any, 0, len(snapshot.Items))
+		for _, item := range snapshot.Items {
+			payload := map[string]any{
+				"id": item.ID, "sequence": item.Sequence, "kind": item.Kind,
+				"turnId": item.TurnID, "runId": emptyIDAsNil(item.RunID), "agentId": item.AgentID, "createdAt": item.CreatedAt,
+			}
+			switch item.Kind {
+			case domain.ConversationItemMessage:
+				if item.Message != nil {
+					payload["message"] = messagePayload(*item.Message)
+				}
+			case domain.ConversationItemNotice:
+				payload["notice"] = item.Notice
+			case domain.ConversationItemEvent:
+				if item.Event != nil {
+					payload["event"] = agentEventPayload(*item.Event)
+					eventsByRun[item.Event.RunID] = append(eventsByRun[item.Event.RunID], *item.Event)
+				}
+			}
+			itemPayloads = append(itemPayloads, payload)
 		}
-		messagePayloads = append(messagePayloads, messagePayload(message))
-	}
-	runPayloads := make([]map[string]any, 0, len(page.Runs))
-	for _, run := range page.Runs {
-		runPayloads = append(runPayloads, runSnapshotPayload(run, page.RunEvents[run.ID]))
+		runPayloads := make([]map[string]any, 0, len(snapshot.Runs))
+		for _, run := range snapshot.Runs {
+			runPayloads = append(runPayloads, runSnapshotPayload(run, eventsByRun[run.ID]))
+		}
+		turnPayloads = append(turnPayloads, map[string]any{
+			"id": snapshot.Turn.ID, "conversationId": snapshot.Turn.ConversationID, "agentId": snapshot.Turn.AgentID,
+			"triggerMessageId": snapshot.Turn.TriggerMessageID, "source": snapshot.Turn.Source, "status": snapshot.Turn.Status,
+			"createdAt": snapshot.Turn.CreatedAt, "startedAt": snapshot.Turn.StartedAt, "finishedAt": snapshot.Turn.FinishedAt,
+			"error": snapshot.Turn.Error, "runs": runPayloads, "items": itemPayloads,
+		})
 	}
 	return map[string]any{
 		"conversation": conversationPayload(conversation),
-		"messages":     messagePayloads,
-		"runs":         runPayloads,
+		"turns":        turnPayloads,
+		"eventCursor":  page.EventCursor,
 		"pageInfo": map[string]any{
 			"oldestCursor":  page.PageInfo.OldestCursor,
 			"newestCursor":  page.PageInfo.NewestCursor,
@@ -93,6 +117,8 @@ func messagePayload(message domain.Message) map[string]any {
 		"attachments":      imageAttachments(message.Content),
 		"createdAt":        message.CreatedAt,
 		"runId":            emptyIDAsNil(message.RunID),
+		"turnId":           emptyIDAsNil(message.TurnID),
+		"notice":           message.Notice,
 	}
 }
 
@@ -105,7 +131,7 @@ func runSnapshotPayload(run domain.Run, events []domain.Event) map[string]any {
 		"id":             run.ID,
 		"conversationId": run.ConversationID,
 		"agentId":        run.AgentID,
-		"userMessageId":  run.UserMessageID,
+		"turnId":         run.TurnID,
 		"status":         run.Status,
 		"createdAt":      run.CreatedAt,
 		"events":         eventPayloads,

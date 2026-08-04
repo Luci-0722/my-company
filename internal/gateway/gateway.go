@@ -27,7 +27,7 @@ type Service struct {
 	// SocialGroupSender 把本机会话中的秘书回复发送到在线好友群。
 	SocialGroupSender func(ctx context.Context, groupID, secretaryID, content string) (string, error)
 
-	// deliveryReservationMu 保护所有用户消息投递的 run reservation 区段。
+	// deliveryReservationMu 串行化 Turn 创建与领取，避免并发提交绕过空闲检查。
 	deliveryReservationMu sync.Mutex
 }
 
@@ -39,9 +39,16 @@ func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secret
 	return s.SocialGroupSender(ctx, groupID, secretaryID, content)
 }
 
-// WakeAgentInbox 在 inbox 写入后唤醒空闲 Agent。
+// WakeAgentInbox 保留给上下文注入入口；inject_only 不创建轮次，也不主动唤醒。
 func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, toolPermissionMode string) {
-	s.scheduleIdleInboxWake(conversation, agentID, toolPermissionMode)
+	_ = conversation
+	_ = agentID
+	_ = toolPermissionMode
+}
+
+// DeliverExternalTrigger 把外部渠道消息作为独立轮次投递给目标 Agent。
+func (s *Service) DeliverExternalTrigger(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, source domain.ConversationTurnSource, toolPermissionMode string) (domain.ID, error) {
+	return s.deliverToAgentWithOptions(ctx, conversation, agentID, message, "", toolPermissionMode, deliveryOptions{source: source})
 }
 
 // MessageNoticeSink 接收消息投递产生的未读提醒。
@@ -55,6 +62,7 @@ type MessageNoticeSink interface {
 type UserMessageResult struct {
 	Message domain.Message
 	RunID   domain.ID
+	TurnID  domain.ID
 }
 
 // ErrAgentBusy 表示目标 Agent 正在运行，当前消息未被投递。
@@ -64,19 +72,7 @@ const groupMessageTargetName = "group"
 
 type deliveryOptions struct {
 	rejectActiveAgent bool
-}
-
-// messagePersistenceError 标记用户消息持久化失败，供 reservation 回滚使用。
-type messagePersistenceError struct {
-	err error
-}
-
-func (e *messagePersistenceError) Error() string {
-	return e.err.Error()
-}
-
-func (e *messagePersistenceError) Unwrap() error {
-	return e.err
+	source            domain.ConversationTurnSource
 }
 
 type messageSenderInfo struct {
@@ -128,34 +124,13 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	preferredRunID, runAlreadyCreated, err := s.reserveUserMessageRun(
-		ctx,
-		conversation.ID,
-		targetAgentID,
-		message,
-		options.rejectActiveAgent,
-	)
+	message.TurnID = turnIDForMessage(message.ID)
+	options.source = domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: message.ID}
+	runID, err := s.deliverToAgentWithOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, options)
 	if err != nil {
 		return UserMessageResult{}, err
 	}
-	runID, err := s.deliverToAgentWithRunIDAndOptions(ctx, conversation, targetAgentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, options)
-	if err != nil {
-		if runAlreadyCreated {
-			rollbackErr := s.cancelReservedRun(context.WithoutCancel(ctx), preferredRunID)
-			var persistenceErr *messagePersistenceError
-			if errors.As(err, &persistenceErr) {
-				if rollbackErr != nil {
-					return UserMessageResult{}, errors.Join(persistenceErr.err, rollbackErr)
-				}
-				return UserMessageResult{}, persistenceErr.err
-			}
-			if rollbackErr != nil {
-				return UserMessageResult{}, errors.Join(err, rollbackErr)
-			}
-		}
-		return UserMessageResult{}, err
-	}
-	return UserMessageResult{Message: message, RunID: runID}, nil
+	return UserMessageResult{Message: message, RunID: runID, TurnID: message.TurnID}, nil
 }
 
 // DeliverSystemMessageToAgent 将系统内部通知直接投递给目标 Agent。
@@ -186,44 +161,9 @@ func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationI
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: renderSystemMessage(content)}},
 		CreatedAt:      time.Now().UTC(),
 	}
-	return s.deliverToAgent(ctx, conversation, targetAgentID, message, "", "")
-}
-
-func (s *Service) reserveUserMessageRun(ctx context.Context, conversationID domain.ID, agentID string, message domain.Message, rejectActiveAgent bool) (domain.ID, bool, error) {
-	s.deliveryReservationMu.Lock()
-	defer s.deliveryReservationMu.Unlock()
-
-	if activeRunID, ok, err := s.activeRunIDWithError(ctx, conversationID, agentID); err != nil {
-		return "", false, err
-	} else if ok {
-		if rejectActiveAgent {
-			return "", false, ErrAgentBusy
-		}
-		return activeRunID, false, nil
-	}
-	runID := domain.NewID("run")
-	if err := s.Store.CreateRun(ctx, domain.Run{
-		ID:             runID,
-		ConversationID: conversationID,
-		AgentID:        agentID,
-		UserMessageID:  message.ID,
-		Status:         domain.RunQueued,
-		CreatedAt:      message.CreatedAt,
-	}); err != nil {
-		return "", false, err
-	}
-	return runID, true, nil
-}
-
-func (s *Service) cancelReservedRun(ctx context.Context, runID domain.ID) error {
-	run, err := s.Store.GetRun(ctx, runID)
-	if err != nil {
-		return err
-	}
-	run.Status = domain.RunCancelled
-	run.FinishedAt = time.Now().UTC()
-	run.Error = "消息保存失败，运行未启动"
-	return s.Store.UpdateRun(ctx, run)
+	return s.deliverToAgentWithOptions(ctx, conversation, targetAgentID, message, "", "", deliveryOptions{
+		source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSchedule, Channel: "schedule", SourceMessageID: message.ID},
+	})
 }
 
 func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
@@ -238,78 +178,32 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		Content:        content,
 		CreatedAt:      time.Now().UTC(),
 	}
-	if err := s.Store.AddMessage(ctx, publicMessage); err != nil {
-		return UserMessageResult{}, err
-	}
-	messages := make(map[string]domain.Message, len(conversation.Participants))
-	runIDs := make(map[string]domain.ID, len(conversation.Participants))
-	eventRunIDs := make([]domain.ID, 0, len(conversation.Participants))
-	precreatedRunIDs := map[domain.ID]bool{}
-	userName, userRole := s.conversationOwnerIdentity(ctx, conversation)
+	var firstRunID domain.ID
+	var firstTurnID domain.ID
 	for _, participant := range conversation.Participants {
-		notice := domain.Message{
+		trigger := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: conversation.ID,
 			AgentID:        participant.ID,
 			Role:           domain.RoleUser,
+			Content:        content,
 			CreatedAt:      publicMessage.CreatedAt,
 		}
-		notice.Content = []domain.ContentBlock{{
-			Type: domain.ContentText,
-			Text: renderGroupMessageNotice(userSenderInfo(userName, userRole), publicMessage.ID, notice.ID, contentBlocksText(content), nil),
-		}}
-		runID, created, err := s.reserveUserMessageRun(ctx, conversation.ID, participant.ID, notice, false)
+		trigger.TurnID = turnIDForMessage(trigger.ID)
+		if firstTurnID == "" {
+			firstTurnID = trigger.TurnID
+		}
+		runID, err := s.deliverToAgentWithOptions(ctx, conversation, participant.ID, trigger, reasoningEffort, toolPermissionMode, deliveryOptions{
+			source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "group", SourceMessageID: publicMessage.ID},
+		})
 		if err != nil {
-			if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, nil); rollbackErr != nil {
-				return UserMessageResult{}, errors.Join(err, rollbackErr)
-			}
 			return UserMessageResult{}, err
-		}
-		if created {
-			precreatedRunIDs[runID] = true
-		}
-		messages[participant.ID] = notice
-		runIDs[participant.ID] = runID
-		eventRunIDs = append(eventRunIDs, runID)
-	}
-	if err := s.appendUserGroupMessageEvents(ctx, conversation.ID, eventRunIDs, publicMessage.ID, messages, contentBlocksText(content), userName, userRole); err != nil {
-		if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, nil); rollbackErr != nil {
-			return UserMessageResult{}, errors.Join(err, rollbackErr)
-		}
-		return UserMessageResult{}, err
-	}
-	var firstRunID domain.ID
-	startedReservations := map[domain.ID]bool{}
-	for _, participant := range conversation.Participants {
-		reservedRunID := runIDs[participant.ID]
-		runID, err := s.deliverToAgentWithRunID(ctx, conversation, participant.ID, messages[participant.ID], reasoningEffort, toolPermissionMode, reservedRunID, precreatedRunIDs[reservedRunID])
-		if err != nil {
-			if rollbackErr := s.cancelUnstartedReservations(context.WithoutCancel(ctx), precreatedRunIDs, startedReservations); rollbackErr != nil {
-				return UserMessageResult{}, errors.Join(err, rollbackErr)
-			}
-			return UserMessageResult{}, err
-		}
-		if precreatedRunIDs[reservedRunID] {
-			startedReservations[reservedRunID] = true
 		}
 		if firstRunID == "" && runID != "" {
 			firstRunID = runID
 		}
 	}
-	return UserMessageResult{Message: publicMessage, RunID: firstRunID}, nil
-}
-
-func (s *Service) cancelUnstartedReservations(ctx context.Context, reservations map[domain.ID]bool, started map[domain.ID]bool) error {
-	var rollbackErr error
-	for runID, reserved := range reservations {
-		if !reserved || started[runID] {
-			continue
-		}
-		if err := s.cancelReservedRun(ctx, runID); err != nil {
-			rollbackErr = errors.Join(rollbackErr, err)
-		}
-	}
-	return rollbackErr
+	return UserMessageResult{Message: publicMessage, RunID: firstRunID, TurnID: firstTurnID}, nil
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
@@ -340,7 +234,6 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 		ConversationID: conversation.ID,
 		AgentID:        target.ID,
 		Role:           domain.RoleUser,
-		RunID:          sourceRunID,
 		CreatedAt:      time.Now().UTC(),
 	}
 	message.Content = []domain.ContentBlock{{
@@ -348,11 +241,15 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 		Text: renderAgentMessageNotice(sender, message.ID, content, metadata),
 	}}
 	noticeContent := message.Content[0].Text
+	message.Notice = noticeFromMessage(message)
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, sender, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
 	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sender.displayName(), target, content)
-	runID, err := s.deliverToAgent(ctx, conversation, target.ID, message, "", toolPermissionMode)
+	runID, err := s.deliverToAgentWithOptions(ctx, conversation, target.ID, message, "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+		Kind: domain.ConversationTurnSourceAgent, Channel: "direct", SourceMessageID: message.ID,
+		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
+	}})
 	if err != nil {
 		return "", "", err
 	}
@@ -385,13 +282,13 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 			ConversationID: conversation.ID,
 			AgentID:        participant.ID,
 			Role:           domain.RoleUser,
-			RunID:          sourceRunID,
 			CreatedAt:      time.Now().UTC(),
 		}
 		message.Content = []domain.ContentBlock{{
 			Type: domain.ContentText,
 			Text: renderGroupMessageNotice(sender, groupMessageID, message.ID, content, metadata),
 		}}
+		message.Notice = noticeFromMessage(message)
 		targets = append(targets, participant)
 		messages[participant.ID] = message
 	}
@@ -404,7 +301,10 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sender.displayName(), content)
 	startedRunIDs := make([]domain.ID, 0, len(targets))
 	for _, target := range targets {
-		runID, err := s.deliverToAgent(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode)
+		runID, err := s.deliverToAgentWithOptions(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+			Kind: domain.ConversationTurnSourceAgent, Channel: "group", SourceMessageID: groupMessageID,
+			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
+		}})
 		if err != nil {
 			return "", startedRunIDs, err
 		}
@@ -490,7 +390,6 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 		ConversationID: targetConversation.ID,
 		AgentID:        target.ID,
 		Role:           domain.RoleUser,
-		RunID:          sourceRunID,
 		CreatedAt:      time.Now().UTC(),
 	}
 	message.Content = []domain.ContentBlock{{
@@ -498,36 +397,20 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 		Text: renderAgentMessageNotice(sender, message.ID, content, companyMetadata),
 	}}
 	noticeContent := message.Content[0].Text
-	eventRunID, active := s.activeRunID(ctx, targetConversation.ID, target.ID)
-	precreatedRun := false
-	if !active {
-		eventRunID = domain.NewID("run")
-		if err := s.Store.CreateRun(ctx, domain.Run{
-			ID:             eventRunID,
-			ConversationID: targetConversation.ID,
-			AgentID:        target.ID,
-			UserMessageID:  message.ID,
-			Status:         domain.RunQueued,
-			CreatedAt:      message.CreatedAt,
-		}); err != nil {
-			return "", "", err
-		}
-		precreatedRun = true
-	}
-	startedRunID, err := s.deliverToAgentWithRunID(ctx, targetConversation, target.ID, message, "", toolPermissionMode, eventRunID, precreatedRun)
+	message.Notice = noticeFromMessage(message)
+	startedRunID, err := s.deliverToAgentWithOptions(ctx, targetConversation, target.ID, message, "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+		Kind: domain.ConversationTurnSourceAgent, Channel: "company", SourceMessageID: message.ID,
+		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
+	}})
 	if err != nil {
 		return "", "", err
 	}
 	if startedRunID != "" {
-		eventRunID = startedRunID
+		if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, startedRunID, sender, target, message.ID, content, noticeContent, companyMetadata); err != nil {
+			return "", "", err
+		}
 	}
-	if eventRunID == "" {
-		eventRunID = sourceRunID
-	}
-	if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, eventRunID, sender, target, message.ID, content, noticeContent, companyMetadata); err != nil {
-		return "", "", err
-	}
-	s.createCompanyMessageNotice(ctx, targetConversation, eventRunID, message.ID, sender.displayName(), target, content)
+	s.createCompanyMessageNotice(ctx, targetConversation, startedRunID, message.ID, sender.displayName(), target, content)
 	return message.ID, startedRunID, nil
 }
 
@@ -578,60 +461,126 @@ func employeeNameMatches(stored string, provided string) bool {
 	return strings.EqualFold(strings.TrimSpace(stored), strings.TrimSpace(provided))
 }
 
-func (s *Service) deliverToAgent(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string) (domain.ID, error) {
-	return s.deliverToAgentWithOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, deliveryOptions{})
-}
-
 func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, options deliveryOptions) (domain.ID, error) {
-	return s.deliverToAgentWithRunIDAndOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, "", false, options)
-}
-
-func (s *Service) deliverToAgentWithRunID(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool) (domain.ID, error) {
-	return s.deliverToAgentWithRunIDAndOptions(ctx, conversation, agentID, message, reasoningEffort, toolPermissionMode, preferredRunID, runAlreadyCreated, deliveryOptions{})
-}
-
-func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, reasoningEffort string, toolPermissionMode string, preferredRunID domain.ID, runAlreadyCreated bool, options deliveryOptions) (domain.ID, error) {
-	if s.Inbox == nil {
-		return "", fmt.Errorf("missing agent inbox")
-	}
-	if activeRunID, ok := s.activeRunID(ctx, conversation.ID, agentID); ok && (!runAlreadyCreated || activeRunID != preferredRunID) {
-		if options.rejectActiveAgent {
-			return "", ErrAgentBusy
-		}
-		if err := s.Inbox.Add(ctx, message); err != nil {
-			return "", err
-		}
-		s.scheduleIdleInboxWake(conversation, agentID, toolPermissionMode)
-		return "", nil
-	}
-	runID := preferredRunID
-	if runID == "" {
-		runID = domain.NewID("run")
-	}
-	if runAlreadyCreated {
-		message.RunID = runID
-	}
-	if err := s.Store.AddMessage(ctx, message); err != nil {
-		if runAlreadyCreated {
-			return "", &messagePersistenceError{err: err}
-		}
-		return "", err
-	}
-	if isAgentMessageNotice(message) {
-		if err := s.publishMessageAdded(ctx, conversation.ID, runID, message); err != nil {
-			return "", err
-		}
-	}
-	if s.Runtime == nil {
+	if s.Store == nil || (s.Runtime == nil && s.StartRun == nil) {
 		return "", fmt.Errorf("missing agent runtime")
 	}
+	s.deliveryReservationMu.Lock()
+	defer s.deliveryReservationMu.Unlock()
+	if options.rejectActiveAgent {
+		if _, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID); err != nil {
+			return "", err
+		} else if active {
+			return "", ErrAgentBusy
+		}
+	}
+	if options.source.Kind == "" {
+		options.source = inferTurnSource(message)
+	}
+	if options.source.SourceMessageID == "" {
+		options.source.SourceMessageID = message.ID
+	}
+	turnID := message.TurnID
+	if turnID == "" {
+		turnID = turnIDForMessage(message.ID)
+	}
+	turn := domain.ConversationTurn{
+		ID: turnID, ConversationID: conversation.ID, AgentID: agentID,
+		TriggerMessageID: message.ID, Source: options.source, Status: domain.RunQueued,
+		ReasoningEffort: reasoningEffort, ToolPermissionMode: toolPermissionMode, CreatedAt: message.CreatedAt,
+	}
+	message.TurnID = turn.ID
+	if message.Notice == nil && isAgentMessageNotice(message) {
+		message.Notice = noticeFromMessage(message)
+	}
+	if err := s.Store.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+		return "", err
+	}
+	if publisher, ok := s.Events.(events.LivePublisher); ok {
+		_ = publisher.PublishLive(ctx, domain.Event{
+			ID: domain.NewID("evt"), Type: domain.EventMessageAdded, ConversationID: conversation.ID,
+			Payload: map[string]any{"message": message}, CreatedAt: message.CreatedAt,
+		})
+	}
+	return s.startNextTurnLocked(ctx, conversation, agentID)
+}
+
+func turnIDForMessage(messageID domain.ID) domain.ID {
+	return domain.ID("turn-" + string(messageID))
+}
+
+func inferTurnSource(message domain.Message) domain.ConversationTurnSource {
+	if message.Notice != nil || isAgentMessageNotice(message) {
+		notice := message.Notice
+		if notice == nil {
+			notice = noticeFromMessage(message)
+		}
+		if notice != nil {
+			return domain.ConversationTurnSource{
+				Kind: domain.ConversationTurnSourceAgent, Channel: notice.Channel,
+				SourceMessageID: notice.SourceMessageID, SenderAgentID: notice.SenderAgentID, SenderName: notice.SenderName,
+			}
+		}
+	}
+	return domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: message.ID}
+}
+
+func noticeFromMessage(message domain.Message) *domain.ConversationNotice {
+	if len(message.Content) == 0 {
+		return nil
+	}
+	var payload struct {
+		Type           string    `json:"type"`
+		Scope          string    `json:"scope"`
+		MessageID      domain.ID `json:"message_id"`
+		GroupMessageID domain.ID `json:"group_message_id"`
+		FromAgentID    string    `json:"from_agent_id"`
+		FromAgentName  string    `json:"from_agent_name"`
+		Content        string    `json:"content"`
+	}
+	if json.Unmarshal([]byte(message.Content[0].Text), &payload) != nil || payload.Type != "agent_message_notice" {
+		return nil
+	}
+	channel := payload.Scope
+	if channel == "" {
+		channel = "direct"
+	}
+	sourceMessageID := payload.GroupMessageID
+	if sourceMessageID == "" {
+		sourceMessageID = payload.MessageID
+	}
+	title := "发来一条消息"
+	if channel == "group" {
+		title = "在群聊发来一条消息"
+	}
+	return &domain.ConversationNotice{
+		Channel: channel, SourceMessageID: sourceMessageID, SenderAgentID: payload.FromAgentID,
+		SenderName: payload.FromAgentName, Title: title, Summary: strings.TrimSpace(payload.Content), Status: "received",
+	}
+}
+
+func (s *Service) startNextTurn(ctx context.Context, conversation domain.Conversation, agentID string) (domain.ID, error) {
+	s.deliveryReservationMu.Lock()
+	defer s.deliveryReservationMu.Unlock()
+	return s.startNextTurnLocked(ctx, conversation, agentID)
+}
+
+func (s *Service) startNextTurnLocked(ctx context.Context, conversation domain.Conversation, agentID string) (domain.ID, error) {
+	turn, found, err := s.Store.ClaimNextConversationTurn(ctx, conversation.ID, agentID, time.Now().UTC())
+	if err != nil || !found {
+		return "", err
+	}
+	runID := domain.NewID("run")
+	run := domain.Run{ID: runID, ConversationID: conversation.ID, AgentID: agentID, TurnID: turn.ID, Status: domain.RunQueued, CreatedAt: time.Now().UTC()}
+	if err := s.Store.CreateRun(ctx, run); err != nil {
+		turn.Status, turn.FinishedAt, turn.Error = domain.RunFailed, time.Now().UTC(), err.Error()
+		_ = s.Store.UpdateConversationTurn(context.WithoutCancel(ctx), turn)
+		return "", err
+	}
 	input := runtime.RunInput{
-		RunID:              runID,
-		ConversationID:     conversation.ID,
-		AgentID:            domain.ID(agentID),
-		MessageID:          message.ID,
-		ReasoningEffort:    reasoningEffort,
-		ToolPermissionMode: toolPermissionMode,
+		RunID: runID, ConversationID: conversation.ID, AgentID: domain.ID(agentID),
+		TurnID: turn.ID, MessageID: turn.TriggerMessageID,
+		ReasoningEffort: turn.ReasoningEffort, ToolPermissionMode: turn.ToolPermissionMode,
 	}
 	if s.StartRun != nil {
 		s.StartRun(runID, input)
@@ -641,7 +590,33 @@ func (s *Service) deliverToAgentWithRunIDAndOptions(ctx context.Context, convers
 	return runID, nil
 }
 
+// WakeNextTurn 在当前轮次结束后启动目标 Agent 最早的排队轮次。
+func (s *Service) WakeNextTurn(conversationID domain.ID, agentID string) {
+	_, _, _ = s.StartNextTurn(context.Background(), conversationID, agentID)
+}
+
+// StartNextTurn 原子领取并启动目标 Agent 最早的排队轮次。
+func (s *Service) StartNextTurn(ctx context.Context, conversationID domain.ID, agentID string) (domain.ID, domain.ID, error) {
+	if s == nil || s.Store == nil {
+		return "", "", fmt.Errorf("missing conversation gateway")
+	}
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return "", "", err
+	}
+	runID, err := s.startNextTurn(ctx, conversation, agentID)
+	if err != nil || runID == "" {
+		return runID, "", err
+	}
+	run, err := s.Store.GetRun(ctx, runID)
+	if err != nil {
+		return "", "", err
+	}
+	return runID, run.TurnID, nil
+}
+
 func (s *Service) runFallback(input runtime.RunInput) {
+	defer s.WakeNextTurn(input.ConversationID, string(input.AgentID))
 	if _, err := s.Runtime.Run(context.Background(), input); err != nil {
 		_ = s.finishFallbackRun(context.Background(), input.RunID, err)
 	}
@@ -668,6 +643,14 @@ func (s *Service) finishFallbackRun(ctx context.Context, runID domain.ID, runErr
 	if err := s.Store.UpdateRun(ctx, run); err != nil {
 		return err
 	}
+	if run.TurnID != "" {
+		if turn, turnErr := s.Store.GetConversationTurn(ctx, run.TurnID); turnErr == nil {
+			turn.Status = run.Status
+			turn.FinishedAt = run.FinishedAt
+			turn.Error = run.Error
+			_ = s.Store.UpdateConversationTurn(ctx, turn)
+		}
+	}
 	event := domain.Event{
 		ID:             domain.NewID("evt"),
 		Type:           eventType,
@@ -683,35 +666,6 @@ func (s *Service) finishFallbackRun(ctx context.Context, runID domain.ID, runErr
 		return s.Events.Publish(ctx, event)
 	}
 	return nil
-}
-
-func (s *Service) scheduleIdleInboxWake(conversation domain.Conversation, agentID string, toolPermissionMode string) {
-	if s == nil || s.Inbox == nil || s.Runtime == nil {
-		return
-	}
-	go func() {
-		time.Sleep(80 * time.Millisecond)
-		ctx := context.Background()
-		if s.agentIsRunning(ctx, conversation.ID, agentID) {
-			return
-		}
-		hasPending, err := s.Inbox.HasPending(ctx, conversation.ID, agentID)
-		if err != nil || !hasPending {
-			return
-		}
-		runID := domain.NewID("run")
-		input := runtime.RunInput{
-			RunID:              runID,
-			ConversationID:     conversation.ID,
-			AgentID:            domain.ID(agentID),
-			ToolPermissionMode: toolPermissionMode,
-		}
-		if s.StartRun != nil {
-			s.StartRun(runID, input)
-			return
-		}
-		_, _ = s.Runtime.Run(ctx, input)
-	}()
 }
 
 func (s *Service) publishMessageAdded(ctx context.Context, conversationID domain.ID, runID domain.ID, message domain.Message) error {
@@ -774,6 +728,17 @@ func (s *Service) activeRunIDWithError(ctx context.Context, conversationID domai
 		}
 	}
 	return "", false, nil
+}
+
+func (s *Service) turnIDForRun(ctx context.Context, runID domain.ID) domain.ID {
+	if runID == "" || s == nil || s.Store == nil {
+		return ""
+	}
+	run, err := s.Store.GetRun(ctx, runID)
+	if err != nil {
+		return ""
+	}
+	return run.TurnID
 }
 
 func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Conversation, fromAgent domain.AgentConfig) messageSenderInfo {

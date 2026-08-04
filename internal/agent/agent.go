@@ -17,7 +17,8 @@ type Options struct {
 // RunInput 标识一次 agent run 的运行参数。
 type RunInput struct {
 	RunID              domain.ID
-	UserMessageID      domain.ID
+	TurnID             domain.ID
+	TriggerMessageID   domain.ID
 	ToolPermissionMode string
 }
 

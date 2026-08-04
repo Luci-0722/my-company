@@ -90,7 +90,7 @@ func (p *StoreAgentInbox) Add(ctx context.Context, message domain.Message) error
 		Role:           message.Role,
 		Content:        messageText(message),
 		Source:         domain.AgentInboxSourceEmployeeMessage,
-		Mode:           domain.AgentInboxModeTrigger,
+		Mode:           domain.AgentInboxModeInjectOnly,
 		AvailableAt:    message.CreatedAt,
 		CreatedAt:      message.CreatedAt,
 	})

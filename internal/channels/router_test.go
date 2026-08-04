@@ -68,7 +68,7 @@ func TestRouterRoutesInboundMessageToConversationAndRun(t *testing.T) {
 	}
 
 	run := waitForRun(t, memStore, result.RunID)
-	if run.ConversationID != result.ConversationID || run.UserMessageID != result.MessageID {
+	if run.ConversationID != result.ConversationID || run.TurnID != domain.ID("turn-"+string(result.MessageID)) {
 		t.Fatalf("run = %#v", run)
 	}
 }
@@ -153,7 +153,7 @@ func TestRouterRoutesNewChatToDefaultAssistant(t *testing.T) {
 		t.Fatalf("binding = %#v ok=%v", binding, ok)
 	}
 	run := waitForRun(t, memStore, result.RunID)
-	if run.ConversationID != assistantConversation.ID || run.AgentID != "001" || run.UserMessageID != result.MessageID {
+	if run.ConversationID != assistantConversation.ID || run.AgentID != "001" || run.TurnID != domain.ID("turn-"+string(result.MessageID)) {
 		t.Fatalf("run = %#v", run)
 	}
 }

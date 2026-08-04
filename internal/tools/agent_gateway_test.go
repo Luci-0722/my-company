@@ -426,7 +426,7 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].Role != domain.RoleUser || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被") || !strings.Contains(messages[0].Content[0].Text, "招聘进入当前会话") {
+	if len(messages) != 1 || messages[0].Role != domain.RoleSystem || !messages[0].ContextOnly || !strings.Contains(messages[0].Content[0].Text, "<system message> 你已被") || !strings.Contains(messages[0].Content[0].Text, "招聘进入当前会话") {
 		t.Fatalf("recruit system messages = %#v", messages)
 	}
 

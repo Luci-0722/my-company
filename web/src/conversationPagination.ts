@@ -1,6 +1,6 @@
 import type { TimelineItem } from './types/events';
 
-export const DEFAULT_CONVERSATION_TURN_LIMIT = 20;
+export const DEFAULT_CONVERSATION_TURN_LIMIT = 50;
 export const MAX_VISIBLE_TIMELINE_ITEMS = 240;
 
 export type LoadConversationOptions = {

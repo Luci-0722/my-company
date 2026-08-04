@@ -263,6 +263,8 @@ export type Message = {
   attachments: ImageAttachment[];
   createdAt: string;
   runId?: string | null;
+  turnId?: string | null;
+  notice?: ConversationNotice | null;
   senderKind?: 'local_chairman' | 'external_chairman' | 'employee';
   senderUserId?: string;
   senderCompanyId?: string;
@@ -574,10 +576,57 @@ export type RunSnapshot = {
   id: string;
   conversationId: string;
   agentId: string;
-  userMessageId: string;
+  turnId: string;
   status: string;
   createdAt: string;
   events: AgentEvent[];
+};
+
+export type ConversationTurnSource = {
+  kind: 'human' | 'agent' | 'external' | 'schedule' | 'system_action';
+  channel?: string;
+  sourceMessageId?: string;
+  parentTurnId?: string;
+  senderAgentId?: string;
+  senderName?: string;
+};
+
+export type ConversationNotice = {
+  channel: string;
+  sourceMessageId?: string;
+  senderAgentId?: string;
+  senderName?: string;
+  title: string;
+  summary?: string;
+  status?: string;
+};
+
+export type ConversationItem = {
+  id: string;
+  sequence: number;
+  kind: 'message' | 'notice' | 'event';
+  turnId: string;
+  runId?: string | null;
+  agentId?: string;
+  createdAt: string;
+  message?: Message;
+  notice?: ConversationNotice;
+  event?: AgentEvent;
+};
+
+export type ConversationTurnSnapshot = {
+  id: string;
+  conversationId: string;
+  agentId: string;
+  triggerMessageId?: string;
+  source: ConversationTurnSource;
+  status: string;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  error?: string;
+  runs: RunSnapshot[];
+  items: ConversationItem[];
 };
 
 export type ConversationPageInfo = {
@@ -589,8 +638,8 @@ export type ConversationPageInfo = {
 
 export type LoadConversationPayload = {
   conversation: Conversation;
-  messages: Message[];
-  runs: RunSnapshot[];
+  turns: ConversationTurnSnapshot[];
+  eventCursor: number;
   pageInfo?: ConversationPageInfo;
 };
 
@@ -602,6 +651,7 @@ export type TimelineItem =
   | { id: string; kind: 'context-compression'; summary: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; changed?: boolean; preTokens?: number; postTokens?: number; summarizedMessageCount?: number; keepRecentModelCalls?: number; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'tool'; runId?: string; runStatus?: TimelineRunStatus; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
   | { id: string; kind: 'file'; path: string; summary: string; changeType?: string; diff?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
+  | { id: string; kind: 'notice'; channel: string; sourceMessageId?: string; senderAgentId?: string; senderName?: string; title: string; summary?: string; status?: string; sequence: number; createdAt?: string; agentId?: string; turnId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string; runId?: string; runStatus?: TimelineRunStatus };
 
 export type TokenUsagePayload = {

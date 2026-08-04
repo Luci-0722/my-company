@@ -165,8 +165,9 @@ func (s *Server) handleCreateConversationEmployee(w http.ResponseWriter, r *http
 		ID:             domain.NewID("msg"),
 		ConversationID: conversationID,
 		AgentID:        participant.ID,
-		Role:           domain.RoleUser,
+		Role:           domain.RoleSystem,
 		Content:        []domain.ContentBlock{{Type: domain.ContentText, Text: fmt.Sprintf("<system message> 你已加入团队。你的姓名：%s，岗位：%s。", participant.Name, participant.Title)}},
+		ContextOnly:    true,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, err)

@@ -57,8 +57,8 @@ func TestCreateContextCompressionPersistsSnapshotAndKeepsRawMessages(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 24 {
-		t.Fatalf("raw messages = %d, want 24", len(messages))
+	if len(messages) != 25 || !messages[len(messages)-1].ContextOnly {
+		t.Fatalf("raw messages = %#v, want 24 chat messages plus one context-only system action", messages)
 	}
 	events, err := memStore.ListRunEvents(context.Background(), run.ID)
 	if err != nil {
@@ -274,8 +274,8 @@ func TestContextCompressionIncrementallyMergesPreviousSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 46 {
-		t.Fatalf("raw messages = %d, want 46", len(messages))
+	if len(messages) != 48 {
+		t.Fatalf("raw messages = %d, want 46 chat messages plus two context-only system actions", len(messages))
 	}
 }
 

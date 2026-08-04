@@ -61,10 +61,9 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PendingPermission, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
-  agentMessageNoticeText,
   agentSelectValueForConversation,
   clearFriendUnread,
   conversationHistoryAgentId,
@@ -78,6 +77,19 @@ import {
   type FriendUnreadCounts,
 } from './App.helpers';
 import { composerDraftKey } from './utils/composerDrafts';
+import {
+  createComposerQueuedMessage,
+  enqueueComposerMessage,
+  findQueuedMessage,
+  markQueuedMessageFailed,
+  markQueuedMessageSending,
+  queuedMessageErrorText,
+  queuedMessagesForTarget,
+  removeQueuedMessage,
+  type ComposerQueuedMessage,
+  type ComposerQueueState,
+} from './composerQueue';
+import { appendUniqueMessageItem, itemsForAgent, messageToItem } from './timelineMessageHelpers';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
@@ -93,7 +105,6 @@ const GROUP_CHAT_ID = 'group';
 const COMPANY_COMMUNICATION_NOTICE_TARGET_ID = 'company';
 const TEAM_MANAGEMENT_NOTICE_TARGET_ID = 'team';
 const MESSAGE_NOTICE_REFRESH_DELAY_MS = 180;
-const SKIP_EVENT_REPLAY_AFTER = Number.MAX_SAFE_INTEGER;
 const FRIEND_UNREAD_STORAGE_PREFIX = 'nocode-friend-unread:';
 const FIRST_TEAM_CREATION_DEFERRED_KEY = 'nocode-first-team-creation-deferred';
 
@@ -231,7 +242,6 @@ function selectConversationAgent(agents: ConversationAgent[], preferredId: strin
   return agents[0]?.id || preferredId;
 }
 
-const SYSTEM_MESSAGE_PREFIX = '<system message>';
 const OWNER_APPEARANCE_OPTIONS = CHAIRMAN_APPEARANCES.map((appearance, index) => ({
   value: appearance,
   label: chairmanAppearanceLabel(appearance),
@@ -285,61 +295,6 @@ function backgroundMusicScene({
   }
 }
 
-function normalizeMessageForTimeline(role: Message['role'], content: string) {
-  const trimmed = content.trimStart();
-  if (role === 'user') {
-    const noticeText = agentMessageNoticeText(trimmed);
-    if (noticeText) {
-      return { role: 'system' as const, content: noticeText };
-    }
-  }
-  if (role === 'system') {
-    return { role: 'system' as const, content };
-  }
-  if (role === 'tool') {
-    return { role: 'system' as const, content };
-  }
-  if (role === 'user' && trimmed.startsWith(SYSTEM_MESSAGE_PREFIX)) {
-    return {
-      role: 'system' as const,
-      content: trimmed.slice(SYSTEM_MESSAGE_PREFIX.length).trimStart(),
-    };
-  }
-  return { role, content };
-}
-
-function messageToItem(message: Message, runStatus?: TimelineRunStatus): TimelineItem | null {
-  const normalized = normalizeMessageForTimeline(message.role, message.content);
-  if (!normalized) {
-    return null;
-  }
-  const thinkingContent = message.role === 'assistant' ? message.reasoningContent || undefined : undefined;
-  return {
-    id: message.id,
-    kind: 'message',
-    role: normalized.role,
-    content: normalized.content,
-    attachments: message.attachments,
-    agentId: message.agentId,
-    runId: message.runId || undefined,
-    runStatus,
-    thinkingContent,
-    createdAt: message.createdAt,
-    senderKind: message.senderKind,
-    senderCompanyName: message.senderCompanyName,
-    senderDisplayName: message.senderDisplayName,
-    replyAudience: message.replyAudience ? {
-      companyName: message.replyAudience.companyName,
-      displayName: message.replyAudience.displayName,
-    } : undefined,
-  };
-}
-
-function appendMessageItem(items: TimelineItem[], message: Message) {
-  const item = messageToItem(message);
-  return item ? [...items, item] : items;
-}
-
 function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>): TimelineItem[] {
   if (event.scope !== GROUP_CHAT_ID) {
     return [];
@@ -361,8 +316,22 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
 
 function deliveryStatusItem(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>, agentId?: string): TimelineItem | null {
   const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
-  const statusText = event.scope === 'group' ? `${event.fromAgentName} · 群聊消息已送达` : `${event.fromAgentName} → ${event.toAgentName || '员工'} · 已送达`;
-  return { id: statusId, kind: 'status', text: statusText, tone: 'delivery', agentId };
+  const channel = event.scope || 'direct';
+  const target = event.scope === 'group' ? '群聊' : event.toAgentName || '员工';
+  return {
+    id: statusId,
+    kind: 'notice',
+    channel,
+    senderAgentId: event.fromAgentId,
+    senderName: event.fromAgentName,
+    title: '消息已送达',
+    summary: `发送至${target}`,
+    status: 'delivered',
+    sequence: timeValue(event.createdAt),
+    createdAt: event.createdAt,
+    agentId,
+    runId: event.runId,
+  };
 }
 
 function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
@@ -376,144 +345,6 @@ function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
     out.push(item);
   }
   return out;
-}
-
-export function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
-  if (items.some((item) => item.id === message.id)) {
-    return items;
-  }
-  return appendMessageItem(items, message);
-}
-
-export type ComposerQueuedMessageStatus = 'queued' | 'sending' | 'sent' | 'failed';
-
-export type ComposerQueuedMessage = {
-  id: string;
-  conversationId: string;
-  agentId: string;
-  text: string;
-  attachments: ImageAttachment[];
-  status: ComposerQueuedMessageStatus;
-  createdAt: string;
-  error?: string;
-};
-
-type ComposerQueueState = Record<string, ComposerQueuedMessage[]>;
-
-function nextComposerQueueId() {
-  return globalThis.crypto?.randomUUID?.() ?? `queued-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-export function createComposerQueuedMessage(
-  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'>,
-): ComposerQueuedMessage {
-  return {
-    ...input,
-    id: nextComposerQueueId(),
-    status: 'queued',
-    createdAt: new Date().toISOString(),
-  };
-}
-
-function composerQueueKey(conversationId: string, agentId: string) {
-  return `${conversationId}:${agentId}`;
-}
-
-function updateQueuedMessage(state: ComposerQueueState, messageId: string, update: (message: ComposerQueuedMessage) => ComposerQueuedMessage): ComposerQueueState {
-  let changed = false;
-  const next: ComposerQueueState = {};
-  for (const [key, messages] of Object.entries(state)) {
-    next[key] = messages.map((message) => {
-      if (message.id !== messageId) {
-        return message;
-      }
-      changed = true;
-      return update(message);
-    });
-  }
-  return changed ? next : state;
-}
-
-export function enqueueComposerMessage(
-  state: ComposerQueueState,
-  message: ComposerQueuedMessage,
-): ComposerQueueState {
-  const key = composerQueueKey(message.conversationId, message.agentId);
-  return { ...state, [key]: [...(state[key] ?? []), message] };
-}
-
-export function queuedMessagesForTarget(state: ComposerQueueState, conversationId: string | null | undefined, agentId: string | null | undefined): ComposerQueuedMessage[] {
-  if (!conversationId || !agentId) {
-    return [];
-  }
-  return state[composerQueueKey(conversationId, agentId)] ?? [];
-}
-
-export function queuedMessagesReadyForFlush(
-  state: ComposerQueueState,
-  conversationId: string | null | undefined,
-  agentId: string | null | undefined,
-  sendingIds: ReadonlySet<string>,
-): ComposerQueuedMessage[] {
-  return queuedMessagesForTarget(state, conversationId, agentId)
-    .filter((item) => item.status === 'queued' && !sendingIds.has(item.id))
-    .sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
-}
-
-export function markQueuedMessageSending(state: ComposerQueueState, messageId: string): ComposerQueueState {
-  return updateQueuedMessage(state, messageId, (message) => ({ ...message, status: 'sending', error: undefined }));
-}
-
-function markQueuedMessageFailed(state: ComposerQueueState, messageId: string, error: string): ComposerQueueState {
-  return updateQueuedMessage(state, messageId, (message) => ({ ...message, status: 'failed', error }));
-}
-
-export function removeQueuedMessage(state: ComposerQueueState, messageId: string): ComposerQueueState {
-  let changed = false;
-  const next: ComposerQueueState = {};
-  for (const [key, messages] of Object.entries(state)) {
-    const filtered = messages.filter((message) => message.id !== messageId);
-    if (filtered.length !== messages.length) {
-      changed = true;
-    }
-    if (filtered.length > 0) {
-      next[key] = filtered;
-    }
-  }
-  return changed ? next : state;
-}
-
-function findQueuedMessage(state: ComposerQueueState, messageId: string): ComposerQueuedMessage | null {
-  for (const messages of Object.values(state)) {
-    const match = messages.find((message) => message.id === messageId);
-    if (match) {
-      return match;
-    }
-  }
-  return null;
-}
-
-function queuedMessageErrorText(caught: unknown) {
-  if (caught instanceof Error && caught.message.trim()) {
-    return '发送失败，请稍后重试';
-  }
-  return '发送失败，请稍后重试';
-}
-
-export function itemsForAgent(items: TimelineItem[], agentId: string, allowUnscopedRunItems = false) {
-  return items.filter((item) => {
-    const itemAgentId = 'agentId' in item ? item.agentId : undefined;
-    if (agentId === GROUP_CHAT_ID) {
-      return itemAgentId === GROUP_CHAT_ID;
-    }
-    if (itemAgentId) {
-      return itemAgentId === agentId;
-    }
-    if (item.kind === 'message') {
-      return allowUnscopedRunItems || item.role === 'user' || item.role === 'system';
-    }
-    return allowUnscopedRunItems;
-  });
 }
 
 function assistantMessageId(runId: string) {
@@ -544,10 +375,10 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
     ) {
       return item.id;
     }
-    if (item.kind === 'message' && item.role === 'user') {
+    if (item.kind === 'message' && item.role !== 'assistant') {
       return null;
     }
-    if (item.kind === 'tool' || item.kind === 'file' || item.kind === 'status' || item.kind === 'context-compression') {
+    if (item.kind === 'notice' || item.kind === 'tool' || item.kind === 'file' || item.kind === 'status' || item.kind === 'context-compression') {
       return null;
     }
   }
@@ -837,36 +668,17 @@ function stableSortByCreatedAt<T extends { createdAt?: string }>(values: T[]) {
 }
 
 function replayConversation(
-  messages: Message[],
-  runs: RunSnapshot[],
+  turns: ConversationTurnSnapshot[],
 ): { items: TimelineItem[]; contextUsage: ContextUsage | null; agentContextUsage: Record<string, ContextUsage> } {
   const items: TimelineItem[] = [];
-  const sortedMessages = stableSortByCreatedAt(messages);
+  const sortedTurns = stableSortByCreatedAt(turns);
+  const runs = sortedTurns.flatMap((turn) => turn.runs);
   const sortedRuns = stableSortByCreatedAt(runs);
   const runsById = new Map(sortedRuns.map((run) => [run.id, run]));
-  const runsByUserMessage = new Map<string, RunSnapshot[]>();
-  const assistantMessagesByRun = new Map<string, Message[]>();
   const replayedMessageIds = new Set<string>();
-  const unattachedRuns: RunSnapshot[] = [];
-  for (const message of sortedMessages) {
-    if (message.role !== 'assistant' || !message.runId) {
-      continue;
-    }
-    const runMessages = assistantMessagesByRun.get(message.runId) ?? [];
-    runMessages.push(message);
-    assistantMessagesByRun.set(message.runId, runMessages);
-  }
-  for (const run of sortedRuns) {
-    if (!run.userMessageId) {
-      unattachedRuns.push(run);
-      continue;
-    }
-    const userRuns = runsByUserMessage.get(run.userMessageId) ?? [];
-    userRuns.push(run);
-    runsByUserMessage.set(run.userMessageId, userRuns);
-  }
-  unattachedRuns.sort((left, right) => timeValue(left.createdAt) - timeValue(right.createdAt));
-  let unattachedRunIndex = 0;
+  const orderedEntries = sortedTurns
+    .flatMap((turn) => turn.items.map((item) => ({ item, turn })))
+    .sort((left, right) => left.item.sequence - right.item.sequence);
   let assistantId: string | null = null;
 
   let replayContextUsage: ContextUsage | null = null;
@@ -1021,16 +833,6 @@ function replayConversation(
     }
   }
 
-  function applyUnattachedRunsBefore(timestamp: string) {
-    const before = timeValue(timestamp);
-    while (unattachedRunIndex < unattachedRuns.length && timeValue(unattachedRuns[unattachedRunIndex].createdAt) <= before) {
-      const run = unattachedRuns[unattachedRunIndex];
-      resetMessageCursors();
-      replayRun(run);
-      unattachedRunIndex += 1;
-    }
-  }
-
   function shouldReplaySavedAssistantMessage(message: Message) {
     if (!message.content.trim() && !message.reasoningContent?.trim()) {
       return false;
@@ -1058,72 +860,73 @@ function replayConversation(
     }
   }
 
-  function replayRun(run: RunSnapshot) {
-    const runMessages = assistantMessagesByRun.get(run.id) ?? [];
-    const entries = [
-      ...run.events.map((event, index) => ({ kind: 'event' as const, event, index, createdAt: event.createdAt })),
-      ...runMessages.map((message, index) => ({ kind: 'message' as const, message, index, createdAt: message.createdAt })),
-    ];
-    entries.sort((left, right) => {
-      const delta = timeValue(left.createdAt) - timeValue(right.createdAt);
-      if (delta !== 0) {
-        return delta;
-      }
-      if (left.kind === right.kind) {
-        return left.index - right.index;
-      }
-      return left.kind === 'message' ? -1 : 1;
-    });
-    for (const entry of entries) {
-      if (entry.kind === 'event') {
-        apply(entry.event, run.agentId);
-      } else {
-        replaySavedAssistantMessage(entry.message);
-      }
-    }
-    const settled = items.map((item) =>
-      item.runId === run.id
-        ? { ...item, runStatus: timelineRunStatus(run.status) }
-        : item,
-    );
-    items.splice(0, items.length, ...settled);
-  }
-
-  for (const message of sortedMessages) {
-    applyUnattachedRunsBefore(message.createdAt);
-    if (message.role === 'user' || message.role === 'system') {
-      resetMessageCursors();
-      const item = messageToItem(message);
-      if (item) {
-        items.push(item);
-      }
-      const messageRuns = runsByUserMessage.get(message.id) ?? [];
-      for (const run of messageRuns) {
-        resetMessageCursors();
-        replayRun(run);
-      }
+  const seenSharedMessages = new Set<string>();
+  const seenNotices = new Set<string>();
+  for (const entry of orderedEntries) {
+    const { item, turn } = entry;
+    if (item.kind === 'event' && item.event) {
+      apply(item.event, item.agentId || turn.agentId);
       continue;
+    }
+    if (item.kind === 'notice' && item.notice) {
+      const dedupeKey = `${item.notice.channel}:${item.notice.sourceMessageId || item.id}:${item.notice.senderAgentId || item.notice.senderName || ''}`;
+      if (seenNotices.has(dedupeKey)) {
+        continue;
+      }
+      seenNotices.add(dedupeKey);
+      items.push({
+        id: item.id,
+        kind: 'notice',
+        channel: item.notice.channel,
+        sourceMessageId: item.notice.sourceMessageId,
+        senderAgentId: item.notice.senderAgentId,
+        senderName: item.notice.senderName,
+        title: item.notice.title,
+        summary: item.notice.summary,
+        status: item.notice.status,
+        sequence: item.sequence,
+        createdAt: item.createdAt,
+        agentId: item.agentId || turn.agentId,
+        turnId: turn.id,
+      });
+      resetMessageCursors();
+      continue;
+    }
+    const message = item.message;
+    if (!message) {
+      continue;
+    }
+    if (message.role === 'user' && turn.source.channel === 'group' && turn.source.sourceMessageId) {
+      if (seenSharedMessages.has(turn.source.sourceMessageId)) {
+        continue;
+      }
+      seenSharedMessages.add(turn.source.sourceMessageId);
     }
     if (message.role === 'assistant') {
       if (!replayedMessageIds.has(message.id) && shouldReplaySavedAssistantMessage(message)) {
         replaySavedAssistantMessage(message);
       }
-    } else if (!message.runId || !runsById.has(message.runId)) {
-      const item = messageToItem(message);
-      if (item) {
-        items.push(item);
-      }
+      continue;
+    }
+    const timelineItem = messageToItem(message);
+    if (timelineItem) {
+      items.push(timelineItem);
+      resetMessageCursors();
     }
   }
-  for (const run of unattachedRuns.slice(unattachedRunIndex)) {
-    resetMessageCursors();
-    replayRun(run);
-  }
+  const settled = items.map((item) => {
+    if (!item.runId) {
+      return item;
+    }
+    const run = runsById.get(item.runId);
+    return run ? { ...item, runStatus: timelineRunStatus(run.status) } : item;
+  });
+  items.splice(0, items.length, ...settled);
   return { items, contextUsage: replayContextUsage, agentContextUsage: replayAgentContextUsage };
 }
 
-function conversationEventCount(runs: RunSnapshot[]) {
-  return runs.reduce((total, run) => total + run.events.length, 0);
+function conversationRuns(turns: ConversationTurnSnapshot[]) {
+  return turns.flatMap((turn) => turn.runs);
 }
 
 function workspaceOptionsFromConversations(conversations: Conversation[]): WorkspaceOption[] {
@@ -1792,7 +1595,8 @@ function App() {
         if (cancelled || activeIdRef.current !== conversationId) {
           return;
         }
-        const replayed = replayConversation(payload.messages, payload.runs);
+        const replayed = replayConversation(payload.turns);
+        const payloadRuns = conversationRuns(payload.turns);
         setItems(replayed.items);
         setConversationPageInfo(payload.pageInfo ?? null);
         setConversationHistoryError(null);
@@ -1815,19 +1619,19 @@ function App() {
         pendingAgentSelection.current = null;
         setActiveAgentId(selectConversationAgent(payload.conversation.participants || [], requestedAgentId || pendingAgentId || payload.conversation.participants?.[0]?.id || ''));
         setSessionReasoningEffort(payload.conversation.reasoningEffort || '');
-        for (const run of payload.runs) {
+        for (const run of payloadRuns) {
           runAgentIds.current.set(run.id, run.agentId);
         }
         clearAssistantItemIds();
         const nextRunningRunByAgent: Record<string, string> = {};
-        for (const run of payload.runs) {
+        for (const run of payloadRuns) {
           if (!TERMINAL_RUN_STATUSES.has(run.status)) {
             nextRunningRunByAgent[run.agentId] = run.id;
           }
         }
         setRunningRunByAgent(nextRunningRunByAgent);
         setCancellingRunIds({});
-        connectConversationEvents(conversationId, payload.pageInfo ? SKIP_EVENT_REPLAY_AFTER : conversationEventCount(payload.runs));
+        connectConversationEvents(conversationId, payload.eventCursor);
       })
       .catch((caught) => {
         if (!cancelled && activeIdRef.current === conversationId) {
@@ -1880,9 +1684,10 @@ function App() {
         if (cancelled) {
           return;
         }
-        const replayed = replayConversation(payload.messages, payload.runs);
+        const replayed = replayConversation(payload.turns);
+        const payloadRuns = conversationRuns(payload.turns);
         const nextRunningRunByAgent: Record<string, string> = {};
-        for (const run of payload.runs) {
+        for (const run of payloadRuns) {
           if (!TERMINAL_RUN_STATUSES.has(run.status)) {
             nextRunningRunByAgent[run.agentId] = run.id;
           }
@@ -1898,10 +1703,10 @@ function App() {
           ...replayed.agentContextUsage,
         });
         setOfficeChatRunningRunByAgent(nextRunningRunByAgent);
-        for (const run of payload.runs) {
+        for (const run of payloadRuns) {
           runAgentIds.current.set(run.id, run.agentId);
         }
-        connectOfficeChatEvents(target.conversationId, payload.pageInfo ? SKIP_EVENT_REPLAY_AFTER : conversationEventCount(payload.runs));
+        connectOfficeChatEvents(target.conversationId, payload.eventCursor);
       })
       .catch((caught) => {
         if (!cancelled) {
@@ -1941,12 +1746,12 @@ function App() {
             return;
           }
           const nextRunningRunByAgent: Record<string, string> = {};
-          for (const run of payload.runs) {
+          for (const run of conversationRuns(payload.turns)) {
             if (!TERMINAL_RUN_STATUSES.has(run.status)) {
               nextRunningRunByAgent[run.agentId] = run.id;
             }
           }
-          setOfficeAssistantItems(replayConversation(payload.messages, payload.runs).items);
+          setOfficeAssistantItems(replayConversation(payload.turns).items);
           setOfficeAssistantRunningRunByAgent(nextRunningRunByAgent);
           const companyAgentIds = new Set((payload.conversation.participants || []).map((agent) => agent.id));
           setRunningRunByAgent((current) => {
@@ -2472,7 +2277,14 @@ function App() {
     }
 
     if (event.type === 'message.added') {
-      target.setTimelineItems((current) => appendUniqueMessageItem(current, event.message));
+      target.setTimelineItems((current) => {
+        for (const item of current) {
+          if (item.runId) {
+            clearAssistantItemId(item.runId);
+          }
+        }
+        return appendUniqueMessageItem(current, event.message);
+      });
       return;
     }
 
@@ -2573,7 +2385,6 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
-      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => [
@@ -2592,7 +2403,6 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
-      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
         target.setTimelineItems((current) => settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled'));
       }
@@ -2710,11 +2520,11 @@ function App() {
       if (activeIdRef.current !== conversationId) {
         return;
       }
-      const replayed = replayConversation(payload.messages, payload.runs);
+      const replayed = replayConversation(payload.turns);
       setItems((current) => mergeTimelineHistoryPage(current, replayed.items));
       setConversationPageInfo(payload.pageInfo ?? null);
       setConversationHistoryTrimmed(false);
-      for (const run of payload.runs) {
+      for (const run of conversationRuns(payload.turns)) {
         runAgentIds.current.set(run.id, run.agentId);
       }
     } catch {
@@ -2745,11 +2555,11 @@ function App() {
       if (officeChatTarget?.conversationId !== target.conversationId) {
         return;
       }
-      const replayed = replayConversation(payload.messages, payload.runs);
+      const replayed = replayConversation(payload.turns);
       setOfficeChatItems((current) => mergeTimelineHistoryPage(current, replayed.items));
       setOfficeChatPageInfo(payload.pageInfo ?? null);
       setOfficeChatHistoryTrimmed(false);
-      for (const run of payload.runs) {
+      for (const run of conversationRuns(payload.turns)) {
         runAgentIds.current.set(run.id, run.agentId);
       }
     } catch {
@@ -2771,7 +2581,7 @@ function App() {
     sendingComposerQueueIds.current.add(messageId);
     updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
     try {
-      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments);
+      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments, sessionReasoningEffort.trim(), toolPermissionMode);
       const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       if (queued.conversationId === activeIdRef.current) {
         setItemsWithWindow((current) => appendUniqueMessageItem(current, message));
@@ -2788,71 +2598,6 @@ function App() {
     } finally {
       sendingComposerQueueIds.current.delete(messageId);
     }
-  }
-
-  async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
-    if (sendingComposerQueueIds.current.has(queued.id)) {
-      return;
-    }
-    sendingComposerQueueIds.current.add(queued.id);
-    updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
-    try {
-      const selectedEffort = sessionReasoningEffort.trim();
-      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode);
-      const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
-      updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
-      if (queued.conversationId === activeIdRef.current) {
-        setItemsWithWindow((current) => appendUniqueMessageItem(current, delivery.message));
-        connectConversationEvents(queued.conversationId);
-      } else if (isExternalOfficeChat) {
-        setOfficeChatItemsWithWindow((current) => appendUniqueMessageItem(current, delivery.message));
-        connectOfficeChatEvents(queued.conversationId);
-      }
-      if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
-        if (isExternalOfficeChat) {
-          rememberOfficeChatRunningRun(delivery.run.id, delivery.run.agentId);
-        } else {
-          rememberRunningRun(delivery.run.id, delivery.run.agentId);
-        }
-      }
-      setConversations((current) =>
-        current.map((conversation) =>
-          conversation.id === queued.conversationId
-            ? { ...conversation, reasoningEffort: selectedEffort }
-            : conversation,
-        ),
-      );
-      if (queued.conversationId !== activeIdRef.current) {
-        await refreshConversations();
-        if (!isExternalOfficeChat) {
-          setOfficeAssistantReloadTick((current) => current + 1);
-        }
-      }
-    } catch (caught) {
-      updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
-    } finally {
-      sendingComposerQueueIds.current.delete(queued.id);
-    }
-  }
-
-  function flushQueuedMessagesForTarget(conversationId: string | null | undefined, agentId: string | null | undefined) {
-    if (!conversationId || !agentId) {
-      return;
-    }
-    const queuedItems = queuedMessagesReadyForFlush(
-      composerQueueRef.current,
-      conversationId,
-      agentId,
-      sendingComposerQueueIds.current,
-    );
-    if (queuedItems.length === 0) {
-      return;
-    }
-    void (async () => {
-      for (const queued of queuedItems) {
-        await sendQueuedMessageAfterRun(queued);
-      }
-    })();
   }
 
   function removeQueuedComposerMessage(messageId: string) {
@@ -2955,6 +2700,7 @@ function App() {
         attachments,
       });
       updateComposerQueue((current) => enqueueComposerMessage(current, queuedMessage));
+      void sendQueuedMessageNow(queuedMessage.id);
       if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
         try {
           await requestRunCancellation(activeRunId, isExternalOfficeChat);

@@ -1,6 +1,6 @@
 import type { TimelineItem, TimelineRunStatus } from '../types/events';
 
-type ProcessItem = Exclude<TimelineItem, Extract<TimelineItem, { kind: 'message' }>>;
+type ProcessItem = Exclude<TimelineItem, { kind: 'message' } | { kind: 'notice' }>;
 
 export type TimelineActivity =
   | { id: string; kind: 'thinking'; content: string; sourceItemId: string }
@@ -14,7 +14,8 @@ export type TimelineRenderEntry =
     runStatus: TimelineRunStatus;
     responseCompleted: boolean;
     activities: TimelineActivity[];
-  };
+  }
+  | { kind: 'notice-group'; channel: string; notices: Array<Extract<TimelineItem, { kind: 'notice' }>> };
 
 type RunActivities = {
   activities: Array<TimelineActivity & { itemIndex: number }>;
@@ -24,6 +25,9 @@ type RunActivities = {
 
 function processActivity(item: TimelineItem): TimelineActivity | null {
   if (!item.runId) {
+    return null;
+  }
+  if (item.kind === 'notice') {
     return null;
   }
   if (item.kind === 'message') {
@@ -132,7 +136,20 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
       hideThinking: Boolean(item.runId && groupedThinkingRunIds.has(item.runId)),
     });
   });
-  return entries;
+  const groupedEntries: TimelineRenderEntry[] = [];
+  for (const entry of entries) {
+    if (entry.kind !== 'item' || entry.item.kind !== 'notice') {
+      groupedEntries.push(entry);
+      continue;
+    }
+    const previous = groupedEntries[groupedEntries.length - 1];
+    if (previous?.kind === 'notice-group' && previous.channel === entry.item.channel) {
+      previous.notices.push(entry.item);
+    } else {
+      groupedEntries.push({ kind: 'notice-group', channel: entry.item.channel, notices: [entry.item] });
+    }
+  }
+  return groupedEntries;
 }
 
 export function timelineActivitySummary(activities: TimelineActivity[]) {

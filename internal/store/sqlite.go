@@ -96,6 +96,24 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS conversation_turns (
+			id TEXT PRIMARY KEY,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS conversation_items (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			id TEXT NOT NULL UNIQUE,
+			conversation_id TEXT NOT NULL,
+			turn_id TEXT NOT NULL,
+			run_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS agent_context_compactions (
 			conversation_id TEXT NOT NULL,
 			agent_id TEXT NOT NULL,
@@ -204,6 +222,8 @@ func (s *SQLiteStore) init() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_conversation_turns_page ON conversation_turns(conversation_id, agent_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_conversation_items_stream ON conversation_items(conversation_id, sequence)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
@@ -637,6 +657,12 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_turns WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_context_compactions WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
@@ -679,7 +705,141 @@ func (s *SQLiteStore) AddMessage(ctx context.Context, message domain.Message) er
 		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, value, timeString(message.CreatedAt)); err != nil {
 		return err
 	}
+	if err := appendSQLiteMessageItem(ctx, tx, message); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+func appendSQLiteMessageItem(ctx context.Context, tx *sql.Tx, message domain.Message) error {
+	if message.TurnID == "" || message.ContextOnly || message.Role == domain.RoleTool {
+		return nil
+	}
+	item := domain.ConversationItem{
+		ID: domain.ID("item-" + string(message.ID)), ConversationID: message.ConversationID,
+		TurnID: message.TurnID, RunID: message.RunID, AgentID: message.AgentID, CreatedAt: message.CreatedAt,
+	}
+	if message.Notice != nil {
+		item.Kind, item.Notice = domain.ConversationItemNotice, message.Notice
+		copy := message
+		item.Message = &copy
+	} else {
+		copy := message
+		item.Kind, item.Message = domain.ConversationItemMessage, &copy
+	}
+	value, err := marshalJSON(item)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO conversation_items(id, conversation_id, turn_id, run_id, kind, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		item.ID, item.ConversationID, item.TurnID, item.RunID, item.Kind, value, timeString(item.CreatedAt))
+	return err
+}
+
+func (s *SQLiteStore) CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	turn.TriggerMessageID = message.ID
+	message.ConversationID, message.AgentID, message.TurnID = turn.ConversationID, turn.AgentID, turn.ID
+	turnValue, err := marshalJSON(turn)
+	if err != nil {
+		return err
+	}
+	messageValue, err := marshalJSON(message)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_turns(id, conversation_id, agent_id, status, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		turn.ID, turn.ConversationID, turn.AgentID, turn.Status, turnValue, timeString(turn.CreatedAt)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		message.ID, message.ConversationID, message.AgentID, message.Role, message.RunID, messageValue, timeString(message.CreatedAt)); err != nil {
+		return err
+	}
+	if err := appendSQLiteMessageItem(ctx, tx, message); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLiteStore) GetConversationTurn(ctx context.Context, id domain.ID) (domain.ConversationTurn, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, err
+	}
+	var value string
+	if err := s.db.QueryRowContext(ctx, `SELECT value_json FROM conversation_turns WHERE id = ?`, id).Scan(&value); err != nil {
+		return domain.ConversationTurn{}, sqliteNotFound(err)
+	}
+	var turn domain.ConversationTurn
+	if err := json.Unmarshal([]byte(value), &turn); err != nil {
+		return domain.ConversationTurn{}, err
+	}
+	return turn, nil
+}
+
+func (s *SQLiteStore) UpdateConversationTurn(ctx context.Context, turn domain.ConversationTurn) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	value, err := marshalJSON(turn)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE conversation_turns SET status = ?, value_json = ? WHERE id = ?`, turn.Status, value, turn.ID)
+	return sqliteRequireAffected(result, err)
+}
+
+func (s *SQLiteStore) ClaimNextConversationTurn(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (domain.ConversationTurn, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	defer tx.Rollback()
+	var active int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM conversation_turns WHERE conversation_id = ? AND agent_id = ? AND status IN (?, ?, ?)`,
+		conversationID, agentID, domain.RunRunning, domain.RunWaitingPermission, domain.RunCancelling).Scan(&active); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	if active > 0 {
+		return domain.ConversationTurn{}, false, nil
+	}
+	var id domain.ID
+	var value string
+	if err := tx.QueryRowContext(ctx, `SELECT id, value_json FROM conversation_turns WHERE conversation_id = ? AND agent_id = ? AND status = ? ORDER BY created_at, id LIMIT 1`,
+		conversationID, agentID, domain.RunQueued).Scan(&id, &value); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.ConversationTurn{}, false, nil
+		}
+		return domain.ConversationTurn{}, false, err
+	}
+	var turn domain.ConversationTurn
+	if err := json.Unmarshal([]byte(value), &turn); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	turn.Status, turn.StartedAt = domain.RunRunning, now
+	updated, err := marshalJSON(turn)
+	if err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE conversation_turns SET status = ?, value_json = ? WHERE id = ? AND status = ?`,
+		turn.Status, updated, id, domain.RunQueued)
+	if err := sqliteRequireAffected(result, err); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.ConversationTurn{}, false, err
+	}
+	return turn, true, nil
 }
 
 // GetAgentContextCompaction 读取某个员工当前生效的上下文压缩快照。
@@ -784,32 +944,92 @@ func (s *SQLiteStore) ListConversationTurnPage(ctx context.Context, conversation
 	if err := ctx.Err(); err != nil {
 		return ConversationTurnPage{}, err
 	}
-	if _, err := s.GetConversation(ctx, conversationID); err != nil {
-		return ConversationTurnPage{}, err
-	}
-	messages, err := s.ListMessages(ctx, conversationID)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return ConversationTurnPage{}, err
 	}
-	runs, err := s.ListRunsByConversation(ctx, conversationID)
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM conversations WHERE id = ?`, conversationID).Scan(&exists); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	if exists == 0 {
+		return ConversationTurnPage{}, ErrNotFound
+	}
+	turnRows, err := tx.QueryContext(ctx, `SELECT value_json FROM conversation_turns WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
 	if err != nil {
 		return ConversationTurnPage{}, err
 	}
-	selection := selectConversationTurnPage(messages, runs, options)
-	runEvents := make(map[domain.ID][]domain.Event, len(selection.runIDs))
-	for _, runID := range selection.runIDs {
-		events, err := s.ListRunEvents(ctx, runID)
-		if err != nil {
+	turns := make([]domain.ConversationTurn, 0)
+	for turnRows.Next() {
+		var value string
+		if err := turnRows.Scan(&value); err != nil {
+			turnRows.Close()
 			return ConversationTurnPage{}, err
 		}
-		runEvents[runID] = events
+		var turn domain.ConversationTurn
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
+			turnRows.Close()
+			return ConversationTurnPage{}, err
+		}
+		turns = append(turns, turn)
 	}
-	return ConversationTurnPage{
-		Messages:  selection.messages,
-		Runs:      selection.runs,
-		RunEvents: runEvents,
-		PageInfo:  selection.pageInfo,
-	}, nil
+	if err := turnRows.Close(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	selection := selectConversationTurnPage(turns, options)
+
+	runRows, err := tx.QueryContext(ctx, `SELECT value_json FROM runs WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return ConversationTurnPage{}, err
+	}
+	runs := make([]domain.Run, 0)
+	for runRows.Next() {
+		var value string
+		if err := runRows.Scan(&value); err != nil {
+			runRows.Close()
+			return ConversationTurnPage{}, err
+		}
+		var run domain.Run
+		if err := json.Unmarshal([]byte(value), &run); err != nil {
+			runRows.Close()
+			return ConversationTurnPage{}, err
+		}
+		runs = append(runs, run)
+	}
+	if err := runRows.Close(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+
+	itemRows, err := tx.QueryContext(ctx, `SELECT sequence, value_json FROM conversation_items WHERE conversation_id = ? ORDER BY sequence`, conversationID)
+	if err != nil {
+		return ConversationTurnPage{}, err
+	}
+	items := make([]domain.ConversationItem, 0)
+	var cursor int64
+	for itemRows.Next() {
+		var sequence int64
+		var value string
+		if err := itemRows.Scan(&sequence, &value); err != nil {
+			itemRows.Close()
+			return ConversationTurnPage{}, err
+		}
+		var item domain.ConversationItem
+		if err := json.Unmarshal([]byte(value), &item); err != nil {
+			itemRows.Close()
+			return ConversationTurnPage{}, err
+		}
+		item.Sequence = sequence
+		items = append(items, item)
+		cursor = sequence
+	}
+	if err := itemRows.Close(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ConversationTurnPage{}, err
+	}
+	return ConversationTurnPage{Turns: buildConversationTurnSnapshots(selection, runs, items), PageInfo: selection.pageInfo, EventCursor: cursor}, nil
 }
 
 // EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
@@ -1388,9 +1608,40 @@ func (s *SQLiteStore) AppendEvent(ctx context.Context, event domain.Event) error
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO events(id, run_id, conversation_id, type, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		event.ID, event.RunID, event.ConversationID, event.Type, value, timeString(event.CreatedAt))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO events(id, run_id, conversation_id, type, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		event.ID, event.RunID, event.ConversationID, event.Type, value, timeString(event.CreatedAt)); err != nil {
+		return err
+	}
+	var runValue string
+	if err := tx.QueryRowContext(ctx, `SELECT value_json FROM runs WHERE id = ?`, event.RunID).Scan(&runValue); err != nil {
+		return sqliteNotFound(err)
+	}
+	var run domain.Run
+	if err := json.Unmarshal([]byte(runValue), &run); err != nil {
+		return err
+	}
+	if run.TurnID != "" {
+		copy := event
+		item := domain.ConversationItem{
+			ID: domain.ID("item-" + string(event.ID)), ConversationID: event.ConversationID,
+			TurnID: run.TurnID, RunID: run.ID, AgentID: run.AgentID,
+			Kind: domain.ConversationItemEvent, Event: &copy, CreatedAt: event.CreatedAt,
+		}
+		itemValue, err := marshalJSON(item)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_items(id, conversation_id, turn_id, run_id, kind, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			item.ID, item.ConversationID, item.TurnID, item.RunID, item.Kind, itemValue, timeString(item.CreatedAt)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]domain.Event, error) {
@@ -1415,6 +1666,36 @@ func (s *SQLiteStore) ListRunEvents(ctx context.Context, runID domain.ID) ([]dom
 		events = append(events, event)
 	}
 	return events, rows.Err()
+}
+
+func (s *SQLiteStore) ListConversationEventsAfter(ctx context.Context, conversationID domain.ID, sequence int64) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT sequence, value_json FROM conversation_items WHERE conversation_id = ? AND sequence > ? ORDER BY sequence`,
+		conversationID, sequence)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]domain.ConversationItem, 0)
+	for rows.Next() {
+		var itemSequence int64
+		var value string
+		if err := rows.Scan(&itemSequence, &value); err != nil {
+			return nil, err
+		}
+		var item domain.ConversationItem
+		if err := json.Unmarshal([]byte(value), &item); err != nil {
+			return nil, err
+		}
+		item.Sequence = itemSequence
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return conversationEventsAfter(items, sequence), nil
 }
 
 func (s *SQLiteStore) GetSettings(ctx context.Context) (domain.Settings, error) {

@@ -5,6 +5,7 @@ import { buildTimelineRenderEntries, timelineActivitySummary, type TimelineActiv
 import { FileChangeCard } from './FileChangeCard';
 import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
+import { NoticeGroupCard } from './NoticeGroupCard';
 import { SelfReviewCard } from './SelfReviewCard';
 import { ToolCallCard } from './ToolCallCard';
 
@@ -403,6 +404,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
               </div>
             )}
             {renderEntries.map((entry) => {
+              if (entry.kind === 'notice-group') {
+                return <NoticeGroupCard key={`notice-${entry.notices[0]?.id}`} notices={entry.notices} />;
+              }
               if (entry.kind === 'activity-group') {
                 return (
                   <RunActivityGroup
@@ -496,6 +500,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
               }
               if (item.kind === 'context-compression') {
                 return <ContextCompressionCard key={item.id} item={item} />;
+              }
+              if (item.kind === 'notice') {
+                return <NoticeGroupCard key={item.id} notices={[item]} />;
               }
               return (
                 <div className={`status-line ${item.tone ?? ''}`} key={item.id}>

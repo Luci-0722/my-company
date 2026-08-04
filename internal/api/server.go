@@ -120,6 +120,11 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 	s.setRunCancel(input.RunID, cancel)
 	go func() {
 		defer s.clearRunCancel(input.RunID)
+		defer func() {
+			if s.gateway != nil {
+				s.gateway.WakeNextTurn(input.ConversationID, string(input.AgentID))
+			}
+		}()
 		run, err := s.runtime.Run(runCtx, input)
 		if err == nil && run.Status == domain.RunCompleted {
 			go func(runID domain.ID) {
@@ -153,6 +158,16 @@ func (s *Server) finishUnstartedRun(ctx context.Context, runID domain.ID, runErr
 	run.Error = errorPrefix + runErr.Error()
 	if err := s.store.UpdateRun(ctx, run); err != nil {
 		return err
+	}
+	if run.TurnID != "" {
+		turn, turnErr := s.store.GetConversationTurn(ctx, run.TurnID)
+		if turnErr != nil {
+			return turnErr
+		}
+		turn.Status, turn.FinishedAt, turn.Error = run.Status, run.FinishedAt, run.Error
+		if err := s.store.UpdateConversationTurn(ctx, turn); err != nil {
+			return err
+		}
 	}
 	event := domain.Event{
 		ID:             domain.NewID("evt"),

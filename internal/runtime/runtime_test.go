@@ -898,7 +898,7 @@ func TestRunRepairsIncompleteToolResultsBeforeModelRequest(t *testing.T) {
 	}
 }
 
-func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
+func TestRunInjectsContextOnlyInboxMessage(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -908,8 +908,9 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 		ID:             "msg-pending",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
-		Role:           domain.RoleUser,
+		Role:           domain.RoleSystem,
 		Content:        textContent("顺便更新标题"),
+		ContextOnly:    true,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -959,25 +960,28 @@ func TestRunAppendsPendingUserInputAfterTools(t *testing.T) {
 	if len(messages) != 5 {
 		t.Fatalf("len(messages) = %d, want 5", len(messages))
 	}
-	if messages[2].Role != domain.RoleTool || messages[3].Role != domain.RoleUser {
-		t.Fatalf("message order = %s, %s; want tool, user", messages[2].Role, messages[3].Role)
-	}
-	if got := messages[3].Content[0].Text; got != "顺便更新标题" {
-		t.Fatalf("pending user input = %q", got)
+	if messages[1].Role != domain.RoleSystem || !messages[1].ContextOnly || messages[1].Content[0].Text != "顺便更新标题" {
+		t.Fatalf("injected context = %#v", messages[1])
 	}
 	if len(client.requests) != 2 {
 		t.Fatalf("model calls = %d, want 2", len(client.requests))
 	}
 	secondRequest := client.requests[1].Messages
-	if len(secondRequest) < 4 || secondRequest[len(secondRequest)-1].Role != domain.RoleUser {
+	if len(secondRequest) < 4 {
 		t.Fatalf("second request messages = %#v", secondRequest)
 	}
-	if got := secondRequest[len(secondRequest)-1].Content[0].Text; got != "顺便更新标题" {
-		t.Fatalf("second request last message = %q", got)
+	foundContext := false
+	for _, message := range secondRequest {
+		if message.Role == domain.RoleSystem && len(message.Content) > 0 && message.Content[0].Text == "顺便更新标题" {
+			foundContext = true
+		}
+	}
+	if !foundContext {
+		t.Fatalf("second request missing injected context: %#v", secondRequest)
 	}
 }
 
-func TestRunPublishesMessageAddedForPendingUserInput(t *testing.T) {
+func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -987,8 +991,9 @@ func TestRunPublishesMessageAddedForPendingUserInput(t *testing.T) {
 		ID:             "msg-pending-user-event",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
-		Role:           domain.RoleUser,
+		Role:           domain.RoleSystem,
 		Content:        textContent("马上插入运行"),
+		ContextOnly:    true,
 		CreatedAt:      time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -1037,10 +1042,9 @@ func TestRunPublishesMessageAddedForPendingUserInput(t *testing.T) {
 		}
 		message, ok := payload["message"].(domain.Message)
 		if ok && message.ID == "msg-pending-user-event" {
-			return
+			t.Fatal("context_only input must not enter visible message stream")
 		}
 	}
-	t.Fatal("普通用户 pending input 被 drain 后应发布 message.added")
 }
 
 func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
@@ -1109,16 +1113,16 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
-	conversation, _ := seedConversation(t, ctx, store)
+	conversation, userMessage := seedConversation(t, ctx, store)
 	now := time.Now().UTC()
 	if err := store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
 		ID:             "inbox-wake",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
-		Role:           domain.RoleUser,
+		Role:           domain.RoleSystem,
 		Content:        "公司通知：今天 18:00 前同步进展",
 		Source:         domain.AgentInboxSourceCompanyMessage,
-		Mode:           domain.AgentInboxModeTrigger,
+		Mode:           domain.AgentInboxModeInjectOnly,
 		AvailableAt:    now,
 		CreatedAt:      now,
 	}); err != nil {
@@ -1140,6 +1144,7 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 	run, err := runtime.Run(ctx, RunInput{
 		ConversationID: conversation.ID,
 		AgentID:        "main",
+		MessageID:      userMessage.ID,
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -1994,9 +1999,15 @@ func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (
 		},
 		CreatedAt: now,
 	}
-	if err := s.AddMessage(ctx, message); err != nil {
-		t.Fatalf("AddMessage() error = %v", err)
+	turn := domain.ConversationTurn{
+		ID: "turn-1", ConversationID: conversation.ID, AgentID: "main", TriggerMessageID: message.ID,
+		Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "chat", SourceMessageID: message.ID},
+		Status: domain.RunQueued, CreatedAt: now,
 	}
+	if err := s.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+		t.Fatalf("CreateConversationTurnWithMessage() error = %v", err)
+	}
+	message.TurnID = turn.ID
 	return conversation, message
 }
 

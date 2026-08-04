@@ -557,6 +557,9 @@ export function summarizeItem(item: TimelineItem) {
   if (item.kind === 'context-compression') {
     return item.status === 'running' ? '压缩上下文' : '上下文已压缩';
   }
+  if (item.kind === 'notice') {
+    return item.summary?.trim() || item.title;
+  }
   return item.text;
 }
 

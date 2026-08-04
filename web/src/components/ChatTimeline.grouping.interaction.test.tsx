@@ -151,3 +151,31 @@ const separateGroups = buildTimelineRenderEntries(separateRuns).filter((entry) =
 if (separateGroups.length !== 2 || separateGroups.some((entry) => entry.activities.length !== 2)) {
   throw new Error('不同 runId 的并行过程不能互相合并');
 }
+
+const notices: TimelineItem[] = [
+  { id: 'notice-1', kind: 'notice', channel: 'group', senderName: '苏眠', title: '在群聊发来一条消息', summary: '第一条', status: 'delivered', sequence: 1, createdAt: '2026-08-04T03:40:00.000Z' },
+  { id: 'notice-2', kind: 'notice', channel: 'group', senderName: '路总', title: '在群聊发来一条消息', summary: '第二条', sequence: 2, createdAt: '2026-08-04T03:41:00.000Z' },
+  { id: 'notice-3', kind: 'notice', channel: 'group', senderName: '傅舟', title: '在群聊发来一条消息', summary: '第三条', sequence: 3, createdAt: '2026-08-04T03:42:00.000Z' },
+];
+const noticeEntries = buildTimelineRenderEntries(notices);
+if (noticeEntries.length !== 1 || noticeEntries[0].kind !== 'notice-group' || noticeEntries[0].notices.length !== 3) {
+  throw new Error('连续且同渠道的通知必须合并成一张通知卡');
+}
+const interruptedNoticeEntries = buildTimelineRenderEntries([
+  notices[0],
+  { id: 'reply-between-notices', kind: 'message', role: 'assistant', content: '中间回复' },
+  notices[1],
+]);
+if (interruptedNoticeEntries.filter((entry) => entry.kind === 'notice-group').length !== 2) {
+  throw new Error('普通消息必须截断通知分组');
+}
+const noticeMarkup = renderToStaticMarkup(<ChatTimeline items={notices} />);
+if (!noticeMarkup.includes('3 条群聊通知') || !noticeMarkup.includes('<details class="notice-group-card">') || noticeMarkup.includes('<details class="notice-group-card" open')) {
+  throw new Error('多条通知必须渲染成默认折叠的紧凑卡片');
+}
+if (noticeMarkup.includes('read_message') || noticeMarkup.includes('message_id')) {
+  throw new Error('通知卡不得显示模型内部读取指令');
+}
+if (!noticeMarkup.includes('已送达')) {
+  throw new Error('展开通知卡必须显示结构化投递状态');
+}
