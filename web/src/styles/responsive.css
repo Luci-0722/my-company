@@ -527,14 +527,18 @@ button.composer-voice:not(:disabled):hover {
 }
 
 .composer-permission-queue {
+  grid-area: approval;
   display: inline-flex;
   align-items: center;
-  flex: 0 1 auto;
+  justify-content: flex-end;
   min-width: 0;
   gap: 4px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+  padding: 6px 28px;
 }
 
-.composer .composer-permission-request {
+.composer-permission-request {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -551,8 +555,8 @@ button.composer-voice:not(:disabled):hover {
   text-align: left;
 }
 
-.composer .composer-permission-request:hover,
-.composer .composer-permission-request:focus-visible {
+.composer-permission-request:hover,
+.composer-permission-request:focus-visible {
   border-color: color-mix(in srgb, #ff9f43 66%, var(--border));
   outline: 0;
 }
@@ -589,42 +593,43 @@ button.composer-voice:not(:disabled):hover {
   line-height: 1.15;
 }
 
-.composer .composer-permission-reject,
-.composer .composer-permission-approve {
+.composer-permission-reject,
+.composer-permission-approve {
   min-height: 32px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  cursor: pointer;
   font-size: 12px;
   font-weight: 750;
   padding: 0 9px;
 }
 
-.composer .composer-permission-reject {
+.composer-permission-reject {
   background: var(--surface);
   color: var(--text-soft);
 }
 
-.composer .composer-permission-approve {
+.composer-permission-approve {
   border-color: color-mix(in srgb, #3f6f4c 58%, var(--border));
   background: #3f6f4c;
   color: #fff;
 }
 
-.composer .composer-permission-reject:hover,
-.composer .composer-permission-reject:focus-visible {
+.composer-permission-reject:hover,
+.composer-permission-reject:focus-visible {
   border-color: var(--border-strong);
   background: var(--canvas);
   outline: 0;
 }
 
-.composer .composer-permission-approve:hover,
-.composer .composer-permission-approve:focus-visible {
+.composer-permission-approve:hover,
+.composer-permission-approve:focus-visible {
   background: #315c3d;
   outline: 0;
 }
 
-.composer .composer-permission-reject:disabled,
-.composer .composer-permission-approve:disabled {
+.composer-permission-reject:disabled,
+.composer-permission-approve:disabled {
   cursor: wait;
   opacity: 0.58;
 }

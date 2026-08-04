@@ -303,17 +303,17 @@
   background: #ead6b4;
   box-shadow: 3px 3px 0 var(--pixel-shadow);
 }
-.composer .composer-permission-reject,
-.composer .composer-permission-approve {
+.composer-permission-reject,
+.composer-permission-approve {
   border: 2px solid var(--pixel-ink);
   border-radius: 4px;
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
-.composer .composer-permission-reject {
+.composer-permission-reject {
   background: #ead6b4;
   color: var(--pixel-ink);
 }
-.composer .composer-permission-approve {
+.composer-permission-approve {
   background: #47704f;
   color: #fff8e8;
 }

@@ -15,12 +15,16 @@ for (const value of ['onOpenApprovalCenter', 'onApprovePermission', 'onRejectPer
   }
 }
 
-if (composerSource.indexOf('composer-permission-queue') < composerSource.indexOf('composer-toolbar')) {
-  throw new Error('待审批操作必须位于工具栏内，不能占用输入框上方的布局空间');
+if (composerSource.indexOf('composer-permission-queue') > composerSource.indexOf('<form className="composer"')) {
+  throw new Error('待审批操作必须位于会话底部、输入框上方，不能混入输入工具栏');
 }
 
-if (!responsiveCss.includes('.composer-permission-queue {\n  display: inline-flex;')) {
-  throw new Error('待审批操作必须使用紧凑的工具栏布局');
+if (!responsiveCss.includes('grid-area: approval;') || !responsiveCss.includes('justify-content: flex-end;')) {
+  throw new Error('待审批操作必须使用独立、紧凑的会话底部布局');
+}
+
+if (!teamHomeCss.includes('"approval"')) {
+  throw new Error('员工会话必须为审批操作保留独立网格行');
 }
 
 for (const value of ['pendingPermissions={pendingPermissions}', 'onApprovePermission={approveToolPermission}', 'onRejectPermission={rejectToolPermission}']) {

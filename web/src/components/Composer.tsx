@@ -674,6 +674,43 @@ export function Composer({
           </button>
         </div>
       )}
+      {pendingPermissionCount > 0 && (
+        <div className="composer-permission-queue" aria-live="polite">
+          <button
+            type="button"
+            className="composer-permission-request"
+            onClick={onOpenApprovalCenter}
+            title={pendingPermission ? `${pendingPermissionApplicant} 申请调用 ${pendingPermission.request.toolCall.name}` : '打开审批中心'}
+          >
+            <span className="permission-glyph hand" aria-hidden="true" />
+            <span className="composer-permission-request-copy">
+              <strong>{pendingPermission?.request.toolCall.name || `${pendingPermissionCount} 项待审批`}</strong>
+              {pendingPermission && <span>{pendingPermissionApplicant}</span>}
+            </span>
+            {pendingPermissionCount > 1 && <span className="composer-permission-count">+{pendingPermissionCount - 1}</span>}
+          </button>
+          {pendingPermission && (
+            <>
+              <button
+                type="button"
+                className="composer-permission-reject"
+                disabled={Boolean(resolvingPermissionId)}
+                onClick={() => resolvePendingPermission('reject')}
+              >
+                拒绝
+              </button>
+              <button
+                type="button"
+                className="composer-permission-approve"
+                disabled={Boolean(resolvingPermissionId)}
+                onClick={() => resolvePendingPermission('approve')}
+              >
+                {resolvingPermissionId ? '处理中' : '允许'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <form className="composer" onSubmit={submit}>
       <div className="composer-input">
         {skillPickerOpen && (
@@ -870,43 +907,6 @@ export function Composer({
             </div>
           )}
           <div className="composer-spacer" />
-          {pendingPermissionCount > 0 && (
-            <div className="composer-permission-queue" aria-live="polite">
-              <button
-                type="button"
-                className="composer-permission-request"
-                onClick={onOpenApprovalCenter}
-                title={pendingPermission ? `${pendingPermissionApplicant} 申请调用 ${pendingPermission.request.toolCall.name}` : '打开审批中心'}
-              >
-                <span className="permission-glyph hand" aria-hidden="true" />
-                <span className="composer-permission-request-copy">
-                  <strong>{pendingPermission?.request.toolCall.name || `${pendingPermissionCount} 项待审批`}</strong>
-                  {pendingPermission && <span>{pendingPermissionApplicant}</span>}
-                </span>
-                {pendingPermissionCount > 1 && <span className="composer-permission-count">+{pendingPermissionCount - 1}</span>}
-              </button>
-              {pendingPermission && (
-                <>
-                  <button
-                    type="button"
-                    className="composer-permission-reject"
-                    disabled={Boolean(resolvingPermissionId)}
-                    onClick={() => resolvePendingPermission('reject')}
-                  >
-                    拒绝
-                  </button>
-                  <button
-                    type="button"
-                    className="composer-permission-approve"
-                    disabled={Boolean(resolvingPermissionId)}
-                    onClick={() => resolvePendingPermission('approve')}
-                  >
-                    {resolvingPermissionId ? '处理中' : '允许'}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
           {running && (
             <button
               className="composer-stop"

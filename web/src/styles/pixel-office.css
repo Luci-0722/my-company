@@ -2479,8 +2479,9 @@ to {
   grid-template-areas:
     "timeline"
     "suggestions"
+    "approval"
     "composer";
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
   overflow: hidden;
   background:
     linear-gradient(color-mix(in srgb, var(--office-ui-line) 28%, transparent) 1px, transparent 1px),
@@ -2512,4 +2513,10 @@ to {
 .pixel-office-chat-panel > .composer-suggestions .composer-suggestions-close:focus-visible {
   background: var(--office-ui-hover);
   color: var(--office-ui-text);
+}
+.pixel-office-chat-panel > .composer-permission-queue {
+  border-width: 2px 0 0;
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-2);
+  padding: 7px 24px;
 }
