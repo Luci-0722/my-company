@@ -1,4 +1,4 @@
-import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
+import { ambientBubbleMetrics, bubbleDisplayDuration, bubbleLifecycleTiming, buildAgentData, createOfficeCursorKeys, describeDialogueTarget, educateReactionForPress, estimateBubbleTextLines, fitBubbleText, isDialogueActorLocked, latestAgentThinking, latestAgentSpeech, latestAgentSpeechEvent, latestAgentThought, latestUserSpeech, latestUserSpeechEvent, markBubbleTextSpoken, markExistingOfficeBubblesShown, markOfficeBubbleShown, nextActionAtAfterBubble, nextActorBubbleText, officeAgentRunningRunId, officeBubbleCacheKey, officeDialogueEnterKeyAction, officeDoorGuidePlacement, officeShouldShowTeamListEntry, officeSubmitConversationId, officeUserKeyboardShouldMove, officeUserPointerTarget, AUTO_STROLL_MAX_ACTIVE, OFFICE_APPEARANCE_IDS, OFFICE_USER_AGENT_ID, STROLL_MAX_DELAY, shouldBubbleTextSpeak, shouldClearBlockedIdleAction, shouldDelayIdleBubble, shouldShowOfficeBubble, canAgentStroll, actorUsesSeatedWorkstation, agentChatSpriteSrc, characterSpriteVisual, workstationAnimationFrameKeys, workstationPersonScale, workstationState } from './officeScene';
 import type { AgentOfficeDatum } from './officeScene';
 import type { TimelineItem } from '../../types/events';
 
@@ -69,6 +69,24 @@ if (!officeUserKeyboardShouldMove({ doorNavigatorOpen: false, isTextEditing: fal
 
 if (officeUserKeyboardShouldMove({ doorNavigatorOpen: false, isTextEditing: true })) {
   throw new Error('正在编辑文本时方向键不应移动办公室人物');
+}
+
+const pointerTarget = officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 0 });
+if (pointerTarget?.x !== 840 || pointerTarget.y !== 620) {
+  throw new Error('鼠标左键点击办公室空地时应生成董事长移动目标');
+}
+
+if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: true, button: 0 }) !== null) {
+  throw new Error('门口导航打开时鼠标点击不应继续移动董事长');
+}
+
+if (officeUserPointerTarget({ x: 840, y: 620 }, { doorNavigatorOpen: false, button: 2 }) !== null) {
+  throw new Error('鼠标右键点击不应移动董事长');
+}
+
+const clampedPointerTarget = officeUserPointerTarget({ x: -100, y: 2000 }, { doorNavigatorOpen: false, button: 0 });
+if (clampedPointerTarget?.x !== 64 || clampedPointerTarget.y !== 850) {
+  throw new Error('鼠标点击移动目标必须限制在董事长可移动区域内');
 }
 
 const teamDoorGuide = officeDoorGuidePlacement('team');

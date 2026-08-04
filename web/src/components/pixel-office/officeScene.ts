@@ -998,6 +998,20 @@ export function officeUserKeyboardShouldMove({
   return !doorNavigatorOpen && !isTextEditing;
 }
 
+export function officeUserPointerTarget(
+  position: OfficePosition,
+  {
+    doorNavigatorOpen,
+    button,
+  }: {
+    doorNavigatorOpen: boolean;
+    button: number;
+  },
+) {
+  if (doorNavigatorOpen || button !== 0) return null;
+  return clampOfficeUserPosition(position);
+}
+
 export function officeDoorGuidePlacement(officeKind: 'team' | 'company'): OfficePosition {
   if (officeKind === 'company') {
     return { x: 146, y: 286 };
@@ -1884,9 +1898,16 @@ export class OfficeScene extends Phaser.Scene {
     this.background = background;
     background.setDisplaySize(SCENE_WIDTH, SCENE_HEIGHT);
     background.setInteractive(new Phaser.Geom.Rectangle(0, 0, SCENE_WIDTH, SCENE_HEIGHT), Phaser.Geom.Rectangle.Contains);
-    background.on('pointerdown', () => {
+    background.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.onAgentActionMenuChange(null);
       this.onHoverAgent(null);
+      const target = officeUserPointerTarget(this.toWorldPosition(pointer.x, pointer.y), {
+        doorNavigatorOpen: this.officeNavigatorVisible,
+        button: pointer.button,
+      });
+      if (target) {
+        this.moveOfficeUserTo(target);
+      }
     });
     this.worldRoot.add(background);
     this.syncDoorGuide();
@@ -2495,6 +2516,40 @@ export class OfficeScene extends Phaser.Scene {
     actor.baseY = target.y;
     actor.nextStrollAt = Number.POSITIVE_INFINITY;
     this.applyActorDepth(actor);
+  }
+
+  private moveOfficeUserTo(target: OfficePosition) {
+    const actor = this.officeUserActor();
+    if (!actor || actor.dragging) return;
+    const current = { x: actor.root.x, y: actor.root.y };
+    const distance = officeDistance(current, target);
+    if (isSameOfficePosition(current, target, 0)) return;
+    this.userKeyboardMoving = false;
+    this.stopActorMotion(actor);
+    this.clearActorIdleAction(actor);
+    actor.motionMode = 'strolling';
+    actor.nextStrollAt = Number.POSITIVE_INFINITY;
+    this.setActorFacingFromVector(actor, target.x - current.x, target.y - current.y);
+    this.applyDeskPosture(actor, this.actorIndex(actor));
+    actor.motionTween = this.tweens.add({
+      targets: actor.root,
+      x: target.x,
+      y: target.y,
+      duration: Phaser.Math.Clamp((distance * 1000) / USER_CONTROL_SPEED, 180, 2400),
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        actor.baseY = actor.root.y;
+      },
+      onComplete: () => {
+        actor.root.x = target.x;
+        actor.root.y = target.y;
+        actor.baseY = target.y;
+        actor.motionTween = undefined;
+        actor.motionMode = 'strolling';
+        actor.nextStrollAt = Number.POSITIVE_INFINITY;
+        this.applyActorDepth(actor);
+      },
+    });
   }
 
   private officeUserActor() {
