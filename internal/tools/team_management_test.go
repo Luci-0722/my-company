@@ -35,7 +35,7 @@ func TestTeamManagementToolSpecs(t *testing.T) {
 	if !reflect.DeepEqual(deleteRequired, []string{"team_id"}) {
 		t.Fatalf("delete_team required = %#v", deleteRequired)
 	}
-	if deleteSpec.PermissionMode != PermissionNone {
+	if deleteSpec.PermissionMode != PermissionAsk {
 		t.Fatalf("delete_team permission = %q", deleteSpec.PermissionMode)
 	}
 }

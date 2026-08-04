@@ -153,7 +153,7 @@ func (DeleteTeamTool) Spec() Spec {
 	return Spec{
 		Name:           DeleteTeamToolName,
 		Description:    "按 team_id 永久删除普通团队、聊天记录、运行记录和事件，并停用团队员工。删除前先用 list_teams 确认团队编号。",
-		PermissionMode: PermissionNone,
+		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
 			"team_id": map[string]any{"type": "string", "description": "list_teams 返回的团队编号，例如 T0001。"},
 		}, []string{"team_id"}),
