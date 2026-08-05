@@ -211,6 +211,8 @@ type AgentInboxMessage struct {
 	Role Role `json:"role"`
 	// Content 是注入上下文的文本内容。
 	Content string `json:"content"`
+	// ContentBlocks 保存需要注入图片等多模态内容的消息块；非空时优先于 Content。
+	ContentBlocks []ContentBlock `json:"contentBlocks,omitempty"`
 	// Source 标识消息来源。
 	Source AgentInboxSource `json:"source"`
 	// Mode 表示消息是否需要触发运行时。
@@ -225,17 +227,18 @@ type AgentInboxMessage struct {
 
 // ToMessage 将 inbox 消息转换为运行时上下文可消费的普通消息。
 func (m AgentInboxMessage) ToMessage() Message {
+	content := m.ContentBlocks
+	if len(content) == 0 {
+		content = []ContentBlock{{Type: ContentText, Text: m.Content}}
+	}
 	return Message{
 		ID:             m.ID,
 		ConversationID: m.ConversationID,
 		AgentID:        m.AgentID,
 		Role:           m.Role,
-		Content: []ContentBlock{{
-			Type: ContentText,
-			Text: m.Content,
-		}},
-		ContextOnly: m.Mode == AgentInboxModeInjectOnly,
-		CreatedAt:   m.CreatedAt,
+		Content:        content,
+		ContextOnly:    m.Mode == AgentInboxModeInjectOnly,
+		CreatedAt:      m.CreatedAt,
 	}
 }
 

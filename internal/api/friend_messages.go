@@ -132,13 +132,14 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			return errors.New("本机群聊消息存储不可用")
 		}
 		var incoming struct {
-			ID          string                    `json:"id"`
-			GroupID     string                    `json:"group_id"`
-			GroupName   string                    `json:"group_name"`
-			Content     string                    `json:"content"`
-			Attachments []domain.SocialAttachment `json:"attachments"`
-			CreatedAt   time.Time                 `json:"created_at"`
-			Sender      struct {
+			ID                string                    `json:"id"`
+			GroupID           string                    `json:"group_id"`
+			GroupName         string                    `json:"group_name"`
+			Content           string                    `json:"content"`
+			Attachments       []domain.SocialAttachment `json:"attachments"`
+			SecretaryDelivery localSecretaryDelivery    `json:"secretary_delivery"`
+			CreatedAt         time.Time                 `json:"created_at"`
+			Sender            struct {
 				Kind        string `json:"kind"`
 				UserID      string `json:"user_id"`
 				SecretaryID string `json:"secretary_id"`
@@ -171,7 +172,7 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 		if err := messageStore.UpsertSocialGroupMessage(context.Background(), message); err != nil {
 			return err
 		}
-		s.queueSocialGroupMessageForSecretary(accountUserID, incoming.GroupID, incoming.ID)
+		s.queueSocialGroupMessageForSecretary(accountUserID, incoming.GroupID, incoming.ID, incoming.SecretaryDelivery)
 	case "social_group.updated":
 		var update struct {
 			GroupID string `json:"group_id"`

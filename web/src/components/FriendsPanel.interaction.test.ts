@@ -1,14 +1,18 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
+import { SOCIAL_SECRETARY_PRESETS, activeSocialGroupMentions, formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, reconcileSocialGroupMentionSelections, scrollFriendMessagesToBottom, selectSocialGroupMention, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryStatusDescription, socialSecretaryStatusGlyph, socialSecretaryStatusLabel, socialSecretaryStatusPreset, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
 
-if (socialSecretaryPresenceStatus(true) !== '在线' || socialSecretaryPresenceAction(true, false) !== '离线') {
-  throw new Error('秘书在线时必须显示在线状态，并提供离线操作');
+if (socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.offline) !== '离线'
+  || socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.listening) !== '静听'
+  || socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.mention) !== '仅被点名'
+  || socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.free) !== '自由参与') {
+  throw new Error('秘书快捷状态名称必须映射到三个正交设置');
 }
-if (socialSecretaryPresenceStatus(false) !== '离线' || socialSecretaryPresenceAction(false, false) !== '上线') {
-  throw new Error('秘书离线时必须显示离线状态，并提供上线操作');
+const broadcastOnly = { receive_messages: false, wake_mode: 'free' as const, allow_speaking: true };
+if (socialSecretaryStatusPreset(broadcastOnly) !== 'custom' || socialSecretaryStatusGlyph(broadcastOnly) !== 'inbox-off') {
+  throw new Error('只发不收必须保留为自定义状态，并显示不接收图案');
 }
-if (socialSecretaryPresenceAction(true, true) !== '处理中…') {
-  throw new Error('秘书状态保存期间必须禁用重复操作并显示处理中');
+if (!socialSecretaryStatusDescription({ receive_messages: true, wake_mode: 'mention', allow_speaking: false }).includes('禁止发言')) {
+  throw new Error('自定义状态说明必须明确展示发言权限');
 }
 
 const messageList = { scrollHeight: 1680, scrollTop: 0 };
@@ -45,7 +49,10 @@ const avatarGroup: SocialGroup = {
     { profile: currentProfile, role: 'owner', online: true, joined_at: '2026-08-03T00:00:00Z' },
     { profile: friendProfile, role: 'member', online: true, joined_at: '2026-08-03T00:00:00Z' },
   ],
-  secretaries: [{ owner_user_id: 'user-2', secretary_id: 'secretary-2', display_name: '好友的秘书', name: '秘书', appearance: 'assistant-03', online: true }],
+  secretaries: [{
+    owner_user_id: 'user-2', secretary_id: 'secretary-2', display_name: '好友的秘书', name: '秘书', appearance: 'assistant-03', online: true,
+    receive_messages: true, wake_mode: 'mention', allow_speaking: true,
+  }],
   created_at: '2026-08-03T00:00:00Z',
   updated_at: '2026-08-03T00:00:00Z',
 };
@@ -67,6 +74,23 @@ if (!mentionMatch) {
 const mentionInserted = insertSocialGroupMention(mentionSource, mentionMatch, '好友的秘书');
 if (mentionInserted.text !== '请 @好友的秘书 处理后续' || mentionInserted.cursor !== '请 @好友的秘书 '.length) {
   throw new Error('选中@候选后应替换当前片段，并把光标放到昵称后');
+}
+const secretaryCandidate = mentionCandidates.find((candidate) => candidate.participantKind === 'secretary');
+if (!secretaryCandidate) throw new Error('必须存在秘书点名候选');
+const selectedMentions = selectSocialGroupMention([], secretaryCandidate, mentionMatch.start);
+if (activeSocialGroupMentions(mentionInserted.text, selectedMentions)[0]?.mention.kind !== 'secretary') {
+  throw new Error('通过候选菜单选择后必须保留结构化秘书目标');
+}
+if (activeSocialGroupMentions('请 @手动输入的秘书', selectedMentions).length !== 0) {
+  throw new Error('删除或修改候选菜单插入的文字后，结构化点名必须失效');
+}
+const shiftedMentions = reconcileSocialGroupMentionSelections(mentionInserted.text, `稍后${mentionInserted.text}`, selectedMentions);
+if (activeSocialGroupMentions(`稍后${mentionInserted.text}`, shiftedMentions).length !== 1) {
+  throw new Error('在结构化点名前编辑普通文字时，目标位置必须随文本移动');
+}
+const editedMentionText = '稍后请 @好友秘书 处理后续';
+if (reconcileSocialGroupMentionSelections(`稍后${mentionInserted.text}`, editedMentionText, shiftedMentions).length !== 0) {
+  throw new Error('修改已选择的 @ 文本后，结构化目标必须失效');
 }
 
 if (nextSocialGroupMentionSelection(0, 'up', 2) !== 1 || nextSocialGroupMentionSelection(1, 'down', 2) !== 0) {

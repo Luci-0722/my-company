@@ -52,10 +52,15 @@ export type SocialFriendRequest = {
 };
 
 export type SocialGroupMember = { profile: SocialProfile; role: 'owner' | 'member'; online: boolean; joined_at: string };
+export type SocialSecretaryWakeMode = 'disabled' | 'mention' | 'free';
 export type SocialGroupSecretary = {
   owner_user_id: string; secretary_id: string; display_name: string; name: string;
-  appearance: string; online: boolean;
+  appearance: string; online: boolean; receive_messages: boolean;
+  wake_mode: SocialSecretaryWakeMode; allow_speaking: boolean;
 };
+export type SocialGroupMention =
+  | { kind: 'human'; user_id: string }
+  | { kind: 'secretary'; owner_user_id: string; secretary_id: string };
 export type SocialGroup = {
   id: string; name: string; owner_user_id: string;
   members: SocialGroupMember[]; secretaries: SocialGroupSecretary[];
@@ -77,7 +82,9 @@ export type SocialGroupInvitation = {
 };
 
 export type SocialSecretaryPresence = {
-  enabled: boolean;
+  receive_messages: boolean;
+  wake_mode: SocialSecretaryWakeMode;
+  allow_speaking: boolean;
   online: boolean;
 };
 
@@ -142,9 +149,9 @@ export async function loadSocialSecretaryPresence() {
   return payload.data.presence;
 }
 
-export async function updateSocialSecretaryPresence(enabled: boolean) {
+export async function updateSocialSecretaryPresence(settings: Omit<SocialSecretaryPresence, 'online'>) {
   const payload = await socialRequest<Envelope<{ presence: SocialSecretaryPresence }>>('/secretary-presence', {
-    method: 'PUT', body: JSON.stringify({ enabled }),
+    method: 'PUT', body: JSON.stringify(settings),
   });
   return payload.data.presence;
 }
@@ -189,9 +196,9 @@ export async function loadSocialGroupMessages(groupId: string) {
   return payload.data.messages;
 }
 
-export async function sendSocialGroupMessage(groupId: string, id: string, content: string, attachmentIds: string[] = []) {
+export async function sendSocialGroupMessage(groupId: string, id: string, content: string, attachmentIds: string[] = [], mentions: SocialGroupMention[] = []) {
   const payload = await socialRequest<Envelope<{ message: SocialGroupMessage }>>(`/groups/${encodeURIComponent(groupId)}/messages`, {
-    method: 'POST', body: JSON.stringify({ id, content, attachment_ids: attachmentIds }),
+    method: 'POST', body: JSON.stringify({ id, content, attachment_ids: attachmentIds, mentions }),
   });
   return payload.data.message;
 }

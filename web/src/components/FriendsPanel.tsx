@@ -8,11 +8,20 @@ import {
   uploadSocialAttachment,
   type FriendMessage, type SocialFriend, type SocialFriendCandidate, type SocialFriendRequest,
   type SocialGroup, type SocialGroupInvitation, type SocialGroupMessage, type SocialProfile, type SocialSecretaryPresence,
+  type SocialSecretaryWakeMode,
 } from '../api/socialClient';
 import { friendComposerShortcutAction } from '../utils/keyboardShortcuts';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { socialGroupMessagePresentation } from '../utils/socialGroupMessages';
-import { insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus, validateSocialAttachmentSelection, type SocialGroupMentionCandidate } from './FriendsPanel.helpers';
+import {
+  SOCIAL_SECRETARY_PRESETS, activeSocialGroupMentions, insertSocialGroupMention, nextSocialGroupMentionSelection,
+  reconcileSocialGroupMentionSelections, scrollFriendMessagesToBottom, selectSocialGroupMention, socialAttachmentKind, socialClipboardFiles,
+  socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath,
+  socialGroupPrivateChatAction, socialSecretarySettingsFromGroup, socialSecretaryStatusDescription,
+  socialSecretaryStatusGlyph, socialSecretaryStatusLabel, socialSecretaryStatusPreset, validateSocialAttachmentSelection,
+  type SocialGroupMentionCandidate, type SocialGroupMentionSelection, type SocialSecretarySettings,
+  type SocialSecretaryStatusPreset,
+} from './FriendsPanel.helpers';
 import { SocialImagePreviewDialog, SocialMessageAttachments, SocialPendingAttachments, type PendingSocialAttachment, type SocialImagePreview } from './SocialAttachments';
 
 type Props = {
@@ -43,6 +52,22 @@ function SocialIcon({ name }: { name: SocialIconName }) {
   </svg>;
 }
 
+function SecretaryStatusIcon({ settings, online, compact = false }: { settings: SocialSecretarySettings; online: boolean; compact?: boolean }) {
+  const glyph = socialSecretaryStatusGlyph(settings, online);
+  const muted = online && !settings.allow_speaking;
+  const description = socialSecretaryStatusDescription(settings, online);
+  return <span className={`secretary-status-icon is-${glyph} ${compact ? 'compact' : ''}`} title={description} aria-label={description} role="img">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {glyph === 'offline' && <><circle cx="12" cy="12" r="7.5" /><path d="m6.5 6.5 11 11" /></>}
+      {glyph === 'inbox-off' && <><path d="M4 7h16v11H4zM4 8l8 6 8-6" /><path d="m5 4 14 16" /></>}
+      {glyph === 'ear' && <path d="M14.5 16.2c-.7 2.4-2.1 3.8-4.1 3.8-2.5 0-4.4-2-4.4-4.5V10a6 6 0 0 1 12 0c0 2.8-1.4 4.2-3.5 5.2-1.6.8-2.4 1.4-2.4 2.8M9 10a3 3 0 0 1 6 0c0 1.5-.8 2.2-2.1 2.9" />}
+      {glyph === 'mention' && <><circle cx="12" cy="12" r="8" /><path d="M15.6 15.2V9.3M15.6 12.3a3.3 3.3 0 1 1-3.3-3.3c1.8 0 3.3 1.5 3.3 3.3Zm0 0c0 1.8.8 2.7 2 2.7 1.3 0 2.4-1.2 2.4-3a8 8 0 1 0-3 6.2" /></>}
+      {glyph === 'free' && <><path d="M4 5h13v10H9l-5 4V5Z" /><path d="M8 9h5M8 12h3M20 6v5M22 8.5h-4" /></>}
+    </svg>
+    {muted && <svg className="secretary-speaking-muted" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 4.5v2a2 2 0 0 0 3.4 1.4M9 5V3a2 2 0 0 0-3.8-.8M3 6.5A4 4 0 0 0 9.7 9M7 11v2M4.5 13h5M2 2l10 10" /></svg>}
+  </span>;
+}
+
 const avatar = (profile?: SocialProfile | null) => `/assets/office-sprites/character-bases/${encodeURIComponent(profile?.chairman_appearance?.trim() || 'chairman-01')}.png`;
 const friendlyError = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught || '操作失败')).replace(/^Error:\s*/i, '');
 const messageTime = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -65,6 +90,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
   const [friendMessages, setFriendMessages] = useState<FriendMessage[]>([]);
   const [groupMessages, setGroupMessages] = useState<SocialGroupMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [mentionSelections, setMentionSelections] = useState<SocialGroupMentionSelection[]>([]);
   const [composerCursor, setComposerCursor] = useState(0);
   const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0);
   const [mentionMenuDismissed, setMentionMenuDismissed] = useState(false);
@@ -83,11 +109,18 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
   const [attachmentProgress, setAttachmentProgress] = useState('');
   const [attachmentDragActive, setAttachmentDragActive] = useState(false);
   const [imagePreview, setImagePreview] = useState<SocialImagePreview>(null);
+  const [secretaryStatusOpen, setSecretaryStatusOpen] = useState(false);
+  const [secretaryCustomOpen, setSecretaryCustomOpen] = useState(false);
+  const [secretaryStatusDraft, setSecretaryStatusDraft] = useState<SocialSecretarySettings>({
+    receive_messages: true, wake_mode: 'free', allow_speaking: true,
+  });
+  const [secretarySavingKind, setSecretarySavingKind] = useState<'preset' | 'custom' | ''>('');
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const mentionMenuRef = useRef<HTMLDivElement | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const pendingAttachmentsRef = useRef<PendingSocialAttachment[]>([]);
   const dragDepthRef = useRef(0);
+  const secretaryStatusRef = useRef<HTMLDivElement | null>(null);
   const report = useCallback((caught: unknown) => onError(friendlyError(caught)), [onError]);
 
   const releasePendingAttachments = useCallback((attachments: PendingSocialAttachment[]) => {
@@ -138,6 +171,34 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
     socialSession().then(async (session) => { setLoggedIn(session.loggedIn); if (session.loggedIn) await refresh(); }).catch(report).finally(() => setLoading(false));
   }, [refresh, report]);
   useEffect(() => { onAccountChange(loggedIn ? profile?.user_id || '' : ''); }, [loggedIn, onAccountChange, profile?.user_id]);
+  useEffect(() => {
+    if (!secretaryPresence) return;
+    setSecretaryStatusDraft({
+      receive_messages: secretaryPresence.receive_messages,
+      wake_mode: secretaryPresence.wake_mode,
+      allow_speaking: secretaryPresence.allow_speaking,
+    });
+  }, [secretaryPresence]);
+  useEffect(() => {
+    if (!secretaryStatusOpen) return;
+    const closeOnPointer = (event: PointerEvent) => {
+      if (!secretaryStatusRef.current?.contains(event.target as Node)) {
+        setSecretaryStatusOpen(false);
+        setSecretaryCustomOpen(false);
+      }
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setSecretaryStatusOpen(false);
+      setSecretaryCustomOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnPointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [secretaryStatusOpen]);
   useEffect(() => { pendingAttachmentsRef.current = pendingAttachments; }, [pendingAttachments]);
   useEffect(() => () => releasePendingAttachments(pendingAttachmentsRef.current), [releasePendingAttachments]);
   useEffect(() => {
@@ -164,6 +225,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
     setIncludeOwnSecretary(false);
     setMentionSelectedIndex(0);
     setMentionMenuDismissed(false);
+    setMentionSelections([]);
     setComposerCursor(0);
   }, [activeGroup?.id]);
   useEffect(() => {
@@ -225,18 +287,38 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
       setBusy('');
     }
   }
-  async function toggleSecretaryPresence() {
+  async function saveSecretaryPresence(settings: SocialSecretarySettings, kind: 'preset' | 'custom') {
     if (!secretaryPresence || busy === 'secretary-presence') return;
     setBusy('secretary-presence');
+    setSecretarySavingKind(kind);
     try {
-      const nextPresence = await updateSocialSecretaryPresence(!secretaryPresence.enabled);
+      const nextPresence = await updateSocialSecretaryPresence(settings);
       setSecretaryPresence(nextPresence);
       setGroups(await loadSocialGroups());
+      setSecretaryStatusOpen(false);
+      setSecretaryCustomOpen(false);
     } catch (caught) {
       report(caught);
     } finally {
+      setSecretarySavingKind('');
       setBusy('');
     }
+  }
+  function selectSecretaryPreset(preset: Exclude<SocialSecretaryStatusPreset, 'custom'>) {
+    void saveSecretaryPresence(SOCIAL_SECRETARY_PRESETS[preset], 'preset');
+  }
+  function openSecretaryCustomSettings() {
+    if (!secretaryPresence) return;
+    setSecretaryStatusDraft({
+      receive_messages: secretaryPresence.receive_messages,
+      wake_mode: secretaryPresence.wake_mode,
+      allow_speaking: secretaryPresence.allow_speaking,
+    });
+    setSecretaryCustomOpen(true);
+  }
+  function submitSecretaryCustomSettings(event: FormEvent) {
+    event.preventDefault();
+    void saveSecretaryPresence(secretaryStatusDraft, 'custom');
   }
   function addAttachmentFiles(files: File[]) {
     if (!files.length || busy === 'message') return;
@@ -289,6 +371,7 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
     if ((!content && !pendingAttachments.length) || !activeId || busy === 'message') return;
     const id = crypto.randomUUID();
     const submittedAttachments = [...pendingAttachments];
+    const submittedMentions = activeSocialGroupMentions(draft, mentionSelections).map((selection) => selection.mention);
     setMentionMenuDismissed(false);
     setBusy('message');
     try {
@@ -300,9 +383,10 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
         attachmentIds.push(uploaded.id);
       }
       setAttachmentProgress('正在发送…');
-      if (activeKind === 'group') await sendSocialGroupMessage(activeId, id, content, attachmentIds);
+      if (activeKind === 'group') await sendSocialGroupMessage(activeId, id, content, attachmentIds, submittedMentions);
       else await sendFriendMessage(activeId, id, content, attachmentIds);
       setDraft('');
+      setMentionSelections([]);
       setComposerCursor(0);
       clearPendingAttachments();
       try {
@@ -325,6 +409,11 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
     if (!currentMatch) return;
     const inserted = insertSocialGroupMention(draft, currentMatch, candidate.label);
     setDraft(inserted.text);
+    setMentionSelections((current) => selectSocialGroupMention(
+      reconcileSocialGroupMentionSelections(draft, inserted.text, current),
+      candidate,
+      currentMatch.start,
+    ));
     setComposerCursor(inserted.cursor);
     setMentionSelectedIndex(0);
     setMentionMenuDismissed(true);
@@ -458,8 +547,8 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
   return <section className="social-management-embedded" data-decoration-theme={decorationTheme}><div className={`friend-workbench ${membersOpen && activeGroup ? 'with-group-members' : ''}`}>
     <aside className="friend-sidebar"><div className="friend-sidebar-title"><div><strong>会话</strong><span>{groups.length} 个群聊 · {friends.filter((item) => item.online).length} 位好友在线</span></div><div className="friend-quick-actions" aria-label="会话操作"><button type="button" className={`social-icon-button ${view === 'create-group' ? 'active' : ''}`} aria-label="创建群聊" title="创建群聊" onClick={() => setView('create-group')}><SocialIcon name="group-add" /></button><button type="button" className={`social-icon-button ${view === 'add' ? 'active' : ''}`} aria-label="添加好友" title="添加好友" onClick={() => setView('add')}><SocialIcon name="user-add" /></button><button type="button" className={`social-icon-button ${view === 'requests' ? 'active' : ''}`} aria-label={incomingRequestCount ? `请求与邀请，${incomingRequestCount} 条待处理` : '请求与邀请'} title="请求与邀请" onClick={() => setView('requests')}><SocialIcon name="inbox" />{incomingRequestCount > 0 && <em>{incomingRequestCount}</em>}</button></div></div>
       <div className="friend-list social-conversation-list"><p className="social-list-label">群聊</p>{groups.map((group) => <button type="button" key={group.id} className={view === 'chat' && activeKind === 'group' && activeId === group.id ? 'active' : ''} onClick={() => { setActiveKind('group'); setActiveId(group.id); setView('chat'); }}><span className="social-group-avatar">群</span><span><strong>{group.name}</strong><small>{group.members.length + group.secretaries.length} 位成员</small></span></button>)}<p className="social-list-label">好友</p>{friends.map((friend) => <button type="button" key={friend.profile.user_id} className={view === 'chat' && activeKind === 'friend' && activeId === friend.profile.user_id ? 'active' : ''} onClick={() => { setActiveKind('friend'); setActiveId(friend.profile.user_id); setView('chat'); }}><span className="friend-avatar"><img src={avatar(friend.profile)} alt="" /><i className={friend.online ? 'online' : ''} /></span><span><strong>{friend.profile.display_name}</strong><small>{friend.online ? '在线' : '离线'}</small></span>{Boolean(unreadByFriend[friend.profile.user_id]) && <em>{unreadByFriend[friend.profile.user_id]}</em>}</button>)}</div>
-      <div className="friend-self-stack"><div className="friend-self"><span className="friend-avatar"><img src={avatar(profile)} alt="" /><i className="online" /></span><span className="friend-self-profile"><strong>{profile?.display_name}</strong><small>我的在线昵称</small></span><button type="button" className="friend-logout social-icon-button" aria-label="退出登录" title="退出登录" onClick={signOut} disabled={busy === 'logout'}><SocialIcon name="logout" /></button></div>{secretaryAvailable && secretaryPresence && <div className="friend-self friend-secretary-self"><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(secretaryAppearance)} alt="" /><i className={secretaryPresence.enabled ? 'online' : ''} /></span><span className="friend-self-profile"><strong>{secretaryName}</strong><small>秘书 · {socialSecretaryPresenceStatus(secretaryPresence.enabled)}</small></span><button type="button" className={`secretary-presence-action ${secretaryPresence.enabled ? 'offline-action' : 'online-action'}`} onClick={toggleSecretaryPresence} disabled={busy === 'secretary-presence'}>{socialSecretaryPresenceAction(secretaryPresence.enabled, busy === 'secretary-presence')}</button></div>}</div></aside>
-    <section className="friend-main">{view === 'chat' && (activeFriend || activeGroup) && <><header className="friend-chat-header">{activeFriend ? <span className="friend-avatar large"><img src={avatar(activeFriend.profile)} alt="" /><i className={activeFriend.online ? 'online' : ''} /></span> : <span className="social-group-avatar large">群</span>}<div className="friend-chat-identity">{activeGroup && groupNameEditing ? <form className="group-name-form" onSubmit={renameGroup}><input value={groupNameDraft} maxLength={80} onChange={(event) => setGroupNameDraft(event.target.value)} autoFocus /><button type="submit" className="social-icon-button" aria-label="保存群名" title="保存群名" disabled={!groupNameDraft.trim() || groupNameDraft.trim() === activeGroup.name || busy === 'rename-group'}><SocialIcon name="check" /></button><button type="button" className="social-icon-button" aria-label="取消修改" title="取消修改" onClick={() => { setGroupNameDraft(activeGroup.name); setGroupNameEditing(false); }}><SocialIcon name="close" /></button></form> : <div className="friend-chat-title-line"><h2>{activeFriend?.profile.display_name || activeGroup?.name}</h2>{activeGroup && <button type="button" className="group-name-edit social-icon-button" aria-label="修改群名" title="修改群名" onClick={() => setGroupNameEditing(true)}><SocialIcon name="edit" /></button>}</div>}<p>{activeGroup ? `${activeGroup.members.filter((item) => item.online).length} 位真人在线 · 消息仅实时投递` : activeFriend?.online ? '在线 · 可以聊天' : '离线 · 当前不能发送'}</p></div></header><div className="friend-message-list">{!renderedMessages.length && <div className="friend-chat-empty"><strong>还没有消息</strong><span>{activeGroup ? '说句话，群里的好友和秘书会实时收到' : '对方在线时可以开始聊天'}</span></div>}{renderedMessages.map((message) => <article key={message.id} className={`friend-message ${message.direction} ${message.bubbleKind}`}><span className="friend-message-avatar" aria-hidden="true"><img src={message.avatarSrc} alt="" /></span><div className="friend-message-content"><strong className="friend-message-author">{message.author}</strong>{message.content && <div className="friend-message-bubble">{message.content}</div>}<SocialMessageAttachments attachments={message.attachments} onPreview={setImagePreview} /><footer><time>{messageTime(message.created_at)}</time>{message.direction === 'outgoing' && <span className={message.status}>{message.status === 'failed' ? '发送失败' : '已送达'}</span>}</footer></div></article>)}</div><form className={`friend-composer ${attachmentDragActive ? 'attachment-drag-active' : ''}`} onSubmit={submitMessage} onDragEnter={(event) => dragAttachments(event, 'enter')} onDragLeave={(event) => dragAttachments(event, 'leave')} onDragOver={(event) => dragAttachments(event, 'over')} onDrop={(event) => dragAttachments(event, 'drop')}>{mentionMenuOpen && <div ref={mentionMenuRef} className="friend-mention-menu" role="listbox" aria-label="选择要@的群成员" id="social-group-mention-list">{mentionCandidates.map((candidate, index) => <button key={candidate.id} id={`social-group-mention-${candidate.id}`} type="button" role="option" aria-selected={index === mentionSelectedIndex} className={index === mentionSelectedIndex ? 'selected' : ''} onMouseDown={(event) => { event.preventDefault(); selectMentionCandidate(candidate); }}><span className="friend-avatar"><img src={officeCharacterPortraitPath(candidate.appearance)} alt="" /><i className={candidate.online ? 'online' : ''} /></span><span><strong>{candidate.label}</strong><small>{candidate.participantKind === 'secretary' ? '秘书' : '真人'} · {candidate.online ? '在线' : '离线'}</small></span></button>)}</div>}<SocialPendingAttachments attachments={pendingAttachments} onRemove={removePendingAttachment} onPreview={setImagePreview} disabled={busy === 'message'} />{attachmentError && <div className="social-attachment-error" role="alert">{attachmentError}</div>}{attachmentDragActive && <div className="social-attachment-drop-hint">松开即可添加附件</div>}<textarea ref={composerRef} maxLength={4000} value={draft} onChange={(event) => { setDraft(event.target.value); setComposerCursor(event.target.selectionStart); setMentionSelectedIndex(0); setMentionMenuDismissed(false); }} onSelect={(event) => { const nextCursor = event.currentTarget.selectionStart; if (nextCursor !== composerCursor) setMentionMenuDismissed(false); setComposerCursor(nextCursor); }} onClick={(event) => { setComposerCursor(event.currentTarget.selectionStart); setMentionMenuDismissed(false); }} onKeyDown={composerKey} onPaste={pasteAttachments} aria-controls={mentionMenuOpen ? 'social-group-mention-list' : undefined} aria-activedescendant={mentionMenuOpen ? `social-group-mention-${mentionCandidates[mentionSelectedIndex]?.id || mentionCandidates[0]?.id}` : undefined} aria-expanded={activeKind === 'group' ? mentionMenuOpen : undefined} disabled={busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)} placeholder={activeGroup ? `在“${activeGroup.name}”中发消息…` : activeFriend?.online ? `给 ${activeFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div className="friend-composer-actions"><span>{attachmentProgress || (activeGroup ? '输入 @ 点名成员 · 附件可粘贴或拖放' : 'Enter 发送 · 附件可粘贴或拖放')}</span><span className="friend-composer-buttons"><input ref={attachmentInputRef} type="file" multiple tabIndex={-1} onChange={(event) => { addAttachmentFiles(Array.from(event.target.files || [])); event.target.value = ''; }} /><button type="button" className="social-icon-button composer-attachment-button" aria-label="添加附件" title="添加图片或文件" onClick={() => attachmentInputRef.current?.click()} disabled={busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)}><SocialIcon name="attachment" /></button><button className="social-primary social-icon-button composer-send-button" aria-label="发送消息" title="发送消息" disabled={(!draft.trim() && !pendingAttachments.length) || busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)}><SocialIcon name="send" /></button></span></div></form></>}
+      <div className="friend-self-stack"><div className="friend-self"><span className="friend-avatar"><img src={avatar(profile)} alt="" /><i className="online" /></span><span className="friend-self-profile"><strong>{profile?.display_name}</strong><small>我的在线昵称</small></span><button type="button" className="friend-logout social-icon-button" aria-label="退出登录" title="退出登录" onClick={signOut} disabled={busy === 'logout'}><SocialIcon name="logout" /></button></div>{secretaryAvailable && secretaryPresence && <div className="friend-self friend-secretary-self"><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(secretaryAppearance)} alt="" /><SecretaryStatusIcon settings={secretaryPresence} online={secretaryPresence.online} compact /></span><span className="friend-self-profile"><strong>{secretaryName}</strong><small>秘书 · {socialSecretaryStatusLabel(secretaryPresence, secretaryPresence.online)}</small></span><div className="secretary-status-control" ref={secretaryStatusRef}><button type="button" className="secretary-status-trigger" aria-haspopup="dialog" aria-expanded={secretaryStatusOpen} onClick={() => { setSecretaryStatusOpen((value) => !value); setSecretaryCustomOpen(false); }} disabled={busy === 'secretary-presence'}><SecretaryStatusIcon settings={secretaryPresence} online={secretaryPresence.online} /><span>{busy === 'secretary-presence' ? secretarySavingKind === 'custom' ? '保存中…' : '切换中…' : socialSecretaryStatusLabel(secretaryPresence, secretaryPresence.online)}</span><span className="secretary-status-chevron" aria-hidden="true">⌃</span></button>{secretaryStatusOpen && <div className="secretary-status-menu" role="dialog" aria-label="设置秘书在线群状态"><div className="secretary-status-presets">{(['offline', 'listening', 'mention', 'free'] as const).map((preset) => { const settings = SOCIAL_SECRETARY_PRESETS[preset]; const selected = socialSecretaryStatusPreset(secretaryPresence, secretaryPresence.online) === preset; return <button type="button" key={preset} className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => selectSecretaryPreset(preset)} disabled={busy === 'secretary-presence'}><SecretaryStatusIcon settings={settings} online={preset !== 'offline'} /><span><strong>{socialSecretaryStatusLabel(settings, preset !== 'offline')}</strong><small>{socialSecretaryStatusDescription(settings, preset !== 'offline')}</small></span>{selected && <SocialIcon name="check" />}</button>; })}</div><button type="button" className="secretary-custom-entry" aria-expanded={secretaryCustomOpen} onClick={openSecretaryCustomSettings}>自定义设置 <span aria-hidden="true">›</span></button>{secretaryCustomOpen && <form className="secretary-custom-settings" onSubmit={submitSecretaryCustomSettings}><label><span><strong>接收消息</strong><small>写入秘书 Inbox，不代表立即唤醒</small></span><input type="checkbox" checked={secretaryStatusDraft.receive_messages} onChange={(event) => setSecretaryStatusDraft((current) => ({ ...current, receive_messages: event.target.checked }))} /></label><label className={!secretaryStatusDraft.receive_messages ? 'disabled' : ''}><span><strong>群消息唤醒方式</strong><small>{secretaryStatusDraft.receive_messages ? '决定哪些真人消息启动秘书' : '开启接收消息后生效'}</small></span><select value={secretaryStatusDraft.wake_mode} onChange={(event) => setSecretaryStatusDraft((current) => ({ ...current, wake_mode: event.target.value as SocialSecretaryWakeMode }))} disabled={!secretaryStatusDraft.receive_messages}><option value="disabled">不允许</option><option value="mention">仅 @</option><option value="free">自由</option></select></label><label><span><strong>允许发言</strong><small>控制秘书能否向在线群发送消息</small></span><input type="checkbox" checked={secretaryStatusDraft.allow_speaking} onChange={(event) => setSecretaryStatusDraft((current) => ({ ...current, allow_speaking: event.target.checked }))} /></label><footer><button type="button" onClick={() => setSecretaryCustomOpen(false)}>取消</button><button type="submit" className="social-primary" disabled={busy === 'secretary-presence'}>{secretarySavingKind === 'custom' ? '保存中…' : '保存设置'}</button></footer></form>}</div>}</div></div>}</div></aside>
+      <section className="friend-main">{view === 'chat' && (activeFriend || activeGroup) && <><header className="friend-chat-header">{activeFriend ? <span className="friend-avatar large"><img src={avatar(activeFriend.profile)} alt="" /><i className={activeFriend.online ? 'online' : ''} /></span> : <span className="social-group-avatar large">群</span>}<div className="friend-chat-identity">{activeGroup && groupNameEditing ? <form className="group-name-form" onSubmit={renameGroup}><input value={groupNameDraft} maxLength={80} onChange={(event) => setGroupNameDraft(event.target.value)} autoFocus /><button type="submit" className="social-icon-button" aria-label="保存群名" title="保存群名" disabled={!groupNameDraft.trim() || groupNameDraft.trim() === activeGroup.name || busy === 'rename-group'}><SocialIcon name="check" /></button><button type="button" className="social-icon-button" aria-label="取消修改" title="取消修改" onClick={() => { setGroupNameDraft(activeGroup.name); setGroupNameEditing(false); }}><SocialIcon name="close" /></button></form> : <div className="friend-chat-title-line"><h2>{activeFriend?.profile.display_name || activeGroup?.name}</h2>{activeGroup && <button type="button" className="group-name-edit social-icon-button" aria-label="修改群名" title="修改群名" onClick={() => setGroupNameEditing(true)}><SocialIcon name="edit" /></button>}</div>}<p>{activeGroup ? `${activeGroup.members.filter((item) => item.online).length} 位真人在线 · 消息仅实时投递` : activeFriend?.online ? '在线 · 可以聊天' : '离线 · 当前不能发送'}</p></div></header><div className="friend-message-list">{!renderedMessages.length && <div className="friend-chat-empty"><strong>还没有消息</strong><span>{activeGroup ? '说句话，群里的好友和秘书会实时收到' : '对方在线时可以开始聊天'}</span></div>}{renderedMessages.map((message) => <article key={message.id} className={`friend-message ${message.direction} ${message.bubbleKind}`}><span className="friend-message-avatar" aria-hidden="true"><img src={message.avatarSrc} alt="" /></span><div className="friend-message-content"><strong className="friend-message-author">{message.author}</strong>{message.content && <div className="friend-message-bubble">{message.content}</div>}<SocialMessageAttachments attachments={message.attachments} onPreview={setImagePreview} /><footer><time>{messageTime(message.created_at)}</time>{message.direction === 'outgoing' && <span className={message.status}>{message.status === 'failed' ? '发送失败' : '已送达'}</span>}</footer></div></article>)}</div><form className={`friend-composer ${attachmentDragActive ? 'attachment-drag-active' : ''}`} onSubmit={submitMessage} onDragEnter={(event) => dragAttachments(event, 'enter')} onDragLeave={(event) => dragAttachments(event, 'leave')} onDragOver={(event) => dragAttachments(event, 'over')} onDrop={(event) => dragAttachments(event, 'drop')}>{mentionMenuOpen && <div ref={mentionMenuRef} className="friend-mention-menu" role="listbox" aria-label="选择要@的群成员" id="social-group-mention-list">{mentionCandidates.map((candidate, index) => <button key={candidate.id} id={`social-group-mention-${candidate.id}`} type="button" role="option" aria-selected={index === mentionSelectedIndex} className={index === mentionSelectedIndex ? 'selected' : ''} onMouseDown={(event) => { event.preventDefault(); selectMentionCandidate(candidate); }}><span className="friend-avatar"><img src={officeCharacterPortraitPath(candidate.appearance)} alt="" /><i className={candidate.online ? 'online' : ''} /></span><span><strong>{candidate.label}</strong><small>{candidate.participantKind === 'secretary' ? '秘书' : '真人'} · {candidate.online ? '在线' : '离线'}</small></span></button>)}</div>}<SocialPendingAttachments attachments={pendingAttachments} onRemove={removePendingAttachment} onPreview={setImagePreview} disabled={busy === 'message'} />{attachmentError && <div className="social-attachment-error" role="alert">{attachmentError}</div>}{attachmentDragActive && <div className="social-attachment-drop-hint">松开即可添加附件</div>}<textarea ref={composerRef} maxLength={4000} value={draft} onChange={(event) => { const nextDraft = event.target.value; setMentionSelections((current) => reconcileSocialGroupMentionSelections(draft, nextDraft, current)); setDraft(nextDraft); setComposerCursor(event.target.selectionStart); setMentionSelectedIndex(0); setMentionMenuDismissed(false); }} onSelect={(event) => { const nextCursor = event.currentTarget.selectionStart; if (nextCursor !== composerCursor) setMentionMenuDismissed(false); setComposerCursor(nextCursor); }} onClick={(event) => { setComposerCursor(event.currentTarget.selectionStart); setMentionMenuDismissed(false); }} onKeyDown={composerKey} onPaste={pasteAttachments} aria-controls={mentionMenuOpen ? 'social-group-mention-list' : undefined} aria-activedescendant={mentionMenuOpen ? `social-group-mention-${mentionCandidates[mentionSelectedIndex]?.id || mentionCandidates[0]?.id}` : undefined} aria-expanded={activeKind === 'group' ? mentionMenuOpen : undefined} disabled={busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)} placeholder={activeGroup ? `在“${activeGroup.name}”中发消息…` : activeFriend?.online ? `给 ${activeFriend.profile.display_name} 发消息…` : '对方当前不在线'} /><div className="friend-composer-actions"><span>{attachmentProgress || (activeGroup ? '输入 @ 点名成员 · 附件可粘贴或拖放' : 'Enter 发送 · 附件可粘贴或拖放')}</span><span className="friend-composer-buttons"><input ref={attachmentInputRef} type="file" multiple tabIndex={-1} onChange={(event) => { addAttachmentFiles(Array.from(event.target.files || [])); event.target.value = ''; }} /><button type="button" className="social-icon-button composer-attachment-button" aria-label="添加附件" title="添加图片或文件" onClick={() => attachmentInputRef.current?.click()} disabled={busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)}><SocialIcon name="attachment" /></button><button className="social-primary social-icon-button composer-send-button" aria-label="发送消息" title="发送消息" disabled={(!draft.trim() && !pendingAttachments.length) || busy === 'message' || (activeFriend ? !activeFriend.online : !onlineGroup)}><SocialIcon name="send" /></button></span></div></form></>}
       {view === 'chat' && !activeFriend && !activeGroup && <div className="friend-placeholder"><h2>选择一个会话</h2><p>可以和好友私聊，也可以发起在线群聊。</p></div>}
       {view === 'add' && <section className="friend-utility"><span>添加好友</span><h2>通过唯一昵称查找</h2><p>昵称全局唯一，只支持精确匹配。</p><form onSubmit={searchNickname}><input value={nickname} onChange={(e) => { setNickname(e.target.value); setCandidate(null); }} placeholder="输入对方的完整昵称" required /><button className="social-primary">查找</button></form>{candidate && candidatePresentation && <article className="friend-candidate"><span className="friend-avatar large"><img src={avatar(candidate.profile)} alt="" /></span><div><strong>{candidate.profile.display_name}</strong><p>{candidatePresentation.description}</p></div>{candidatePresentation.actionLabel && <button className="social-primary compact" type="button" disabled={!candidatePresentation.canSend || busy === 'add-friend'} onClick={submitCandidateFriendRequest}>{busy === 'add-friend' ? '发送中...' : candidatePresentation.actionLabel}</button>}</article>}</section>}
       {view === 'create-group' && <section className="group-create-panel"><header><h2>创建群聊</h2><p>先创建群聊，进入后再邀请好友或加入自己的秘书。</p></header><form onSubmit={submitGroup}><label><span>群聊名称</span><input value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={80} placeholder="例如：周末出游讨论" autoFocus required /></label><button className="social-primary" disabled={!groupName.trim() || busy === 'create-group'}>{busy === 'create-group' ? '创建中…' : '创建并进入群聊'}</button></form></section>}
@@ -472,7 +561,9 @@ export function FriendsPanel({ chairmanAppearance, secretaryAppearance, secretar
     })}{activeGroup.secretaries.map((item) => {
       const action = socialGroupPrivateChatAction({ participantKind: 'secretary', participantOwnerUserId: item.owner_user_id, currentUserId: profile?.user_id || '' });
       const participantKey = `secretary-${item.owner_user_id}-${item.secretary_id}`;
-      return <article key={participantKey}><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(item.appearance)} alt="" /><i className={item.online ? 'online' : ''} /></span><span className="group-participant-copy"><strong>{item.display_name}</strong><small>秘书 · {item.online ? '在线' : '离线'}</small></span>{action && <button type="button" className="social-icon-button group-participant-chat" aria-label={`和${item.display_name}私聊`} title="私聊" onClick={openOwnSecretaryPrivateChat}><SocialIcon name="chat" /></button>}</article>;
+      const settings = socialSecretarySettingsFromGroup(item);
+      const description = socialSecretaryStatusDescription(settings, item.online);
+      return <article key={participantKey}><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(item.appearance)} alt="" /><SecretaryStatusIcon settings={settings} online={item.online} compact /></span><span className="group-participant-copy" title={description}><strong>{item.display_name}</strong><small>秘书 · {socialSecretaryStatusLabel(settings, item.online)}</small></span>{action && <button type="button" className="social-icon-button group-participant-chat" aria-label={`和${item.display_name}私聊`} title="私聊" onClick={openOwnSecretaryPrivateChat}><SocialIcon name="chat" /></button>}</article>;
     })}</div></aside>}
   </div>{activeGroup && addMembersOpen && <div className="group-member-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== 'add-group-participants') setAddMembersOpen(false); }}><section className="group-member-dialog" role="dialog" aria-modal="true" aria-labelledby="group-member-dialog-title"><header><div><h2 id="group-member-dialog-title">添加群成员</h2><p>选择真人或自己的秘书；好友确认邀请后加入。</p></div><button type="button" className="social-icon-button" aria-label="关闭" title="关闭" onClick={() => setAddMembersOpen(false)} disabled={busy === 'add-group-participants'}><SocialIcon name="close" /></button></header><form onSubmit={addGroupParticipants}><div className="group-member-picker">{eligibleGroupFriends.map((friend) => <label key={`candidate-human-${friend.profile.user_id}`}><input type="checkbox" checked={invitees.includes(friend.profile.user_id)} onChange={() => setInvitees((items) => items.includes(friend.profile.user_id) ? items.filter((id) => id !== friend.profile.user_id) : [...items, friend.profile.user_id])} /><span className="friend-avatar"><img src={avatar(friend.profile)} alt="" /><i className={friend.online ? 'online' : ''} /></span><span><strong>{friend.profile.display_name}</strong><small>真人 · {friend.online ? '在线' : '离线'}</small></span></label>)}{!ownSecretary && <label><input type="checkbox" checked={includeOwnSecretary} onChange={(event) => setIncludeOwnSecretary(event.target.checked)} /><span className="friend-avatar secretary-profile-avatar"><img src={officeCharacterPortraitPath(secretaryAppearance)} alt="" /></span><span><strong>{profile?.display_name}的秘书</strong><small>秘书 · 直接加入</small></span></label>}{!eligibleGroupFriends.length && ownSecretary && <p className="group-member-picker-empty">当前没有可添加的成员</p>}</div><footer><button type="button" onClick={() => setAddMembersOpen(false)} disabled={busy === 'add-group-participants'}>取消</button><button className="social-primary" type="submit" disabled={!selectedParticipantCount || busy === 'add-group-participants'}>{busy === 'add-group-participants' ? '添加中…' : `添加${selectedParticipantCount ? `（${selectedParticipantCount}）` : ''}`}</button></footer></form></section></div>}<SocialImagePreviewDialog preview={imagePreview} onClose={() => setImagePreview(null)} /></section>;
 }

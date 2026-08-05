@@ -37,12 +37,28 @@ type localSocialMember struct {
 }
 
 type localSocialSecretary struct {
-	OwnerUserID string `json:"owner_user_id"`
+	OwnerUserID     string `json:"owner_user_id"`
+	SecretaryID     string `json:"secretary_id"`
+	DisplayName     string `json:"display_name"`
+	Name            string `json:"name"`
+	Appearance      string `json:"appearance"`
+	Online          bool   `json:"online"`
+	ReceiveMessages bool   `json:"receive_messages"`
+	WakeMode        string `json:"wake_mode"`
+	AllowSpeaking   bool   `json:"allow_speaking"`
+}
+
+type localSocialGroupMention struct {
+	Kind        string `json:"kind"`
+	UserID      string `json:"user_id,omitempty"`
+	OwnerUserID string `json:"owner_user_id,omitempty"`
+	SecretaryID string `json:"secretary_id,omitempty"`
+}
+
+type localSecretaryDelivery struct {
 	SecretaryID string `json:"secretary_id"`
-	DisplayName string `json:"display_name"`
-	Name        string `json:"name"`
-	Appearance  string `json:"appearance"`
-	Online      bool   `json:"online"`
+	Receive     bool   `json:"receive"`
+	Wake        bool   `json:"wake"`
 }
 
 func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string) domain.FriendMessageDirection {
@@ -140,9 +156,10 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 	var request struct {
-		ID            string   `json:"id"`
-		Content       string   `json:"content"`
-		AttachmentIDs []string `json:"attachment_ids"`
+		ID            string                    `json:"id"`
+		Content       string                    `json:"content"`
+		AttachmentIDs []string                  `json:"attachment_ids"`
+		Mentions      []localSocialGroupMention `json:"mentions"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, localSocialBodyLimit)).Decode(&request) != nil {
 		writeError(w, http.StatusBadRequest, errors.New("群消息格式无效"))
@@ -177,7 +194,10 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, errors.New("保存群消息失败"))
 		return
 	}
-	body, _ := json.Marshal(map[string]any{"id": request.ID, "content": request.Content, "sender_type": "human", "attachment_ids": request.AttachmentIDs})
+	body, _ := json.Marshal(map[string]any{
+		"id": request.ID, "content": request.Content, "sender_type": "human",
+		"attachment_ids": request.AttachmentIDs, "mentions": request.Mentions,
+	})
 	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
 	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
 		_ = messageStore.UpdateSocialGroupMessageStatus(context.Background(), message.ID, domain.FriendMessageFailed)
@@ -224,8 +244,8 @@ func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, s
 	}
 	secretaryName := "我的秘书"
 	if groupSecretary, found := ownSocialGroupSecretary(group, accountUserID, secretaryID); found {
-		if !groupSecretary.Online {
-			return "", errors.New("请先让秘书上线")
+		if !groupSecretary.AllowSpeaking {
+			return "", errors.New("秘书当前禁止在在线群发言")
 		}
 		secretaryName = groupSecretary.DisplayName
 	}
@@ -322,7 +342,7 @@ func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation dom
 	})
 }
 
-func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group localSocialGroup, message domain.SocialGroupMessage) error {
+func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group localSocialGroup, message domain.SocialGroupMessage, delivery localSecretaryDelivery) error {
 	if message.TargetAgentID != "" {
 		return nil
 	}
@@ -338,8 +358,8 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		return nil
 	}
 	accountUserID, _ := status.User["id"].(string)
-	groupSecretary, inGroup := ownSocialGroupSecretary(group, accountUserID, secretary.ID)
-	if !inGroup || !groupSecretary.Online || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
+	_, inGroup := ownSocialGroupSecretary(group, accountUserID, secretary.ID)
+	if !delivery.Receive || delivery.SecretaryID != secretary.ID || !inGroup || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
 		return nil
 	}
 	message.TargetAgentID = secretary.ID
@@ -349,25 +369,30 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		}
 	}
 	now := time.Now().UTC()
-	summary := strings.TrimSpace(message.Content)
-	if summary == "" && len(message.Attachments) > 0 {
-		summary = fmt.Sprintf("发送了 %d 个附件", len(message.Attachments))
-	}
-	trigger := domain.Message{
-		ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		Role: domain.RoleUser, Content: socialGroupSecretaryContent(group, message), CreatedAt: now,
-		Notice: &domain.ConversationNotice{
-			Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
-			Title: "在在线好友群发来一条消息", Summary: summary, Status: "received",
+	inbox := domain.AgentInboxMessage{
+		ID: domain.ID("social-group-" + message.ID), ConversationID: conversation.ID, AgentID: secretary.ID,
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
+		Content: renderSocialGroupAgentMessage(group, message), ContentBlocks: socialGroupSecretaryContent(group, message),
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeInjectOnly,
+		AvailableAt: now, CreatedAt: now,
+		Metadata: map[string]any{
+			"group_id": group.ID, "group_name": group.Name, "message_id": message.ID,
+			"sender_name": message.SenderName, "reply_target_id": "social-group:" + group.ID,
 		},
 	}
-	_, err = s.gateway.DeliverExternalTrigger(ctx, conversation, secretary.ID, trigger, domain.ConversationTurnSource{
-		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
-	}, runtime.ToolPermissionFullAccess)
-	return err
+	if err := s.store.EnqueueAgentInboxMessage(ctx, inbox); err != nil {
+		return err
+	}
+	if delivery.Wake {
+		s.queueSocialGroupSecretaryWake(conversation, secretary, message)
+	}
+	return nil
 }
 
-func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string) {
+func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string, delivery localSecretaryDelivery) {
+	if !delivery.Receive {
+		return
+	}
 	key := accountUserID + ":" + messageID
 	s.mu.Lock()
 	if _, exists := s.secretaryDeliveries[key]; exists {
@@ -401,7 +426,7 @@ func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, mes
 			}
 			if !waitingForImage || time.Now().After(deadline) {
 				if group, err := s.loadRemoteSocialGroup(context.Background(), groupID); err == nil {
-					_ = s.deliverSocialGroupMessageToSecretary(context.Background(), group, message)
+					_ = s.deliverSocialGroupMessageToSecretary(context.Background(), group, message, delivery)
 				}
 				return
 			}
@@ -409,6 +434,71 @@ func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, mes
 			pollDelay = min(3*time.Second, pollDelay*2)
 		}
 	}()
+}
+
+func (s *Server) queueSocialGroupSecretaryWake(conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage) {
+	key := string(conversation.ID) + ":" + secretary.ID
+	s.mu.Lock()
+	generation := s.secretaryWakeups[key] + 1
+	s.secretaryWakeups[key] = generation
+	start := generation == 1
+	s.mu.Unlock()
+	if !start {
+		return
+	}
+	go s.runSocialGroupSecretaryWakeLoop(key, conversation, secretary, source)
+}
+
+func (s *Server) runSocialGroupSecretaryWakeLoop(key string, conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage) {
+	deadline := time.Now().Add(2 * time.Minute)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		generation := s.secretaryWakeups[key]
+		s.mu.Unlock()
+		pending, pendingErr := s.inbox.HasPending(context.Background(), conversation.ID, secretary.ID)
+		if pendingErr != nil {
+			time.Sleep(500 * time.Millisecond)
+			continue
+		}
+		if !pending {
+			s.mu.Lock()
+			if s.secretaryWakeups[key] == generation {
+				delete(s.secretaryWakeups, key)
+				s.mu.Unlock()
+				return
+			}
+			s.mu.Unlock()
+			continue
+		}
+
+		now := time.Now().UTC()
+		trigger := domain.Message{
+			ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
+			Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 在线好友群 Inbox 收到新消息，请结合刚注入的群聊上下文自行判断是否需要处理或回复。"}}, CreatedAt: now,
+			Notice: &domain.ConversationNotice{
+				Channel: "social_group", SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
+				Title: "在线好友群有新消息", Summary: strings.TrimSpace(source.Content), Status: "received",
+			},
+		}
+		_, err := s.gateway.DeliverExternalTrigger(context.Background(), conversation, secretary.ID, trigger, domain.ConversationTurnSource{
+			Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
+		}, runtime.ToolPermissionFullAccess)
+		if err != nil {
+			time.Sleep(500 * time.Millisecond)
+			continue
+		}
+
+		for time.Now().Before(deadline) {
+			stillPending, err := s.inbox.HasPending(context.Background(), conversation.ID, secretary.ID)
+			if err == nil && !stillPending {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	s.mu.Lock()
+	delete(s.secretaryWakeups, key)
+	s.mu.Unlock()
 }
 
 func (s *Server) loadStoredSocialGroupMessage(ctx context.Context, accountUserID, groupID, messageID string) (domain.SocialGroupMessage, bool, error) {
