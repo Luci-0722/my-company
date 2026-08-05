@@ -26,6 +26,20 @@ export const SOCIAL_VISUAL_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'im
 
 export type SocialAttachmentCandidate = Pick<File, 'name' | 'size' | 'type'>;
 
+type SocialClipboardData = {
+  files: ArrayLike<File>;
+  items: ArrayLike<Pick<DataTransferItem, 'kind' | 'getAsFile'>>;
+};
+
+export function socialClipboardFiles(data: SocialClipboardData) {
+  const directFiles = Array.from(data.files);
+  if (directFiles.length) return directFiles;
+  return Array.from(data.items)
+    .filter((item) => item.kind === 'file')
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+}
+
 export function socialAttachmentKind(type: string): 'image' | 'file' {
   return SOCIAL_VISUAL_IMAGE_TYPES.has(type.toLowerCase()) ? 'image' : 'file';
 }

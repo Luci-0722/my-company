@@ -1,5 +1,5 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialAttachmentKind, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
+import { formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
 
 if (socialSecretaryPresenceStatus(true) !== '在线' || socialSecretaryPresenceAction(true, false) !== '离线') {
   throw new Error('秘书在线时必须显示在线状态，并提供离线操作');
@@ -93,6 +93,15 @@ if (socialGroupMessageAvatarPath({ message: secretaryMessage, group: avatarGroup
 
 if (socialAttachmentKind('image/png') !== 'image' || socialAttachmentKind('image/svg+xml') !== 'file' || socialAttachmentKind('image/heic') !== 'file') {
   throw new Error('只有 PNG、JPEG、WebP 和 GIF 可以作为秘书视觉图片');
+}
+
+const pastedFile = { name: 'brief.pdf', size: 2048, type: 'application/pdf' } as File;
+const clipboardFiles = socialClipboardFiles({
+  files: [],
+  items: [{ kind: 'file', getAsFile: () => pastedFile }],
+});
+if (clipboardFiles.length !== 1 || clipboardFiles[0] !== pastedFile) {
+  throw new Error('从系统复制普通文件后，粘贴到输入框必须加入附件');
 }
 
 const oneMegabyte = 1024 * 1024;
