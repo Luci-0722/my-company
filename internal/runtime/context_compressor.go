@@ -239,7 +239,6 @@ func microPruneCompressibleToolSet() map[string]bool {
 		"read":      true,
 		"grep":      true,
 		"glob":      true,
-		"list":      true,
 		"bash":      true,
 		"web_fetch": true,
 	}

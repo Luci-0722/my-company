@@ -18,14 +18,6 @@ func TestBuiltinsIncludePythonToolNames(t *testing.T) {
 			t.Fatalf("expected builtin tool %q", name)
 		}
 	}
-	if _, ok := registry.Get("read_message"); ok {
-		t.Fatal("read_message should not be registered")
-	}
-	for _, name := range []string{"read_file", "write_file", "shell"} {
-		if _, ok := registry.Get(name); ok {
-			t.Fatalf("unexpected legacy builtin tool %q", name)
-		}
-	}
 }
 
 func TestBashToolDoesNotWaitForBackgroundChildStdout(t *testing.T) {

@@ -154,7 +154,7 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 	updated := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{
 		RequestID: "request-update-configuration", Method: http.MethodPatch,
 		Path: "/api/mobile/employees/employee-mobile/configuration",
-		Body: []byte(`{"model_name":"openai/gpt-mobile","use_default_toolbox":false,"toolbox_override":{"tools":["read_file"],"skills":[],"mcpServers":[]}}`),
+		Body: []byte(`{"model_name":"openai/gpt-mobile","use_default_toolbox":false,"toolbox_override":{"tools":["read"],"skills":[],"mcpServers":[]}}`),
 	})
 	if updated.Status != http.StatusOK || !strings.Contains(string(updated.Body), `"modelName":"openai/gpt-mobile"`) || !strings.Contains(string(updated.Body), `"usesDefaultToolbox":false`) {
 		t.Fatalf("updated = %#v body=%s", updated, updated.Body)

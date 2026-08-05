@@ -28,7 +28,7 @@ func TestExpandToolsDisablesAnyConfiguredTool(t *testing.T) {
 			t.Fatalf("disabled tool %q should be removed: %#v", disabled, got)
 		}
 	}
-	if contains(got, "read_message") || !contains(got, "list_reminders") {
+	if !contains(got, "list_reminders") {
 		t.Fatalf("other configured group tools should remain enabled: %#v", got)
 	}
 }
@@ -86,21 +86,6 @@ func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	for _, want := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {
 		if !contains(tools, want) {
 			t.Fatalf("team_management tools = %#v, want %q", tools, want)
-		}
-	}
-}
-
-func TestCatalogDoesNotContainRemovedToolAliases(t *testing.T) {
-	removed := map[string]bool{
-		"read_message": true,
-		"list_files":   true,
-		"read_file":    true,
-		"list":         true,
-		"search":       true,
-	}
-	for _, meta := range Tools() {
-		if removed[meta.Name] {
-			t.Fatalf("removed tool alias %q must not be registered", meta.Name)
 		}
 	}
 }

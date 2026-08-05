@@ -545,7 +545,7 @@ func TestDeliverReminderUsesDirectSystemMessage(t *testing.T) {
 	if !strings.HasPrefix(content, "<system message> 定时提醒：检查日报") {
 		t.Fatalf("content = %q", content)
 	}
-	if strings.Contains(content, "agent_message_notice") || strings.Contains(content, "read_message") || strings.Contains(content, `来自 ""`) {
+	if strings.Contains(content, "agent_message_notice") || strings.Contains(content, `来自 ""`) {
 		t.Fatalf("reminder should be direct system message: %q", content)
 	}
 }

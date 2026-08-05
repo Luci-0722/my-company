@@ -490,7 +490,7 @@ func TestNormalizeSettingsKeepsConfiguredToolNames(t *testing.T) {
 			BuiltInKey: "plan",
 			Enabled:    true,
 			Toolbox: domain.AgentToolboxConfig{
-				Tools: []string{"list_agents", "read_file", "shell", "grep"},
+				Tools: []string{"custom_lookup", "read", "bash", "grep"},
 			},
 		},
 	}
@@ -503,7 +503,7 @@ func TestNormalizeSettingsKeepsConfiguredToolNames(t *testing.T) {
 			break
 		}
 	}
-	if !containsString(plan.Toolbox.Tools, "list_agents") || !containsString(plan.Toolbox.Tools, "read_file") || !containsString(plan.Toolbox.Tools, "shell") {
+	if !containsString(plan.Toolbox.Tools, "custom_lookup") || !containsString(plan.Toolbox.Tools, "read") || !containsString(plan.Toolbox.Tools, "bash") {
 		t.Fatalf("configured tool names should be preserved: %#v", plan.Toolbox.Tools)
 	}
 }

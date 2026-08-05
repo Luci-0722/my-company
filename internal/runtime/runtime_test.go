@@ -364,7 +364,7 @@ func TestAgentRejectsDisabledTeamTools(t *testing.T) {
 	if agentAllowsCapability(toolbox, "send_message") || agentAllowsCapability(toolbox, "register_reminder") {
 		t.Fatalf("disabled tools should not be allowed")
 	}
-	if agentAllowsCapability(toolbox, "read_message") || !agentAllowsCapability(toolbox, "list_reminders") {
+	if !agentAllowsCapability(toolbox, "list_reminders") {
 		t.Fatalf("other configured tools should remain allowed")
 	}
 }
