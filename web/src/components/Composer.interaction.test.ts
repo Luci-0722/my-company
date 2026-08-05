@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { composerSuggestionsKey, composerSuggestionText, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -57,6 +57,18 @@ if (/\.employee-chat-panel\s+\.composer\s+button(?:\s*,|\s*\{)/.test(teamHomeCss
   throw new Error('员工聊天不能统一压缩全部输入区按钮，否则斜杠命令和技能会被裁掉');
 }
 
+for (const value of ['grid-template-rows: minmax(0, 1fr) auto auto auto;', 'flex-direction: column;', '.employee-chat-panel .composer-attachments {', 'max-height: 126px;']) {
+  if (!teamHomeCss.includes(value)) {
+    throw new Error(`员工聊天输入区必须向上占用空间并限制附件高度：${value}`);
+  }
+}
+
+for (const value of ['border-top: 2px solid var(--office-ui-line, #caa96f);', 'background: var(--office-ui-panel-2, #f1dfbd);', 'background: transparent;', 'padding: 0;']) {
+  if (!teamHomeCss.includes(value)) {
+    throw new Error(`员工聊天输入区必须使用外部聊天的单层底栏样式：${value}`);
+  }
+}
+
 const firstAgentDraftKey = composerDraftKey('conversation-a', 'agent-a');
 const secondAgentDraftKey = composerDraftKey('conversation-a', 'agent-b');
 const secondConversationDraftKey = composerDraftKey('conversation-b', 'agent-a');
@@ -71,6 +83,16 @@ if (composerSuggestionText('先确认岗位', '帮我招聘一个新员工') !==
 const suggestionsKey = composerSuggestionsKey(['帮我招聘一个新员工', '让大家同步进度']);
 if (suggestionsKey !== '帮我招聘一个新员工\u0000让大家同步进度') {
   throw new Error('快捷建议内容应生成稳定的关闭状态标识');
+}
+
+if (formatComposerAttachmentSize(76 * 1024) !== '76 KB') {
+  throw new Error('待发送图片应显示与在线聊天一致的文件大小');
+}
+
+for (const value of ['composer-attachment-copy', "attachment.name || '图片'", 'attachment.sizeBytes || 0']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`内部聊天待发送图片缺少行式文件信息：${value}`);
+  }
 }
 
 writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [] });

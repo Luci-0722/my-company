@@ -213,7 +213,6 @@
 .mcp-empty,
 .appearance-settings,
 .provider-model-chip,
-.composer-attachment,
 .font-preview,
 .office-appearance-option {
   border: 3px solid var(--pixel-ink);
@@ -308,18 +307,10 @@
   box-shadow: 3px 3px 0 var(--pixel-shadow);
   font-weight: 800;
 }
-.composer-attachment {
-  width: 92px;
-  height: 92px;
-  overflow: hidden;
-  padding: 3px;
-}
-.composer-attachment img,
 .composer-attachment-preview {
   image-rendering: auto;
   border-radius: 2px;
 }
-.composer .composer-remove-image,
 .image-preview-close {
   border: 3px solid var(--pixel-ink);
   border-radius: 4px;

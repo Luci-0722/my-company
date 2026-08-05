@@ -37,6 +37,13 @@ export function composerSuggestionsKey(suggestions: string[]) {
   return suggestions.join('\u0000');
 }
 
+export function formatComposerAttachmentSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
 export function permissionArgumentsText(record?: PermissionRecord) {
   const args = record?.request.toolCall.arguments || {};
   return Object.keys(args).length > 0 ? JSON.stringify(args, null, 2) : '无参数';
@@ -95,6 +102,7 @@ function readImageFile(file: File): Promise<ImageAttachment> {
         mimeType: file.type,
         dataUrl,
         name: file.name,
+        sizeBytes: file.size,
       });
     };
     reader.onerror = () => reject(new Error('图片读取失败'));
@@ -811,6 +819,10 @@ export function Composer({
                 >
                   <img alt={attachment.name || '待发送图片'} src={attachment.dataUrl} />
                 </button>
+                <span className="composer-attachment-copy">
+                  <strong title={attachment.name || '图片'}>{attachment.name || '图片'}</strong>
+                  <small>{formatComposerAttachmentSize(attachment.sizeBytes || 0)}</small>
+                </span>
                 <button
                   aria-label="移除图片"
                   className="composer-remove-image"

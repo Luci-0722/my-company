@@ -4,6 +4,7 @@ export type ImageAttachment = {
   mimeType: string;
   dataUrl: string;
   name?: string;
+  sizeBytes?: number;
 };
 
 export type ToolPermissionMode = 'default' | 'full_access';
