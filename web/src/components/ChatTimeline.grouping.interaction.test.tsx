@@ -23,7 +23,7 @@ const items: TimelineItem[] = [
 
 const entries = buildTimelineRenderEntries(items);
 const kinds = entries.map((entry) => entry.kind).join(',');
-if (kinds !== 'message,thinking,action,message,thinking,action,action,message') {
+if (kinds !== 'message,action,message,action,action,message') {
   throw new Error(`扁平时间线顺序不正确：${kinds}`);
 }
 if (entries.some((entry) => entry.kind === 'action' && entry.action.items.some((item) => item.id === 'hidden-read' || item.id === 'hidden-send-tool'))) {
@@ -31,6 +31,20 @@ if (entries.some((entry) => entry.kind === 'action' && entry.action.items.some((
 }
 if (entries.some((entry) => entry.kind === 'message' && entry.item.id === 'empty')) {
   throw new Error('空白或省略号 assistant 消息不得生成气泡');
+}
+
+const duplicateThinkingEntries = buildTimelineRenderEntries([
+  { id: 'thinking-live', kind: 'message', role: 'assistant', content: '只保留一次。', thinkingContent: '只保留一次。', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
+  { id: 'thinking-persisted', kind: 'message', role: 'assistant', content: '最终回复', thinkingContent: '只保留一次。', runId: 'run-duplicate-thinking' },
+]);
+if (duplicateThinkingEntries.filter((entry) => entry.kind === 'thinking').length !== 1) {
+  throw new Error('运行中只能展示一条通用思考状态');
+}
+const duplicateThinkingMarkup = renderToStaticMarkup(<ChatTimeline items={[
+  { id: 'thinking-live', kind: 'message', role: 'assistant', content: '内部原始推理', thinkingContent: '内部原始推理', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
+]} />);
+if (!duplicateThinkingMarkup.includes('正在思考') || duplicateThinkingMarkup.includes('内部原始推理')) {
+  throw new Error('聊天时间线只能显示通用思考状态，不得泄露 reasoningContent');
 }
 
 const fileAction = entries.find((entry) => entry.kind === 'action' && entry.action.kind === 'file');
@@ -47,8 +61,8 @@ const timelineMarkup = renderToStaticMarkup(<ChatTimeline items={items} />);
 if (!timelineMarkup.includes('message system external-input') || !timelineMarkup.includes('由苏晚从开发团队群聊发来')) {
   throw new Error('外部消息必须显示为带来源标记的右侧气泡');
 }
-if (!timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('已完成 3 项操作') || timelineMarkup.includes('process-message-card')) {
-  throw new Error('思考应为纯文本，时间线不得回退到整块执行卡或过程消息卡');
+if (timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('已完成 3 项操作') || timelineMarkup.includes('process-message-card')) {
+  throw new Error('完成后的时间线不得显示 reasoningContent、整块执行卡或过程消息卡');
 }
 if (!timelineMarkup.includes('给苏晚发送了消息') || timelineMarkup.includes('send_message')) {
   throw new Error('对外通讯只能显示一条语义动作');

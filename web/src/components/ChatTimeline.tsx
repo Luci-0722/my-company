@@ -225,7 +225,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
             )}
             {renderEntries.map((entry) => {
               if (entry.kind === 'thinking') {
-                return <div className="timeline-thinking" key={entry.id}>{entry.content}</div>;
+                return <div className="timeline-thinking" key={entry.id}>正在思考</div>;
               }
               if (entry.kind === 'action') {
                 return (

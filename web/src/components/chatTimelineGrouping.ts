@@ -21,7 +21,7 @@ export type TimelineActionGroup = {
 
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
-  | { kind: 'thinking'; id: string; content: string; runId?: string; itemIndex: number }
+  | { kind: 'thinking'; id: string; runId?: string; itemIndex: number }
   | { kind: 'action'; action: TimelineActionGroup };
 
 const HIDDEN_SUCCESS_TOOLS = new Set([
@@ -114,14 +114,16 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     if (item.kind === 'message') {
       const thinking = cleanText(item.thinkingContent);
       const content = cleanText(item.content);
-      if (item.role === 'assistant' && thinking) {
-        entries.push({
-          kind: 'thinking',
-          id: `${item.id}-thinking`,
-          content: thinking,
-          runId: item.runId,
-          itemIndex,
-        });
+      if (item.role === 'assistant' && item.showingThinking && item.runStatus === 'running') {
+        const previous = entries[entries.length - 1];
+        if (previous?.kind !== 'thinking' || previous.runId !== item.runId) {
+          entries.push({
+            kind: 'thinking',
+            id: `${item.id}-thinking`,
+            runId: item.runId,
+            itemIndex,
+          });
+        }
       }
       const thinkingOnly = item.role === 'assistant'
         && item.showingThinking

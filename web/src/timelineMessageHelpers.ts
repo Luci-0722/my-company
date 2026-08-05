@@ -69,23 +69,37 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
   const persistedItem = messageToItem(message);
   if (persistedItem.kind === 'message' && persistedItem.role === 'assistant' && persistedItem.runId) {
     const transientPrefix = `assistant-${persistedItem.runId}`;
+    const transientIndexes: number[] = [];
     for (let index = items.length - 1; index >= 0; index -= 1) {
       const current = items[index];
       if (
         current.kind === 'message'
         && current.role === 'assistant'
-        && !current.showingThinking
         && current.runId === persistedItem.runId
         && (current.id === transientPrefix || current.id.startsWith(`${transientPrefix}-`))
       ) {
-        const replacement: TimelineItem = {
-          ...persistedItem,
-          thinkingContent: persistedItem.thinkingContent || current.thinkingContent,
-          responseCompleted: current.responseCompleted,
-          runStatus: current.runStatus,
-        };
-        return items.map((item, itemIndex) => itemIndex === index ? replacement : item);
+        transientIndexes.unshift(index);
+        continue;
       }
+      break;
+    }
+    if (transientIndexes.length > 0) {
+      const transientIndexSet = new Set(transientIndexes);
+      const transientItems = transientIndexes.map((index) => items[index]).filter((item) => item.kind === 'message');
+      const replacement: TimelineItem = {
+        ...persistedItem,
+        thinkingContent: persistedItem.thinkingContent
+          || transientItems.find((item) => item.kind === 'message' && item.thinkingContent)?.thinkingContent,
+        responseCompleted: transientItems.some((item) => item.kind === 'message' && item.responseCompleted) || undefined,
+        runStatus: [...transientItems].reverse().find((item) => item.runStatus)?.runStatus,
+      };
+      const targetIndex = transientIndexes[0];
+      return items.flatMap((item, itemIndex) => {
+        if (!transientIndexSet.has(itemIndex)) {
+          return [item];
+        }
+        return itemIndex === targetIndex ? [replacement] : [];
+      });
     }
   }
   return [...items, persistedItem];
