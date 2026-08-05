@@ -108,6 +108,79 @@ if (timelineMarkup.includes('>...</') || timelineMarkup.includes('>…</')) {
   throw new Error('不得渲染省略号空气泡');
 }
 
+const publicGroupMessage: TimelineItem = {
+  id: 'public-group-message',
+  kind: 'group-message',
+  content: '群里的修改已经清理完成。',
+  senderName: '叶鑫',
+  senderAgentId: 'agent-yexin',
+  senderAppearance: 'style-03',
+  direction: 'incoming',
+  createdAt: '2026-08-05T03:40:00.000Z',
+  agentId: 'group',
+};
+const publicGroupEntries = buildTimelineRenderEntries([publicGroupMessage]);
+if (publicGroupEntries.length !== 1 || publicGroupEntries[0]?.kind !== 'group-message') {
+  throw new Error('群聊公共页面必须保留独立的成员消息');
+}
+const publicGroupMarkup = renderToStaticMarkup(<ChatTimeline items={[publicGroupMessage]} />);
+if (!publicGroupMarkup.includes('timeline-group-message') || !publicGroupMarkup.includes('friend-message-avatar') || !publicGroupMarkup.includes('叶鑫')) {
+  throw new Error('群聊公共页面必须显示成员头像、姓名和正文');
+}
+
+const privateGroupInput: TimelineItem = {
+  id: 'group-trigger',
+  kind: 'message',
+  role: 'system',
+  content: '群里的修改已经清理完成。',
+  externalInput: true,
+  sourceLabel: '由叶鑫从开发团队群聊发来',
+  sourceMessageId: 'group-source-1',
+  createdAt: '2026-08-05T03:40:00.000Z',
+};
+const groupEntries = buildTimelineRenderEntries([privateGroupInput]);
+if (groupEntries.length !== 1 || groupEntries[0]?.kind !== 'message') {
+  throw new Error('员工私聊中的群聊输入必须投影为右侧外部输入');
+}
+const groupMarkup = renderToStaticMarkup(<ChatTimeline items={[privateGroupInput]} />);
+if (!groupMarkup.includes('external-input') || !groupMarkup.includes('由叶鑫从开发团队群聊发来')) {
+  throw new Error('员工私聊中的群聊输入必须显示为带来源标记的右侧消息');
+}
+if (groupMarkup.includes('timeline-participant-message') || groupMarkup.includes('friend-message-avatar')) {
+  throw new Error('员工私聊不得复用群聊公共页面的头像成员样式');
+}
+
+const inboxBatchItems: TimelineItem[] = Array.from({ length: 4 }, (_, index) => ({
+  id: `batch-message-${index + 1}`,
+  kind: 'message' as const,
+  role: 'system' as const,
+  content: `累计消息 ${index + 1}`,
+  externalInput: true,
+  sourceLabel: `由${index % 2 === 0 ? '好友甲' : '好友乙'}从测试群发来`,
+  sourceMessageId: `social-source-${index + 1}`,
+  runId: 'run-batch',
+  inboxBatch: { id: 'batch-1', index, size: 4 },
+}));
+const batchEntries = buildTimelineRenderEntries([
+  ...inboxBatchItems,
+  { id: 'batch-tool', kind: 'tool', toolCallId: 'batch-tool', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-batch' },
+  { id: 'batch-final', kind: 'message', role: 'assistant', content: '已处理累计消息。', responseCompleted: true, runId: 'run-batch' },
+]);
+if (batchEntries.map((entry) => entry.kind).join(',') !== 'inbox-batch,process,message') {
+  throw new Error(`一次 Inbox 唤醒只能形成一个输入批次和一个处理过程：${batchEntries.map((entry) => entry.kind).join(',')}`);
+}
+const batchMarkup = renderToStaticMarkup(<ChatTimeline items={[
+  ...inboxBatchItems,
+  { id: 'batch-tool', kind: 'tool', toolCallId: 'batch-tool', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-batch' },
+  { id: 'batch-final', kind: 'message', role: 'assistant', content: '已处理累计消息。', responseCompleted: true, runId: 'run-batch' },
+]} />);
+if (!batchMarkup.includes('本次收到 4 条消息') || !batchMarkup.includes('查看全部 4 条') || !batchMarkup.includes('已收起较早的 1 条消息')) {
+  throw new Error('超过 3 条的 Inbox 批次必须默认显示摘要和最新 3 条');
+}
+if (batchMarkup.includes('累计消息 1') || !batchMarkup.includes('累计消息 2') || !batchMarkup.includes('累计消息 4')) {
+  throw new Error('折叠批次必须隐藏较早消息并保留最新 3 条');
+}
+
 const webSearchEntries = buildTimelineRenderEntries([
   {
     id: 'web-search',

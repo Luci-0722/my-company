@@ -1,6 +1,7 @@
 import type { TimelineItem } from '../types/events';
 
-export type TimelineActionItem = Exclude<TimelineItem, { kind: 'message' } | { kind: 'notice' }>;
+export type TimelineActionItem = Exclude<TimelineItem, { kind: 'message' } | { kind: 'group-message' } | { kind: 'notice' }>;
+export type TimelineInputItem = Extract<TimelineItem, { kind: 'message' }>;
 
 export type TimelineActionKind =
   | 'command'
@@ -35,6 +36,8 @@ export type TimelineProcessGroup = {
 
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
+  | { kind: 'group-message'; item: Extract<TimelineItem, { kind: 'group-message' }> }
+  | { kind: 'inbox-batch'; id: string; items: TimelineInputItem[]; size: number }
   | { kind: 'action'; action: TimelineActionGroup }
   | { kind: 'process'; process: TimelineProcessGroup };
 
@@ -246,6 +249,27 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
   const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
     if (item.kind === 'notice') {
+      return;
+    }
+    if (item.kind === 'message' && item.inboxBatch) {
+      const previous = entries[entries.length - 1];
+      if (previous?.kind === 'inbox-batch' && previous.id === item.inboxBatch.id) {
+        previous.items.push(item);
+        previous.size = previous.items.length;
+      } else {
+        entries.push({
+          kind: 'inbox-batch',
+          id: item.inboxBatch.id,
+          items: [item],
+          size: 1,
+        });
+      }
+      return;
+    }
+    if (item.kind === 'group-message') {
+      if (cleanText(item.content) || item.attachments?.length) {
+        entries.push({ kind: 'group-message', item });
+      }
       return;
     }
     if (item.kind === 'message') {

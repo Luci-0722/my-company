@@ -16,18 +16,18 @@ const firstProjection = messageItemsForTurn(groupTrigger, source, 'agent-a');
 const secondProjection = messageItemsForTurn({ ...groupTrigger, id: 'trigger-agent-b', agentId: 'agent-b' }, source, 'agent-b');
 const deduped = [...firstProjection, ...secondProjection].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index);
 
-const publicMessages = itemsForAgent(deduped, 'group').filter((item) => item.kind === 'message');
-if (publicMessages.length !== 1 || publicMessages[0]?.id !== 'public-group-message' || publicMessages[0].role !== 'user') {
-  throw new Error('群聊恢复必须只保留一条右侧用户公开消息');
+const publicMessages = itemsForAgent(deduped, 'group').filter((item) => item.kind === 'group-message');
+if (publicMessages.length !== 1 || publicMessages[0]?.id !== 'public-group-message' || publicMessages[0].direction !== 'outgoing') {
+  throw new Error('群聊恢复必须只保留一条带成员样式的公开消息');
 }
 
 const agentATimeline: TimelineItem[] = itemsForAgent(deduped, 'agent-a');
 const agentAInput = agentATimeline.find((item) => item.id === 'trigger-agent-a');
-if (!agentAInput || agentAInput.kind !== 'message' || agentAInput.role !== 'system' || !agentAInput.externalInput) {
+if (!agentAInput || agentAInput.kind !== 'message') {
   throw new Error('员工会话必须把群聊触发显示为右侧外部输入');
 }
-if (agentAInput.kind !== 'message' || agentAInput.sourceLabel !== '由我从群聊发来') {
-  throw new Error(`群聊触发必须保留来源标记：${agentAInput.kind === 'message' ? agentAInput.sourceLabel : ''}`);
+if (agentAInput.role !== 'system' || !agentAInput.externalInput || agentAInput.sourceLabel !== '由我从群聊发来') {
+  throw new Error(`员工私聊中的群聊触发必须使用右侧外部输入：${JSON.stringify(agentAInput)}`);
 }
 if (agentATimeline.some((item) => item.id === 'public-group-message')) {
   throw new Error('群聊公开消息不能串入员工私有时间线');

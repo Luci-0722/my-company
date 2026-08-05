@@ -565,6 +565,9 @@ export function summarizeItem(item: TimelineItem) {
   if (item.kind === 'process-message') {
     return item.summary || item.title;
   }
+  if (item.kind === 'group-message') {
+    return item.content;
+  }
   if (item.kind === 'permission') {
     return item.status === 'waiting' ? '等待访问授权' : item.status === 'approved' ? '已获得访问授权' : '访问授权已拒绝';
   }

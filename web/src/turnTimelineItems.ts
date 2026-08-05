@@ -3,8 +3,8 @@ import type { ConversationTurnSource, Message, TimelineItem } from './types/even
 
 export function externalInputLabel(source: ConversationTurnSource) {
   const sender = source.senderName?.trim() || (source.kind === 'human' ? '我' : '外部消息');
-  if (source.channel === 'group') return `由${sender}从群聊发来`;
-  if (source.channel === 'social_group') return `由${sender}从在线群聊发来`;
+  if (source.channel === 'group') return `由${sender}从${source.channelName?.trim() || '群聊'}发来`;
+  if (source.channel === 'social_group') return `由${sender}从${source.channelName?.trim() || '在线群聊'}发来`;
   if (source.channel === 'company') return `由${sender}从跨公司通讯发来`;
   if (source.kind === 'agent') return `由${sender}从员工私聊发来`;
   if (source.kind === 'schedule') return '由定时任务触发';
@@ -25,16 +25,20 @@ export function messageItemsForTurn(message: Message, source: ConversationTurnSo
     agentId: turnAgentId || base.agentId,
     externalInput: true,
     sourceLabel: externalInputLabel(source),
+    sourceMessageId: source.sourceMessageId || message.id,
   };
   if (source.kind !== 'human' || source.channel !== 'group') {
     return [external];
   }
   return [{
-    ...base,
     id: source.sourceMessageId || message.id,
-    role: 'user',
+    kind: 'group-message',
+    content: base.content,
+    attachments: base.attachments,
+    senderName: source.senderName?.trim() || '我',
+    senderAppearance: source.senderAppearance,
+    direction: 'outgoing',
     agentId: 'group',
-    externalInput: false,
-    sourceLabel: undefined,
+    createdAt: message.createdAt,
   }, external];
 }

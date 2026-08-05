@@ -11,18 +11,21 @@ func TestRuntimeContextInjectedUsesStructuredPayload(t *testing.T) {
 		Type:  domain.EventRuntimeContextInjected,
 		RunID: "run-context",
 		Payload: map[string]any{
-			"messageId": "inbox-1",
-			"source":    "profile_change",
-			"title":     "档案更新",
-			"summary":   "姓名已更新",
-			"content":   "你的姓名已经更改为钟予。",
+			"messageId":  "inbox-1",
+			"batchId":    "inbox-batch-1",
+			"batchIndex": 0,
+			"batchSize":  2,
+			"source":     "profile_change",
+			"title":      "档案更新",
+			"summary":    "姓名已更新",
+			"content":    "你的姓名已经更改为钟予。",
 		},
 	})
 	payload, ok := event["payload"].(map[string]any)
 	if !ok {
 		t.Fatalf("payload missing: %#v", event)
 	}
-	if payload["messageId"] != "inbox-1" || payload["title"] != "档案更新" || payload["content"] != "你的姓名已经更改为钟予。" {
+	if payload["messageId"] != "inbox-1" || payload["batchId"] != "inbox-batch-1" || payload["batchSize"] != 2 || payload["title"] != "档案更新" || payload["content"] != "你的姓名已经更改为钟予。" {
 		t.Fatalf("payload = %#v", payload)
 	}
 	if _, ok := event["messageId"]; ok {

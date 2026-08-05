@@ -92,12 +92,14 @@ const (
 
 // ConversationTurnSource 保存轮次来源，避免把所有模型输入都误认为真人消息。
 type ConversationTurnSource struct {
-	Kind            ConversationTurnSourceKind `json:"kind"`
-	Channel         string                     `json:"channel,omitempty"`
-	SourceMessageID ID                         `json:"sourceMessageId,omitempty"`
-	ParentTurnID    ID                         `json:"parentTurnId,omitempty"`
-	SenderAgentID   string                     `json:"senderAgentId,omitempty"`
-	SenderName      string                     `json:"senderName,omitempty"`
+	Kind             ConversationTurnSourceKind `json:"kind"`
+	Channel          string                     `json:"channel,omitempty"`
+	ChannelName      string                     `json:"channelName,omitempty"`
+	SourceMessageID  ID                         `json:"sourceMessageId,omitempty"`
+	ParentTurnID     ID                         `json:"parentTurnId,omitempty"`
+	SenderAgentID    string                     `json:"senderAgentId,omitempty"`
+	SenderName       string                     `json:"senderName,omitempty"`
+	SenderAppearance string                     `json:"senderAppearance,omitempty"`
 }
 
 // ConversationTurn 是一个触发输入及其完整执行过程。

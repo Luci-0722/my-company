@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -156,5 +157,45 @@ func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 	}
 	if _, found := ownSocialGroupSecretary(group, "user-1", "secretary-2"); found {
 		t.Fatal("不能把其他账号的秘书识别成自己的秘书")
+	}
+}
+
+func TestSocialGroupWakeTriggerIsHiddenControlInput(t *testing.T) {
+	now := time.Date(2026, 8, 5, 10, 30, 0, 0, time.UTC)
+	trigger, source := socialGroupWakeTrigger(
+		domain.Conversation{ID: "conversation-1"},
+		domain.ConversationAgent{ID: "secretary-1"},
+		domain.SocialGroupMessage{ID: "social-message-1", SenderName: "好友"},
+		now,
+	)
+	if !trigger.ContextOnly || trigger.Notice != nil {
+		t.Fatalf("唤醒控制输入不得进入可见时间线：%+v", trigger)
+	}
+	if source.Channel != "social_group" || source.SourceMessageID != "social-message-1" {
+		t.Fatalf("唤醒轮次必须保留真实来源：%+v", source)
+	}
+}
+
+func TestSocialGroupSenderAppearanceUsesMemberSnapshot(t *testing.T) {
+	group := localSocialGroup{}
+	member := localSocialMember{}
+	member.Profile.UserID = "user-2"
+	member.Profile.ChairmanAppearance = "chairman-03"
+	group.Members = []localSocialMember{member}
+	group.Secretaries = []localSocialSecretary{{SecretaryID: "secretary-2", Appearance: "assistant-04"}}
+	if got := socialGroupSenderAppearance(group, domain.SocialGroupMessage{SenderKind: "human", SenderID: "user-2"}); got != "chairman-03" {
+		t.Fatalf("真人群成员形象 = %q", got)
+	}
+	if got := socialGroupSenderAppearance(group, domain.SocialGroupMessage{SenderKind: "secretary", SenderID: "secretary-2"}); got != "assistant-04" {
+		t.Fatalf("秘书群成员形象 = %q", got)
+	}
+}
+
+func TestSocialGroupDisplayAttachmentsUsesLocalContentEndpoint(t *testing.T) {
+	display := socialGroupDisplayAttachments([]domain.SocialAttachment{{
+		ID: "attachment-1", Kind: "image", Status: domain.SocialAttachmentAvailable, LocalPath: "/tmp/image.png",
+	}})
+	if len(display) != 1 || display[0].ContentURL != "/api/social/attachments/attachment-1/content" {
+		t.Fatalf("本机群聊附件缺少可展示地址：%+v", display)
 	}
 }

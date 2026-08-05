@@ -308,11 +308,13 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
   if (event.fromAgentId !== 'user') {
     out.push({
       id: `group-message-${groupMessageId}`,
-      kind: 'message',
-      role: 'assistant',
-      content: `**${event.fromAgentName}**\n\n${event.content}`,
+      kind: 'group-message',
+      content: event.content,
+      senderName: event.fromAgentName,
+      senderAgentId: event.fromAgentId,
+      direction: 'incoming',
       agentId: GROUP_CHAT_ID,
-      runId: event.runId,
+      createdAt: event.createdAt,
     });
   }
   return out;
@@ -350,14 +352,22 @@ function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context
   if (!['employee_message', 'company_message', 'social_group_message'].includes(event.payload.source)) {
     return null;
   }
+  const inboxBatch = {
+    id: event.payload.batchId,
+    index: event.payload.batchIndex,
+    size: event.payload.batchSize,
+  };
   return {
     id: event.payload.messageId,
     kind: 'message',
     role: 'system',
     content: event.payload.content || event.payload.summary,
-    createdAt: event.createdAt,
+    socialAttachments: event.payload.source === 'social_group_message' ? event.payload.attachments : undefined,
+    createdAt: event.payload.sourceCreatedAt || event.createdAt,
     externalInput: true,
     sourceLabel: injectedSourceLabel(event),
+    sourceMessageId: event.payload.sourceMessageId || event.payload.messageId,
+    inboxBatch,
     agentId,
     runId: event.runId,
     runStatus: 'running',
@@ -430,13 +440,19 @@ function settlePermissionItem(
 }
 
 function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
-  const seen = new Set(items.map((item) => item.id));
+  const itemKey = (item: TimelineItem) => {
+    const sourceMessageId = 'sourceMessageId' in item ? item.sourceMessageId : undefined;
+    const agentId = 'agentId' in item ? item.agentId || '' : '';
+    return sourceMessageId ? `${agentId}:source:${sourceMessageId}` : `id:${item.id}`;
+  };
+  const seen = new Set(items.map(itemKey));
   const out = [...items];
   for (const item of nextItems) {
-    if (seen.has(item.id)) {
+    const key = itemKey(item);
+    if (seen.has(key)) {
       continue;
     }
-    seen.add(item.id);
+    seen.add(key);
     out.push(item);
   }
   return out;
@@ -3285,6 +3301,7 @@ function App() {
       <ChatTimeline
         key={officeChatComposerDraftKey}
         agents={officeChatAgents}
+        chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
         items={officeChatVisibleItems}
         selectedAgentId={officeChatSelectedAgentId}
         scrollToBottomKey={scrollToBottomKey}

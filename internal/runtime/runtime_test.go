@@ -1101,6 +1101,34 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	}
 }
 
+func TestContextInjectedPayloadPreservesInboxBatchAndPresentation(t *testing.T) {
+	createdAt := time.Date(2026, 8, 5, 9, 30, 0, 0, time.UTC)
+	entry := domain.AgentInboxMessage{
+		ID: "inbox-social-1", Role: domain.RoleSystem,
+		Content: "模型内部包装", Source: domain.AgentInboxSourceSocialGroupMessage,
+		Mode: domain.AgentInboxModeInjectOnly, CreatedAt: createdAt,
+		Metadata: map[string]any{
+			"source_message_id": "social-message-1", "source_created_at": createdAt,
+			"group_name": "测试群", "sender_name": "好友", "sender_kind": "human",
+			"sender_appearance": "chairman-03", "display_content": "第一条真实消息",
+		},
+	}
+	first := contextInjectedPayload(entry, "inbox-batch-1", 0, 2)
+	entry.ID = "inbox-social-2"
+	entry.Metadata["source_message_id"] = "social-message-2"
+	entry.Metadata["display_content"] = "第二条真实消息"
+	second := contextInjectedPayload(entry, "inbox-batch-1", 1, 2)
+	if first["batchId"] != domain.ID("inbox-batch-1") || second["batchId"] != first["batchId"] {
+		t.Fatalf("同一次 drain 必须共享批次：first=%+v second=%+v", first, second)
+	}
+	if first["batchIndex"] != 0 || second["batchIndex"] != 1 || second["batchSize"] != 2 {
+		t.Fatalf("批次顺序错误：first=%+v second=%+v", first, second)
+	}
+	if first["content"] != "第一条真实消息" || first["senderAppearance"] != "chairman-03" || first["channelName"] != "测试群" {
+		t.Fatalf("群消息展示快照不完整：%+v", first)
+	}
+}
+
 func TestRunOnlyDrainsPendingInputForCurrentAgent(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

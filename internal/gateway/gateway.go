@@ -87,6 +87,7 @@ type messageSenderInfo struct {
 	ConversationID string
 	TeamID         string
 	TeamName       string
+	Appearance     string
 }
 
 // DeliverUserMessage 将用户消息投递给会话内指定 Agent。
@@ -195,7 +196,10 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 			firstTurnID = trigger.TurnID
 		}
 		runID, err := s.deliverToAgentWithOptions(ctx, conversation, participant.ID, trigger, reasoningEffort, toolPermissionMode, deliveryOptions{
-			source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "group", SourceMessageID: publicMessage.ID, SenderName: "我"},
+			source: domain.ConversationTurnSource{
+				Kind: domain.ConversationTurnSourceHuman, Channel: "group", ChannelName: conversation.Title,
+				SourceMessageID: publicMessage.ID, SenderName: "我",
+			},
 		})
 		if err != nil {
 			return UserMessageResult{}, err
@@ -303,8 +307,9 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	startedRunIDs := make([]domain.ID, 0, len(targets))
 	for _, target := range targets {
 		runID, err := s.deliverToAgentWithOptions(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
-			Kind: domain.ConversationTurnSourceAgent, Channel: "group", SourceMessageID: groupMessageID,
+			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
 			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
+			SenderAppearance: sender.Appearance,
 		}})
 		if err != nil {
 			return "", startedRunIDs, err
@@ -768,6 +773,7 @@ func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Con
 		info.EmployeeName = strings.TrimSpace(participant.Name)
 		info.Title = strings.TrimSpace(participant.Title)
 		info.Role = strings.TrimSpace(string(participant.Role))
+		info.Appearance = strings.TrimSpace(participant.Appearance)
 		break
 	}
 	if info.EmployeeID != "" && s != nil && s.Store != nil {
@@ -781,6 +787,7 @@ func (s *Service) messageSenderInfo(ctx context.Context, conversation domain.Con
 			info.Role = strings.TrimSpace(string(employee.Role))
 			info.TeamID = strings.TrimSpace(employee.TeamID)
 			info.TeamName = strings.TrimSpace(employee.TeamName)
+			info.Appearance = strings.TrimSpace(employee.Appearance)
 			if employee.ConversationID != "" {
 				info.ConversationID = string(employee.ConversationID)
 			}

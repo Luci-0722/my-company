@@ -29,11 +29,39 @@ type localSocialGroup struct {
 
 type localSocialMember struct {
 	Profile struct {
-		UserID      string `json:"user_id"`
-		DisplayName string `json:"display_name"`
+		UserID             string `json:"user_id"`
+		DisplayName        string `json:"display_name"`
+		ChairmanAppearance string `json:"chairman_appearance"`
 	} `json:"profile"`
 	Role   string `json:"role"`
 	Online bool   `json:"online"`
+}
+
+func socialGroupSenderAppearance(group localSocialGroup, message domain.SocialGroupMessage) string {
+	if message.SenderKind == "human" {
+		for _, member := range group.Members {
+			if member.Profile.UserID == message.SenderID {
+				return strings.TrimSpace(member.Profile.ChairmanAppearance)
+			}
+		}
+		return ""
+	}
+	for _, secretary := range group.Secretaries {
+		if secretary.SecretaryID == message.SenderID || (message.SenderOwnerUserID != "" && secretary.OwnerUserID == message.SenderOwnerUserID) {
+			return strings.TrimSpace(secretary.Appearance)
+		}
+	}
+	return ""
+}
+
+func socialGroupDisplayAttachments(attachments []domain.SocialAttachment) []domain.SocialAttachment {
+	display := append([]domain.SocialAttachment(nil), attachments...)
+	for index := range display {
+		if display[index].Status == domain.SocialAttachmentAvailable && display[index].LocalPath != "" {
+			display[index].ContentURL = "/api/social/attachments/" + display[index].ID + "/content"
+		}
+	}
+	return display
 }
 
 type localSocialSecretary struct {
@@ -377,7 +405,12 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		AvailableAt: now, CreatedAt: now,
 		Metadata: map[string]any{
 			"group_id": group.ID, "group_name": group.Name, "message_id": message.ID,
-			"sender_name": message.SenderName, "reply_target_id": "social-group:" + group.ID,
+			"channel": "social_group", "source_message_id": message.ID,
+			"sender_kind": message.SenderKind, "sender_id": message.SenderID,
+			"sender_owner_user_id": message.SenderOwnerUserID, "sender_name": message.SenderName,
+			"sender_appearance": socialGroupSenderAppearance(group, message),
+			"display_content":   message.Content, "source_created_at": message.CreatedAt,
+			"attachments": socialGroupDisplayAttachments(message.Attachments), "reply_target_id": "social-group:" + group.ID,
 		},
 	}
 	if err := s.store.EnqueueAgentInboxMessage(ctx, inbox); err != nil {
@@ -472,17 +505,8 @@ func (s *Server) runSocialGroupSecretaryWakeLoop(key string, conversation domain
 		}
 
 		now := time.Now().UTC()
-		trigger := domain.Message{
-			ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
-			Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 在线好友群 Inbox 收到新消息，请结合刚注入的群聊上下文自行判断是否需要处理或回复。"}}, CreatedAt: now,
-			Notice: &domain.ConversationNotice{
-				Channel: "social_group", SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
-				Title: "在线好友群有新消息", Summary: strings.TrimSpace(source.Content), Status: "received",
-			},
-		}
-		_, err := s.gateway.DeliverExternalTrigger(context.Background(), conversation, secretary.ID, trigger, domain.ConversationTurnSource{
-			Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
-		}, runtime.ToolPermissionFullAccess)
+		trigger, turnSource := socialGroupWakeTrigger(conversation, secretary, source, now)
+		_, err := s.gateway.DeliverExternalTrigger(context.Background(), conversation, secretary.ID, trigger, turnSource, runtime.ToolPermissionFullAccess)
 		if err != nil {
 			time.Sleep(500 * time.Millisecond)
 			continue
@@ -499,6 +523,19 @@ func (s *Server) runSocialGroupSecretaryWakeLoop(key string, conversation domain
 	s.mu.Lock()
 	delete(s.secretaryWakeups, key)
 	s.mu.Unlock()
+}
+
+func socialGroupWakeTrigger(conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage, now time.Time) (domain.Message, domain.ConversationTurnSource) {
+	trigger := domain.Message{
+		ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 在线好友群 Inbox 收到新消息，请结合刚注入的群聊上下文自行判断是否需要处理或回复。"}},
+		ContextOnly: true, CreatedAt: now,
+	}
+	sourceInfo := domain.ConversationTurnSource{
+		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", ChannelName: "在线好友群",
+		SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
+	}
+	return trigger, sourceInfo
 }
 
 func (s *Server) loadStoredSocialGroupMessage(ctx context.Context, accountUserID, groupID, messageID string) (domain.SocialGroupMessage, bool, error) {

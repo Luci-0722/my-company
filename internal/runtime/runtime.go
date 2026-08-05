@@ -827,7 +827,8 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 	if err != nil {
 		return 0, err
 	}
-	for _, entry := range entries {
+	batchID := domain.NewID("inbox-batch")
+	for index, entry := range entries {
 		message := entry.ToMessage()
 		message.RunID = state.Run.ID
 		message.TurnID = state.Run.TurnID
@@ -836,7 +837,7 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
-		if err := r.publish(ctx, domain.EventRuntimeContextInjected, state.Run.ID, contextInjectedPayload(entry)); err != nil {
+		if err := r.publish(ctx, domain.EventRuntimeContextInjected, state.Run.ID, contextInjectedPayload(entry, batchID, index, len(entries))); err != nil {
 			return 0, err
 		}
 		if !message.ContextOnly {
@@ -848,21 +849,59 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 	return len(entries), nil
 }
 
-func contextInjectedPayload(message domain.AgentInboxMessage) map[string]any {
-	content := cleanInjectedContext(message.Content)
+func contextInjectedPayload(message domain.AgentInboxMessage, batchID domain.ID, batchIndex, batchSize int) map[string]any {
+	content := metadataString(message.Metadata, "display_content", "displayContent")
+	if content == "" {
+		content = cleanInjectedContext(message.Content)
+	}
 	payload := map[string]any{
-		"messageId": message.ID,
-		"source":    message.Source,
-		"role":      message.Role,
-		"mode":      message.Mode,
-		"title":     injectedContextTitle(message.Source),
-		"summary":   injectedContextSummary(content),
-		"content":   content,
+		"messageId":        message.ID,
+		"batchId":          batchID,
+		"batchIndex":       batchIndex,
+		"batchSize":        batchSize,
+		"source":           message.Source,
+		"role":             message.Role,
+		"mode":             message.Mode,
+		"title":            injectedContextTitle(message.Source),
+		"summary":          injectedContextSummary(content),
+		"content":          content,
+		"sourceMessageId":  metadataString(message.Metadata, "source_message_id", "sourceMessageId", "message_id", "messageId"),
+		"sourceCreatedAt":  metadataValue(message.Metadata, "source_created_at", "sourceCreatedAt"),
+		"channel":          metadataString(message.Metadata, "channel"),
+		"channelName":      metadataString(message.Metadata, "group_name", "groupName", "channel_name", "channelName"),
+		"senderKind":       metadataString(message.Metadata, "sender_kind", "senderKind"),
+		"senderId":         metadataString(message.Metadata, "sender_id", "senderId"),
+		"senderName":       metadataString(message.Metadata, "sender_name", "senderName", "from_agent_name", "fromAgentName"),
+		"senderAppearance": metadataString(message.Metadata, "sender_appearance", "senderAppearance"),
+	}
+	if payload["sourceMessageId"] == "" {
+		payload["sourceMessageId"] = message.ID
+	}
+	if payload["sourceCreatedAt"] == nil {
+		payload["sourceCreatedAt"] = message.CreatedAt
+	}
+	if attachments := metadataValue(message.Metadata, "attachments"); attachments != nil {
+		payload["attachments"] = attachments
 	}
 	if len(message.Metadata) > 0 {
 		payload["metadata"] = message.Metadata
 	}
 	return payload
+}
+
+func metadataString(metadata map[string]any, keys ...string) string {
+	value := metadataValue(metadata, keys...)
+	text, _ := value.(string)
+	return strings.TrimSpace(text)
+}
+
+func metadataValue(metadata map[string]any, keys ...string) any {
+	for _, key := range keys {
+		if value, ok := metadata[key]; ok {
+			return value
+		}
+	}
+	return nil
 }
 
 func cleanInjectedContext(content string) string {

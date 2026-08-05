@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
+import { DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from '../utils/officeAppearance';
+import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
+import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
+import { TimelineInboxBatch } from './TimelineInboxBatch';
 import { TimelineProcess } from './TimelineProcess';
 
 type Props = {
   items: TimelineItem[];
   agents?: ConversationAgent[];
   selectedAgentId?: string;
+  chairmanAppearance?: string;
   scrollToBottomKey?: string | number | null;
   hasMoreBefore?: boolean;
   loadingBefore?: boolean;
@@ -108,7 +113,97 @@ function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachme
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore }: Props) {
+function TimelineMessageBubble({
+  item,
+  agents,
+  selectedAgentId,
+  onPreviewAttachment,
+  onPreviewSocialAttachment,
+}: {
+  item: Extract<TimelineItem, { kind: 'message' }>;
+  agents: ConversationAgent[];
+  selectedAgentId?: string;
+  onPreviewAttachment: (attachment: ImageAttachment) => void;
+  onPreviewSocialAttachment: (preview: NonNullable<SocialImagePreview>) => void;
+}) {
+  const messageTime = formatMessageTime(item.createdAt);
+  return (
+    <div className={`message ${item.role}${item.externalInput ? ' external-input' : ''}${messageTime ? ' has-time' : ''}`}>
+      <div className="message-role">
+        {item.externalInput && <span aria-hidden="true" className="message-source-icon">↗</span>}
+        {item.sourceLabel || roleLabel(item.role, item.agentId, agents, selectedAgentId)}
+      </div>
+      {item.senderKind === 'external_chairman' && (
+        <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
+      )}
+      {item.replyAudience && (
+        <div className="message-source-badge reply">回复给：{item.replyAudience.companyName}董事长 {item.replyAudience.displayName}</div>
+      )}
+      {item.attachments && item.attachments.length > 0 && (
+        <div className="message-attachments">
+          {item.attachments.map((attachment, index) => (
+            <button
+              aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
+              className="message-image-button"
+              key={attachment.id || `${item.id}-${index}`}
+              onClick={() => onPreviewAttachment(attachment)}
+              type="button"
+            >
+              <img alt={attachment.name || `上传图片 ${index + 1}`} className="message-image" src={attachment.dataUrl} />
+            </button>
+          ))}
+        </div>
+      )}
+      {item.socialAttachments && (
+        <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
+      )}
+      {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} /></div>}
+      {messageTime && (
+        <time aria-label={`发送时间 ${messageTime.fullLabel}`} className="message-time" dateTime={item.createdAt} title={messageTime.fullLabel}>
+          {messageTime.label}
+        </time>
+      )}
+    </div>
+  );
+}
+
+function TimelineGroupMessage({
+  item,
+  agents,
+  chairmanAppearance,
+  onPreviewAttachment,
+}: {
+  item: Extract<TimelineItem, { kind: 'group-message' }>;
+  agents: ConversationAgent[];
+  chairmanAppearance: string;
+  onPreviewAttachment: (attachment: ImageAttachment) => void;
+}) {
+  const senderAgent = agents.find((agent) => agent.id === item.senderAgentId);
+  const appearance = item.senderAppearance?.trim()
+    || (item.direction === 'outgoing' ? chairmanAppearance : senderAgent?.appearance || EXECUTIVE_ASSISTANT_APPEARANCE);
+  const messageTime = formatMessageTime(item.createdAt);
+  return (
+    <article className={`friend-message ${item.direction} timeline-group-message`}>
+      <span aria-hidden="true" className="friend-message-avatar"><img alt="" src={officeCharacterPortraitPath(appearance)} /></span>
+      <div className="friend-message-content">
+        <div className="friend-message-author">{item.senderName}</div>
+        <div className="friend-message-bubble"><MessageMarkdownContent content={item.content} /></div>
+        {item.attachments && item.attachments.length > 0 && (
+          <div className="message-attachments">
+            {item.attachments.map((attachment, index) => (
+              <button aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`} className="message-image-button" key={attachment.id || `${item.id}-${index}`} onClick={() => onPreviewAttachment(attachment)} type="button">
+                <img alt={attachment.name || `上传图片 ${index + 1}`} className="message-image" src={attachment.dataUrl} />
+              </button>
+            ))}
+          </div>
+        )}
+        {messageTime && <footer><time title={messageTime.fullLabel}>{messageTime.label}</time></footer>}
+      </div>
+    </article>
+  );
+}
+
+export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
@@ -117,6 +212,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
   const historyLoadState = useRef({ hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore });
   const lastAutoLoadBeforeKey = useRef<Props['loadBeforeKey'] | symbol>(Symbol('尚未自动加载'));
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
+  const [socialImagePreview, setSocialImagePreview] = useState<SocialImagePreview>(null);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const renderEntries = useMemo(() => buildTimelineRenderEntries(items), [items]);
 
@@ -247,56 +343,34 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                   />
                 );
               }
+              if (entry.kind === 'inbox-batch') {
+                return (
+                  <TimelineInboxBatch
+                    id={entry.id}
+                    items={entry.items}
+                    key={entry.id}
+                    onBeforeLayoutChange={() => {
+                      preserveBottomOnResize.current = stickToBottom.current;
+                    }}
+                    renderItem={(item) => <TimelineMessageBubble item={item} agents={agents} selectedAgentId={selectedAgentId} onPreviewAttachment={setPreviewAttachment} onPreviewSocialAttachment={setSocialImagePreview} />}
+                    size={entry.size}
+                  />
+                );
+              }
+              if (entry.kind === 'group-message') {
+                return <TimelineGroupMessage agents={agents} chairmanAppearance={chairmanAppearance} item={entry.item} key={entry.item.id} onPreviewAttachment={setPreviewAttachment} />;
+              }
               const { item } = entry;
               if (item.kind === 'message') {
-                const messageTime = formatMessageTime(item.createdAt);
                 return (
-                  <div className={`message ${item.role}${item.externalInput ? ' external-input' : ''}${messageTime ? ' has-time' : ''}`} key={item.id}>
-                    <div className="message-role">
-                      {item.externalInput && <span aria-hidden="true" className="message-source-icon">↗</span>}
-                      {item.sourceLabel || roleLabel(item.role, item.agentId, agents, selectedAgentId)}
-                    </div>
-                    {item.senderKind === 'external_chairman' && (
-                      <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
-                    )}
-                    {item.replyAudience && (
-                      <div className="message-source-badge reply">回复给：{item.replyAudience.companyName}董事长 {item.replyAudience.displayName}</div>
-                    )}
-                    {item.attachments && item.attachments.length > 0 && (
-                      <div className="message-attachments">
-                        {item.attachments.map((attachment, index) => (
-                          <button
-                            aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
-                            className="message-image-button"
-                            key={attachment.id || `${item.id}-${index}`}
-                            onClick={() => setPreviewAttachment(attachment)}
-                            type="button"
-                          >
-                            <img
-                              alt={attachment.name || `上传图片 ${index + 1}`}
-                              className="message-image"
-                              src={attachment.dataUrl}
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {item.content && (
-                      <div className="message-content">
-                        <MessageMarkdownContent content={item.content} />
-                      </div>
-                    )}
-                    {messageTime && (
-                      <time
-                        aria-label={`发送时间 ${messageTime.fullLabel}`}
-                        className="message-time"
-                        dateTime={item.createdAt}
-                        title={messageTime.fullLabel}
-                      >
-                        {messageTime.label}
-                      </time>
-                    )}
-                  </div>
+                  <TimelineMessageBubble
+                    agents={agents}
+                    item={item}
+                    key={item.id}
+                    onPreviewAttachment={setPreviewAttachment}
+                    onPreviewSocialAttachment={setSocialImagePreview}
+                    selectedAgentId={selectedAgentId}
+                  />
                 );
               }
               return null;
@@ -317,6 +391,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
         )}
       </div>
       <ImagePreviewDialog attachment={previewAttachment} onClose={() => setPreviewAttachment(null)} />
+      <SocialImagePreviewDialog preview={socialImagePreview} onClose={() => setSocialImagePreview(null)} />
     </>
   );
 }

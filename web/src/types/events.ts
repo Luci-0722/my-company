@@ -613,10 +613,12 @@ export type RunSnapshot = {
 export type ConversationTurnSource = {
   kind: 'human' | 'agent' | 'external' | 'schedule' | 'system_action';
   channel?: string;
+  channelName?: string;
   sourceMessageId?: string;
   parentTurnId?: string;
   senderAgentId?: string;
   senderName?: string;
+  senderAppearance?: string;
 };
 
 export type ConversationNotice = {
@@ -673,8 +675,29 @@ export type LoadConversationPayload = {
 
 export type TimelineRunStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
+export type TimelineInboxBatch = {
+  id: string;
+  index: number;
+  size: number;
+};
+
+export type TimelineSocialAttachment = {
+  id: string;
+  kind: 'image' | 'file';
+  name: string;
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  status: 'remote' | 'downloading' | 'available' | 'failed';
+  content_url: string;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type TimelineItem =
-  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string }; externalInput?: boolean; sourceLabel?: string }
+  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; socialAttachments?: TimelineSocialAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string }; externalInput?: boolean; sourceLabel?: string; sourceMessageId?: string; inboxBatch?: TimelineInboxBatch }
+  | { id: string; kind: 'group-message'; content: string; attachments?: ImageAttachment[]; senderName: string; senderAgentId?: string; senderAppearance?: string; direction: 'incoming' | 'outgoing'; createdAt?: string; agentId: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'context-compression'; summary: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; changed?: boolean; preTokens?: number; postTokens?: number; summarizedMessageCount?: number; keepRecentModelCalls?: number; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'tool'; runId?: string; runStatus?: TimelineRunStatus; toolCallId: string; name: string; displayName?: string; groupId?: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
@@ -687,12 +710,24 @@ export type TimelineItem =
 
 export type RuntimeContextInjectedPayload = {
   messageId: string;
+  batchId: string;
+  batchIndex: number;
+  batchSize: number;
   source: string;
   role: string;
   mode: string;
   title: string;
   summary: string;
   content: string;
+  sourceMessageId: string;
+  sourceCreatedAt?: string;
+  channel?: string;
+  channelName?: string;
+  senderKind?: string;
+  senderId?: string;
+  senderName?: string;
+  senderAppearance?: string;
+  attachments?: TimelineSocialAttachment[];
   metadata?: Record<string, unknown>;
 };
 
