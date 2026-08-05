@@ -42,3 +42,59 @@ func TestMessagePayloadIncludesContextOnly(t *testing.T) {
 		t.Fatalf("contextOnly = %#v", payload["contextOnly"])
 	}
 }
+
+func TestToolEventsIncludeCatalogDisplayMetadata(t *testing.T) {
+	for _, eventType := range []domain.EventType{
+		domain.EventToolStarted,
+		domain.EventToolPermissionRequired,
+		domain.EventToolPermissionApproved,
+		domain.EventToolPermissionRejected,
+		domain.EventToolCompleted,
+		domain.EventToolFailed,
+		domain.EventToolCancelled,
+	} {
+		payload := agentEventPayload(domain.Event{
+			Type:  eventType,
+			RunID: "run-tool",
+			Payload: map[string]any{
+				"toolCallId": "call-read",
+				"name":       "read",
+				"content":    "ok",
+			},
+		})
+		if payload["displayName"] != "读取文件" || payload["groupId"] != "workspace_read" {
+			t.Fatalf("event %s metadata = %#v", eventType, payload)
+		}
+	}
+}
+
+func TestUnknownToolEventUsesVisibleFallbackMetadata(t *testing.T) {
+	payload := agentEventPayload(domain.Event{
+		Type: domain.EventToolStarted,
+		Payload: map[string]any{
+			"toolCallId": "call-mcp",
+			"name":       "mcp_custom_lookup",
+		},
+	})
+	if payload["displayName"] != "mcp_custom_lookup" || payload["groupId"] != "other" {
+		t.Fatalf("unknown tool metadata = %#v", payload)
+	}
+}
+
+func TestRunSnapshotUsesSameToolDisplayMetadata(t *testing.T) {
+	payload := runSnapshotPayload(domain.Run{ID: "run-snapshot"}, []domain.Event{{
+		Type:  domain.EventToolStarted,
+		RunID: "run-snapshot",
+		Payload: map[string]any{
+			"toolCallId": "call-glob",
+			"name":       "glob",
+		},
+	}})
+	events, ok := payload["events"].([]map[string]any)
+	if !ok || len(events) != 1 {
+		t.Fatalf("snapshot events = %#v", payload["events"])
+	}
+	if events[0]["displayName"] != "查找文件" || events[0]["groupId"] != "workspace_read" {
+		t.Fatalf("snapshot tool metadata = %#v", events[0])
+	}
+}

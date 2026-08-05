@@ -13,6 +13,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *testing.T) {
@@ -437,7 +438,7 @@ func (s *failingAddMessageStore) CreateConversationTurnWithMessage(ctx context.C
 }
 
 func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
-	ctx := context.Background()
+	ctx := tools.WithSourceToolCallID(context.Background(), "call-send")
 	mem := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -481,7 +482,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 	payload, ok := deliveredEvent.Payload.(map[string]any)
-	if !ok || payload["direction"] != "outbound" || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" {
+	if !ok || payload["direction"] != "outbound" || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" || payload["toolCallId"] != domain.ID("call-send") {
 		t.Fatalf("event payload = %#v", deliveredEvent.Payload)
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {

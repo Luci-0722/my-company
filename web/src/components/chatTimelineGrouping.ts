@@ -15,6 +15,7 @@ export type TimelineActionKind =
 export type TimelineActionGroup = {
   id: string;
   kind: TimelineActionKind;
+  groupKey: string;
   items: TimelineActionItem[];
   runId?: string;
 };
@@ -24,28 +25,16 @@ export type TimelineRenderEntry =
   | { kind: 'thinking'; id: string; runId?: string; itemIndex: number }
   | { kind: 'action'; action: TimelineActionGroup };
 
-const HIDDEN_SUCCESS_TOOLS = new Set([
-  'glob',
-  'grep',
-  'list',
-  'list_files',
-  'read',
-  'read_file',
-  'read_message',
-  'search',
-  'web_fetch',
-]);
-
-const FILE_TOOLS = new Set(['edit', 'patch', 'write', 'write_file']);
+const FILE_TOOLS = new Set(['edit', 'write']);
 const MESSAGE_TOOLS = new Set(['send_message']);
-const COMMAND_TOOLS = new Set(['bash', 'exec', 'exec_command', 'shell']);
+const COMMAND_TOOLS = new Set(['bash']);
 
 function cleanText(value: string | undefined) {
   const text = value?.trim() || '';
   return text === '...' || text === '…' ? '' : text;
 }
 
-function actionKind(item: TimelineActionItem): TimelineActionKind | null {
+function actionKind(item: TimelineActionItem, replacedFileToolCalls: Set<string>, replacedMessageToolCalls: Set<string>): TimelineActionKind | null {
   if (item.kind === 'file') {
     return 'file';
   }
@@ -76,17 +65,28 @@ function actionKind(item: TimelineActionItem): TimelineActionKind | null {
   if (item.status === 'failed' || item.status === 'cancelled') {
     return 'error';
   }
-  if (MESSAGE_TOOLS.has(item.name) || FILE_TOOLS.has(item.name) || HIDDEN_SUCCESS_TOOLS.has(item.name)) {
+  if (item.status === 'completed' && MESSAGE_TOOLS.has(item.name) && replacedMessageToolCalls.has(item.toolCallId)) {
+    return null;
+  }
+  if (item.status === 'completed' && FILE_TOOLS.has(item.name) && replacedFileToolCalls.has(item.toolCallId)) {
     return null;
   }
   return COMMAND_TOOLS.has(item.name) ? 'command' : 'tool';
 }
 
+function actionGroupKey(item: TimelineActionItem, kind: TimelineActionKind) {
+  if (item.kind === 'tool') {
+    return `${kind}:${item.name}`;
+  }
+  return kind;
+}
+
 function appendAction(entries: TimelineRenderEntry[], item: TimelineActionItem, kind: TimelineActionKind) {
+  const groupKey = actionGroupKey(item, kind);
   const previous = entries[entries.length - 1];
   if (
     previous?.kind === 'action'
-    && previous.action.kind === kind
+    && previous.action.groupKey === groupKey
     && previous.action.runId === item.runId
   ) {
     previous.action.items.push(item);
@@ -95,8 +95,9 @@ function appendAction(entries: TimelineRenderEntry[], item: TimelineActionItem, 
   entries.push({
     kind: 'action',
     action: {
-      id: `action-${kind}-${item.id}`,
+      id: `action-${groupKey}-${item.id}`,
       kind,
+      groupKey,
       items: [item],
       runId: item.runId,
     },
@@ -106,6 +107,8 @@ function appendAction(entries: TimelineRenderEntry[], item: TimelineActionItem, 
 // buildTimelineRenderEntries 把持久化条目投影成简洁的扁平时间线。
 export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRenderEntry[] {
   const entries: TimelineRenderEntry[] = [];
+  const replacedFileToolCalls = new Set(items.flatMap((item) => item.kind === 'file' && item.toolCallId ? [item.toolCallId] : []));
+  const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
     if (item.kind === 'notice') {
       return;
@@ -132,7 +135,7 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
       }
       return;
     }
-    const kind = actionKind(item);
+    const kind = actionKind(item, replacedFileToolCalls, replacedMessageToolCalls);
     if (kind) {
       appendAction(entries, item, kind);
     }

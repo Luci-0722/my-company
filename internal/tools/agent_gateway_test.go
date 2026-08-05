@@ -636,6 +636,9 @@ func TestSendMessageRoutesCompanyMessageByEmployeeIDAndName(t *testing.T) {
 	var deliveredEmployeeName string
 	gateway := fakeAgentMessageGateway{
 		deliverCompany: func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+			if SourceToolCallID(ctx) != "call-send-company" {
+				t.Fatalf("source tool call id = %q", SourceToolCallID(ctx))
+			}
 			deliveredEmployeeID = targetEmployeeID
 			deliveredEmployeeName = targetEmployeeName
 			if conversationID != conversation.ID || sourceRunID != "run-main-a" || content != "同步一下接口风险" || metadata["need_reply"] != true {

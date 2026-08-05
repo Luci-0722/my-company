@@ -382,6 +382,7 @@ function deliveryProcessItem(event: Extract<AgentEvent, { type: 'agent.message_d
   return {
     id: `${event.runId}-delivery-${event.groupMessageId || event.messageId}`,
     kind: 'process-message',
+    toolCallId: event.toolCallId,
     direction: 'outbound',
     source: channel,
     title,
@@ -406,6 +407,7 @@ function permissionItem(event: Extract<AgentEvent, { type: 'tool.permission_requ
     permissionId: event.permissionId,
     toolCallId: event.toolCallId,
     toolName: event.name,
+    toolDisplayName: event.displayName,
     status: 'waiting',
     agentId,
     runId: event.runId,
@@ -421,6 +423,7 @@ function settlePermissionItem(
     ? {
       ...item,
       status: event.type === 'tool.permission_approved' ? 'approved' : 'rejected',
+      toolDisplayName: event.displayName || item.toolDisplayName,
       reason: event.reason,
     }
     : item);
@@ -810,7 +813,7 @@ function replayConversation(
     if (event.type === 'tool.started') {
       resetMessageCursors();
       const toolCallId = event.toolCallId || `${event.runId}-${items.length}`;
-      items.push({ id: toolCallId, kind: 'tool', runId: event.runId, runStatus: 'running', toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
+      items.push({ id: toolCallId, kind: 'tool', runId: event.runId, runStatus: 'running', toolCallId, name: event.name, displayName: event.displayName, groupId: event.groupId, status: 'running', arguments: event.arguments, agentId });
       return;
     }
     if (event.type === 'tool.permission_required') {
@@ -831,6 +834,8 @@ function replayConversation(
       if (item && item.kind === 'tool') {
         item.status = event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError);
         item.resultSummary = event.resultSummary;
+        item.displayName = event.displayName || item.displayName;
+        item.groupId = event.groupId || item.groupId;
       }
       return;
     }
@@ -844,7 +849,7 @@ function replayConversation(
     }
     if (event.type === 'file.changed') {
       assistantId = null;
-      items.push({ id: `${event.toolCallId}-file-${items.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId, runId: event.runId, runStatus: 'running' });
+      items.push({ id: `${event.toolCallId}-file-${items.length}`, kind: 'file', toolCallId: event.toolCallId, path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId, runId: event.runId, runStatus: 'running' });
       return;
     }
     if (event.type === 'agent.message_delivered') {
@@ -2325,6 +2330,8 @@ function App() {
             runStatus: 'running',
             toolCallId,
             name: event.name,
+            displayName: event.displayName,
+            groupId: event.groupId,
             status: 'running',
             arguments: event.arguments,
             agentId: eventAgentId,
@@ -2357,7 +2364,7 @@ function App() {
         }
         return current.map((item, index) =>
           index === targetIndex && item.kind === 'tool'
-            ? { ...item, status: event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError), resultSummary: event.resultSummary }
+            ? { ...item, displayName: event.displayName || item.displayName, groupId: event.groupId || item.groupId, status: event.type === 'tool.cancelled' ? 'cancelled' : toolStatusFromResult(event.resultSummary, 'isError' in event && event.isError), resultSummary: event.resultSummary }
           : item,
         );
       });
@@ -2377,7 +2384,7 @@ function App() {
       clearAssistantItemId(event.runId);
       target.setTimelineItems((current) => [
         ...current,
-        { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId, runId: event.runId, runStatus: 'running' },
+        { id: `${event.toolCallId}-file-${current.length}`, kind: 'file', toolCallId: event.toolCallId, path: event.path, summary: event.summary, changeType: event.changeType, diff: event.diff, agentId: eventAgentId, runId: event.runId, runStatus: 'running' },
       ]);
       return;
     }

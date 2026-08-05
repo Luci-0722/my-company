@@ -17,15 +17,58 @@ function primaryToolValue(item: ToolItem) {
       ?? item.arguments.file_path
       ?? item.arguments.query
       ?? item.arguments.pattern
+      ?? item.arguments.url
       ?? '',
   );
 }
 
-function toolState(items: ToolItem[]) {
-  if (items.some((item) => item.status === 'failed')) return '失败';
-  if (items.some((item) => item.status === 'cancelled')) return '已中断';
-  if (items.some((item) => item.status === 'running')) return '正在运行';
-  return '已运行';
+function toolDisplayName(item: ToolItem) {
+  return compact(item.displayName || item.name);
+}
+
+function webTarget(item: ToolItem) {
+  const raw = compact(item.arguments.url ?? '');
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return compact(`${url.hostname}${url.pathname === '/' ? '' : url.pathname}`);
+  } catch {
+    return raw;
+  }
+}
+
+function semanticToolTitle(tools: ToolItem[]) {
+  const first = tools[0];
+  if (!first) return '运行了工具';
+  const running = tools.some((item) => item.status === 'running');
+  const primary = primaryToolValue(first);
+  if (first.name === 'read') {
+    if (tools.length > 1) return `${running ? '正在读取' : '读取了'} ${tools.length} 个文件`;
+    return `${running ? '正在读取' : '读取了'}${primary ? ` ${primary}` : '文件'}`;
+  }
+  if (first.name === 'glob') {
+    if (tools.length > 1) return `${running ? '正在查找' : '查找了'} ${tools.length} 次文件`;
+    return `${running ? '正在查找文件' : '查找了文件'}${primary ? `：${primary}` : ''}`;
+  }
+  if (first.name === 'grep') {
+    if (tools.length > 1) return `${running ? '正在搜索' : '搜索了'} ${tools.length} 次内容`;
+    return `${running ? '正在搜索内容' : '搜索了内容'}${primary ? `：${primary}` : ''}`;
+  }
+  if (first.name === 'web_search') {
+    if (tools.length > 1) return `${running ? '正在搜索' : '搜索了'} ${tools.length} 次网页`;
+    return `${running ? '正在搜索网页' : '搜索了网页'}${primary ? `：${primary}` : ''}`;
+  }
+  if (first.name === 'web_fetch') {
+    if (tools.length > 1) return `${running ? '正在读取' : '读取了'} ${tools.length} 个网页`;
+    const target = webTarget(first);
+    return `${running ? '正在读取网页' : '读取了网页'}${target ? `：${target}` : ''}`;
+  }
+  const label = toolDisplayName(first);
+  const unknown = !first.displayName || first.groupId === 'other';
+  const title = unknown
+    ? `${running ? '正在运行' : '已运行'} ${label}`
+    : running ? `正在${label}` : `已${label}`;
+  return tools.length > 1 ? `${title} ${tools.length} 次` : title;
 }
 
 function actionTitle(action: TimelineActionGroup) {
@@ -54,18 +97,18 @@ function actionTitle(action: TimelineActionGroup) {
     const status = action.items.find((item) => item.kind === 'status');
     if (status?.kind === 'status') return status.text;
     const tool = action.items.find((item) => item.kind === 'tool');
-    if (tool?.kind === 'tool') return `${tool.name} ${tool.status === 'cancelled' ? '已中断' : '执行失败'}`;
+    if (tool?.kind === 'tool') return `${toolDisplayName(tool)}${tool.status === 'cancelled' ? '已中断' : '失败'}`;
     return action.kind === 'error' ? '执行失败' : '运行状态已更新';
   }
   const tools = action.items.filter((item): item is ToolItem => item.kind === 'tool');
-  const first = tools[0];
-  const primary = first ? primaryToolValue(first) || first.name : '';
-  if (first?.name === 'web_search') {
-    const state = tools.some((item) => item.status === 'running') ? '正在搜索网页' : '搜索了网页';
-    return `${state}${primary ? `：${primary}` : ''}`;
+  if (action.kind === 'command') {
+    const first = tools[0];
+    const primary = first ? primaryToolValue(first) || toolDisplayName(first) : '';
+    const running = tools.some((item) => item.status === 'running');
+    const suffix = tools.length > 1 ? ` 等 ${tools.length} 个命令` : '';
+    return `${running ? '正在运行' : '已运行'} ${primary}${suffix}`.trim();
   }
-  const suffix = tools.length > 1 ? ` 等 ${tools.length} 个${action.kind === 'command' ? '命令' : '工具'}` : '';
-  return `${toolState(tools)} ${primary}${suffix}`.trim();
+  return semanticToolTitle(tools);
 }
 
 function actionIcon(kind: TimelineActionGroup['kind']) {
@@ -88,10 +131,12 @@ function diffStats(diff?: string) {
 }
 
 function ToolDetail({ item }: { item: ToolItem }) {
-  const entries = Object.entries(item.arguments).filter(([, value]) => value !== '' && value !== undefined && value !== null);
+  const internalKeys = new Set(['toolCallId', 'tool_call_id', 'runId', 'run_id', 'conversationId', 'conversation_id', 'agentId', 'agent_id']);
+  const entries = Object.entries(item.arguments).filter(([key, value]) => !internalKeys.has(key) && value !== '' && value !== undefined && value !== null);
+  const displayName = toolDisplayName(item);
   return (
     <div className="timeline-action-detail-item">
-      <div className="timeline-action-detail-heading">{item.name}</div>
+      <div className="timeline-action-detail-heading">{displayName}</div>
       {entries.length > 0 && (
         <dl className="timeline-action-arguments">
           {entries.map(([key, value]) => (
@@ -103,7 +148,7 @@ function ToolDetail({ item }: { item: ToolItem }) {
         </dl>
       )}
       {item.resultSummary && <pre className="timeline-action-result">{item.resultSummary}</pre>}
-      {item.previewImageUrl && <img alt={`${item.name} 结果预览`} className="timeline-action-image" src={item.previewImageUrl} />}
+      {item.previewImageUrl && <img alt={`${displayName}结果预览`} className="timeline-action-image" src={item.previewImageUrl} />}
     </div>
   );
 }
@@ -139,7 +184,7 @@ function ActionDetails({ action }: { action: TimelineActionGroup }) {
         if (item.kind === 'permission') {
           return (
             <div className="timeline-action-detail-item" key={item.id}>
-              <div className="timeline-action-detail-heading">{item.toolName}</div>
+              <div className="timeline-action-detail-heading">{item.toolDisplayName || item.toolName}</div>
               {item.reason && <div>{item.reason}</div>}
             </div>
           );

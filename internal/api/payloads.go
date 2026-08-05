@@ -8,6 +8,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+	"nocode_go/internal/toolcatalog"
 )
 
 func readJSON(r *http.Request, out any) error {
@@ -156,16 +157,21 @@ func agentEventPayload(event domain.Event) map[string]any {
 		}
 	}
 	switch event.Type {
+	case domain.EventToolStarted, domain.EventToolPermissionRequired, domain.EventToolPermissionApproved, domain.EventToolPermissionRejected:
+		appendToolDisplayMetadata(payload)
 	case domain.EventToolCompleted:
+		appendToolDisplayMetadata(payload)
 		if _, ok := payload["resultSummary"]; !ok {
 			payload["resultSummary"] = payload["content"]
 		}
 	case domain.EventToolFailed:
+		appendToolDisplayMetadata(payload)
 		payload["type"] = "tool.completed"
 		if _, ok := payload["resultSummary"]; !ok {
 			payload["resultSummary"] = payload["content"]
 		}
 	case domain.EventToolCancelled:
+		appendToolDisplayMetadata(payload)
 		if _, ok := payload["resultSummary"]; !ok {
 			payload["resultSummary"] = payload["content"]
 		}
@@ -182,6 +188,18 @@ func agentEventPayload(event domain.Event) map[string]any {
 		}
 	}
 	return payload
+}
+
+// appendToolDisplayMetadata 从统一工具目录补充产品化展示信息，保证恢复快照和 SSE 使用同一套名称。
+func appendToolDisplayMetadata(payload map[string]any) {
+	name, _ := payload["name"].(string)
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	meta := toolcatalog.Meta(name)
+	payload["displayName"] = meta.DisplayName
+	payload["groupId"] = meta.GroupID
 }
 
 func isRuntimePayloadEvent(eventType domain.EventType) bool {

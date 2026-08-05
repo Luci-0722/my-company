@@ -14,6 +14,7 @@ import (
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 // Service 是会话内消息网关，统一处理用户消息和 Agent 间消息投递。
@@ -881,6 +882,9 @@ func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversation
 		"content":       content,
 		"noticeContent": noticeContent,
 	}
+	if toolCallID := tools.SourceToolCallID(ctx); toolCallID != "" {
+		payload["toolCallId"] = toolCallID
+	}
 	for key, value := range sender.eventFields() {
 		payload[key] = value
 	}
@@ -929,6 +933,9 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 		"content":        content,
 		"noticeContents": noticeContents,
 	}
+	if toolCallID := tools.SourceToolCallID(ctx); toolCallID != "" {
+		payload["toolCallId"] = toolCallID
+	}
 	for key, value := range sender.eventFields() {
 		payload[key] = value
 	}
@@ -961,6 +968,9 @@ func (s *Service) publishCompanyMessageDelivered(ctx context.Context, conversati
 		"toAgentName":   target.Name,
 		"content":       content,
 		"noticeContent": noticeContent,
+	}
+	if toolCallID := tools.SourceToolCallID(ctx); toolCallID != "" {
+		payload["toolCallId"] = toolCallID
 	}
 	for key, value := range sender.eventFields() {
 		payload[key] = value

@@ -112,6 +112,19 @@ type SocialGroupMessageGateway interface {
 	DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string) (string, error)
 }
 
+type sourceToolCallIDContextKey struct{}
+
+// WithSourceToolCallID 把触发通讯的工具调用绑定到当前投递上下文，供展示事件做精确去重。
+func WithSourceToolCallID(ctx context.Context, toolCallID domain.ID) context.Context {
+	return context.WithValue(ctx, sourceToolCallIDContextKey{}, toolCallID)
+}
+
+// SourceToolCallID 返回当前投递上下文关联的工具调用。
+func SourceToolCallID(ctx context.Context) domain.ID {
+	toolCallID, _ := ctx.Value(sourceToolCallIDContextKey{}).(domain.ID)
+	return toolCallID
+}
+
 // Spec 返回工具规格。
 func (SendMessageTool) Spec() Spec {
 	return Spec{
@@ -155,6 +168,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	if t.Gateway == nil {
 		return domain.ToolResult{}, fmt.Errorf("missing conversation gateway")
 	}
+	ctx = WithSourceToolCallID(ctx, exec.Call.ID)
 	if strings.HasPrefix(targetID, "social-group:") {
 		groupID := strings.TrimSpace(strings.TrimPrefix(targetID, "social-group:"))
 		gateway, ok := t.Gateway.(SocialGroupMessageGateway)

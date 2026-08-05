@@ -1320,6 +1320,9 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	if strings.Contains(body, "event: tool.failed") {
 		t.Fatalf("unexpected raw event name, got %q", body)
 	}
+	if !strings.Contains(body, `"displayName":"读取文件"`) || !strings.Contains(body, `"groupId":"workspace_read"`) {
+		t.Fatalf("tool SSE missing catalog metadata: %q", body)
+	}
 }
 
 func runGitCommand(t *testing.T, workspace string, args ...string) string {

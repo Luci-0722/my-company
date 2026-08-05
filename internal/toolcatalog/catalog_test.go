@@ -90,6 +90,21 @@ func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	}
 }
 
+func TestCatalogDoesNotContainRemovedToolAliases(t *testing.T) {
+	removed := map[string]bool{
+		"read_message": true,
+		"list_files":   true,
+		"read_file":    true,
+		"list":         true,
+		"search":       true,
+	}
+	for _, meta := range Tools() {
+		if removed[meta.Name] {
+			t.Fatalf("removed tool alias %q must not be registered", meta.Name)
+		}
+	}
+}
+
 func TestLocalPerceptionToolsAreOptional(t *testing.T) {
 	tools := ExpandTools(Toolbox{})
 	for _, unexpected := range []string{"capture_screen", "capture_camera"} {
