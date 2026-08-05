@@ -91,6 +91,33 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
   return [...items, persistedItem];
 }
 
+// completeAssistantResponse 把同一 Run 的流式占位和持久化回复收敛为一个最终气泡。
+export function completeAssistantResponse(items: TimelineItem[], runId: string, messageId: string): TimelineItem[] {
+  const responseIndexes = items.flatMap((item, index) => (
+    item.kind === 'message'
+      && item.role === 'assistant'
+      && item.runId === runId
+      && !item.showingThinking
+      ? [index]
+      : []
+  ));
+  if (responseIndexes.length === 0) {
+    return items;
+  }
+  const responseIndexSet = new Set(responseIndexes);
+  const persistedIndex = responseIndexes.find((index) => items[index]?.id === messageId);
+  const targetIndex = persistedIndex ?? responseIndexes[responseIndexes.length - 1];
+  return items.flatMap((item, index) => {
+    if (!responseIndexSet.has(index)) {
+      return [item];
+    }
+    if (index !== targetIndex || item.kind !== 'message') {
+      return [];
+    }
+    return [{ ...item, id: messageId || item.id, responseCompleted: true }];
+  });
+}
+
 export function itemsForAgent(items: TimelineItem[], agentId: string, allowUnscopedRunItems = false) {
   return items.filter((item) => {
     const itemAgentId = 'agentId' in item ? item.agentId : undefined;

@@ -92,7 +92,7 @@ import {
   type ComposerQueuedMessage,
   type ComposerQueueState,
 } from './composerQueue';
-import { appendUniqueMessageItem, itemsForAgent, messageToItem } from './timelineMessageHelpers';
+import { appendUniqueMessageItem, completeAssistantResponse, itemsForAgent, messageToItem } from './timelineMessageHelpers';
 import { externalInputLabel, messageItemsForTurn } from './turnTimelineItems';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -657,25 +657,6 @@ function settleRunningToolsForRun(items: TimelineItem[], runId: string, status: 
   );
 }
 
-function markAssistantResponseCompleted(items: TimelineItem[], runId: string): TimelineItem[] {
-  let targetIndex = -1;
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index];
-    if (item.kind === 'message' && item.role === 'assistant' && item.runId === runId && !item.showingThinking) {
-      targetIndex = index;
-      break;
-    }
-  }
-  if (targetIndex < 0) {
-    return items;
-  }
-  return items.map((item, index) =>
-    index === targetIndex && item.kind === 'message'
-      ? { ...item, responseCompleted: true }
-      : item,
-  );
-}
-
 function settleTimelineRun(items: TimelineItem[], runId: string, runStatus: Exclude<TimelineRunStatus, 'running'>): TimelineItem[] {
   return items.map((item) =>
     item.runId === runId
@@ -821,7 +802,7 @@ function replayConversation(
       return;
     }
     if (event.type === 'assistant.completed') {
-      const next = markAssistantResponseCompleted(items, event.runId);
+      const next = completeAssistantResponse(items, event.runId, event.messageId);
       items.splice(0, items.length, ...next);
       resetMessageCursors();
       return;
@@ -1171,6 +1152,7 @@ function App() {
   const assistantItemIds = useRef<Map<string, string>>(new Map());
   const assistantThinkingItemIds = useRef<Map<string, string>>(new Map());
   const runAgentIds = useRef<Map<string, string>>(new Map());
+  const completedAssistantRunIds = useRef<Set<string>>(new Set());
   const terminalRunIds = useRef<Set<string>>(new Set());
   const eventSource = useRef<EventSource | null>(null);
   const eventSourceConversationId = useRef<string | null>(null);
@@ -2272,6 +2254,7 @@ function App() {
     const eventAgentId = ('agentId' in event ? event.agentId : undefined) || runAgentIds.current.get(event.runId);
     if (event.type === 'run.started') {
       terminalRunIds.current.delete(event.runId);
+      completedAssistantRunIds.current.delete(event.runId);
       if (event.agentId) {
         target.rememberRun(event.runId, event.agentId);
       }
@@ -2280,6 +2263,9 @@ function App() {
     }
 
     if (event.type === 'assistant.delta') {
+      if (completedAssistantRunIds.current.has(event.runId)) {
+        return;
+      }
       assistantThinkingItemIds.current.delete(event.runId);
       target.setTimelineItems((current) => {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
@@ -2320,7 +2306,8 @@ function App() {
     }
 
     if (event.type === 'assistant.completed') {
-      target.setTimelineItems((current) => markAssistantResponseCompleted(current, event.runId));
+      completedAssistantRunIds.current.add(event.runId);
+      target.setTimelineItems((current) => completeAssistantResponse(current, event.runId, event.messageId));
       clearAssistantItemId(event.runId);
       return;
     }

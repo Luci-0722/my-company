@@ -1,17 +1,46 @@
 .timeline-content {
   display: flex;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
   min-width: 0;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
+}
+
+.timeline-content > .message.user,
+.message.system.external-input {
+  align-self: flex-end;
+  width: min(670px, 72%);
+  max-width: 670px;
+  border: 1px solid #8f765a;
+  border-radius: 14px 14px 4px 14px;
+  background: linear-gradient(180deg, #efd3a0, #dfbd82);
+  box-shadow: 0 2px 0 rgb(118 94 63 / 20%);
+  padding: 14px 17px;
+}
+
+.timeline-content > .message.user::before,
+.timeline-content > .message.assistant::before,
+.message.system.external-input::before {
+  display: none;
+}
+
+.timeline-content > .message.assistant {
+  align-self: flex-start;
+  width: min(720px, 76%);
+  max-width: 720px;
+  border: 1px solid #b7a58d;
+  border-radius: 4px 14px 14px 14px;
+  background: #fffdfa;
+  box-shadow: 0 2px 0 rgb(104 88 67 / 18%);
+  padding: 15px 17px;
 }
 
 .message.system.external-input {
-  align-self: flex-end;
-  width: min(760px, 88%);
   margin-top: 22px;
-  border-style: solid;
-  border-color: color-mix(in srgb, #71685d 40%, var(--border, #d2cec4));
-  background: color-mix(in srgb, #ddd8cf 62%, var(--surface, #fbfaf6));
+  border-color: #aaa49b;
+  background: #e8e5df;
   color: var(--text, #2f2f2a);
 }
 
@@ -49,7 +78,7 @@
 
 .timeline-thinking {
   align-self: flex-start;
-  width: min(900px, 92%);
+  width: min(720px, 76%);
   color: var(--muted, #77776f);
   font-size: max(13px, calc(var(--chat-font-size, 15px) - 1px));
   line-height: 1.6;
@@ -59,8 +88,15 @@
 
 .timeline-action {
   align-self: flex-start;
-  width: min(900px, 92%);
+  width: min(720px, 76%);
+  border-radius: 8px;
+  padding: 1px 0;
   color: var(--muted, #77776f);
+}
+
+.timeline-action[open] {
+  background: rgb(126 111 90 / 8%);
+  padding-bottom: 10px;
 }
 
 .timeline-action > summary {
@@ -215,10 +251,12 @@
 }
 
 @media (max-width: 760px) {
+  .timeline-content > .message.user,
+  .timeline-content > .message.assistant,
   .message.system.external-input,
   .timeline-thinking,
   .timeline-action {
-    width: 100%;
+    width: 90%;
   }
 
   .message.system.external-input .message-role {
