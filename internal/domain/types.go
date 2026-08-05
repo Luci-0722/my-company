@@ -716,6 +716,8 @@ const (
 	EventRunCancelled EventType = "run.cancelled"
 	// EventRuntimeTokenUsage 表示当前上下文 token 使用量。
 	EventRuntimeTokenUsage EventType = "runtime.token_usage"
+	// EventRuntimeContextInjected 表示一条运行时上下文已经注入当前 Turn。
+	EventRuntimeContextInjected EventType = "runtime.context_injected"
 	// EventRuntimeAutoCompactStart 表示自动上下文压缩开始。
 	EventRuntimeAutoCompactStart EventType = "runtime.auto_compact_start"
 	// EventRuntimeAutoCompactDone 表示自动上下文压缩完成。

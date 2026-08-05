@@ -1,0 +1,61 @@
+import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
+import { messageItemsForTurn } from './turnTimelineItems';
+import type { Message, TimelineItem } from './types/events';
+
+const groupTrigger: Message = {
+  id: 'trigger-agent-a',
+  conversationId: 'conv-group',
+  agentId: 'agent-a',
+  role: 'user',
+  content: '这个项目取消了，之前的内容也删掉吧',
+  attachments: [],
+  createdAt: '2026-08-04T06:13:00.000Z',
+};
+const source = { kind: 'human' as const, channel: 'group', sourceMessageId: 'public-group-message' };
+const firstProjection = messageItemsForTurn(groupTrigger, source, 'agent-a');
+const secondProjection = messageItemsForTurn({ ...groupTrigger, id: 'trigger-agent-b', agentId: 'agent-b' }, source, 'agent-b');
+const deduped = [...firstProjection, ...secondProjection].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index);
+
+const publicMessages = itemsForAgent(deduped, 'group').filter((item) => item.kind === 'message');
+if (publicMessages.length !== 1 || publicMessages[0]?.id !== 'public-group-message' || publicMessages[0].role !== 'user') {
+  throw new Error('群聊恢复必须只保留一条右侧用户公开消息');
+}
+
+const agentATimeline: TimelineItem[] = itemsForAgent(deduped, 'agent-a');
+const agentAInput = agentATimeline.find((item) => item.id === 'trigger-agent-a');
+if (!agentAInput || agentAInput.kind !== 'message' || agentAInput.role !== 'system' || !agentAInput.externalInput) {
+  throw new Error('员工会话必须把群聊触发显示为右侧外部输入');
+}
+if (agentAInput.kind !== 'message' || agentAInput.sourceLabel !== '由我从群聊发来') {
+  throw new Error(`群聊触发必须保留来源标记：${agentAInput.kind === 'message' ? agentAInput.sourceLabel : ''}`);
+}
+if (agentATimeline.some((item) => item.id === 'public-group-message')) {
+  throw new Error('群聊公开消息不能串入员工私有时间线');
+}
+
+const agentTrigger = messageItemsForTurn({
+  ...groupTrigger,
+  id: 'agent-direct-trigger',
+  notice: { channel: 'direct', senderName: '叶鑫', title: '发来一条消息', summary: '请确认仓库状态' },
+}, { kind: 'agent', channel: 'direct', senderName: '叶鑫' }, 'agent-a')[0];
+if (agentTrigger.kind !== 'message' || agentTrigger.role !== 'system' || agentTrigger.sourceLabel !== '由叶鑫从员工私聊发来') {
+  throw new Error('其他 Agent 的触发消息必须显示为带来源标记的右侧外部输入');
+}
+
+const injectedExternal: TimelineItem = {
+  id: 'runtime-message-1',
+  kind: 'message',
+  role: 'system',
+  content: '运行时收到的新消息',
+  externalInput: true,
+  sourceLabel: '由叶鑫从员工私聊发来',
+};
+const dedupedRuntimeMessage = appendUniqueMessageItem([injectedExternal], {
+  ...groupTrigger,
+  id: 'runtime-message-1',
+  role: 'system',
+  content: '运行时收到的新消息',
+});
+if (dedupedRuntimeMessage.length !== 1) {
+  throw new Error('同一条运行时外部消息不得同时显示为注入事件和消息气泡');
+}

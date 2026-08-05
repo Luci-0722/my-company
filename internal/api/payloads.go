@@ -118,6 +118,7 @@ func messagePayload(message domain.Message) map[string]any {
 		"createdAt":        message.CreatedAt,
 		"runId":            emptyIDAsNil(message.RunID),
 		"turnId":           emptyIDAsNil(message.TurnID),
+		"contextOnly":      message.ContextOnly,
 		"notice":           message.Notice,
 	}
 }
@@ -185,7 +186,7 @@ func agentEventPayload(event domain.Event) map[string]any {
 
 func isRuntimePayloadEvent(eventType domain.EventType) bool {
 	switch eventType {
-	case domain.EventRuntimeTokenUsage, domain.EventRuntimeAutoCompactStart, domain.EventRuntimeAutoCompactDone, domain.EventRuntimeAutoCompactFailed,
+	case domain.EventRuntimeTokenUsage, domain.EventRuntimeContextInjected, domain.EventRuntimeAutoCompactStart, domain.EventRuntimeAutoCompactDone, domain.EventRuntimeAutoCompactFailed,
 		domain.EventContextCompressionStarted, domain.EventContextCompressionCompleted:
 		return true
 	default:

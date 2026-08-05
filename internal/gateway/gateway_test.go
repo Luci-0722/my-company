@@ -481,7 +481,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 	payload, ok := deliveredEvent.Payload.(map[string]any)
-	if !ok || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" {
+	if !ok || payload["direction"] != "outbound" || payload["noticeContent"] == "" || payload["toAgentId"] != "general-1" {
 		t.Fatalf("event payload = %#v", deliveredEvent.Payload)
 	}
 	if metadata, ok := payload["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
@@ -715,7 +715,7 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 			t.Fatalf("group trigger = %#v", message)
 		}
 		turn, turnErr := mem.GetConversationTurn(ctx, message.TurnID)
-		if turnErr != nil || turn.Source.Channel != "group" || turn.Source.SourceMessageID != result.Message.ID {
+		if turnErr != nil || turn.Source.Channel != "group" || turn.Source.SourceMessageID != result.Message.ID || turn.Source.SenderName != "我" {
 			t.Fatalf("turn = %#v, err = %v", turn, turnErr)
 		}
 	}
@@ -806,7 +806,7 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		t.Fatalf("events = %#v", events)
 	}
 	payload, ok := deliveredEvent.Payload.(map[string]any)
-	if !ok || payload["scope"] != "group" || payload["groupMessageId"] != groupMessageID {
+	if !ok || payload["direction"] != "outbound" || payload["scope"] != "group" || payload["groupMessageId"] != groupMessageID {
 		t.Fatalf("event payload = %#v", deliveredEvent.Payload)
 	}
 	messageIDs, ok := payload["messageIds"].(map[string]any)
@@ -872,6 +872,14 @@ func TestDeliverCompanyMessageToEmployeeIncludesContentDirectly(t *testing.T) {
 	}
 	if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-assistant") {
 		t.Fatalf("reply instruction = %#v", metadata["instruction"])
+	}
+	deliveredEvent, ok := findGatewayEvent(bus.Events(), domain.EventAgentMessageDelivered)
+	if !ok || deliveredEvent.ConversationID != source.ID || deliveredEvent.RunID != "run-assistant" {
+		t.Fatalf("company delivery event must belong to source run: %#v", deliveredEvent)
+	}
+	eventPayload, ok := deliveredEvent.Payload.(map[string]any)
+	if !ok || eventPayload["direction"] != "outbound" || eventPayload["scope"] != "company" {
+		t.Fatalf("company delivery payload = %#v", deliveredEvent.Payload)
 	}
 }
 
@@ -1063,7 +1071,7 @@ func seedAssistantConversation(t *testing.T, ctx context.Context, mem *store.Mem
 	return conversation
 }
 
-func drainGatewayInbox(t *testing.T, ctx context.Context, inbox *runtime.MemoryAgentInbox, conversationID domain.ID, agentID string) []domain.Message {
+func drainGatewayInbox(t *testing.T, ctx context.Context, inbox *runtime.MemoryAgentInbox, conversationID domain.ID, agentID string) []domain.AgentInboxMessage {
 	t.Helper()
 	messages, err := inbox.Drain(ctx, conversationID, agentID)
 	if err != nil {

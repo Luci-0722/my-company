@@ -12,26 +12,38 @@ import (
 
 // AgentInbox 暂存投递给运行中 Agent 的消息，runtime 会在安全点消费。
 type AgentInbox interface {
-	Add(ctx context.Context, message domain.Message) error
 	HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error)
-	Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error)
+	Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error)
 }
 
 // MemoryAgentInbox 按会话和 Agent 保存运行中的追加消息。
 type MemoryAgentInbox struct {
 	mu       sync.Mutex
-	messages map[domain.ID][]domain.Message
+	messages map[domain.ID][]domain.AgentInboxMessage
 }
 
 // NewMemoryAgentInbox 创建运行中消息缓冲区。
 func NewMemoryAgentInbox() *MemoryAgentInbox {
 	return &MemoryAgentInbox{
-		messages: make(map[domain.ID][]domain.Message),
+		messages: make(map[domain.ID][]domain.AgentInboxMessage),
 	}
 }
 
 // Add 把一条消息追加到对应 Agent 的缓冲区。
 func (p *MemoryAgentInbox) Add(ctx context.Context, message domain.Message) error {
+	mode := domain.AgentInboxModeTrigger
+	if message.ContextOnly {
+		mode = domain.AgentInboxModeInjectOnly
+	}
+	return p.AddInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: message.ID, ConversationID: message.ConversationID, AgentID: message.AgentID,
+		Role: message.Role, Content: messageText(message), Source: domain.AgentInboxSourceEmployeeMessage,
+		Mode: mode, AvailableAt: message.CreatedAt, CreatedAt: message.CreatedAt,
+	})
+}
+
+// AddInboxMessage 保留运行时注入消息的来源、模式和结构化元数据。
+func (p *MemoryAgentInbox) AddInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -52,14 +64,14 @@ func (p *MemoryAgentInbox) HasPending(ctx context.Context, conversationID domain
 }
 
 // Drain 取出并清空某个 Agent 的全部待处理消息。
-func (p *MemoryAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+func (p *MemoryAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := p.key(conversationID, agentID)
-	messages := append([]domain.Message(nil), p.messages[key]...)
+	messages := append([]domain.AgentInboxMessage(nil), p.messages[key]...)
 	delete(p.messages, key)
 	return messages, nil
 }
@@ -105,19 +117,11 @@ func (p *StoreAgentInbox) HasPending(ctx context.Context, conversationID domain.
 }
 
 // Drain 从持久化 inbox 取出并删除某个 Agent 的待处理消息。
-func (p *StoreAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+func (p *StoreAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error) {
 	if p == nil || p.store == nil {
 		return nil, ErrMissingDependency
 	}
-	inboxMessages, err := p.store.DrainAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
-	if err != nil {
-		return nil, err
-	}
-	messages := make([]domain.Message, 0, len(inboxMessages))
-	for _, message := range inboxMessages {
-		messages = append(messages, message.ToMessage())
-	}
-	return messages, nil
+	return p.store.DrainAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
 }
 
 func messageText(message domain.Message) string {

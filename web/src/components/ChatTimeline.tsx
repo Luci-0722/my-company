@@ -1,13 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { ConversationAgent, ImageAttachment, TimelineItem, TimelineRunStatus } from '../types/events';
-import { buildTimelineRenderEntries, timelineActivitySummary, type TimelineActivity } from './chatTimelineGrouping';
-import { FileChangeCard } from './FileChangeCard';
-import { ContextCompressionCard } from './ContextCompressionCard';
+import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
+import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
-import { NoticeGroupCard } from './NoticeGroupCard';
-import { SelfReviewCard } from './SelfReviewCard';
-import { ToolCallCard } from './ToolCallCard';
+import { TimelineActionLine } from './TimelineActionLine';
 
 type Props = {
   items: TimelineItem[];
@@ -74,182 +70,6 @@ function MessageMarkdownContent({ content }: { content: string }) {
     <div className="message-markdown">
       <MarkdownContent>{content}</MarkdownContent>
     </div>
-  );
-}
-
-function agentNoticeContent(content: string) {
-  const trimmed = content.trim();
-  const directMatch = trimmed.match(/^收到来自\s+"([^"]+)"\s+的消息。(?:\s+|\n+)([\s\S]*)$/);
-  if (directMatch) {
-    return {
-      source: directMatch[1],
-      title: '发来一条消息',
-      detail: '等待读取完整内容',
-      instruction: directMatch[2].trim(),
-    };
-  }
-  const groupMatch = trimmed.match(/^群聊收到来自\s+"([^"]+)"\s+的消息。(?:\s+|\n+)([\s\S]*)$/);
-  if (groupMatch) {
-    return {
-      source: groupMatch[1],
-      title: '在群聊发来一条消息',
-      detail: '等待读取完整内容',
-      instruction: groupMatch[2].trim(),
-    };
-  }
-  return null;
-}
-
-function AgentNotice({ content }: { content: string }) {
-  const notice = agentNoticeContent(content);
-  if (!notice) {
-    return <MessageMarkdownContent content={content} />;
-  }
-  return (
-    <div className="system-notice-content">
-      <div className="system-notice-main">
-        <span className="system-notice-source">{notice.source}</span>
-        {' '}
-        {notice.title}
-      </div>
-      <div className="system-notice-detail">{notice.detail}</div>
-      {notice.instruction && <div className="system-notice-tool">{notice.instruction}</div>}
-    </div>
-  );
-}
-
-function canMergeAssistantMessage(left: TimelineItem | undefined, right: TimelineItem | undefined) {
-  return Boolean(
-    left?.kind === 'message' &&
-    right?.kind === 'message' &&
-    left.role === 'assistant' &&
-    right.role === 'assistant' &&
-    !left.id.startsWith('group-message-') &&
-    !right.id.startsWith('group-message-') &&
-    left.runId &&
-    left.runId === right.runId &&
-    left.agentId === right.agentId &&
-    !left.attachments?.length &&
-    !right.attachments?.length,
-  );
-}
-
-function isMergedAssistantContinuation(items: TimelineItem[], index: number) {
-  return canMergeAssistantMessage(items[index - 1], items[index]);
-}
-
-function mergedAssistantMessage(items: TimelineItem[], index: number, item: Extract<TimelineItem, { kind: 'message' }>) {
-  let content = item.content;
-  let thinkingContent = item.thinkingContent || '';
-  let showingThinking = item.showingThinking;
-  let createdAt = item.createdAt;
-  let nextIndex = index + 1;
-  while (canMergeAssistantMessage(item, items[nextIndex])) {
-    const nextItem = items[nextIndex] as Extract<TimelineItem, { kind: 'message' }>;
-    content += nextItem.content;
-    thinkingContent += nextItem.thinkingContent || '';
-    showingThinking = showingThinking || nextItem.showingThinking;
-    createdAt = nextItem.createdAt || createdAt;
-    nextIndex += 1;
-  }
-  return {
-    content,
-    thinkingContent: thinkingContent || undefined,
-    showingThinking,
-    createdAt,
-  };
-}
-
-function runActivityStatusLabel(status: TimelineRunStatus) {
-  if (status === 'failed') {
-    return '执行失败';
-  }
-  if (status === 'cancelled') {
-    return '执行已中断';
-  }
-  return status === 'completed' ? '已完成' : '正在执行';
-}
-
-function TimelineActivityContent({ activity }: { activity: TimelineActivity }) {
-  if (activity.kind === 'thinking') {
-    return (
-      <div className="timeline-activity-thinking">
-        <div className="timeline-activity-thinking-label">思考过程</div>
-        <div className="timeline-activity-thinking-content">{activity.content}</div>
-      </div>
-    );
-  }
-  const item = activity.item;
-  if (item.kind === 'tool') {
-    return <ToolCallCard item={item} />;
-  }
-  if (item.kind === 'file') {
-    return <FileChangeCard item={item} />;
-  }
-  if (item.kind === 'self-review') {
-    return <SelfReviewCard item={item} />;
-  }
-  if (item.kind === 'context-compression') {
-    return <ContextCompressionCard item={item} />;
-  }
-  return <div className={`status-line ${item.tone ?? ''}`}>{item.text}</div>;
-}
-
-export function RunActivityGroup({ runId, runStatus, responseCompleted, activities, onBeforeLayoutChange }: {
-  runId: string;
-  runStatus: TimelineRunStatus;
-  responseCompleted: boolean;
-  activities: TimelineActivity[];
-  onBeforeLayoutChange?: () => void;
-}) {
-  const contentId = useId();
-  const shouldCollapse = responseCompleted && runStatus !== 'failed' && runStatus !== 'cancelled';
-  const [expanded, setExpanded] = useState(!shouldCollapse);
-  const previousState = useRef({ responseCompleted, runStatus });
-  const summary = timelineActivitySummary(activities);
-
-  useEffect(() => {
-    const previous = previousState.current;
-    const completedNow = responseCompleted
-      && !previous.responseCompleted
-      && runStatus !== 'failed'
-      && runStatus !== 'cancelled';
-    const failedNow = (runStatus === 'failed' || runStatus === 'cancelled')
-      && previous.runStatus !== runStatus;
-    if (completedNow) {
-      onBeforeLayoutChange?.();
-      setExpanded(false);
-    } else if (failedNow) {
-      onBeforeLayoutChange?.();
-      setExpanded(true);
-    }
-    previousState.current = { responseCompleted, runStatus };
-  }, [responseCompleted, runStatus]);
-
-  return (
-    <section className={`timeline-activity-group ${runStatus}`} data-run-id={runId}>
-      <button
-        aria-controls={contentId}
-        aria-expanded={expanded}
-        className="timeline-activity-toggle"
-        onClick={() => {
-          onBeforeLayoutChange?.();
-          setExpanded((current) => !current);
-        }}
-        type="button"
-      >
-        <span aria-hidden="true" className={expanded ? 'timeline-activity-caret expanded' : 'timeline-activity-caret'}>›</span>
-        <span className="timeline-activity-heading">
-          <span className="timeline-activity-title">{runActivityStatusLabel(runStatus)} {summary.count} 项操作</span>
-          <span className="timeline-activity-summary">{summary.detail}</span>
-        </span>
-      </button>
-      {expanded && (
-        <div className="timeline-activity-items" id={contentId}>
-          {activities.map((activity) => <TimelineActivityContent activity={activity} key={activity.id} />)}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -404,40 +224,29 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
               </div>
             )}
             {renderEntries.map((entry) => {
-              if (entry.kind === 'notice-group') {
-                return <NoticeGroupCard key={`notice-${entry.notices[0]?.id}`} notices={entry.notices} />;
+              if (entry.kind === 'thinking') {
+                return <div className="timeline-thinking" key={entry.id}>{entry.content}</div>;
               }
-              if (entry.kind === 'activity-group') {
+              if (entry.kind === 'action') {
                 return (
-                  <RunActivityGroup
-                    activities={entry.activities}
-                    key={`activity-${entry.runId}`}
+                  <TimelineActionLine
+                    action={entry.action}
+                    key={entry.action.id}
                     onBeforeLayoutChange={() => {
                       preserveBottomOnResize.current = stickToBottom.current;
                     }}
-                    responseCompleted={entry.responseCompleted}
-                    runId={entry.runId}
-                    runStatus={entry.runStatus}
                   />
                 );
               }
-              const { item, itemIndex } = entry;
-              if (isMergedAssistantContinuation(items, itemIndex)) {
-                return null;
-              }
+              const { item } = entry;
               if (item.kind === 'message') {
-                const displayMessage = item.role === 'assistant' ? mergedAssistantMessage(items, itemIndex, item) : item;
-                const hasContent = displayMessage.content.trim() !== '';
-                const hasAttachments = Boolean(item.attachments?.length);
-                const hasCollapsedThinking = item.role === 'assistant'
-                  && Boolean(displayMessage.thinkingContent)
-                  && !displayMessage.showingThinking
-                  && !entry.hideThinking;
-                const shouldShowPlaceholder = !hasContent && !hasAttachments && !hasCollapsedThinking;
-                const messageTime = formatMessageTime(displayMessage.createdAt);
+                const messageTime = formatMessageTime(item.createdAt);
                 return (
-                  <div className={`message ${item.role}${item.role === 'system' && agentNoticeContent(displayMessage.content) ? ' agent-notice' : ''}${messageTime ? ' has-time' : ''}`} key={item.id}>
-                    <div className="message-role">{roleLabel(item.role, item.agentId, agents, selectedAgentId)}</div>
+                  <div className={`message ${item.role}${item.externalInput ? ' external-input' : ''}${messageTime ? ' has-time' : ''}`} key={item.id}>
+                    <div className="message-role">
+                      {item.externalInput && <span aria-hidden="true" className="message-source-icon">↗</span>}
+                      {item.sourceLabel || roleLabel(item.role, item.agentId, agents, selectedAgentId)}
+                    </div>
                     {item.senderKind === 'external_chairman' && (
                       <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
                     )}
@@ -463,24 +272,16 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                         ))}
                       </div>
                     )}
-                    {(hasContent || shouldShowPlaceholder) && (
+                    {item.content && (
                       <div className="message-content">
-                        {item.role === 'system'
-                          ? <AgentNotice content={hasContent ? displayMessage.content : '...'} />
-                          : <MessageMarkdownContent content={hasContent ? displayMessage.content : '...'} />}
+                        <MessageMarkdownContent content={item.content} />
                       </div>
-                    )}
-                    {hasCollapsedThinking && (
-                      <details className="message-thinking">
-                        <summary>显示思考过程</summary>
-                        <div className="message-thinking-content">{displayMessage.thinkingContent}</div>
-                      </details>
                     )}
                     {messageTime && (
                       <time
                         aria-label={`发送时间 ${messageTime.fullLabel}`}
                         className="message-time"
-                        dateTime={displayMessage.createdAt}
+                        dateTime={item.createdAt}
                         title={messageTime.fullLabel}
                       >
                         {messageTime.label}
@@ -489,26 +290,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
                   </div>
                 );
               }
-              if (item.kind === 'tool') {
-                return <ToolCallCard key={item.id} item={item} />;
-              }
-              if (item.kind === 'file') {
-                return <FileChangeCard key={item.id} item={item} />;
-              }
-              if (item.kind === 'self-review') {
-                return <SelfReviewCard key={item.id} item={item} />;
-              }
-              if (item.kind === 'context-compression') {
-                return <ContextCompressionCard key={item.id} item={item} />;
-              }
-              if (item.kind === 'notice') {
-                return <NoticeGroupCard key={item.id} notices={[item]} />;
-              }
-              return (
-                <div className={`status-line ${item.tone ?? ''}`} key={item.id}>
-                  {item.text}
-                </div>
-              );
+              return null;
             })}
             {items.length === 0 && <div className="empty-thread">新建对话后，发送一条消息开始。</div>}
           </div>

@@ -130,6 +130,12 @@ function latestAgentTask(agent: ConversationAgent, items: TimelineItem[]) {
   if (matched.kind === 'notice') {
     return compactText(matched.summary?.trim() || matched.title);
   }
+  if (matched.kind === 'process-message') {
+    return compactText(matched.summary || matched.title);
+  }
+  if (matched.kind === 'permission') {
+    return matched.status === 'waiting' ? '等待访问授权' : matched.status === 'approved' ? '已获得访问授权' : '访问授权已拒绝';
+  }
   return compactText(matched.text);
 }
 

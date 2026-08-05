@@ -983,18 +983,20 @@ func TestRunInjectsContextOnlyInboxMessage(t *testing.T) {
 
 func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	ctx := context.Background()
-	store := store.NewMemoryStore()
+	memoryStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
-	conversation, userMessage := seedConversation(t, ctx, store)
+	conversation, userMessage := seedConversation(t, ctx, memoryStore)
 	inbox := NewMemoryAgentInbox()
-	if err := inbox.Add(ctx, domain.Message{
+	if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
 		ID:             "msg-pending-user-event",
 		ConversationID: conversation.ID,
 		AgentID:        "main",
 		Role:           domain.RoleSystem,
-		Content:        textContent("马上插入运行"),
-		ContextOnly:    true,
+		Content:        "<system message> 马上插入运行",
+		Source:         domain.AgentInboxSourceSocialGroupMessage,
+		Mode:           domain.AgentInboxModeInjectOnly,
 		CreatedAt:      time.Now().UTC(),
+		Metadata:       map[string]any{"group_name": "开发团队", "senderName": "叶鑫"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1017,9 +1019,9 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	runtime := Runtime{
 		LLM:      client,
 		Tools:    tools.NewStaticRegistry(echoTool{}),
-		Store:    store,
+		Store:    memoryStore,
 		Events:   bus,
-		EventLog: store,
+		EventLog: memoryStore,
 		Inbox:    inbox,
 		Limits:   Limits{MaxIterations: 3, MaxToolCalls: 4},
 	}
@@ -1028,11 +1030,39 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	runtimeEvents, err := store.ListRunEvents(ctx, run.ID)
+	runtimeEvents, err := memoryStore.ListRunEvents(ctx, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	foundContextEvent := false
+	foundStartedTurn := false
 	for _, event := range runtimeEvents {
+		if event.Type == domain.EventRunStarted {
+			payload, _ := event.Payload.(map[string]any)
+			if payload["turnId"] == run.TurnID {
+				foundStartedTurn = true
+			}
+		}
+		if event.Type == domain.EventRuntimeContextInjected {
+			payload, ok := event.Payload.(map[string]any)
+			if !ok {
+				t.Fatalf("context payload = %#v", event.Payload)
+			}
+			if payload["messageId"] != domain.ID("msg-pending-user-event") || payload["source"] != domain.AgentInboxSourceSocialGroupMessage {
+				t.Fatalf("context identity = %#v", payload)
+			}
+			if payload["title"] != "群聊消息" || payload["summary"] != "马上插入运行" || payload["content"] != "马上插入运行" {
+				t.Fatalf("context display payload = %#v", payload)
+			}
+			metadata, _ := payload["metadata"].(map[string]any)
+			if metadata["group_name"] != "开发团队" || metadata["senderName"] != "叶鑫" {
+				t.Fatalf("context metadata = %#v", metadata)
+			}
+			if event.RunID != run.ID || event.ConversationID != conversation.ID {
+				t.Fatalf("context event relation = %#v", event)
+			}
+			foundContextEvent = true
+		}
 		if event.Type != domain.EventMessageAdded {
 			continue
 		}
@@ -1044,6 +1074,30 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 		if ok && message.ID == "msg-pending-user-event" {
 			t.Fatal("context_only input must not enter visible message stream")
 		}
+	}
+	if !foundContextEvent {
+		t.Fatal("missing runtime.context_injected event")
+	}
+	if !foundStartedTurn {
+		t.Fatal("run.started must include turnId")
+	}
+	page, err := memoryStore.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundPersistedItem := false
+	for _, turn := range page.Turns {
+		for _, item := range turn.Items {
+			if item.Event != nil && item.Event.Type == domain.EventRuntimeContextInjected {
+				if item.RunID != run.ID || item.TurnID != run.TurnID {
+					t.Fatalf("context item relation = %#v", item)
+				}
+				foundPersistedItem = true
+			}
+		}
+	}
+	if !foundPersistedItem {
+		t.Fatal("runtime.context_injected must persist as a ConversationItem")
 	}
 }
 

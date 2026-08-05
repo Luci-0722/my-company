@@ -345,6 +345,7 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 	runLogger(state).Info("Agent run 开始", "operation", "run_start")
 	if err := r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
 		"runId":   state.Run.ID,
+		"turnId":  state.Run.TurnID,
 		"agentId": state.AgentConfig.ID,
 	}); err != nil {
 		return err
@@ -822,23 +823,81 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 	if r.Inbox == nil {
 		return 0, nil
 	}
-	messages, err := r.Inbox.Drain(ctx, state.Conversation.ID, state.AgentConfig.ID)
+	entries, err := r.Inbox.Drain(ctx, state.Conversation.ID, state.AgentConfig.ID)
 	if err != nil {
 		return 0, err
 	}
-	for _, message := range messages {
+	for _, entry := range entries {
+		message := entry.ToMessage()
+		message.RunID = state.Run.ID
+		message.TurnID = state.Run.TurnID
 		if err := r.Store.AddMessage(ctx, message); err != nil {
 			return 0, err
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
+		if err := r.publish(ctx, domain.EventRuntimeContextInjected, state.Run.ID, contextInjectedPayload(entry)); err != nil {
+			return 0, err
+		}
 		if !message.ContextOnly {
 			if err := r.publish(ctx, domain.EventMessageAdded, state.Run.ID, map[string]any{"message": message}); err != nil {
 				return 0, err
 			}
 		}
 	}
-	return len(messages), nil
+	return len(entries), nil
+}
+
+func contextInjectedPayload(message domain.AgentInboxMessage) map[string]any {
+	content := cleanInjectedContext(message.Content)
+	payload := map[string]any{
+		"messageId": message.ID,
+		"source":    message.Source,
+		"role":      message.Role,
+		"mode":      message.Mode,
+		"title":     injectedContextTitle(message.Source),
+		"summary":   injectedContextSummary(content),
+		"content":   content,
+	}
+	if len(message.Metadata) > 0 {
+		payload["metadata"] = message.Metadata
+	}
+	return payload
+}
+
+func cleanInjectedContext(content string) string {
+	content = strings.TrimSpace(content)
+	content = strings.TrimSpace(strings.TrimPrefix(content, "<system message>"))
+	return content
+}
+
+func injectedContextSummary(content string) string {
+	const maxRunes = 120
+	line := strings.TrimSpace(strings.SplitN(content, "\n", 2)[0])
+	runes := []rune(line)
+	if len(runes) <= maxRunes {
+		return line
+	}
+	return strings.TrimSpace(string(runes[:maxRunes])) + "…"
+}
+
+func injectedContextTitle(source domain.AgentInboxSource) string {
+	switch source {
+	case domain.AgentInboxSourceEmployeeMessage:
+		return "员工消息"
+	case domain.AgentInboxSourceCompanyMessage:
+		return "跨公司消息"
+	case domain.AgentInboxSourceProfileChange:
+		return "档案更新"
+	case domain.AgentInboxSourceSocialGroupMembers:
+		return "群成员快照"
+	case domain.AgentInboxSourceSocialGroupMessage:
+		return "群聊消息"
+	case domain.AgentInboxSourceSchedule:
+		return "定时上下文"
+	default:
+		return "系统上下文"
+	}
 }
 
 func isAgentMessageNotice(message domain.Message) bool {

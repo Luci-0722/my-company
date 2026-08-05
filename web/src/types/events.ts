@@ -286,6 +286,7 @@ export type Message = {
   createdAt: string;
   runId?: string | null;
   turnId?: string | null;
+  contextOnly?: boolean;
   notice?: ConversationNotice | null;
   senderKind?: 'local_chairman' | 'external_chairman' | 'employee';
   senderUserId?: string;
@@ -564,21 +565,25 @@ export type ModelOption = {
 type AgentEventBase = { createdAt?: string };
 
 export type AgentEvent = AgentEventBase & (
-  | { type: 'run.started'; runId: string; conversationId?: string; agentId?: string }
+  | { type: 'run.started'; runId: string; turnId?: string; conversationId?: string; agentId?: string }
   | { type: 'assistant.thinking'; runId: string; conversationId?: string; text: string; agentId?: string }
   | { type: 'assistant.delta'; runId: string; conversationId?: string; text: string; agentId?: string }
   | { type: 'assistant.completed'; runId: string; conversationId?: string; messageId: string; agentId?: string }
   | { type: 'tool.started'; runId: string; conversationId?: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
+  | { type: 'tool.permission_required'; runId: string; conversationId?: string; permissionId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; agentId?: string }
+  | { type: 'tool.permission_approved'; runId: string; conversationId?: string; permissionId: string; toolCallId: string; name: string; reason?: string; agentId?: string }
+  | { type: 'tool.permission_rejected'; runId: string; conversationId?: string; permissionId: string; toolCallId: string; name: string; reason?: string; agentId?: string }
   | { type: 'tool.completed'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; isError?: boolean; agentId?: string }
   | { type: 'tool.image'; runId: string; conversationId?: string; toolCallId: string; name: string; imageUrl: string; agentId?: string }
   | { type: 'tool.cancelled'; runId: string; conversationId?: string; toolCallId: string; name: string; resultSummary: string; agentId?: string }
   | { type: 'file.changed'; runId: string; conversationId?: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
-  | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group' | 'company'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
-  | { type: 'message.added'; runId: string; conversationId?: string; message: Message }
+  | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; direction: 'inbound' | 'outbound'; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group' | 'company'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
+  | { type: 'message.added'; runId: string; conversationId?: string; message: Message; turn?: { id?: string; agentId?: string; source?: ConversationTurnSource } }
   | { type: 'runtime.auto_compact_start'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_done'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_failed'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.token_usage'; runId: string; conversationId?: string; payload: TokenUsagePayload }
+  | { type: 'runtime.context_injected'; runId: string; conversationId?: string; payload: RuntimeContextInjectedPayload }
   | { type: 'run.retrying'; runId: string; conversationId?: string; message: string; attempt: number; maxRetries: number; delay: number }
   | { type: 'speech.audio.start'; runId: string; conversationId?: string; messageId: string; agentId?: string; sampleRate: number; channels: number; playbackMode: TextToSpeechPlaybackMode }
   | { type: 'speech.audio.chunk'; runId: string; conversationId?: string; messageId: string; agentId?: string; audio: string; index: number }
@@ -668,13 +673,26 @@ export type LoadConversationPayload = {
 export type TimelineRunStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export type TimelineItem =
-  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string } }
+  | { id: string; kind: 'message'; role: 'user' | 'assistant' | 'system'; content: string; attachments?: ImageAttachment[]; agentId?: string; runId?: string; runStatus?: TimelineRunStatus; responseCompleted?: boolean; thinkingContent?: string; showingThinking?: boolean; createdAt?: string; senderKind?: 'local_chairman' | 'external_chairman' | 'employee'; senderCompanyName?: string; senderDisplayName?: string; replyAudience?: { companyName: string; displayName: string }; externalInput?: boolean; sourceLabel?: string }
   | { id: string; kind: 'self-review'; content: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; path?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'context-compression'; summary: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; changed?: boolean; preTokens?: number; postTokens?: number; summarizedMessageCount?: number; keepRecentModelCalls?: number; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'tool'; runId?: string; runStatus?: TimelineRunStatus; toolCallId: string; name: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; arguments: Record<string, unknown>; resultSummary?: string; previewImageUrl?: string; agentId?: string }
+  | { id: string; kind: 'permission'; permissionId: string; toolCallId: string; toolName: string; status: 'waiting' | 'approved' | 'rejected'; reason?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'file'; path: string; summary: string; changeType?: string; diff?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'notice'; channel: string; sourceMessageId?: string; senderAgentId?: string; senderName?: string; title: string; summary?: string; status?: string; sequence: number; createdAt?: string; agentId?: string; turnId?: string; runId?: string; runStatus?: TimelineRunStatus }
+  | { id: string; kind: 'process-message'; direction: 'injected' | 'outbound'; source: string; title: string; summary: string; content?: string; channel?: string; senderName?: string; targetName?: string; status?: string; createdAt?: string; metadata?: Record<string, unknown>; agentId?: string; runId: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string; runId?: string; runStatus?: TimelineRunStatus };
+
+export type RuntimeContextInjectedPayload = {
+  messageId: string;
+  source: string;
+  role: string;
+  mode: string;
+  title: string;
+  summary: string;
+  content: string;
+  metadata?: Record<string, unknown>;
+};
 
 export type TokenUsagePayload = {
   input_tokens: number;

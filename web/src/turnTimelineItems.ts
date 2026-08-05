@@ -1,0 +1,40 @@
+import { messageToItem } from './timelineMessageHelpers';
+import type { ConversationTurnSource, Message, TimelineItem } from './types/events';
+
+export function externalInputLabel(source: ConversationTurnSource) {
+  const sender = source.senderName?.trim() || (source.kind === 'human' ? '我' : '外部消息');
+  if (source.channel === 'group') return `由${sender}从群聊发来`;
+  if (source.channel === 'social_group') return `由${sender}从在线群聊发来`;
+  if (source.channel === 'company') return `由${sender}从跨公司通讯发来`;
+  if (source.kind === 'agent') return `由${sender}从员工私聊发来`;
+  if (source.kind === 'schedule') return '由定时任务触发';
+  if (source.kind === 'system_action') return '由系统操作触发';
+  return `由${sender}发来`;
+}
+
+// messageItemsForTurn 将同一触发输入投影到群聊公共时间线和员工私有时间线。
+export function messageItemsForTurn(message: Message, source: ConversationTurnSource, turnAgentId?: string): TimelineItem[] {
+  const base = messageToItem(message) as Extract<TimelineItem, { kind: 'message' }>;
+  if (source.kind === 'human' && source.channel !== 'group') {
+    return [base];
+  }
+  const external: TimelineItem = {
+    ...base,
+    id: message.id,
+    role: 'system',
+    agentId: turnAgentId || base.agentId,
+    externalInput: true,
+    sourceLabel: externalInputLabel(source),
+  };
+  if (source.kind !== 'human' || source.channel !== 'group') {
+    return [external];
+  }
+  return [{
+    ...base,
+    id: source.sourceMessageId || message.id,
+    role: 'user',
+    agentId: 'group',
+    externalInput: false,
+    sourceLabel: undefined,
+  }, external];
+}

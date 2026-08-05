@@ -194,7 +194,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 			firstTurnID = trigger.TurnID
 		}
 		runID, err := s.deliverToAgentWithOptions(ctx, conversation, participant.ID, trigger, reasoningEffort, toolPermissionMode, deliveryOptions{
-			source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "group", SourceMessageID: publicMessage.ID},
+			source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman, Channel: "group", SourceMessageID: publicMessage.ID, SenderName: "我"},
 		})
 		if err != nil {
 			return UserMessageResult{}, err
@@ -405,10 +405,8 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 	if err != nil {
 		return "", "", err
 	}
-	if startedRunID != "" {
-		if err := s.publishCompanyMessageDelivered(ctx, targetConversation.ID, startedRunID, sender, target, message.ID, content, noticeContent, companyMetadata); err != nil {
-			return "", "", err
-		}
+	if err := s.publishCompanyMessageDelivered(ctx, sourceConversation.ID, sourceRunID, sender, target, message.ID, content, noticeContent, companyMetadata); err != nil {
+		return "", "", err
 	}
 	s.createCompanyMessageNotice(ctx, targetConversation, startedRunID, message.ID, sender.displayName(), target, content)
 	return message.ID, startedRunID, nil
@@ -499,7 +497,12 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	if publisher, ok := s.Events.(events.LivePublisher); ok {
 		_ = publisher.PublishLive(ctx, domain.Event{
 			ID: domain.NewID("evt"), Type: domain.EventMessageAdded, ConversationID: conversation.ID,
-			Payload: map[string]any{"message": message}, CreatedAt: message.CreatedAt,
+			Payload: map[string]any{
+				"message": message,
+				"turn": map[string]any{
+					"id": turn.ID, "agentId": turn.AgentID, "source": turn.Source,
+				},
+			}, CreatedAt: message.CreatedAt,
 		})
 	}
 	return s.startNextTurnLocked(ctx, conversation, agentID)
@@ -871,6 +874,7 @@ func addNonEmpty(fields map[string]any, key string, value string) {
 
 func (s *Service) publishAgentMessageDelivered(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, sender messageSenderInfo, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	payload := map[string]any{
+		"direction":     "outbound",
 		"messageId":     messageID,
 		"toAgentId":     target.ID,
 		"toAgentName":   target.Name,
@@ -915,6 +919,7 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 		}
 	}
 	payload := map[string]any{
+		"direction":      "outbound",
 		"scope":          "group",
 		"groupMessageId": groupMessageID,
 		"messageId":      groupMessageID,
@@ -949,6 +954,7 @@ func (s *Service) publishGroupMessageDelivered(ctx context.Context, conversation
 
 func (s *Service) publishCompanyMessageDelivered(ctx context.Context, conversationID domain.ID, runID domain.ID, sender messageSenderInfo, target domain.ConversationAgent, messageID domain.ID, content string, noticeContent string, metadata map[string]any) error {
 	payload := map[string]any{
+		"direction":     "outbound",
 		"scope":         "company",
 		"messageId":     messageID,
 		"toAgentId":     target.ID,
@@ -991,6 +997,7 @@ func (s *Service) appendUserGroupMessageEvents(ctx context.Context, conversation
 		}
 	}
 	payload := map[string]any{
+		"direction":      "inbound",
 		"scope":          "group",
 		"groupMessageId": groupMessageID,
 		"messageId":      groupMessageID,

@@ -93,6 +93,7 @@ import {
   type ComposerQueueState,
 } from './composerQueue';
 import { appendUniqueMessageItem, itemsForAgent, messageToItem } from './timelineMessageHelpers';
+import { externalInputLabel, messageItemsForTurn } from './turnTimelineItems';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
@@ -299,7 +300,7 @@ function backgroundMusicScene({
 }
 
 function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>): TimelineItem[] {
-  if (event.scope !== GROUP_CHAT_ID) {
+  if (event.scope !== GROUP_CHAT_ID || event.direction !== 'outbound') {
     return [];
   }
   const groupMessageId = event.groupMessageId || event.messageId;
@@ -317,24 +318,112 @@ function groupDeliveryItems(event: Extract<AgentEvent, { type: 'agent.message_de
   return out;
 }
 
-function deliveryStatusItem(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>, agentId?: string): TimelineItem | null {
-  const statusId = event.scope === 'group' ? `${event.runId}-${event.groupMessageId || event.messageId}` : `${event.runId}-${event.messageId}`;
-  const channel = event.scope || 'direct';
-  const target = event.scope === 'group' ? '群聊' : event.toAgentName || '员工';
+function shortProcessMessage(content: string) {
+  const text = content.trim().split('\n')[0]?.trim() || '';
+  return [...text].length > 120 ? `${[...text].slice(0, 120).join('')}…` : text;
+}
+
+function metadataText(metadata: Record<string, unknown> | undefined, ...keys: string[]) {
+  for (const key of keys) {
+    const value = metadata?.[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+}
+
+function injectedSourceLabel(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>) {
+  const metadata = event.payload.metadata;
+  const sender = metadataText(metadata, 'senderName', 'sender_name', 'fromAgentName', 'from_agent_name') || '外部消息';
+  const channel = metadataText(metadata, 'group_name', 'groupName', 'channel');
+  if (event.payload.source === 'social_group_message') {
+    return `由${sender}从${channel || '在线群聊'}发来`;
+  }
+  if (event.payload.source === 'company_message') {
+    return `由${sender}从跨公司通讯发来`;
+  }
+  return `由${sender}从员工私聊发来`;
+}
+
+function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>, agentId?: string): TimelineItem | null {
+  if (!['employee_message', 'company_message', 'social_group_message'].includes(event.payload.source)) {
+    return null;
+  }
   return {
-    id: statusId,
-    kind: 'notice',
-    channel,
-    senderAgentId: event.fromAgentId,
-    senderName: event.fromAgentName,
-    title: '消息已送达',
-    summary: `发送至${target}`,
-    status: 'delivered',
-    sequence: timeValue(event.createdAt),
+    id: event.payload.messageId,
+    kind: 'message',
+    role: 'system',
+    content: event.payload.content || event.payload.summary,
     createdAt: event.createdAt,
+    externalInput: true,
+    sourceLabel: injectedSourceLabel(event),
     agentId,
     runId: event.runId,
+    runStatus: 'running',
   };
+}
+
+function deliveryProcessItem(event: Extract<AgentEvent, { type: 'agent.message_delivered' }>, agentId?: string): TimelineItem | null {
+  if (event.direction !== 'outbound' || event.fromAgentId === 'user') {
+    return null;
+  }
+  const channel = event.scope || 'direct';
+  const targetName = event.scope === 'group'
+    ? '群聊'
+    : event.scope === 'company'
+      ? event.toAgentName || '跨公司员工'
+      : event.toAgentName || '员工';
+  const title = event.scope === 'group'
+    ? '已发送群聊消息'
+    : event.scope === 'company'
+      ? '已发送跨公司消息'
+      : '已发送员工消息';
+  return {
+    id: `${event.runId}-delivery-${event.groupMessageId || event.messageId}`,
+    kind: 'process-message',
+    direction: 'outbound',
+    source: channel,
+    title,
+    summary: shortProcessMessage(event.content),
+    content: event.content,
+    channel: channel === 'group' ? '群聊' : channel === 'company' ? '跨公司通讯' : '员工私聊',
+    senderName: event.fromAgentName,
+    targetName,
+    status: 'delivered',
+    createdAt: event.createdAt,
+    metadata: event.metadata,
+    agentId,
+    runId: event.runId,
+    runStatus: 'running',
+  };
+}
+
+function permissionItem(event: Extract<AgentEvent, { type: 'tool.permission_required' }>, agentId?: string): TimelineItem {
+  return {
+    id: `permission-${event.permissionId}`,
+    kind: 'permission',
+    permissionId: event.permissionId,
+    toolCallId: event.toolCallId,
+    toolName: event.name,
+    status: 'waiting',
+    agentId,
+    runId: event.runId,
+    runStatus: 'running',
+  };
+}
+
+function settlePermissionItem(
+  items: TimelineItem[],
+  event: Extract<AgentEvent, { type: 'tool.permission_approved' | 'tool.permission_rejected' }>,
+): TimelineItem[] {
+  return items.map((item) => item.kind === 'permission' && item.permissionId === event.permissionId
+    ? {
+      ...item,
+      status: event.type === 'tool.permission_approved' ? 'approved' : 'rejected',
+      reason: event.reason,
+    }
+    : item);
 }
 
 function appendUniqueItems(items: TimelineItem[], nextItems: TimelineItem[]) {
@@ -374,6 +463,7 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
     if (
       item.kind === 'message' &&
       item.role === 'assistant' &&
+      !item.showingThinking &&
       (item.id === baseId || item.id.startsWith(`${baseId}-`))
     ) {
       return item.id;
@@ -381,7 +471,7 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
     if (item.kind === 'message' && item.role !== 'assistant') {
       return null;
     }
-    if (item.kind === 'notice' || item.kind === 'tool' || item.kind === 'file' || item.kind === 'status' || item.kind === 'context-compression') {
+    if (item.kind === 'notice' || item.kind === 'tool' || item.kind === 'file' || item.kind === 'status' || item.kind === 'context-compression' || item.kind === 'permission' || item.kind === 'process-message') {
       return null;
     }
   }
@@ -390,6 +480,10 @@ function reusableAssistantMessageId(items: TimelineItem[], runId: string) {
 
 function assistantTargetMessageId(items: TimelineItem[], runId: string) {
   return reusableAssistantMessageId(items, runId) ?? nextAssistantMessageId(items, runId);
+}
+
+function assistantThinkingTargetMessageId(items: TimelineItem[], runId: string) {
+  return nextAssistantMessageId(items, runId);
 }
 
 function selfReviewItemId(runId: string) {
@@ -567,7 +661,7 @@ function markAssistantResponseCompleted(items: TimelineItem[], runId: string): T
   let targetIndex = -1;
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item.kind === 'message' && item.role === 'assistant' && item.runId === runId) {
+    if (item.kind === 'message' && item.role === 'assistant' && item.runId === runId && !item.showingThinking) {
       targetIndex = index;
       break;
     }
@@ -621,6 +715,9 @@ const RUN_EVENT_NAMES = [
   'assistant.delta',
   'assistant.completed',
   'tool.started',
+  'tool.permission_required',
+  'tool.permission_approved',
+  'tool.permission_rejected',
   'tool.completed',
   'tool.image',
   'tool.cancelled',
@@ -631,6 +728,7 @@ const RUN_EVENT_NAMES = [
   'runtime.auto_compact_done',
   'runtime.auto_compact_failed',
   'runtime.token_usage',
+  'runtime.context_injected',
   'run.retrying',
   'speech.audio.start',
   'speech.audio.chunk',
@@ -682,13 +780,20 @@ function replayConversation(
   const orderedEntries = sortedTurns
     .flatMap((turn) => turn.items.map((item) => ({ item, turn })))
     .sort((left, right) => left.item.sequence - right.item.sequence);
+  const injectedMessageIds = new Set(orderedEntries.flatMap(({ item }) => (
+    item.kind === 'event' && item.event?.type === 'runtime.context_injected'
+      ? [item.event.payload.messageId]
+      : []
+  )));
   let assistantId: string | null = null;
+  let thinkingId: string | null = null;
 
   let replayContextUsage: ContextUsage | null = null;
   const replayAgentContextUsage: Record<string, ContextUsage> = {};
 
   function resetMessageCursors() {
     assistantId = null;
+    thinkingId = null;
   }
 
   function apply(event: AgentEvent, agentId?: string) {
@@ -697,6 +802,7 @@ function replayConversation(
       return;
     }
     if (event.type === 'assistant.delta') {
+      thinkingId = null;
       const targetId = assistantId ?? assistantTargetMessageId(items, event.runId);
       assistantId = targetId;
       const existing = items.find((item) => item.id === targetId && item.kind === 'message');
@@ -709,8 +815,9 @@ function replayConversation(
       return;
     }
     if (event.type === 'assistant.thinking') {
-      const targetId = assistantId ?? assistantTargetMessageId(items, event.runId);
-      assistantId = appendThinkingToAssistant(items, targetId, event.runId, event.text, agentId, event.createdAt);
+      assistantId = null;
+      const targetId = thinkingId ?? assistantThinkingTargetMessageId(items, event.runId);
+      thinkingId = appendThinkingToAssistant(items, targetId, event.runId, event.text, agentId, event.createdAt);
       return;
     }
     if (event.type === 'assistant.completed') {
@@ -720,9 +827,21 @@ function replayConversation(
       return;
     }
     if (event.type === 'tool.started') {
-      assistantId = null;
+      resetMessageCursors();
       const toolCallId = event.toolCallId || `${event.runId}-${items.length}`;
       items.push({ id: toolCallId, kind: 'tool', runId: event.runId, runStatus: 'running', toolCallId, name: event.name, status: 'running', arguments: event.arguments, agentId });
+      return;
+    }
+    if (event.type === 'tool.permission_required') {
+      resetMessageCursors();
+      if (!items.some((item) => item.kind === 'permission' && item.permissionId === event.permissionId)) {
+        items.push(permissionItem(event, agentId));
+      }
+      return;
+    }
+    if (event.type === 'tool.permission_approved' || event.type === 'tool.permission_rejected') {
+      resetMessageCursors();
+      items.splice(0, items.length, ...settlePermissionItem(items, event));
       return;
     }
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
@@ -748,13 +867,20 @@ function replayConversation(
       return;
     }
     if (event.type === 'agent.message_delivered') {
-      assistantId = null;
+      resetMessageCursors();
       if (event.scope === GROUP_CHAT_ID) {
         items.splice(0, items.length, ...appendUniqueItems(items, groupDeliveryItems(event)));
-        return;
       }
-      const item = deliveryStatusItem(event, agentId);
-      if (item) {
+      const item = deliveryProcessItem(event, agentId);
+      if (item && !items.some((current) => current.id === item.id)) {
+        items.push(item);
+      }
+      return;
+    }
+    if (event.type === 'runtime.context_injected') {
+      resetMessageCursors();
+      const item = contextInjectedItem(event, agentId);
+      if (item && !items.some((current) => current.id === item.id)) {
         items.push(item);
       }
       return;
@@ -772,7 +898,7 @@ function replayConversation(
       resetMessageCursors();
       const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed');
       items.splice(0, items.length, ...next);
-      items.push({ id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
+      items.push({ id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
       return;
     }
     if (event.type === 'run.cancelled') {
@@ -863,7 +989,6 @@ function replayConversation(
     }
   }
 
-  const seenSharedMessages = new Set<string>();
   const seenNotices = new Set<string>();
   for (const entry of orderedEntries) {
     const { item, turn } = entry;
@@ -872,25 +997,20 @@ function replayConversation(
       continue;
     }
     if (item.kind === 'notice' && item.notice) {
-      const dedupeKey = `${item.notice.channel}:${item.notice.sourceMessageId || item.id}:${item.notice.senderAgentId || item.notice.senderName || ''}`;
+      const dedupeKey = `${turn.agentId}:${item.notice.channel}:${item.notice.sourceMessageId || item.id}:${item.notice.senderAgentId || item.notice.senderName || ''}`;
       if (seenNotices.has(dedupeKey)) {
         continue;
       }
       seenNotices.add(dedupeKey);
       items.push({
         id: item.id,
-        kind: 'notice',
-        channel: item.notice.channel,
-        sourceMessageId: item.notice.sourceMessageId,
-        senderAgentId: item.notice.senderAgentId,
-        senderName: item.notice.senderName,
-        title: item.notice.title,
-        summary: item.notice.summary,
-        status: item.notice.status,
-        sequence: item.sequence,
+        kind: 'message',
+        role: 'system',
+        content: item.notice.summary?.trim() || item.notice.title,
         createdAt: item.createdAt,
         agentId: item.agentId || turn.agentId,
-        turnId: turn.id,
+        externalInput: true,
+        sourceLabel: externalInputLabel({ ...turn.source, senderName: item.notice.senderName || turn.source.senderName }),
       });
       resetMessageCursors();
       continue;
@@ -899,11 +1019,8 @@ function replayConversation(
     if (!message) {
       continue;
     }
-    if (message.role === 'user' && turn.source.channel === 'group' && turn.source.sourceMessageId) {
-      if (seenSharedMessages.has(turn.source.sourceMessageId)) {
-        continue;
-      }
-      seenSharedMessages.add(turn.source.sourceMessageId);
+    if (message.contextOnly || injectedMessageIds.has(message.id)) {
+      continue;
     }
     if (message.role === 'assistant') {
       if (!replayedMessageIds.has(message.id) && shouldReplaySavedAssistantMessage(message)) {
@@ -911,11 +1028,8 @@ function replayConversation(
       }
       continue;
     }
-    const timelineItem = messageToItem(message);
-    if (timelineItem) {
-      items.push(timelineItem);
-      resetMessageCursors();
-    }
+    items.splice(0, items.length, ...appendUniqueItems(items, messageItemsForTurn(message, turn.source, item.agentId || turn.agentId)));
+    resetMessageCursors();
   }
   const settled = items.map((item) => {
     if (!item.runId) {
@@ -1055,6 +1169,7 @@ function App() {
   const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
+  const assistantThinkingItemIds = useRef<Map<string, string>>(new Map());
   const runAgentIds = useRef<Map<string, string>>(new Map());
   const terminalRunIds = useRef<Set<string>>(new Set());
   const eventSource = useRef<EventSource | null>(null);
@@ -1233,10 +1348,12 @@ function App() {
 
   function clearAssistantItemId(runId: string) {
     assistantItemIds.current.delete(runId);
+    assistantThinkingItemIds.current.delete(runId);
   }
 
   function clearAssistantItemIds() {
     assistantItemIds.current.clear();
+    assistantThinkingItemIds.current.clear();
   }
 
   async function refreshConversations(nextActiveId?: string, options: { selectFallback?: boolean } = {}) {
@@ -2163,6 +2280,7 @@ function App() {
     }
 
     if (event.type === 'assistant.delta') {
+      assistantThinkingItemIds.current.delete(event.runId);
       target.setTimelineItems((current) => {
         const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
         assistantItemIds.current.set(event.runId, targetId);
@@ -2178,9 +2296,10 @@ function App() {
       return;
     }
     if (event.type === 'assistant.thinking') {
+      assistantItemIds.current.delete(event.runId);
       target.setTimelineItems((current) => {
-        const targetId = assistantItemIds.current.get(event.runId) ?? assistantTargetMessageId(current, event.runId);
-        assistantItemIds.current.set(event.runId, targetId);
+        const targetId = assistantThinkingItemIds.current.get(event.runId) ?? assistantThinkingTargetMessageId(current, event.runId);
+        assistantThinkingItemIds.current.set(event.runId, targetId);
         if (!current.some((item) => item.id === targetId && item.kind === 'message')) {
           return [...current, { id: targetId, kind: 'message', role: 'assistant', content: event.text, thinkingContent: event.text, showingThinking: true, agentId: eventAgentId, runId: event.runId, runStatus: 'running', createdAt: event.createdAt || new Date().toISOString() }];
         }
@@ -2228,6 +2347,20 @@ function App() {
       return;
     }
 
+    if (event.type === 'tool.permission_required') {
+      clearAssistantItemId(event.runId);
+      target.setTimelineItems((current) => current.some((item) => item.kind === 'permission' && item.permissionId === event.permissionId)
+        ? current
+        : [...current, permissionItem(event, eventAgentId)]);
+      return;
+    }
+
+    if (event.type === 'tool.permission_approved' || event.type === 'tool.permission_rejected') {
+      clearAssistantItemId(event.runId);
+      target.setTimelineItems((current) => settlePermissionItem(current, event));
+      return;
+    }
+
     if (event.type === 'tool.completed' || event.type === 'tool.cancelled') {
       clearAssistantItemId(event.runId);
       target.setTimelineItems((current) => {
@@ -2270,13 +2403,19 @@ function App() {
         } else {
           window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
         }
-        target.setTimelineItems((current) => appendUniqueItems(current, groupDeliveryItems(event)));
+        target.setTimelineItems((current) => {
+          const delivery = deliveryProcessItem(event, eventAgentId);
+          return appendUniqueItems(
+            appendUniqueItems(current, groupDeliveryItems(event)),
+            delivery ? [delivery] : [],
+          );
+        });
         return;
       }
       if (event.scope === 'company') {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
         target.setTimelineItems((current) => {
-          const item = deliveryStatusItem(event, eventAgentId);
+          const item = deliveryProcessItem(event, eventAgentId);
           if (!item || current.some((currentItem) => currentItem.id === item.id)) {
             return current;
           }
@@ -2293,7 +2432,7 @@ function App() {
         window.setTimeout(() => refreshMessageNotices().catch(() => undefined), MESSAGE_NOTICE_REFRESH_DELAY_MS);
       }
       target.setTimelineItems((current) => {
-        const item = deliveryStatusItem(event, eventAgentId);
+        const item = deliveryProcessItem(event, eventAgentId);
         if (!item || current.some((currentItem) => currentItem.id === item.id)) {
           return current;
         }
@@ -2305,12 +2444,27 @@ function App() {
       return;
     }
 
+    if (event.type === 'runtime.context_injected') {
+      clearAssistantItemId(event.runId);
+      target.setTimelineItems((current) => {
+        const item = contextInjectedItem(event, eventAgentId);
+        return item ? appendUniqueItems(current, [item]) : current;
+      });
+      return;
+    }
+
     if (event.type === 'message.added') {
+      if (event.message.contextOnly) {
+        return;
+      }
       target.setTimelineItems((current) => {
         for (const item of current) {
           if (item.runId) {
             clearAssistantItemId(item.runId);
           }
+        }
+        if (event.turn?.source) {
+          return appendUniqueItems(current, messageItemsForTurn(event.message, event.turn.source, event.turn.agentId));
         }
         return appendUniqueMessageItem(current, event.message);
       });
@@ -2418,7 +2572,7 @@ function App() {
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => [
         ...settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed'),
-        { id: `${event.runId}-failed`, kind: 'status', text: event.error, tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
+        { id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
       ]);
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');

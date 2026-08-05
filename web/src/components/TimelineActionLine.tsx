@@ -1,0 +1,166 @@
+import type { TimelineItem } from '../types/events';
+import type { TimelineActionGroup } from './chatTimelineGrouping';
+import { MarkdownContent } from './MarkdownContent';
+
+type ToolItem = Extract<TimelineItem, { kind: 'tool' }>;
+type FileItem = Extract<TimelineItem, { kind: 'file' }>;
+
+function compact(value: unknown, limit = 72) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+function primaryToolValue(item: ToolItem) {
+  return compact(
+    item.arguments.command
+      ?? item.arguments.path
+      ?? item.arguments.file_path
+      ?? item.arguments.query
+      ?? item.arguments.pattern
+      ?? '',
+  );
+}
+
+function toolState(items: ToolItem[]) {
+  if (items.some((item) => item.status === 'failed')) return '失败';
+  if (items.some((item) => item.status === 'cancelled')) return '已中断';
+  if (items.some((item) => item.status === 'running')) return '正在运行';
+  return '已运行';
+}
+
+function actionTitle(action: TimelineActionGroup) {
+  if (action.kind === 'file') {
+    return `编辑了 ${action.items.length} 个文件`;
+  }
+  if (action.kind === 'outbound') {
+    const messages = action.items.filter((item) => item.kind === 'process-message');
+    const target = messages.length === 1 ? messages[0]?.targetName : '';
+    return messages.length === 1
+      ? `给${target || '对方'}发送了消息`
+      : `发送了 ${messages.length} 条消息`;
+  }
+  if (action.kind === 'permission') {
+    const item = action.items[action.items.length - 1];
+    if (item?.kind !== 'permission') return '等待访问授权';
+    if (item.status === 'approved') return '已获得访问授权';
+    if (item.status === 'rejected') return '访问授权已拒绝';
+    return '等待访问授权';
+  }
+  if (action.kind === 'review') {
+    const running = action.items.some((item) => item.kind === 'self-review' && item.status === 'running');
+    return running ? '正在进行自我检查' : '完成了自我检查';
+  }
+  if (action.kind === 'status' || action.kind === 'error') {
+    const status = action.items.find((item) => item.kind === 'status');
+    if (status?.kind === 'status') return status.text;
+    const tool = action.items.find((item) => item.kind === 'tool');
+    if (tool?.kind === 'tool') return `${tool.name} ${tool.status === 'cancelled' ? '已中断' : '执行失败'}`;
+    return action.kind === 'error' ? '执行失败' : '运行状态已更新';
+  }
+  const tools = action.items.filter((item): item is ToolItem => item.kind === 'tool');
+  const first = tools[0];
+  const primary = first ? primaryToolValue(first) || first.name : '';
+  const suffix = tools.length > 1 ? ` 等 ${tools.length} 个${action.kind === 'command' ? '命令' : '工具'}` : '';
+  return `${toolState(tools)} ${primary}${suffix}`.trim();
+}
+
+function actionIcon(kind: TimelineActionGroup['kind']) {
+  if (kind === 'file') return '✎';
+  if (kind === 'outbound') return '↗';
+  if (kind === 'permission') return '◇';
+  if (kind === 'review') return '✓';
+  if (kind === 'error') return '!';
+  if (kind === 'status') return '·';
+  return '⌘';
+}
+
+function diffStats(diff?: string) {
+  if (!diff) return { added: 0, removed: 0 };
+  return diff.split('\n').reduce((stats, line) => {
+    if (line.startsWith('+') && !line.startsWith('+++')) stats.added += 1;
+    if (line.startsWith('-') && !line.startsWith('---')) stats.removed += 1;
+    return stats;
+  }, { added: 0, removed: 0 });
+}
+
+function ToolDetail({ item }: { item: ToolItem }) {
+  const entries = Object.entries(item.arguments).filter(([, value]) => value !== '' && value !== undefined && value !== null);
+  return (
+    <div className="timeline-action-detail-item">
+      <div className="timeline-action-detail-heading">{item.name}</div>
+      {entries.length > 0 && (
+        <dl className="timeline-action-arguments">
+          {entries.map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{typeof value === 'string' ? value : compact(value, 240)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {item.resultSummary && <pre className="timeline-action-result">{item.resultSummary}</pre>}
+      {item.previewImageUrl && <img alt={`${item.name} 结果预览`} className="timeline-action-image" src={item.previewImageUrl} />}
+    </div>
+  );
+}
+
+function FileDetail({ item }: { item: FileItem }) {
+  const stats = diffStats(item.diff);
+  return (
+    <div className="timeline-action-detail-item">
+      <div className="timeline-file-heading">
+        <code>{item.path}</code>
+        {(stats.added > 0 || stats.removed > 0) && <span><b>+{stats.added}</b> <i>-{stats.removed}</i></span>}
+      </div>
+      {item.summary && <div>{item.summary}</div>}
+      {item.diff && <pre className="timeline-action-diff">{item.diff}</pre>}
+    </div>
+  );
+}
+
+function ActionDetails({ action }: { action: TimelineActionGroup }) {
+  return (
+    <div className="timeline-action-details">
+      {action.items.map((item) => {
+        if (item.kind === 'tool') return <ToolDetail item={item} key={item.id} />;
+        if (item.kind === 'file') return <FileDetail item={item} key={item.id} />;
+        if (item.kind === 'process-message') {
+          return (
+            <div className="timeline-action-detail-item" key={item.id}>
+              <div className="timeline-action-detail-heading">{[item.channel, item.targetName].filter(Boolean).join(' · ')}</div>
+              <MarkdownContent>{item.content || item.summary}</MarkdownContent>
+            </div>
+          );
+        }
+        if (item.kind === 'permission') {
+          return (
+            <div className="timeline-action-detail-item" key={item.id}>
+              <div className="timeline-action-detail-heading">{item.toolName}</div>
+              {item.reason && <div>{item.reason}</div>}
+            </div>
+          );
+        }
+        if (item.kind === 'self-review') {
+          return <div className="timeline-action-detail-item" key={item.id}><MarkdownContent>{item.content}</MarkdownContent></div>;
+        }
+        if (item.kind === 'context-compression') {
+          return <div className="timeline-action-detail-item" key={item.id}>{item.summary || '上下文压缩失败'}</div>;
+        }
+        return <div className="timeline-action-detail-item" key={item.id}>{item.text}</div>;
+      })}
+    </div>
+  );
+}
+
+export function TimelineActionLine({ action, onBeforeLayoutChange }: { action: TimelineActionGroup; onBeforeLayoutChange?: () => void }) {
+  const failed = action.kind === 'error';
+  return (
+    <details className={`timeline-action ${failed ? 'error' : ''}`} open={failed || undefined} onToggle={onBeforeLayoutChange}>
+      <summary>
+        <span aria-hidden="true" className="timeline-action-icon">{actionIcon(action.kind)}</span>
+        <span>{actionTitle(action)}</span>
+      </summary>
+      <ActionDetails action={action} />
+    </details>
+  );
+}

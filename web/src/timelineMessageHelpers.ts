@@ -3,12 +3,6 @@ import type { Message, TimelineItem, TimelineRunStatus } from './types/events';
 const GROUP_CHAT_ID = 'group';
 const SYSTEM_MESSAGE_PREFIX = '<system message>';
 
-function timeValue(value?: string) {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
 function normalizeMessageForTimeline(role: Message['role'], content: string) {
   const trimmed = content.trimStart();
   if (role === 'system' || role === 'tool') {
@@ -23,19 +17,16 @@ function normalizeMessageForTimeline(role: Message['role'], content: string) {
 export function messageToItem(message: Message, runStatus?: TimelineRunStatus): TimelineItem {
   if (message.notice) {
     return {
-      id: `notice-${message.id}`,
-      kind: 'notice',
-      channel: message.notice.channel,
-      sourceMessageId: message.notice.sourceMessageId,
-      senderAgentId: message.notice.senderAgentId,
-      senderName: message.notice.senderName,
-      title: message.notice.title,
-      summary: message.notice.summary,
-      status: message.notice.status,
-      sequence: timeValue(message.createdAt),
+      id: message.id,
+      kind: 'message',
+      role: 'system',
+      content: message.notice.summary?.trim() || message.notice.title,
       createdAt: message.createdAt,
       agentId: message.agentId,
-      turnId: message.turnId || undefined,
+      runId: message.runId || undefined,
+      runStatus,
+      externalInput: true,
+      sourceLabel: [message.notice.senderName, channelLabel(message.notice.channel)].filter(Boolean).join(' · ') || '外部输入',
     };
   }
   const normalized = normalizeMessageForTimeline(message.role, message.content);
@@ -57,7 +48,18 @@ export function messageToItem(message: Message, runStatus?: TimelineRunStatus): 
       companyName: message.replyAudience.companyName,
       displayName: message.replyAudience.displayName,
     } : undefined,
+    externalInput: normalized.role === 'system',
+    sourceLabel: normalized.role === 'system' ? '系统输入' : undefined,
   };
+}
+
+function channelLabel(channel: string) {
+  if (channel === 'group') return '群聊消息';
+  if (channel === 'direct') return '员工消息';
+  if (channel === 'company') return '跨公司消息';
+  if (channel === 'social_group') return '在线群聊消息';
+  if (channel === 'schedule') return '定时任务';
+  return channel?.trim() || '';
 }
 
 export function appendUniqueMessageItem(items: TimelineItem[], message: Message) {
@@ -72,6 +74,7 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
       if (
         current.kind === 'message'
         && current.role === 'assistant'
+        && !current.showingThinking
         && current.runId === persistedItem.runId
         && (current.id === transientPrefix || current.id.startsWith(`${transientPrefix}-`))
       ) {
