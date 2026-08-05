@@ -36,4 +36,12 @@ func TestSQLiteSocialGroupMessagesPersistAndRestrictAgentRead(t *testing.T) {
 	if got, err := st.GetSocialGroupMessageForAgent(context.Background(), "message-1", "secretary-1"); err != nil || got.SenderName != "许清禾" {
 		t.Fatalf("目标秘书应能读取群消息: got=%+v err=%v", got, err)
 	}
+	message.TargetAgentID = ""
+	message.Status = domain.FriendMessageFailed
+	if err := st.UpsertSocialGroupMessage(context.Background(), message); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetSocialGroupMessageForAgent(context.Background(), "message-1", "secretary-1"); err != nil {
+		t.Fatalf("重复接收消息不应清除已绑定的秘书：%v", err)
+	}
 }

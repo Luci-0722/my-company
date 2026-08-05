@@ -2,6 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"nocode_go/internal/domain"
@@ -62,6 +68,66 @@ func TestRenderSocialGroupAgentMessageIncludesContentAndReplyTarget(t *testing.T
 	}
 	if payload["read_tool"] != nil || payload["message_id"] != "message-1" {
 		t.Fatalf("消息仍包含读取工具或缺少追踪 ID：%#v", payload)
+	}
+}
+
+func TestRenderSocialGroupAgentMessageOnlyExposesCachedFilePath(t *testing.T) {
+	group := localSocialGroup{ID: "group-1", Name: "创业群"}
+	availablePath := filepath.Join(t.TempDir(), "cached-report.pdf")
+	available := renderSocialGroupAgentMessage(group, domain.SocialGroupMessage{
+		ID: "message-local", SenderName: "董事长",
+		Attachments: []domain.SocialAttachment{{
+			ID: "attachment-local", Kind: "file", Name: "report.pdf", MediaType: "application/pdf",
+			SizeBytes: 1024, Status: domain.SocialAttachmentAvailable, LocalPath: availablePath,
+		}},
+	})
+	if !strings.Contains(available, availablePath) || !strings.Contains(available, `"resource"`) {
+		t.Fatalf("本机已有的文件没有向秘书提供 Resource 来源：%s", available)
+	}
+
+	remote := renderSocialGroupAgentMessage(group, domain.SocialGroupMessage{
+		ID: "message-remote", SenderName: "好友",
+		Attachments: []domain.SocialAttachment{{
+			ID: "attachment-remote", Kind: "file", Name: "remote.zip", MediaType: "application/zip",
+			SizeBytes: 2048, Status: domain.SocialAttachmentRemote,
+		}},
+	})
+	if strings.Contains(remote, `"resource"`) || strings.Contains(remote, "/api/social/attachments") {
+		t.Fatalf("未下载的远端文件不应向秘书暴露 Resource 或下载入口：%s", remote)
+	}
+	if !strings.Contains(remote, "尚未由董事长手动下载") {
+		t.Fatalf("未下载文件缺少明确状态：%s", remote)
+	}
+}
+
+func TestSocialGroupSecretaryContentIncludesCachedImage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "image.png")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 2; x++ {
+			picture.Set(x, y, color.RGBA{R: 40, G: 80, B: 120, A: 255})
+		}
+	}
+	if err := png.Encode(file, picture); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	blocks := socialGroupSecretaryContent(localSocialGroup{ID: "group-1", Name: "图片群"}, domain.SocialGroupMessage{
+		ID: "message-image", SenderName: "好友",
+		Attachments: []domain.SocialAttachment{{
+			ID: "attachment-image", Kind: "image", Name: "image.png", MediaType: "image/png",
+			Status: domain.SocialAttachmentAvailable, LocalPath: path,
+		}},
+	})
+	if len(blocks) != 2 || blocks[1].Type != domain.ContentImageURL || !strings.HasPrefix(blocks[1].ImageURL, "data:image/png;base64,") {
+		t.Fatalf("秘书没有收到图片视觉内容：%+v", blocks)
 	}
 }
 

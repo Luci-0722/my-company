@@ -357,7 +357,7 @@ func (s *SQLiteStore) UpsertSocialGroupMessage(ctx context.Context, message doma
 			sender_id = excluded.sender_id,
 			sender_owner_user_id = excluded.sender_owner_user_id,
 			sender_name = excluded.sender_name,
-			target_agent_id = excluded.target_agent_id,
+			target_agent_id = CASE WHEN excluded.target_agent_id <> '' THEN excluded.target_agent_id ELSE social_group_messages.target_agent_id END,
 			direction = excluded.direction,
 			content = excluded.content,
 			status = excluded.status,

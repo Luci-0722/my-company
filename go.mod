@@ -11,6 +11,7 @@ require (
 	github.com/moutend/go-wca v0.3.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/wailsapp/wails/v3 v3.0.0-alpha.98
+	golang.org/x/image v0.44.0
 	golang.org/x/sys v0.43.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.50.1

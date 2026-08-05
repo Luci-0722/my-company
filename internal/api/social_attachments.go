@@ -129,6 +129,7 @@ func (s *Server) handleLocalSocialAttachmentContent(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusNotFound, errors.New("附件不存在"))
 		return
 	}
+	manualFileDownload := attachment.Kind == "file" && (attachment.Status != domain.SocialAttachmentAvailable || attachment.LocalPath == "")
 	if attachment.Status != domain.SocialAttachmentAvailable || attachment.LocalPath == "" {
 		if !attachment.ExpiresAt.After(time.Now().UTC()) {
 			writeError(w, http.StatusGone, errors.New("附件已过期，无法下载"))
@@ -138,6 +139,9 @@ func (s *Server) handleLocalSocialAttachmentContent(w http.ResponseWriter, r *ht
 		if err != nil {
 			writeError(w, http.StatusBadGateway, errors.New("附件下载失败，请重试"))
 			return
+		}
+		if manualFileDownload {
+			s.enqueueDownloadedSocialAttachmentForSecretary(context.Background(), attachment)
 		}
 	}
 	content, err := s.socialAttachmentCache.Open(attachment.LocalPath)

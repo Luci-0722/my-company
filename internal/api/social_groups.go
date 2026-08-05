@@ -13,6 +13,7 @@ import (
 	"nocode_go/internal/cloudnode"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/runtime"
+	"nocode_go/internal/socialattachment"
 	"nocode_go/internal/store"
 
 	"github.com/google/uuid"
@@ -71,15 +72,52 @@ func socialGroupMessageSenderType(message domain.SocialGroupMessage) string {
 
 func renderSocialGroupAgentMessage(group localSocialGroup, message domain.SocialGroupMessage) string {
 	replyTargetID := "social-group:" + group.ID
+	attachments := make([]map[string]any, 0, len(message.Attachments))
+	for _, attachment := range message.Attachments {
+		item := map[string]any{
+			"id": attachment.ID, "kind": attachment.Kind, "name": attachment.Name,
+			"media_type": attachment.MediaType, "size_bytes": attachment.SizeBytes,
+		}
+		if attachment.Kind == "file" {
+			if attachment.Status == domain.SocialAttachmentAvailable && attachment.LocalPath != "" {
+				item["resource"] = map[string]any{
+					"id": attachment.ID, "type": "local_file", "path": attachment.LocalPath,
+				}
+				item["state"] = "文件已有本机 Resource 来源，可通过 Resource 路径读取"
+			} else {
+				item["state"] = "文件尚未由董事长手动下载，当前没有本机路径"
+			}
+		} else if attachment.Status == domain.SocialAttachmentAvailable {
+			item["state"] = "图片已作为视觉内容附在本消息中"
+		} else {
+			item["state"] = "图片暂不可读"
+		}
+		attachments = append(attachments, item)
+	}
 	notice, _ := json.Marshal(map[string]any{
 		"type": "agent_message_notice", "scope": "online_social_group",
 		"group_id": group.ID, "group_name": group.Name, "from_name": message.SenderName,
 		"from_type": socialGroupMessageSenderType(message), "message_id": message.ID,
 		"system_message": fmt.Sprintf("在线好友群“%s”收到来自 %q 的消息。", group.Name, message.SenderName),
-		"content":        message.Content, "reply_target_id": replyTargetID,
+		"content":        message.Content, "attachments": attachments, "reply_target_id": replyTargetID,
 		"instruction": fmt.Sprintf("是否回复由你自行判断；如需回复，请使用 send_message，target_id=%s。", replyTargetID),
 	})
 	return string(notice)
+}
+
+func socialGroupSecretaryContent(group localSocialGroup, message domain.SocialGroupMessage) []domain.ContentBlock {
+	blocks := []domain.ContentBlock{{Type: domain.ContentText, Text: renderSocialGroupAgentMessage(group, message)}}
+	for _, attachment := range message.Attachments {
+		if attachment.Kind != "image" || attachment.Status != domain.SocialAttachmentAvailable || attachment.LocalPath == "" {
+			continue
+		}
+		imageURL, err := socialattachment.ModelDataURL(attachment.LocalPath, attachment.MediaType)
+		if err != nil {
+			continue
+		}
+		blocks = append(blocks, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: imageURL})
+	}
+	return blocks
 }
 
 func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.Request, groupID string) {
@@ -285,6 +323,9 @@ func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation dom
 }
 
 func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group localSocialGroup, message domain.SocialGroupMessage) error {
+	if message.TargetAgentID != "" {
+		return nil
+	}
 	conversation, secretary, err := s.mobileSecretaryConversation(ctx)
 	if err != nil {
 		return nil
@@ -305,16 +346,120 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		}
 	}
 	now := time.Now().UTC()
+	summary := strings.TrimSpace(message.Content)
+	if summary == "" && len(message.Attachments) > 0 {
+		summary = fmt.Sprintf("发送了 %d 个附件", len(message.Attachments))
+	}
 	trigger := domain.Message{
 		ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: renderSocialGroupAgentMessage(group, message)}}, CreatedAt: now,
+		Role: domain.RoleUser, Content: socialGroupSecretaryContent(group, message), CreatedAt: now,
 		Notice: &domain.ConversationNotice{
 			Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
-			Title: "在在线好友群发来一条消息", Summary: message.Content, Status: "received",
+			Title: "在在线好友群发来一条消息", Summary: summary, Status: "received",
 		},
 	}
 	_, err = s.gateway.DeliverExternalTrigger(ctx, conversation, secretary.ID, trigger, domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
 	}, runtime.ToolPermissionFullAccess)
 	return err
+}
+
+func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string) {
+	key := accountUserID + ":" + messageID
+	s.mu.Lock()
+	if _, exists := s.secretaryDeliveries[key]; exists {
+		s.mu.Unlock()
+		return
+	}
+	s.secretaryDeliveries[key] = struct{}{}
+	s.mu.Unlock()
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			delete(s.secretaryDeliveries, key)
+			s.mu.Unlock()
+		}()
+		deadline := time.Now().Add(2 * time.Minute)
+		pollDelay := 300 * time.Millisecond
+		for {
+			message, found, err := s.loadStoredSocialGroupMessage(context.Background(), accountUserID, groupID, messageID)
+			if err != nil || !found {
+				return
+			}
+			if message.TargetAgentID != "" {
+				return
+			}
+			waitingForImage := false
+			for _, attachment := range message.Attachments {
+				if attachment.Kind == "image" && attachment.Status == domain.SocialAttachmentDownloading {
+					waitingForImage = true
+					break
+				}
+			}
+			if !waitingForImage || time.Now().After(deadline) {
+				if group, err := s.loadRemoteSocialGroup(context.Background(), groupID); err == nil {
+					_ = s.deliverSocialGroupMessageToSecretary(context.Background(), group, message)
+				}
+				return
+			}
+			time.Sleep(pollDelay)
+			pollDelay = min(3*time.Second, pollDelay*2)
+		}
+	}()
+}
+
+func (s *Server) loadStoredSocialGroupMessage(ctx context.Context, accountUserID, groupID, messageID string) (domain.SocialGroupMessage, bool, error) {
+	messageStore, ok := s.store.(store.SocialGroupMessageStore)
+	if !ok {
+		return domain.SocialGroupMessage{}, false, errors.New("本机群聊消息存储不可用")
+	}
+	messages, err := messageStore.ListSocialGroupMessages(ctx, accountUserID, groupID)
+	if err != nil {
+		return domain.SocialGroupMessage{}, false, err
+	}
+	for _, message := range messages {
+		if message.ID == messageID {
+			return message, true, nil
+		}
+	}
+	return domain.SocialGroupMessage{}, false, nil
+}
+
+func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Context, attachment domain.SocialAttachment) {
+	if attachment.MessageKind != "group" || attachment.Kind != "file" || attachment.LocalPath == "" {
+		return
+	}
+	conversation, secretary, err := s.mobileSecretaryConversation(ctx)
+	if err != nil {
+		return
+	}
+	status, err := s.cloudNodeManager.AccountStatus()
+	if err != nil {
+		return
+	}
+	accountUserID, _ := status.User["id"].(string)
+	group, err := s.loadRemoteSocialGroup(ctx, attachment.TargetID)
+	if err != nil {
+		return
+	}
+	if _, inGroup := ownSocialGroupSecretary(group, accountUserID, secretary.ID); !inGroup {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type": "social_group_attachment_downloaded", "group_id": attachment.TargetID,
+		"message_id": attachment.MessageID, "name": attachment.Name,
+		"size_bytes": attachment.SizeBytes,
+		"resource": map[string]any{
+			"id": attachment.ID, "type": "local_file", "path": attachment.LocalPath,
+		},
+		"system_message": "董事长已手动下载一份在线群文件，该文件现在已有本机 Resource 来源。",
+	})
+	now := time.Now().UTC()
+	_ = s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
+		Content: "<system message> " + string(payload), Source: domain.AgentInboxSourceSocialGroupMessage,
+		Mode: domain.AgentInboxModeInjectOnly, AvailableAt: now, CreatedAt: now,
+		Metadata: map[string]any{"group_id": attachment.TargetID, "message_id": attachment.MessageID, "attachment_id": attachment.ID},
+	})
 }

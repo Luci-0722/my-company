@@ -171,9 +171,7 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 		if err := messageStore.UpsertSocialGroupMessage(context.Background(), message); err != nil {
 			return err
 		}
-		if group, err := s.loadRemoteSocialGroup(context.Background(), incoming.GroupID); err == nil {
-			_ = s.deliverSocialGroupMessageToSecretary(context.Background(), group, message)
-		}
+		s.queueSocialGroupMessageForSecretary(accountUserID, incoming.GroupID, incoming.ID)
 	case "social_group.updated":
 		var update struct {
 			GroupID string `json:"group_id"`
