@@ -105,10 +105,18 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
   return [...items, persistedItem];
 }
 
-// completeAssistantResponse 把同一 Run 的流式占位和持久化回复收敛为一个最终气泡。
+// completeAssistantResponse 只收敛最后一轮的流式占位和持久化回复。
+// 工具调用前的 assistant Content 属于处理过程，必须保留以便完成后查看详情。
 export function completeAssistantResponse(items: TimelineItem[], runId: string, messageId: string): TimelineItem[] {
+  let lastProcessBoundary = -1;
+  items.forEach((item, index) => {
+    if (item.runId === runId && item.kind !== 'message') {
+      lastProcessBoundary = index;
+    }
+  });
   const responseIndexes = items.flatMap((item, index) => (
-    item.kind === 'message'
+    index > lastProcessBoundary
+      && item.kind === 'message'
       && item.role === 'assistant'
       && item.runId === runId
       && !item.showingThinking

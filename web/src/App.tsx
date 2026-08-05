@@ -668,6 +668,30 @@ function settleTimelineRun(items: TimelineItem[], runId: string, runStatus: Excl
   );
 }
 
+function upsertRunBoundary(
+  items: TimelineItem[],
+  runId: string,
+  phase: 'started' | 'completed' | 'failed' | 'cancelled',
+  createdAt: string | undefined,
+  agentId?: string,
+) {
+  const terminal = phase !== 'started';
+  const id = `${runId}-boundary-${terminal ? 'finished' : 'started'}`;
+  const boundary: TimelineItem = {
+    id,
+    kind: 'run-boundary',
+    phase,
+    createdAt: createdAt || new Date().toISOString(),
+    agentId,
+    runId,
+    runStatus: phase === 'started' ? 'running' : phase,
+  };
+  if (items.some((item) => item.id === id)) {
+    return items.map((item) => item.id === id ? boundary : item);
+  }
+  return [...items, boundary];
+}
+
 function timelineRunStatus(status: string): TimelineRunStatus {
   if (status === 'completed' || status === 'failed' || status === 'cancelled') {
     return status;
@@ -783,6 +807,7 @@ function replayConversation(
   function apply(event: AgentEvent, agentId?: string) {
     if (event.type === 'run.started') {
       resetMessageCursors();
+      items.splice(0, items.length, ...upsertRunBoundary(items, event.runId, 'started', event.createdAt, agentId));
       return;
     }
     if (event.type === 'assistant.delta') {
@@ -883,20 +908,20 @@ function replayConversation(
     if (event.type === 'run.failed') {
       resetMessageCursors();
       const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed');
-      items.splice(0, items.length, ...next);
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'failed', event.createdAt, agentId));
       items.push({ id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
       return;
     }
     if (event.type === 'run.cancelled') {
       resetMessageCursors();
       const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
-      items.splice(0, items.length, ...next);
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'cancelled', event.createdAt, agentId));
       return;
     }
     if (event.type === 'run.completed') {
       resetMessageCursors();
       const next = settleTimelineRun(settleRunningToolsForRun(items, event.runId, 'completed', '运行已结束'), event.runId, 'completed');
-      items.splice(0, items.length, ...next);
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'completed', event.createdAt, agentId));
       return;
     }
     if (event.type === 'runtime.token_usage') {
@@ -2264,6 +2289,7 @@ function App() {
         target.rememberRun(event.runId, event.agentId);
       }
       clearAssistantItemId(event.runId);
+      target.setTimelineItems((current) => upsertRunBoundary(current, event.runId, 'started', event.createdAt, event.agentId));
       return;
     }
 
@@ -2564,10 +2590,13 @@ function App() {
       target.forgetRun(event.runId);
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
-      target.setTimelineItems((current) => [
-        ...settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed'),
-        { id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
-      ]);
+      target.setTimelineItems((current) => {
+        const settled = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed');
+        return [
+          ...upsertRunBoundary(settled, event.runId, 'failed', event.createdAt, eventAgentId),
+          { id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId: eventAgentId, runId: event.runId, runStatus: 'failed' },
+        ];
+      });
       if (target.markRead && conversationId && activeIdRef.current === conversationId) {
         markTargetReadIfOpenSoon(conversationId, 'agent', eventAgentId || '');
       } else {
@@ -2581,10 +2610,16 @@ function App() {
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
       if (event.type === 'run.cancelled') {
-        target.setTimelineItems((current) => settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled'));
+        target.setTimelineItems((current) => {
+          const settled = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
+          return upsertRunBoundary(settled, event.runId, 'cancelled', event.createdAt, eventAgentId);
+        });
       }
       if (event.type === 'run.completed') {
-        target.setTimelineItems((current) => settleTimelineRun(settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'), event.runId, 'completed'));
+        target.setTimelineItems((current) => {
+          const settled = settleTimelineRun(settleRunningToolsForRun(current, event.runId, 'completed', '运行已结束'), event.runId, 'completed');
+          return upsertRunBoundary(settled, event.runId, 'completed', event.createdAt, eventAgentId);
+        });
       }
       refreshConversations().catch(() => undefined);
       refreshChairmanTodos().catch(() => undefined);

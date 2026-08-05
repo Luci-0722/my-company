@@ -85,6 +85,86 @@
   padding: 1px 8px;
 }
 
+.timeline-process {
+  align-self: flex-start;
+  width: min(720px, 76%);
+  color: var(--muted, #77776f);
+}
+
+.timeline-process > summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  cursor: pointer;
+  list-style: none;
+  border-bottom: 1px solid var(--border, #deded8);
+  padding: 3px 8px 11px;
+  font-size: max(12px, calc(var(--chat-font-size, 15px) - 2px));
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.timeline-process > summary::-webkit-details-marker {
+  display: none;
+}
+
+.timeline-process-arrow {
+  display: inline-block;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.timeline-process[open] .timeline-process-arrow {
+  transform: rotate(90deg);
+}
+
+.timeline-process > summary:hover,
+.timeline-process > summary:focus-visible {
+  color: var(--text, #2f2f2a);
+}
+
+.timeline-process > summary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent, #9a7041) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.timeline-process.failed > summary {
+  color: var(--danger, #b42318);
+}
+
+.timeline-process-details {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+  border-left: 1px solid var(--border, #deded8);
+  padding-left: 15px;
+}
+
+.timeline-process-commentary {
+  color: var(--text, #2f2f2a);
+  font-size: var(--chat-font-size, 15px);
+  line-height: 1.65;
+}
+
+.timeline-process-commentary > :first-child,
+.timeline-process-commentary > :last-child {
+  margin-block: 0;
+}
+
+.timeline-process-thinking {
+  color: var(--muted, #77776f);
+  font-size: max(13px, calc(var(--chat-font-size, 15px) - 1px));
+  line-height: 1.6;
+}
+
+.timeline-process .timeline-action {
+  width: 100%;
+}
+
 .timeline-action {
   align-self: flex-start;
   width: min(720px, 76%);
@@ -254,6 +334,7 @@
   .timeline-content > .message.assistant,
   .message.system.external-input,
   .timeline-thinking,
+  .timeline-process,
   .timeline-action {
     width: 90%;
   }

@@ -21,6 +21,23 @@ if (transientOnly.length !== 1 || transientOnly[0]?.id !== 'msg-later') {
   throw new Error('持久化消息尚未补发时，也必须用最终 messageId 收敛流式气泡');
 }
 
+const completedWithIntermediateContent = completeAssistantResponse([
+  { id: 'assistant-run-process', kind: 'message', role: 'assistant', content: '先读取项目说明。', runId: 'run-process' },
+  { id: 'read', kind: 'tool', toolCallId: 'read', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-process' },
+  { id: 'assistant-run-process-2', kind: 'message', role: 'assistant', content: '检查完成。', runId: 'run-process' },
+  { id: 'msg-process-final', kind: 'message', role: 'assistant', content: '检查完成。', runId: 'run-process' },
+], 'run-process', 'msg-process-final');
+if (completedWithIntermediateContent.length !== 3) {
+  throw new Error('最终回复到达后不得删除工具调用前的中间 Content');
+}
+if (completedWithIntermediateContent[0]?.kind !== 'message' || completedWithIntermediateContent[0].content !== '先读取项目说明。') {
+  throw new Error('中间 Content 必须按原顺序保留');
+}
+const completedFinal = completedWithIntermediateContent[2];
+if (completedFinal?.kind !== 'message' || completedFinal.id !== 'msg-process-final' || !completedFinal.responseCompleted) {
+  throw new Error('只有最后一轮 Content 应标记为最终回复');
+}
+
 const reconciledThinking = appendUniqueMessageItem([
   {
     id: 'assistant-run-thinking',

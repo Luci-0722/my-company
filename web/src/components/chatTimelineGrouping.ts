@@ -20,10 +20,23 @@ export type TimelineActionGroup = {
   runId?: string;
 };
 
+export type TimelineProcessEntry =
+  | { kind: 'commentary'; item: Extract<TimelineItem, { kind: 'message' }> }
+  | { kind: 'thinking'; id: string }
+  | { kind: 'action'; action: TimelineActionGroup };
+
+export type TimelineProcessGroup = {
+  id: string;
+  runId: string;
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
+  durationMs?: number;
+  entries: TimelineProcessEntry[];
+};
+
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
-  | { kind: 'thinking'; id: string; runId?: string; itemIndex: number }
-  | { kind: 'action'; action: TimelineActionGroup };
+  | { kind: 'action'; action: TimelineActionGroup }
+  | { kind: 'process'; process: TimelineProcessGroup };
 
 const FILE_TOOLS = new Set(['edit', 'write']);
 const MESSAGE_TOOLS = new Set(['send_message']);
@@ -104,9 +117,131 @@ function appendAction(entries: TimelineRenderEntry[], item: TimelineActionItem, 
   });
 }
 
-// buildTimelineRenderEntries 把持久化条目投影成简洁的扁平时间线。
+function processStatuses(items: TimelineItem[]) {
+  const statuses = new Map<string, TimelineProcessGroup['status']>();
+  for (const item of items) {
+    if (!item.runId) {
+      continue;
+    }
+    if (item.runStatus) {
+      statuses.set(item.runId, item.runStatus);
+    }
+    if (item.kind === 'message' && item.responseCompleted) {
+      const current = statuses.get(item.runId);
+      if (current !== 'failed' && current !== 'cancelled') {
+        statuses.set(item.runId, 'completed');
+      }
+    }
+  }
+  return statuses;
+}
+
+function processDurations(items: TimelineItem[]) {
+  const starts = new Map<string, number>();
+  const finishes = new Map<string, number>();
+  for (const item of items) {
+    if (!item.runId || !('createdAt' in item) || !item.createdAt) {
+      continue;
+    }
+    const timestamp = Date.parse(item.createdAt);
+    if (!Number.isFinite(timestamp)) {
+      continue;
+    }
+    if (item.kind === 'run-boundary') {
+      if (item.phase === 'started') {
+        starts.set(item.runId, timestamp);
+      } else {
+        finishes.set(item.runId, timestamp);
+      }
+      continue;
+    }
+    if (!starts.has(item.runId)) {
+      starts.set(item.runId, timestamp);
+    }
+    if (item.kind === 'message' && item.responseCompleted && !finishes.has(item.runId)) {
+      finishes.set(item.runId, timestamp);
+    }
+  }
+  const durations = new Map<string, number>();
+  for (const [runId, startedAt] of starts) {
+    const finishedAt = finishes.get(runId);
+    if (finishedAt !== undefined && finishedAt >= startedAt) {
+      durations.set(runId, finishedAt - startedAt);
+    }
+  }
+  return durations;
+}
+
+function appendProcessEntry(
+  entries: TimelineRenderEntry[],
+  runId: string,
+  status: TimelineProcessGroup['status'],
+  durationMs: number | undefined,
+  entry: TimelineProcessEntry,
+) {
+  const previous = entries[entries.length - 1];
+  if (previous?.kind === 'process' && previous.process.runId === runId) {
+    previous.process.entries.push(entry);
+    previous.process.status = status;
+    previous.process.durationMs = durationMs;
+    return;
+  }
+  entries.push({
+    kind: 'process',
+    process: {
+      id: `process-${runId}-${entries.length}`,
+      runId,
+      status,
+      durationMs,
+      entries: [entry],
+    },
+  });
+}
+
+function appendProcessAction(
+  entries: TimelineRenderEntry[],
+  item: TimelineActionItem,
+  kind: TimelineActionKind,
+  status: TimelineProcessGroup['status'],
+  durationMs: number | undefined,
+) {
+  if (!item.runId) {
+    appendAction(entries, item, kind);
+    return;
+  }
+  const previous = entries[entries.length - 1];
+  const process = previous?.kind === 'process' && previous.process.runId === item.runId
+    ? previous.process
+    : undefined;
+  const groupKey = actionGroupKey(item, kind);
+  const previousProcessEntry = process?.entries[process.entries.length - 1];
+  if (
+    process
+    && previousProcessEntry?.kind === 'action'
+    && previousProcessEntry.action.groupKey === groupKey
+  ) {
+    previousProcessEntry.action.items.push(item);
+    process.status = status;
+    process.durationMs = durationMs;
+    return;
+  }
+  appendProcessEntry(entries, item.runId, status, durationMs, {
+    kind: 'action',
+    action: {
+      id: `action-${groupKey}-${item.id}`,
+      kind,
+      groupKey,
+      items: [item],
+      runId: item.runId,
+    },
+  });
+}
+
+// buildTimelineRenderEntries 把持久化条目投影成“外部输入 → 处理过程 → 最终回复”。
 export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRenderEntry[] {
   const entries: TimelineRenderEntry[] = [];
+  const statuses = processStatuses(items);
+  const durations = processDurations(items);
   const replacedFileToolCalls = new Set(items.flatMap((item) => item.kind === 'file' && item.toolCallId ? [item.toolCallId] : []));
   const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
@@ -116,20 +251,28 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     if (item.kind === 'message') {
       const thinking = cleanText(item.thinkingContent);
       const content = cleanText(item.content);
-      if (item.role === 'assistant' && item.showingThinking && item.runStatus === 'running') {
-        const previous = entries[entries.length - 1];
-        if (previous?.kind !== 'thinking' || previous.runId !== item.runId) {
-          entries.push({
-            kind: 'thinking',
-            id: `${item.id}-thinking`,
-            runId: item.runId,
-            itemIndex,
-          });
-        }
-      }
       const thinkingOnly = item.role === 'assistant'
         && item.showingThinking
         && (!content || content === thinking);
+      if (item.role === 'assistant' && item.runId && !item.responseCompleted) {
+        const status = statuses.get(item.runId) || item.runStatus || 'running';
+        if (item.showingThinking && status === 'running') {
+          const previous = entries[entries.length - 1];
+          const lastProcessEntry = previous?.kind === 'process'
+            ? previous.process.entries[previous.process.entries.length - 1]
+            : undefined;
+          if (previous?.kind !== 'process' || previous.process.runId !== item.runId || lastProcessEntry?.kind !== 'thinking') {
+            appendProcessEntry(entries, item.runId, status, durations.get(item.runId), { kind: 'thinking', id: `${item.id}-thinking` });
+          }
+        }
+        if (!thinkingOnly && content) {
+          appendProcessEntry(entries, item.runId, status, durations.get(item.runId), {
+            kind: 'commentary',
+            item: { ...item, content },
+          });
+        }
+        return;
+      }
       if (!thinkingOnly && (content || item.attachments?.length)) {
         entries.push({ kind: 'message', item: { ...item, content }, itemIndex });
       }
@@ -137,7 +280,8 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     }
     const kind = actionKind(item, replacedFileToolCalls, replacedMessageToolCalls);
     if (kind) {
-      appendAction(entries, item, kind);
+      const status = item.runId ? statuses.get(item.runId) || item.runStatus || 'running' : 'running';
+      appendProcessAction(entries, item, kind, status, item.runId ? durations.get(item.runId) : undefined);
     }
   });
   return entries;

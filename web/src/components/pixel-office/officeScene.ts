@@ -568,6 +568,9 @@ export function summarizeItem(item: TimelineItem) {
   if (item.kind === 'permission') {
     return item.status === 'waiting' ? '等待访问授权' : item.status === 'approved' ? '已获得访问授权' : '访问授权已拒绝';
   }
+  if (item.kind === 'run-boundary') {
+    return '';
+  }
   return item.text;
 }
 

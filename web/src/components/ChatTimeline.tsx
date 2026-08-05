@@ -4,6 +4,7 @@ import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/
 import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
 import { TimelineActionLine } from './TimelineActionLine';
+import { TimelineProcess } from './TimelineProcess';
 
 type Props = {
   items: TimelineItem[];
@@ -224,14 +225,22 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, scrollToBott
               </div>
             )}
             {renderEntries.map((entry) => {
-              if (entry.kind === 'thinking') {
-                return <div className="timeline-thinking" key={entry.id}>正在思考</div>;
-              }
               if (entry.kind === 'action') {
                 return (
                   <TimelineActionLine
                     action={entry.action}
                     key={entry.action.id}
+                    onBeforeLayoutChange={() => {
+                      preserveBottomOnResize.current = stickToBottom.current;
+                    }}
+                  />
+                );
+              }
+              if (entry.kind === 'process') {
+                return (
+                  <TimelineProcess
+                    key={entry.process.id}
+                    process={entry.process}
                     onBeforeLayoutChange={() => {
                       preserveBottomOnResize.current = stickToBottom.current;
                     }}

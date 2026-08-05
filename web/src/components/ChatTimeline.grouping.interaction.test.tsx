@@ -3,11 +3,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
 import { ChatTimeline, formatMessageTime } from './ChatTimeline';
-import { buildTimelineRenderEntries } from './chatTimelineGrouping';
+import { buildTimelineRenderEntries, type TimelineRenderEntry } from './chatTimelineGrouping';
 import { TimelineActionLine } from './TimelineActionLine';
+import { TimelineProcess } from './TimelineProcess';
+
+function timelineActions(entries: TimelineRenderEntry[]) {
+  return entries.flatMap((entry) => {
+    if (entry.kind === 'action') return [entry];
+    if (entry.kind !== 'process') return [];
+    return entry.process.entries.filter((processEntry) => processEntry.kind === 'action');
+  });
+}
 
 const items: TimelineItem[] = [
   { id: 'user', kind: 'message', role: 'user', content: '检查模块 2', createdAt: '2026-08-04T06:13:00.000Z' },
+  { id: 'run-started', kind: 'run-boundary', phase: 'started', createdAt: '2026-08-04T06:13:01.000Z', runId: 'run-1', runStatus: 'running' },
+  { id: 'commentary-1', kind: 'message', role: 'assistant', content: '我先检查仓库状态。', runId: 'run-1' },
   { id: 'thinking-1', kind: 'message', role: 'assistant', content: '先检查仓库状态。', thinkingContent: '先检查仓库状态。', showingThinking: true, runId: 'run-1' },
   { id: 'command', kind: 'tool', toolCallId: 'command', name: 'bash', status: 'completed', arguments: { command: 'git status --short' }, resultSummary: '工作区干净', runId: 'run-1' },
   { id: 'read', kind: 'tool', toolCallId: 'read', name: 'read', displayName: '读取文件', groupId: 'workspace_read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-1' },
@@ -19,18 +30,20 @@ const items: TimelineItem[] = [
   { id: 'delivery', kind: 'process-message', toolCallId: 'hidden-send-tool', direction: 'outbound', source: 'direct', title: '已发送员工消息', summary: '已确认清理', content: '已确认清理，谢谢。', targetName: '苏晚', runId: 'run-1' },
   { id: 'hidden-send-tool', kind: 'tool', toolCallId: 'hidden-send-tool', name: 'send_message', status: 'completed', arguments: { content: '已确认清理，谢谢。' }, runId: 'run-1' },
   { id: 'final', kind: 'message', role: 'assistant', content: '模块 2 已清理完成。', responseCompleted: true, runId: 'run-1' },
+  { id: 'run-completed', kind: 'run-boundary', phase: 'completed', createdAt: '2026-08-04T06:18:11.000Z', runId: 'run-1', runStatus: 'completed' },
   { id: 'empty', kind: 'message', role: 'assistant', content: '...', runId: 'run-1' },
 ];
 
 const entries = buildTimelineRenderEntries(items);
 const kinds = entries.map((entry) => entry.kind).join(',');
-if (kinds !== 'message,action,action,message,action,action,message') {
-  throw new Error(`扁平时间线顺序不正确：${kinds}`);
+if (kinds !== 'message,process,message,process,message') {
+  throw new Error(`处理过程时间线顺序不正确：${kinds}`);
 }
-if (!entries.some((entry) => entry.kind === 'action' && entry.action.items.some((item) => item.id === 'read'))) {
+const actions = timelineActions(entries);
+if (!actions.some((entry) => entry.action.items.some((item) => item.id === 'read'))) {
   throw new Error('读取工具必须显示为语义动作');
 }
-if (entries.some((entry) => entry.kind === 'action' && entry.action.items.some((item) => item.id === 'edit-tool' || item.id === 'hidden-send-tool'))) {
+if (actions.some((entry) => entry.action.items.some((item) => item.id === 'edit-tool' || item.id === 'hidden-send-tool'))) {
   throw new Error('已有文件变更或投递事件时不得重复显示原始工具调用');
 }
 if (entries.some((entry) => entry.kind === 'message' && entry.item.id === 'empty')) {
@@ -39,9 +52,14 @@ if (entries.some((entry) => entry.kind === 'message' && entry.item.id === 'empty
 
 const duplicateThinkingEntries = buildTimelineRenderEntries([
   { id: 'thinking-live', kind: 'message', role: 'assistant', content: '只保留一次。', thinkingContent: '只保留一次。', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
-  { id: 'thinking-persisted', kind: 'message', role: 'assistant', content: '最终回复', thinkingContent: '只保留一次。', runId: 'run-duplicate-thinking' },
+  { id: 'thinking-live-again', kind: 'message', role: 'assistant', content: '只保留一次。', thinkingContent: '只保留一次。', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
 ]);
-if (duplicateThinkingEntries.filter((entry) => entry.kind === 'thinking').length !== 1) {
+const thinkingCount = duplicateThinkingEntries.reduce((count, entry) => (
+  entry.kind === 'process'
+    ? count + entry.process.entries.filter((processEntry) => processEntry.kind === 'thinking').length
+    : count
+), 0);
+if (thinkingCount !== 1) {
   throw new Error('运行中只能展示一条通用思考状态');
 }
 const duplicateThinkingMarkup = renderToStaticMarkup(<ChatTimeline items={[
@@ -51,8 +69,8 @@ if (!duplicateThinkingMarkup.includes('正在思考') || duplicateThinkingMarkup
   throw new Error('聊天时间线只能显示通用思考状态，不得泄露 reasoningContent');
 }
 
-const fileAction = entries.find((entry) => entry.kind === 'action' && entry.action.kind === 'file');
-if (!fileAction || fileAction.kind !== 'action' || fileAction.action.items.length !== 2) {
+const fileAction = actions.find((entry) => entry.action.kind === 'file');
+if (!fileAction || fileAction.action.items.length !== 2) {
   throw new Error('连续文件修改必须合并为一个动作');
 }
 
@@ -65,8 +83,23 @@ const timelineMarkup = renderToStaticMarkup(<ChatTimeline items={items} />);
 if (!timelineMarkup.includes('message system external-input') || !timelineMarkup.includes('由苏晚从开发团队群聊发来')) {
   throw new Error('外部消息必须显示为带来源标记的右侧气泡');
 }
-if (timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('已完成 3 项操作') || timelineMarkup.includes('process-message-card')) {
-  throw new Error('完成后的时间线不得显示 reasoningContent、整块执行卡或过程消息卡');
+if (timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('process-message-card')) {
+  throw new Error('完成后的时间线不得显示 reasoningContent 或旧过程消息卡');
+}
+if (!timelineMarkup.includes('timeline-process completed') || !timelineMarkup.includes('我先检查仓库状态。')) {
+  throw new Error('完成后必须折叠处理过程，并在详情中保留中间 Content');
+}
+const visibleAssistantMessages = entries.filter((entry) => entry.kind === 'message' && entry.item.role === 'assistant');
+if (visibleAssistantMessages.length !== 1 || visibleAssistantMessages[0].kind !== 'message' || visibleAssistantMessages[0].item.id !== 'final') {
+  throw new Error('只有最终 Content 可以渲染成 Agent 回复气泡');
+}
+const completedProcess = entries.find((entry) => entry.kind === 'process' && entry.process.status === 'completed');
+if (!completedProcess || completedProcess.kind !== 'process') {
+  throw new Error('最终回复出现后必须生成已完成的处理过程');
+}
+const completedProcessMarkup = renderToStaticMarkup(<TimelineProcess process={completedProcess.process} />);
+if (completedProcessMarkup.includes('open=""') || !completedProcessMarkup.includes('已处理 5m 10s')) {
+  throw new Error('完成后的处理过程必须显示真实耗时、默认收起并支持查看详情');
 }
 if (!timelineMarkup.includes('给苏晚发送了消息') || timelineMarkup.includes('send_message')) {
   throw new Error('对外通讯只能显示一条语义动作');
@@ -96,19 +129,17 @@ const webSearchEntries = buildTimelineRenderEntries([
     runId: 'run-web-search',
   },
 ]);
-if (webSearchEntries.length !== 2 || webSearchEntries.some((entry) => entry.kind !== 'action' || entry.action.kind !== 'tool')) {
+const webSearchActions = timelineActions(webSearchEntries);
+if (webSearchActions.length !== 2 || webSearchActions.some((entry) => entry.action.kind !== 'tool')) {
   throw new Error('web_search 和 web_fetch 必须分别显示为语义动作');
 }
-const webSearchEntry = webSearchEntries[0];
-if (webSearchEntry.kind !== 'action') {
-  throw new Error('web_search 必须生成工具动作');
-}
+const webSearchEntry = webSearchActions[0];
 const webSearchMarkup = renderToStaticMarkup(<TimelineActionLine action={webSearchEntry.action} />);
 if (!webSearchMarkup.includes('搜索了网页') || !webSearchMarkup.includes('上海天气') || !webSearchMarkup.includes('上海今天小雨转多云')) {
   throw new Error('网页搜索动作必须显示查询词，并可展开查看结果摘要');
 }
-const webFetchEntry = webSearchEntries[1];
-if (webFetchEntry.kind !== 'action' || !renderToStaticMarkup(<TimelineActionLine action={webFetchEntry.action} />).includes('读取了网页：example.com/weather')) {
+const webFetchEntry = webSearchActions[1];
+if (!webFetchEntry || !renderToStaticMarkup(<TimelineActionLine action={webFetchEntry.action} />).includes('读取了网页：example.com/weather')) {
   throw new Error('网页读取动作必须显示可读站点目标');
 }
 
@@ -120,7 +151,7 @@ const readEntries = buildTimelineRenderEntries([
   { id: 'separator', kind: 'message', role: 'system', content: '外部输入', externalInput: true, runId: 'run-read' },
   { id: 'grep-2', kind: 'tool', toolCallId: 'grep-2', name: 'grep', displayName: '搜索内容', status: 'completed', arguments: { pattern: 'ConversationItem' }, runId: 'run-read' },
 ]);
-const readActions = readEntries.filter((entry) => entry.kind === 'action');
+const readActions = timelineActions(readEntries);
 if (readActions.length !== 4 || readActions[0].action.items.length !== 2) {
   throw new Error('读取类工具必须按名称连续合并，并由类别切换或消息截断');
 }
@@ -133,10 +164,11 @@ const catalogEntries = buildTimelineRenderEntries([
   { id: 'employees', kind: 'tool', toolCallId: 'employees', name: 'list_employees', displayName: '查看员工', groupId: 'team', status: 'completed', arguments: {}, runId: 'run-catalog' },
   { id: 'unknown', kind: 'tool', toolCallId: 'unknown', name: 'mcp_custom_lookup', displayName: 'mcp_custom_lookup', groupId: 'other', status: 'completed', arguments: { query: '资料' }, runId: 'run-catalog' },
 ]);
-if (catalogEntries.length !== 2 || catalogEntries.some((entry) => entry.kind !== 'action')) {
+const catalogActions = timelineActions(catalogEntries);
+if (catalogActions.length !== 2) {
   throw new Error('目录工具和未知工具都必须显示，且不同工具不得错误合并');
 }
-const catalogMarkup = catalogEntries.map((entry) => entry.kind === 'action' ? renderToStaticMarkup(<TimelineActionLine action={entry.action} />) : '').join('');
+const catalogMarkup = catalogActions.map((entry) => renderToStaticMarkup(<TimelineActionLine action={entry.action} />)).join('');
 if (!catalogMarkup.includes('已查看员工') || !catalogMarkup.includes('已运行 mcp_custom_lookup')) {
   throw new Error('工具动作必须使用目录显示名，未知工具必须使用可见名称兜底');
 }
@@ -144,29 +176,30 @@ if (!catalogMarkup.includes('已查看员工') || !catalogMarkup.includes('已�
 const writeWithoutFileEvent = buildTimelineRenderEntries([
   { id: 'write', kind: 'tool', toolCallId: 'write', name: 'write', displayName: '写入文件', status: 'completed', arguments: { path: 'notes.md' }, runId: 'run-write' },
 ]);
-if (writeWithoutFileEvent.length !== 1 || writeWithoutFileEvent[0].kind !== 'action') {
+if (timelineActions(writeWithoutFileEvent).length !== 1) {
   throw new Error('缺少 file.changed 替代事件时，写入工具本身不得消失');
 }
 
 const sendWithoutDeliveryEvent = buildTimelineRenderEntries([
   { id: 'send', kind: 'tool', toolCallId: 'send', name: 'send_message', displayName: '发送消息', status: 'completed', arguments: { content: '在线群聊回复' }, runId: 'run-send' },
 ]);
-if (sendWithoutDeliveryEvent.length !== 1 || sendWithoutDeliveryEvent[0].kind !== 'action') {
+if (timelineActions(sendWithoutDeliveryEvent).length !== 1) {
   throw new Error('缺少 agent.message_delivered 替代事件时，发送工具本身不得消失');
 }
 
 const permissionEntries = buildTimelineRenderEntries([
   { id: 'permission', kind: 'permission', permissionId: 'perm-1', toolCallId: 'call-1', toolName: 'bash', status: 'approved', runId: 'run-permission' },
 ]);
-const permission = permissionEntries[0];
-if (!permission || permission.kind !== 'action' || !renderToStaticMarkup(<TimelineActionLine action={permission.action} />).includes('已获得访问授权')) {
+const permission = timelineActions(permissionEntries)[0];
+if (!permission || !renderToStaticMarkup(<TimelineActionLine action={permission.action} />).includes('已获得访问授权')) {
   throw new Error('权限状态必须在原位显示清晰结果');
 }
 
-const error = buildTimelineRenderEntries([
+const errorEntries = buildTimelineRenderEntries([
   { id: 'failed', kind: 'status', text: '模型服务暂时没有响应，请稍后再试。', tone: 'error', runId: 'run-failed' },
-])[0];
-if (!error || error.kind !== 'action') {
+]);
+const error = timelineActions(errorEntries)[0];
+if (!error) {
   throw new Error('失败状态必须保留在时间线');
 }
 const errorMarkup = renderToStaticMarkup(<TimelineActionLine action={error.action} />);
@@ -174,10 +207,11 @@ if (!errorMarkup.includes('open=""') || !errorMarkup.includes('模型服务暂�
   throw new Error('失败动作必须默认展开并使用可读文案');
 }
 
-const failedTool = buildTimelineRenderEntries([
+const failedToolEntries = buildTimelineRenderEntries([
   { id: 'failed-read', kind: 'tool', toolCallId: 'failed-read', name: 'read', displayName: '读取文件', groupId: 'workspace_read', status: 'failed', arguments: { path: 'missing.md' }, resultSummary: '文件不存在', runId: 'run-failed-tool' },
-])[0];
-if (!failedTool || failedTool.kind !== 'action') {
+]);
+const failedTool = timelineActions(failedToolEntries)[0];
+if (!failedTool) {
   throw new Error('失败工具必须保留语义动作');
 }
 const failedToolMarkup = renderToStaticMarkup(<TimelineActionLine action={failedTool.action} />);

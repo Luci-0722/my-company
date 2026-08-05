@@ -682,6 +682,7 @@ export type TimelineItem =
   | { id: string; kind: 'file'; toolCallId?: string; path: string; summary: string; changeType?: string; diff?: string; agentId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'notice'; channel: string; sourceMessageId?: string; senderAgentId?: string; senderName?: string; title: string; summary?: string; status?: string; sequence: number; createdAt?: string; agentId?: string; turnId?: string; runId?: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'process-message'; toolCallId?: string; direction: 'injected' | 'outbound'; source: string; title: string; summary: string; content?: string; channel?: string; senderName?: string; targetName?: string; status?: string; createdAt?: string; metadata?: Record<string, unknown>; agentId?: string; runId: string; runStatus?: TimelineRunStatus }
+  | { id: string; kind: 'run-boundary'; phase: 'started' | 'completed' | 'failed' | 'cancelled'; createdAt: string; agentId?: string; runId: string; runStatus?: TimelineRunStatus }
   | { id: string; kind: 'status'; text: string; tone?: 'error' | 'muted' | 'delivery'; agentId?: string; runId?: string; runStatus?: TimelineRunStatus };
 
 export type RuntimeContextInjectedPayload = {

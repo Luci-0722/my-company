@@ -195,6 +195,9 @@ function ActionDetails({ action }: { action: TimelineActionGroup }) {
         if (item.kind === 'context-compression') {
           return <div className="timeline-action-detail-item" key={item.id}>{item.summary || '上下文压缩失败'}</div>;
         }
+        if (item.kind === 'run-boundary') {
+          return null;
+        }
         return <div className="timeline-action-detail-item" key={item.id}>{item.text}</div>;
       })}
     </div>
