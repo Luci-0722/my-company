@@ -13,7 +13,7 @@ import (
 
 func TestBuiltinsIncludePythonToolNames(t *testing.T) {
 	registry := NewStaticRegistry(Builtins()...)
-	for _, name := range []string{"recruit_employee", "list_positions", "list_employees", "send_message", "read", "write", "edit", "glob", "grep", "bash"} {
+	for _, name := range []string{"recruit_employee", "list_positions", "list_employees", "read_employee", "send_message", "read", "write", "edit", "glob", "grep", "bash"} {
 		if _, ok := registry.Get(name); !ok {
 			t.Fatalf("expected builtin tool %q", name)
 		}

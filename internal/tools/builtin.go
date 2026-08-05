@@ -21,6 +21,7 @@ func Builtins() []Tool {
 		SendMessageTool{},
 		ListPositionsTool{},
 		ListEmployeesTool{},
+		ReadEmployeeTool{},
 		ReadTool{},
 		WriteTool{},
 		EditTool{},

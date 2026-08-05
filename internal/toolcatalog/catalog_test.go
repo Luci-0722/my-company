@@ -90,6 +90,15 @@ func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	}
 }
 
+func TestTeamGroupExpandsEmployeeStatusTool(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"team"}})
+	for _, want := range []string{"list_employees", "read_employee", "send_message"} {
+		if !contains(tools, want) {
+			t.Fatalf("team tools = %#v, want %q", tools, want)
+		}
+	}
+}
+
 func TestLocalPerceptionToolsAreOptional(t *testing.T) {
 	tools := ExpandTools(Toolbox{})
 	for _, unexpected := range []string{"capture_screen", "capture_camera"} {
