@@ -71,6 +71,35 @@ if (timelineMarkup.includes('>...</') || timelineMarkup.includes('>…</')) {
   throw new Error('不得渲染省略号空气泡');
 }
 
+const webSearchEntries = buildTimelineRenderEntries([
+  {
+    id: 'web-search',
+    kind: 'tool',
+    toolCallId: 'web-search',
+    name: 'web_search',
+    status: 'completed',
+    arguments: { query: '上海天气' },
+    resultSummary: '上海今天小雨转多云。',
+    runId: 'run-web-search',
+  },
+  {
+    id: 'web-fetch',
+    kind: 'tool',
+    toolCallId: 'web-fetch',
+    name: 'web_fetch',
+    status: 'completed',
+    arguments: { url: 'https://example.com/weather' },
+    runId: 'run-web-search',
+  },
+]);
+if (webSearchEntries.length !== 1 || webSearchEntries[0]?.kind !== 'action' || webSearchEntries[0].action.kind !== 'tool') {
+  throw new Error('web_search 必须显示为独立工具动作，web_fetch 继续保持静默');
+}
+const webSearchMarkup = renderToStaticMarkup(<TimelineActionLine action={webSearchEntries[0].action} />);
+if (!webSearchMarkup.includes('搜索了网页') || !webSearchMarkup.includes('上海天气') || !webSearchMarkup.includes('上海今天小雨转多云')) {
+  throw new Error('网页搜索动作必须显示查询词，并可展开查看结果摘要');
+}
+
 const permissionEntries = buildTimelineRenderEntries([
   { id: 'permission', kind: 'permission', permissionId: 'perm-1', toolCallId: 'call-1', toolName: 'bash', status: 'approved', runId: 'run-permission' },
 ]);

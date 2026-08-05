@@ -60,6 +60,10 @@ function actionTitle(action: TimelineActionGroup) {
   const tools = action.items.filter((item): item is ToolItem => item.kind === 'tool');
   const first = tools[0];
   const primary = first ? primaryToolValue(first) || first.name : '';
+  if (first?.name === 'web_search') {
+    const state = tools.some((item) => item.status === 'running') ? '正在搜索网页' : '搜索了网页';
+    return `${state}${primary ? `：${primary}` : ''}`;
+  }
   const suffix = tools.length > 1 ? ` 等 ${tools.length} 个${action.kind === 'command' ? '命令' : '工具'}` : '';
   return `${toolState(tools)} ${primary}${suffix}`.trim();
 }

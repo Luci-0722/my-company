@@ -34,7 +34,6 @@ const HIDDEN_SUCCESS_TOOLS = new Set([
   'read_message',
   'search',
   'web_fetch',
-  'web_search',
 ]);
 
 const FILE_TOOLS = new Set(['edit', 'patch', 'write', 'write_file']);
