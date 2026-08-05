@@ -94,16 +94,20 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 func socialProxyPath(method, localPath string) (string, bool) {
 	exact := map[string]map[string]string{
 		http.MethodGet: {
-			"/companies":         "/v1/companies",
-			"/profile":           "/v1/me/profile",
-			"/friend-candidates": "/v1/friend-candidates",
-			"/friend-requests":   "/v1/friend-requests",
-			"/friends":           "/v1/friends",
-			"/groups":            "/v1/social-groups",
-			"/group-invitations": "/v1/social-group-invitations",
+			"/companies":          "/v1/companies",
+			"/profile":            "/v1/me/profile",
+			"/secretary-presence": "/v1/me/secretary-presence",
+			"/friend-candidates":  "/v1/friend-candidates",
+			"/friend-requests":    "/v1/friend-requests",
+			"/friends":            "/v1/friends",
+			"/groups":             "/v1/social-groups",
+			"/group-invitations":  "/v1/social-group-invitations",
 		},
 		http.MethodPatch: {
 			"/profile": "/v1/me/profile",
+		},
+		http.MethodPut: {
+			"/secretary-presence": "/v1/me/secretary-presence",
 		},
 		http.MethodPost: {
 			"/friend-requests": "/v1/friend-requests",

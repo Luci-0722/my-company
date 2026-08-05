@@ -1,5 +1,15 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction } from './FriendsPanel.helpers';
+import { insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus } from './FriendsPanel.helpers';
+
+if (socialSecretaryPresenceStatus(true) !== '在线' || socialSecretaryPresenceAction(true, false) !== '离线') {
+  throw new Error('秘书在线时必须显示在线状态，并提供离线操作');
+}
+if (socialSecretaryPresenceStatus(false) !== '离线' || socialSecretaryPresenceAction(false, false) !== '上线') {
+  throw new Error('秘书离线时必须显示离线状态，并提供上线操作');
+}
+if (socialSecretaryPresenceAction(true, true) !== '处理中…') {
+  throw new Error('秘书状态保存期间必须禁用重复操作并显示处理中');
+}
 
 const messageList = { scrollHeight: 1680, scrollTop: 0 };
 scrollFriendMessagesToBottom(messageList);

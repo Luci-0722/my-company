@@ -60,6 +60,11 @@ export type SocialGroupInvitation = {
   invitee_user_id?: string; inviter: SocialProfile; status: string; created_at: string;
 };
 
+export type SocialSecretaryPresence = {
+  enabled: boolean;
+  online: boolean;
+};
+
 type Envelope<T> = { data: T };
 
 export function normalizeSocialGroup(group: SocialGroupWire): SocialGroup {
@@ -113,6 +118,18 @@ export function logoutSocial() {
 export async function loadSocialProfile() {
   const payload = await socialRequest<Envelope<{ profile: SocialProfile }>>('/profile');
   return payload.data.profile;
+}
+
+export async function loadSocialSecretaryPresence() {
+  const payload = await socialRequest<Envelope<{ presence: SocialSecretaryPresence }>>('/secretary-presence');
+  return payload.data.presence;
+}
+
+export async function updateSocialSecretaryPresence(enabled: boolean) {
+  const payload = await socialRequest<Envelope<{ presence: SocialSecretaryPresence }>>('/secretary-presence', {
+    method: 'PUT', body: JSON.stringify({ enabled }),
+  });
+  return payload.data.presence;
 }
 
 export async function findFriendCandidate(nickname: string) {

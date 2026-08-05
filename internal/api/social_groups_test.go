@@ -64,3 +64,17 @@ func TestRenderSocialGroupAgentMessageIncludesContentAndReplyTarget(t *testing.T
 		t.Fatalf("消息仍包含读取工具或缺少追踪 ID：%#v", payload)
 	}
 }
+
+func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
+	group := localSocialGroup{Secretaries: []localSocialSecretary{
+		{OwnerUserID: "user-1", SecretaryID: "secretary-1", DisplayName: "luci的秘书", Online: false},
+		{OwnerUserID: "user-2", SecretaryID: "secretary-2", DisplayName: "好友的秘书", Online: true},
+	}}
+	secretary, found := ownSocialGroupSecretary(group, "user-1", "secretary-1")
+	if !found || secretary.Online || secretary.DisplayName != "luci的秘书" {
+		t.Fatalf("自己的离线秘书识别错误：found=%v secretary=%+v", found, secretary)
+	}
+	if _, found := ownSocialGroupSecretary(group, "user-1", "secretary-2"); found {
+		t.Fatal("不能把其他账号的秘书识别成自己的秘书")
+	}
+}

@@ -3332,6 +3332,8 @@ function App() {
     <FriendsPanel
       chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
       secretaryAppearance={normalizeAssistantAppearance(companySettings?.assistant?.appearance)}
+      secretaryName={assistantName}
+      secretaryAvailable={Boolean(assistantGenerated && assistantConversation)}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       unreadByFriend={friendUnreadState.counts}
       onAccountChange={handleFriendAccountChange}

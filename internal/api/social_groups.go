@@ -178,11 +178,11 @@ func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, s
 		return "", errors.New("读取群聊资料失败")
 	}
 	secretaryName := "我的秘书"
-	for _, secretary := range group.Secretaries {
-		if secretary.OwnerUserID == accountUserID && secretary.SecretaryID == secretaryID {
-			secretaryName = secretary.DisplayName
-			break
+	if groupSecretary, found := ownSocialGroupSecretary(group, accountUserID, secretaryID); found {
+		if !groupSecretary.Online {
+			return "", errors.New("请先让秘书上线")
 		}
+		secretaryName = groupSecretary.DisplayName
 	}
 	messageID := uuid.NewString()
 	now := time.Now().UTC()
@@ -246,6 +246,15 @@ func socialGroupMemberName(group localSocialGroup, userID string) string {
 	return "我"
 }
 
+func ownSocialGroupSecretary(group localSocialGroup, accountUserID, secretaryID string) (localSocialSecretary, bool) {
+	for _, secretary := range group.Secretaries {
+		if secretary.OwnerUserID == accountUserID && secretary.SecretaryID == secretaryID {
+			return secretary, true
+		}
+	}
+	return localSocialSecretary{}, false
+}
+
 func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation domain.Conversation, secretary domain.ConversationAgent, group localSocialGroup) error {
 	lines := make([]string, 0, len(group.Members)+len(group.Secretaries))
 	for _, member := range group.Members {
@@ -278,14 +287,8 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		return nil
 	}
 	accountUserID, _ := status.User["id"].(string)
-	inGroup := false
-	for _, item := range group.Secretaries {
-		if item.OwnerUserID == accountUserID && item.SecretaryID == secretary.ID {
-			inGroup = true
-			break
-		}
-	}
-	if !inGroup || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
+	groupSecretary, inGroup := ownSocialGroupSecretary(group, accountUserID, secretary.ID)
+	if !inGroup || !groupSecretary.Online || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
 		return nil
 	}
 	message.TargetAgentID = secretary.ID

@@ -16,6 +16,15 @@ export type SocialGroupMentionMatch = {
   query: string;
 };
 
+export function socialSecretaryPresenceStatus(enabled: boolean) {
+  return enabled ? '在线' : '离线';
+}
+
+export function socialSecretaryPresenceAction(enabled: boolean, saving: boolean) {
+  if (saving) return '处理中…';
+  return enabled ? '离线' : '上线';
+}
+
 export function socialFriendCandidatePresentation(relationship: SocialFriendCandidate['relationship']) {
   switch (relationship) {
     case 'none':

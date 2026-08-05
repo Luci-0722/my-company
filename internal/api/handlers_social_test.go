@@ -61,3 +61,12 @@ func TestSocialProxyPathAllowsGroupEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestSocialProxyPathAllowsSecretaryPresence(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		remote, ok := socialProxyPath(method, "/secretary-presence")
+		if !ok || remote != "/v1/me/secretary-presence" {
+			t.Fatalf("%s /secretary-presence -> %q, %v", method, remote, ok)
+		}
+	}
+}

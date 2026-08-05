@@ -369,6 +369,20 @@
   background: #f4eee3;
 }
 
+.friend-self-stack {
+  border-top: 2px solid #cfc3b1;
+  background: #f4eee3;
+}
+
+.friend-self-stack .friend-self {
+  border-top: 0;
+}
+
+.friend-self-stack .friend-self + .friend-self {
+  min-height: 70px;
+  border-top: 1px solid #ddd2c1;
+}
+
 .friend-self .friend-avatar {
   width: 46px;
   height: 46px;
@@ -477,6 +491,29 @@
 
 .friend-logout {
   color: #7d4038 !important;
+}
+
+.friend-workbench button.secretary-presence-action {
+  min-width: 62px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-width: 1px;
+  background: #fffdf8;
+  font-size: 12px;
+}
+
+.friend-workbench button.secretary-presence-action.offline-action {
+  border-color: #b9988f;
+  color: #7d4038;
+}
+
+.friend-workbench button.secretary-presence-action.online-action {
+  border-color: #78958a;
+  color: #2f7565;
+}
+
+.friend-workbench button.secretary-presence-action:hover:not(:disabled) {
+  background: #e8e0d4;
 }
 
 .friend-main {
