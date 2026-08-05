@@ -452,7 +452,7 @@ func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Conte
 		"resource": map[string]any{
 			"id": attachment.ID, "type": "local_file", "path": attachment.LocalPath,
 		},
-		"system_message": "董事长已手动下载一份在线群文件，该文件现在已有本机 Resource 来源。",
+		"system_message": fmt.Sprintf("董事长已手动下载一份在线群文件，文件已保存到本机路径 %q。", attachment.LocalPath),
 	})
 	now := time.Now().UTC()
 	_ = s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
