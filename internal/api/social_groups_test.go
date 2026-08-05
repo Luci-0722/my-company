@@ -131,6 +131,20 @@ func TestSocialGroupSecretaryContentIncludesCachedImage(t *testing.T) {
 	}
 }
 
+func TestDownloadedSocialAttachmentNoticeIncludesResourcePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "downloaded", "report.pdf")
+	notice := renderDownloadedSocialAttachmentNotice(domain.SocialAttachment{
+		ID: "attachment-1", MessageID: "message-1", TargetID: "group-1",
+		Kind: "file", Name: "report.pdf", SizeBytes: 2048, LocalPath: path,
+	})
+	if !strings.HasPrefix(notice, "<system message> ") || !strings.Contains(notice, path) {
+		t.Fatalf("下载通知必须直接告诉秘书保存位置：%s", notice)
+	}
+	if !strings.Contains(notice, `"resource":{"id":"attachment-1","path":`) || !strings.Contains(notice, `"type":"local_file"`) {
+		t.Fatalf("下载通知必须携带结构化 Resource：%s", notice)
+	}
+}
+
 func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 	group := localSocialGroup{Secretaries: []localSocialSecretary{
 		{OwnerUserID: "user-1", SecretaryID: "secretary-1", DisplayName: "luci的秘书", Online: false},

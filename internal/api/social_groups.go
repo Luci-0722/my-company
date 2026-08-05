@@ -330,6 +330,9 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 	if err != nil {
 		return nil
 	}
+	if message.SenderKind == "secretary" && message.SenderID == secretary.ID {
+		return nil
+	}
 	status, err := s.cloudNodeManager.AccountStatus()
 	if err != nil {
 		return nil
@@ -445,6 +448,17 @@ func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Conte
 	if _, inGroup := ownSocialGroupSecretary(group, accountUserID, secretary.ID); !inGroup {
 		return
 	}
+	now := time.Now().UTC()
+	_ = s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
+		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
+		Content: renderDownloadedSocialAttachmentNotice(attachment), Source: domain.AgentInboxSourceSocialGroupMessage,
+		Mode: domain.AgentInboxModeInjectOnly, AvailableAt: now, CreatedAt: now,
+		Metadata: map[string]any{"group_id": attachment.TargetID, "message_id": attachment.MessageID, "attachment_id": attachment.ID},
+	})
+}
+
+func renderDownloadedSocialAttachmentNotice(attachment domain.SocialAttachment) string {
 	payload, _ := json.Marshal(map[string]any{
 		"type": "social_group_attachment_downloaded", "group_id": attachment.TargetID,
 		"message_id": attachment.MessageID, "name": attachment.Name,
@@ -454,12 +468,5 @@ func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Conte
 		},
 		"system_message": fmt.Sprintf("董事长已手动下载一份在线群文件，文件已保存到本机路径 %q。", attachment.LocalPath),
 	})
-	now := time.Now().UTC()
-	_ = s.store.EnqueueAgentInboxMessage(ctx, domain.AgentInboxMessage{
-		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
-		Content: "<system message> " + string(payload), Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeInjectOnly, AvailableAt: now, CreatedAt: now,
-		Metadata: map[string]any{"group_id": attachment.TargetID, "message_id": attachment.MessageID, "attachment_id": attachment.ID},
-	})
+	return "<system message> " + string(payload)
 }
