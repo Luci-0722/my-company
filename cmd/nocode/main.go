@@ -23,6 +23,7 @@ import (
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/reminder"
 	"nocode_go/internal/runtime"
+	"nocode_go/internal/socialattachment"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 	"nocode_go/web"
@@ -83,6 +84,12 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	attachmentCache, err := socialattachment.NewCache(filepath.Join(cfg.StatePath, "social-attachments"))
+	if err != nil {
+		logger.Error("初始化在线附件缓存失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
+	server.SetSocialAttachmentCache(attachmentCache)
 	cloudNodeManager := cloudnode.NewManager(cfg.CloudNodePath, cfg.CloudServerURL)
 	server.SetCloudNodeManager(cloudNodeManager)
 	cloudNodeConnector := cloudnode.NewConnector(cloudNodeManager, server.HandleCloudNodeRequest, logger)

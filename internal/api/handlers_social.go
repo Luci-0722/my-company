@@ -58,6 +58,14 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := splitSocialPath(localPath)
+	if r.Method == http.MethodPost && len(parts) == 1 && parts[0] == "attachments" {
+		s.handleLocalSocialAttachmentUpload(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "attachments" && parts[2] == "content" {
+		s.handleLocalSocialAttachmentContent(w, r, parts[1])
+		return
+	}
 	if len(parts) == 3 && parts[0] == "friends" && parts[2] == "messages" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
 		s.handleLocalFriendMessages(w, r, parts[1])
 		return

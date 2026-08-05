@@ -16,29 +16,32 @@ import (
 	"nocode_go/internal/notices"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
+	"nocode_go/internal/socialattachment"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
 
 // Server 承载 NoCode Go 后端的 HTTP API。
 type Server struct {
-	store             store.Store
-	events            *events.MemoryBus
-	permissions       *permissions.InteractiveService
-	runtime           *runtime.Runtime
-	inbox             runtime.AgentInbox
-	gateway           *gateway.Service
-	notices           notices.Service
-	speechTranscriber speechTranscriber
-	speechSynthesizer speechSynthesizer
-	audioDevices      audioDeviceCatalog
-	staticFiles       fs.FS
-	weixinPoller      *channels.Poller
-	cloudNodeManager  *cloudnode.Manager
-	friendEvents      *localFriendEventBroker
-	friendLoopOnce    sync.Once
-	mu                sync.Mutex
-	runCancels        map[domain.ID]context.CancelFunc
+	store                 store.Store
+	events                *events.MemoryBus
+	permissions           *permissions.InteractiveService
+	runtime               *runtime.Runtime
+	inbox                 runtime.AgentInbox
+	gateway               *gateway.Service
+	notices               notices.Service
+	speechTranscriber     speechTranscriber
+	speechSynthesizer     speechSynthesizer
+	audioDevices          audioDeviceCatalog
+	staticFiles           fs.FS
+	weixinPoller          *channels.Poller
+	cloudNodeManager      *cloudnode.Manager
+	friendEvents          *localFriendEventBroker
+	friendLoopOnce        sync.Once
+	socialAttachmentCache *socialattachment.Cache
+	attachmentDownloads   map[string]struct{}
+	mu                    sync.Mutex
+	runCancels            map[domain.ID]context.CancelFunc
 
 	launchDesktopPet func(context.Context, string) error
 }
@@ -52,15 +55,16 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	noticeService := notices.Service{Store: store}
 	messageGateway := &gateway.Service{Store: store, Events: events, Inbox: inbox, Runtime: rt, Notices: noticeService}
 	server := &Server{
-		store:        store,
-		events:       events,
-		permissions:  permissions,
-		runtime:      rt,
-		inbox:        inbox,
-		gateway:      messageGateway,
-		notices:      noticeService,
-		runCancels:   make(map[domain.ID]context.CancelFunc),
-		friendEvents: newLocalFriendEventBroker(),
+		store:               store,
+		events:              events,
+		permissions:         permissions,
+		runtime:             rt,
+		inbox:               inbox,
+		gateway:             messageGateway,
+		notices:             noticeService,
+		runCancels:          make(map[domain.ID]context.CancelFunc),
+		friendEvents:        newLocalFriendEventBroker(),
+		attachmentDownloads: make(map[string]struct{}),
 	}
 	server.launchDesktopPet = func(ctx context.Context, serverURL string) error {
 		return desktoppet.Launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})
@@ -94,7 +98,13 @@ func (s *Server) SetCloudNodeManager(manager *cloudnode.Manager) {
 	s.cloudNodeManager = manager
 	if manager != nil {
 		s.startFriendEventLoop()
+		s.resumeSocialAttachmentDownloads()
 	}
+}
+
+// SetSocialAttachmentCache 注入在线聊天附件的应用私有缓存。
+func (s *Server) SetSocialAttachmentCache(cache *socialattachment.Cache) {
+	s.socialAttachmentCache = cache
 }
 
 // SetWeixinPoller 注入微信消息轮询服务。

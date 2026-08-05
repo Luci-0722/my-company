@@ -102,8 +102,9 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 	var request struct {
-		ID      string `json:"id"`
-		Content string `json:"content"`
+		ID            string   `json:"id"`
+		Content       string   `json:"content"`
+		AttachmentIDs []string `json:"attachment_ids"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, localSocialBodyLimit)).Decode(&request) != nil {
 		writeError(w, http.StatusBadRequest, errors.New("群消息格式无效"))
@@ -111,8 +112,9 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 	}
 	request.ID = strings.TrimSpace(request.ID)
 	request.Content = strings.TrimSpace(request.Content)
-	if _, err := uuid.Parse(request.ID); err != nil || utf8.RuneCountInString(request.Content) < 1 || utf8.RuneCountInString(request.Content) > 4000 {
-		writeError(w, http.StatusBadRequest, errors.New("消息内容需为 1 到 4000 个字符"))
+	contentLength := utf8.RuneCountInString(request.Content)
+	if _, err := uuid.Parse(request.ID); err != nil || contentLength > 4000 || (contentLength < 1 && len(request.AttachmentIDs) == 0) {
+		writeError(w, http.StatusBadRequest, errors.New("消息需包含文字或附件，文字不能超过 4000 个字符"))
 		return
 	}
 	group, err := s.loadRemoteSocialGroup(r.Context(), groupID)
@@ -121,18 +123,23 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 	senderName := socialGroupMemberName(group, accountUserID)
+	attachments, err := s.bindLocalSocialAttachments(r.Context(), accountUserID, "group", groupID, request.ID, request.AttachmentIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	now := time.Now().UTC()
 	message := domain.SocialGroupMessage{
 		ID: request.ID, AccountUserID: accountUserID, GroupID: groupID,
 		SenderKind: "human", SenderID: accountUserID, SenderOwnerUserID: accountUserID, SenderName: senderName,
-		Direction: domain.FriendMessageOutgoing, Content: request.Content,
+		Direction: domain.FriendMessageOutgoing, Content: request.Content, Attachments: attachments,
 		Status: domain.FriendMessageSending, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := messageStore.UpsertSocialGroupMessage(r.Context(), message); err != nil {
 		writeError(w, http.StatusInternalServerError, errors.New("保存群消息失败"))
 		return
 	}
-	body, _ := json.Marshal(map[string]string{"id": request.ID, "content": request.Content, "sender_type": "human"})
+	body, _ := json.Marshal(map[string]any{"id": request.ID, "content": request.Content, "sender_type": "human", "attachment_ids": request.AttachmentIDs})
 	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
 	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
 		_ = messageStore.UpdateSocialGroupMessageStatus(context.Background(), message.ID, domain.FriendMessageFailed)

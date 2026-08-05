@@ -85,9 +85,10 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			return errors.New("本机消息存储不可用")
 		}
 		var incoming struct {
-			ID      string `json:"id"`
-			Content string `json:"content"`
-			Sender  struct {
+			ID          string                    `json:"id"`
+			Content     string                    `json:"content"`
+			Attachments []domain.SocialAttachment `json:"attachments"`
+			Sender      struct {
 				UserID string `json:"user_id"`
 			} `json:"sender"`
 			CreatedAt time.Time `json:"created_at"`
@@ -99,9 +100,13 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 		if incoming.CreatedAt.IsZero() {
 			incoming.CreatedAt = now
 		}
+		attachments, err := s.prepareIncomingSocialAttachments(context.Background(), accountUserID, "friend", incoming.Sender.UserID, incoming.ID, incoming.Attachments)
+		if err != nil {
+			return err
+		}
 		if err := messageStore.UpsertFriendMessage(context.Background(), domain.FriendMessage{
 			ID: incoming.ID, AccountUserID: accountUserID, FriendUserID: incoming.Sender.UserID,
-			Direction: domain.FriendMessageIncoming, Content: incoming.Content,
+			Direction: domain.FriendMessageIncoming, Content: incoming.Content, Attachments: attachments,
 			Status: domain.FriendMessageDelivered, CreatedAt: incoming.CreatedAt, UpdatedAt: now,
 		}); err != nil {
 			return err
@@ -127,12 +132,13 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			return errors.New("本机群聊消息存储不可用")
 		}
 		var incoming struct {
-			ID        string    `json:"id"`
-			GroupID   string    `json:"group_id"`
-			GroupName string    `json:"group_name"`
-			Content   string    `json:"content"`
-			CreatedAt time.Time `json:"created_at"`
-			Sender    struct {
+			ID          string                    `json:"id"`
+			GroupID     string                    `json:"group_id"`
+			GroupName   string                    `json:"group_name"`
+			Content     string                    `json:"content"`
+			Attachments []domain.SocialAttachment `json:"attachments"`
+			CreatedAt   time.Time                 `json:"created_at"`
+			Sender      struct {
 				Kind        string `json:"kind"`
 				UserID      string `json:"user_id"`
 				SecretaryID string `json:"secretary_id"`
@@ -152,10 +158,14 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			senderID = incoming.Sender.SecretaryID
 		}
 		direction := socialGroupMessageDirection(incoming.Sender.Kind, incoming.Sender.UserID, accountUserID)
+		attachments, err := s.prepareIncomingSocialAttachments(context.Background(), accountUserID, "group", incoming.GroupID, incoming.ID, incoming.Attachments)
+		if err != nil {
+			return err
+		}
 		message := domain.SocialGroupMessage{
 			ID: incoming.ID, AccountUserID: accountUserID, GroupID: incoming.GroupID,
 			SenderKind: incoming.Sender.Kind, SenderID: senderID, SenderOwnerUserID: incoming.Sender.OwnerUserID,
-			SenderName: incoming.Sender.DisplayName, Direction: direction, Content: incoming.Content,
+			SenderName: incoming.Sender.DisplayName, Direction: direction, Content: incoming.Content, Attachments: attachments,
 			Status: domain.FriendMessageDelivered, CreatedAt: incoming.CreatedAt, UpdatedAt: now,
 		}
 		if err := messageStore.UpsertSocialGroupMessage(context.Background(), message); err != nil {
@@ -239,8 +249,9 @@ func (s *Server) handleLocalFriendMessages(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var request struct {
-		ID      string `json:"id"`
-		Content string `json:"content"`
+		ID            string   `json:"id"`
+		Content       string   `json:"content"`
+		AttachmentIDs []string `json:"attachment_ids"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, localSocialBodyLimit)).Decode(&request); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("消息格式无效"))
@@ -248,21 +259,27 @@ func (s *Server) handleLocalFriendMessages(w http.ResponseWriter, r *http.Reques
 	}
 	request.ID = strings.TrimSpace(request.ID)
 	request.Content = strings.TrimSpace(request.Content)
-	if _, err := uuid.Parse(request.ID); err != nil || utf8.RuneCountInString(request.Content) < 1 || utf8.RuneCountInString(request.Content) > 4000 {
-		writeError(w, http.StatusBadRequest, errors.New("消息内容需为 1 到 4000 个字符"))
+	contentLength := utf8.RuneCountInString(request.Content)
+	if _, err := uuid.Parse(request.ID); err != nil || contentLength > 4000 || (contentLength < 1 && len(request.AttachmentIDs) == 0) {
+		writeError(w, http.StatusBadRequest, errors.New("消息需包含文字或附件，文字不能超过 4000 个字符"))
+		return
+	}
+	attachments, err := s.bindLocalSocialAttachments(r.Context(), accountUserID, "friend", friendUserID, request.ID, request.AttachmentIDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	now := time.Now().UTC()
 	message := domain.FriendMessage{
 		ID: request.ID, AccountUserID: accountUserID, FriendUserID: friendUserID,
-		Direction: domain.FriendMessageOutgoing, Content: request.Content,
+		Direction: domain.FriendMessageOutgoing, Content: request.Content, Attachments: attachments,
 		Status: domain.FriendMessageSending, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := messageStore.UpsertFriendMessage(r.Context(), message); err != nil {
 		writeError(w, http.StatusInternalServerError, errors.New("保存消息失败"))
 		return
 	}
-	body, _ := json.Marshal(map[string]string{"id": request.ID, "content": request.Content})
+	body, _ := json.Marshal(map[string]any{"id": request.ID, "content": request.Content, "attachment_ids": request.AttachmentIDs})
 	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPost, "/v1/friends/"+friendUserID+"/messages", body)
 	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
 		_ = messageStore.UpdateFriendMessageStatus(context.Background(), message.ID, domain.FriendMessageFailed)

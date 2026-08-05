@@ -14,6 +14,7 @@ type SocialGroupMessage struct {
 	TargetAgentID     string                 `json:"-"`
 	Direction         FriendMessageDirection `json:"direction"`
 	Content           string                 `json:"content"`
+	Attachments       []SocialAttachment     `json:"attachments"`
 	Status            FriendMessageStatus    `json:"status"`
 	CreatedAt         time.Time              `json:"created_at"`
 	UpdatedAt         time.Time              `json:"updated_at"`

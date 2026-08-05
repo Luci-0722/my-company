@@ -230,6 +230,24 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS social_attachments (
+			id TEXT NOT NULL,
+			account_user_id TEXT NOT NULL,
+			message_id TEXT NOT NULL,
+			message_kind TEXT NOT NULL,
+			target_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			name TEXT NOT NULL,
+			media_type TEXT NOT NULL,
+			size_bytes INTEGER NOT NULL,
+			sha256 TEXT NOT NULL,
+			local_path TEXT NOT NULL,
+			status TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (account_user_id, id)
+		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_conversation_turns_page ON conversation_turns(conversation_id, agent_id, created_at, id)`,
@@ -249,6 +267,8 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_events_run_created ON events(run_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_friend_messages_friend_created ON friend_messages(account_user_id, friend_user_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_social_group_messages_group_created ON social_group_messages(account_user_id, group_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_social_attachments_message ON social_attachments(account_user_id, message_kind, message_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_social_attachments_pending ON social_attachments(status, expires_at, id)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
@@ -290,7 +310,6 @@ func (s *SQLiteStore) ListFriendMessages(ctx context.Context, accountUserID, fri
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	messages := make([]domain.FriendMessage, 0)
 	for rows.Next() {
 		var message domain.FriendMessage
@@ -308,7 +327,21 @@ func (s *SQLiteStore) ListFriendMessages(ctx context.Context, accountUserID, fri
 		}
 		messages = append(messages, message)
 	}
-	return messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for index := range messages {
+		attachments, err := s.listSocialAttachmentsForMessage(ctx, accountUserID, "friend", messages[index].ID)
+		if err != nil {
+			return nil, err
+		}
+		messages[index].Attachments = attachments
+	}
+	return messages, nil
 }
 
 func (s *SQLiteStore) UpsertSocialGroupMessage(ctx context.Context, message domain.SocialGroupMessage) error {
@@ -352,7 +385,6 @@ func (s *SQLiteStore) ListSocialGroupMessages(ctx context.Context, accountUserID
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	messages := make([]domain.SocialGroupMessage, 0)
 	for rows.Next() {
 		message, err := scanSocialGroupMessage(rows)
@@ -361,7 +393,21 @@ func (s *SQLiteStore) ListSocialGroupMessages(ctx context.Context, accountUserID
 		}
 		messages = append(messages, message)
 	}
-	return messages, rows.Err()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for index := range messages {
+		attachments, err := s.listSocialAttachmentsForMessage(ctx, accountUserID, "group", messages[index].ID)
+		if err != nil {
+			return nil, err
+		}
+		messages[index].Attachments = attachments
+	}
+	return messages, nil
 }
 
 func (s *SQLiteStore) GetSocialGroupMessageForAgent(ctx context.Context, messageID, agentID string) (domain.SocialGroupMessage, error) {
