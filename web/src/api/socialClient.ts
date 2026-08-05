@@ -18,11 +18,26 @@ export type SocialFriend = {
   online: boolean;
 };
 
+export type SocialAttachment = {
+  id: string;
+  kind: 'image' | 'file';
+  name: string;
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  status: 'remote' | 'downloading' | 'available' | 'failed';
+  content_url: string;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type FriendMessage = {
   id: string;
   friend_user_id: string;
   direction: 'incoming' | 'outgoing';
   content: string;
+  attachments: SocialAttachment[];
   status: 'sending' | 'delivered' | 'failed';
   created_at: string;
   updated_at: string;
@@ -54,6 +69,7 @@ export type SocialGroupMessage = {
   id: string; group_id: string; sender_kind: 'human' | 'secretary'; sender_id: string;
   sender_owner_user_id?: string; sender_name: string; direction: 'incoming' | 'outgoing';
   content: string; status: 'sending' | 'delivered' | 'failed'; created_at: string; updated_at: string;
+  attachments: SocialAttachment[];
 };
 export type SocialGroupInvitation = {
   id: string; group_id: string; group_name: string; direction: 'incoming' | 'outgoing';
@@ -77,7 +93,8 @@ export function normalizeSocialGroup(group: SocialGroupWire): SocialGroup {
 
 async function socialRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const headers = new Headers(options?.headers);
-  if (options?.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  const formBody = typeof FormData !== 'undefined' && options?.body instanceof FormData;
+  if (options?.body && !formBody && !headers.has('content-type')) headers.set('content-type', 'application/json');
   const response = await fetch(`${SOCIAL_BASE}${path}`, { ...options, headers });
   if (!response.ok) {
     const text = await response.text();
@@ -172,9 +189,9 @@ export async function loadSocialGroupMessages(groupId: string) {
   return payload.data.messages;
 }
 
-export async function sendSocialGroupMessage(groupId: string, id: string, content: string) {
+export async function sendSocialGroupMessage(groupId: string, id: string, content: string, attachmentIds: string[] = []) {
   const payload = await socialRequest<Envelope<{ message: SocialGroupMessage }>>(`/groups/${encodeURIComponent(groupId)}/messages`, {
-    method: 'POST', body: JSON.stringify({ id, content }),
+    method: 'POST', body: JSON.stringify({ id, content, attachment_ids: attachmentIds }),
   });
   return payload.data.message;
 }
@@ -212,11 +229,23 @@ export async function loadFriendMessages(userId: string) {
   return payload.data.messages;
 }
 
-export async function sendFriendMessage(userId: string, id: string, content: string) {
+export async function sendFriendMessage(userId: string, id: string, content: string, attachmentIds: string[] = []) {
   const payload = await socialRequest<Envelope<{ message: FriendMessage }>>(`/friends/${encodeURIComponent(userId)}/messages`, {
-    method: 'POST', body: JSON.stringify({ id, content }),
+    method: 'POST', body: JSON.stringify({ id, content, attachment_ids: attachmentIds }),
   });
   return payload.data.message;
+}
+
+export async function uploadSocialAttachment(targetType: 'friend' | 'group', targetId: string, id: string, file: File) {
+  const form = new FormData();
+  form.set('id', id);
+  form.set('target_type', targetType);
+  form.set('target_id', targetId);
+  form.set('file', file, file.name);
+  const payload = await socialRequest<Envelope<{ attachment: SocialAttachment }>>('/attachments', {
+    method: 'POST', body: form,
+  });
+  return payload.data.attachment;
 }
 
 export async function loadFriendRequests() {

@@ -1,5 +1,5 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus } from './FriendsPanel.helpers';
+import { formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, scrollFriendMessagesToBottom, socialAttachmentKind, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryPresenceAction, socialSecretaryPresenceStatus, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
 
 if (socialSecretaryPresenceStatus(true) !== '在线' || socialSecretaryPresenceAction(true, false) !== '离线') {
   throw new Error('秘书在线时必须显示在线状态，并提供离线操作');
@@ -81,6 +81,7 @@ const secretaryMessage: SocialGroupMessage = {
   sender_name: '好友的秘书',
   direction: 'incoming',
   content: '你好',
+  attachments: [],
   status: 'delivered',
   created_at: '2026-08-03T00:00:00Z',
   updated_at: '2026-08-03T00:00:00Z',
@@ -88,6 +89,27 @@ const secretaryMessage: SocialGroupMessage = {
 
 if (socialGroupMessageAvatarPath({ message: secretaryMessage, group: avatarGroup, currentProfile, currentSecretaryAppearance: 'assistant-01' }) !== '/assets/office-sprites/character-bases/assistant-03.png') {
   throw new Error('群消息必须使用发送秘书自己的头像');
+}
+
+if (socialAttachmentKind('image/png') !== 'image' || socialAttachmentKind('image/svg+xml') !== 'file' || socialAttachmentKind('image/heic') !== 'file') {
+  throw new Error('只有 PNG、JPEG、WebP 和 GIF 可以作为秘书视觉图片');
+}
+
+const oneMegabyte = 1024 * 1024;
+if (validateSocialAttachmentSelection([], [{ name: 'too-large.zip', size: 51 * oneMegabyte, type: 'application/zip' }]) !== '“too-large.zip”超过 50MB，无法发送') {
+  throw new Error('单文件超过 50MB 时必须在本地阻止发送');
+}
+if (validateSocialAttachmentSelection(
+  [{ name: 'first.zip', size: 40 * oneMegabyte, type: 'application/zip' }],
+  [
+    { name: 'second.zip', size: 40 * oneMegabyte, type: 'application/zip' },
+    { name: 'third.zip', size: 21 * oneMegabyte, type: 'application/zip' },
+  ],
+) !== '附件合计不能超过 100MB') {
+  throw new Error('附件合计超过 100MB 时必须在本地阻止发送');
+}
+if (formatSocialAttachmentSize(1536) !== '1.5 KB') {
+  throw new Error('附件大小必须使用易读格式');
 }
 
 if (socialGroupMessageAvatarPath({ message: { ...secretaryMessage, sender_kind: 'human', sender_id: 'user-1' }, group: avatarGroup, currentProfile, currentSecretaryAppearance: 'assistant-01' }) !== '/assets/office-sprites/character-bases/chairman-02.png') {

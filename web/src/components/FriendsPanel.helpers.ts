@@ -16,6 +16,40 @@ export type SocialGroupMentionMatch = {
   query: string;
 };
 
+export const SOCIAL_ATTACHMENT_LIMITS = {
+  count: 6,
+  fileBytes: 50 * 1024 * 1024,
+  totalBytes: 100 * 1024 * 1024,
+} as const;
+
+export const SOCIAL_VISUAL_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+export type SocialAttachmentCandidate = Pick<File, 'name' | 'size' | 'type'>;
+
+export function socialAttachmentKind(type: string): 'image' | 'file' {
+  return SOCIAL_VISUAL_IMAGE_TYPES.has(type.toLowerCase()) ? 'image' : 'file';
+}
+
+export function validateSocialAttachmentSelection(current: SocialAttachmentCandidate[], incoming: SocialAttachmentCandidate[]) {
+  if (current.length + incoming.length > SOCIAL_ATTACHMENT_LIMITS.count) {
+    return `每条消息最多添加 ${SOCIAL_ATTACHMENT_LIMITS.count} 个附件`;
+  }
+  const empty = incoming.find((file) => file.size <= 0);
+  if (empty) return `“${empty.name}”是空文件，无法发送`;
+  const oversized = incoming.find((file) => file.size > SOCIAL_ATTACHMENT_LIMITS.fileBytes);
+  if (oversized) return `“${oversized.name}”超过 50MB，无法发送`;
+  const totalBytes = [...current, ...incoming].reduce((total, file) => total + file.size, 0);
+  if (totalBytes > SOCIAL_ATTACHMENT_LIMITS.totalBytes) return '附件合计不能超过 100MB';
+  return '';
+}
+
+export function formatSocialAttachmentSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
 export function socialSecretaryPresenceStatus(enabled: boolean) {
   return enabled ? '在线' : '离线';
 }

@@ -9,6 +9,7 @@ const baseMessage: SocialGroupMessage = {
   sender_name: 'luci',
   direction: 'outgoing',
   content: '你好',
+  attachments: [],
   status: 'delivered',
   created_at: '2026-08-03T00:00:00Z',
   updated_at: '2026-08-03T00:00:00Z',
