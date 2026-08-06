@@ -1,5 +1,5 @@
 import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
-import { messageItemsForTurn } from './turnTimelineItems';
+import { messageItemsForTurn, publicGroupMessageItem } from './turnTimelineItems';
 import type { Message, TimelineItem } from './types/events';
 
 const groupTrigger: Message = {
@@ -12,6 +12,10 @@ const groupTrigger: Message = {
   createdAt: '2026-08-04T06:13:00.000Z',
 };
 const source = { kind: 'human' as const, channel: 'group', sourceMessageId: 'public-group-message' };
+const immediateGroupMessage = publicGroupMessageItem({ ...groupTrigger, id: 'public-group-message', agentId: 'group' });
+if (immediateGroupMessage.kind !== 'group-message' || immediateGroupMessage.senderName !== '我' || immediateGroupMessage.direction !== 'outgoing') {
+  throw new Error('群聊发送接口返回后必须立即显示为带头像的公开群消息');
+}
 const firstProjection = messageItemsForTurn(groupTrigger, source, 'agent-a');
 const secondProjection = messageItemsForTurn({ ...groupTrigger, id: 'trigger-agent-b', agentId: 'agent-b' }, source, 'agent-b');
 const deduped = [...firstProjection, ...secondProjection].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index);
@@ -26,7 +30,7 @@ const agentAInput = agentATimeline.find((item) => item.id === 'trigger-agent-a')
 if (!agentAInput || agentAInput.kind !== 'message') {
   throw new Error('员工会话必须把群聊触发显示为右侧外部输入');
 }
-if (agentAInput.role !== 'system' || !agentAInput.externalInput || agentAInput.sourceLabel !== '由我从群聊发来') {
+if (agentAInput.role !== 'system' || !agentAInput.externalInput || agentAInput.sourceLabel !== '收到群聊消息') {
   throw new Error(`员工私聊中的群聊触发必须使用右侧外部输入：${JSON.stringify(agentAInput)}`);
 }
 if (agentATimeline.some((item) => item.id === 'public-group-message')) {

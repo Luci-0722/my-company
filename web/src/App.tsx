@@ -93,7 +93,7 @@ import {
   type ComposerQueueState,
 } from './composerQueue';
 import { appendUniqueMessageItem, completeAssistantResponse, itemsForAgent, messageToItem } from './timelineMessageHelpers';
-import { externalInputLabel, messageItemsForTurn } from './turnTimelineItems';
+import { externalInputLabel, messageItemsForTurn, publicGroupMessageItem } from './turnTimelineItems';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
 import { officeCharacterPortraitPath } from './utils/officeSpritePaths';
@@ -2952,7 +2952,9 @@ function App() {
     const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
     const message = delivery.message;
     if (isActiveConversation) {
-      setItemsWithWindow((current) => appendUniqueMessageItem(current, message));
+      setItemsWithWindow((current) => targetAgentId === GROUP_CHAT_ID
+        ? appendUniqueItems(current, [publicGroupMessageItem(message)])
+        : appendUniqueMessageItem(current, message));
     } else if (isExternalOfficeChat) {
       setOfficeChatItemsWithWindow((current) => appendUniqueMessageItem(current, message));
     }

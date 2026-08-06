@@ -11,6 +11,25 @@ export function externalInputLabel(source: ConversationTurnSource) {
   return `由${sender}发来`;
 }
 
+// publicGroupMessageItem 统一群聊公开消息在实时发送、SSE 和恢复快照中的投影。
+export function publicGroupMessageItem(
+  message: Message,
+  source: ConversationTurnSource = { kind: 'human', channel: 'group', senderName: '我' },
+): Extract<TimelineItem, { kind: 'group-message' }> {
+  const base = messageToItem(message) as Extract<TimelineItem, { kind: 'message' }>;
+  return {
+    id: source.sourceMessageId || message.id,
+    kind: 'group-message',
+    content: base.content,
+    attachments: base.attachments,
+    senderName: source.senderName?.trim() || '我',
+    senderAppearance: source.senderAppearance,
+    direction: 'outgoing',
+    agentId: 'group',
+    createdAt: message.createdAt,
+  };
+}
+
 // messageItemsForTurn 将同一触发输入投影到群聊公共时间线和员工私有时间线。
 export function messageItemsForTurn(message: Message, source: ConversationTurnSource, turnAgentId?: string): TimelineItem[] {
   const base = messageToItem(message) as Extract<TimelineItem, { kind: 'message' }>;
@@ -32,15 +51,5 @@ export function messageItemsForTurn(message: Message, source: ConversationTurnSo
   if (source.kind !== 'human' || source.channel !== 'group') {
     return [external];
   }
-  return [{
-    id: source.sourceMessageId || message.id,
-    kind: 'group-message',
-    content: base.content,
-    attachments: base.attachments,
-    senderName: source.senderName?.trim() || '我',
-    senderAppearance: source.senderAppearance,
-    direction: 'outgoing',
-    agentId: 'group',
-    createdAt: message.createdAt,
-  }, external];
+  return [publicGroupMessageItem(message, source), external];
 }
