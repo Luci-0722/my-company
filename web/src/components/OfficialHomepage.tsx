@@ -1,7 +1,20 @@
+import { useEffect, useState } from 'react';
+
 const releaseVersion = '1.4.4';
 const releaseBaseUrl = `/downloads/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
+
+type DownloadPlatform = 'macos' | 'windows';
+
+function recordDownload(platform: DownloadPlatform) {
+  void fetch('/api/downloads', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ platform, version: releaseVersion }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
 
 const workScenes = [
   {
@@ -62,6 +75,21 @@ const companySystems = [
 ];
 
 export function OfficialHomepage() {
+  const [downloadCount, setDownloadCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/downloads')
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('下载统计不可用')))
+      .then((payload: { data?: { total?: unknown } }) => {
+        if (active && typeof payload.data?.total === 'number' && payload.data.total >= 0) {
+          setDownloadCount(payload.data.total);
+        }
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
   return (
     <main className="official-homepage">
       <nav className="official-nav" aria-label="官方主页导航">
@@ -228,14 +256,19 @@ export function OfficialHomepage() {
         <header>
           <p>准备好开始经营了吗？</p>
           <h2>下载 My Company</h2>
+          {downloadCount !== null && (
+            <p className="official-download-count" aria-live="polite">
+              <span aria-hidden="true">↘</span> 已累计下载 <strong>{downloadCount.toLocaleString('zh-CN')}</strong> 次
+            </p>
+          )}
         </header>
         <div className="official-download-grid">
-          <a href={macosDownloadUrl} download>
+          <a href={macosDownloadUrl} download onClick={() => recordDownload('macos')}>
             <span>macOS 12+ · Apple Silicon</span>
             <strong>Mac</strong>
             <b>下载 DMG ↓</b>
           </a>
-          <a href={windowsDownloadUrl} download>
+          <a href={windowsDownloadUrl} download onClick={() => recordDownload('windows')}>
             <span>Windows 10/11 · x64</span>
             <strong>Windows</strong>
             <b>下载安装程序 ↓</b>

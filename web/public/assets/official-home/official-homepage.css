@@ -400,6 +400,36 @@
   line-height: 1.08;
 }
 
+.official-download .official-download-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin: 18px auto 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(233, 192, 111, 0.34);
+  background: rgba(235, 198, 127, 0.08);
+  color: #c8c1b4;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.official-download .official-download-count[hidden] {
+  display: none;
+}
+
+.official-download-count span {
+  color: #e7b85c;
+  font-size: 14px;
+}
+
+.official-download-count strong {
+  color: #f3dfb7;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
 .official-scene-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
