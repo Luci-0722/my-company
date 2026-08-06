@@ -1,4 +1,4 @@
-const releaseVersion = '1.4.3';
+const releaseVersion = '1.4.4';
 const releaseBaseUrl = `/downloads/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
