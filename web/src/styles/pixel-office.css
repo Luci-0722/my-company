@@ -1789,58 +1789,58 @@ to {
 }
 .pixel-office-todo-drawer {
   position: absolute;
-  top: 50%;
-  right: 0;
+  top: auto;
+  right: auto;
+  bottom: 24px;
+  left: 24px;
   z-index: 36;
-  transform: translateY(-50%);
+  transform: none;
   color: var(--office-ui-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   pointer-events: none;
 }
 .pixel-office-reminder-drawer {
-  top: calc(50% + 126px);
+  top: auto;
+  bottom: 24px;
+  left: 92px;
 }
 .pixel-office-todo-handle {
   display: grid;
   place-items: center;
-  gap: 9px;
-  width: 52px;
-  min-height: 112px;
-  border: 3px solid var(--office-ui-border);
-  border-right: 0;
-  background: var(--office-ui-frame);
+  gap: 2px;
+  width: 60px;
+  min-height: 76px;
+  border: 0;
+  background: transparent;
   color: var(--office-ui-accent-text);
-  box-shadow:
-    -4px 4px 0 var(--office-ui-shadow),
-    inset 3px 0 0 rgb(255 255 255 / 34%),
-    inset 0 3px 0 rgb(255 255 255 / 22%),
-    inset 0 -3px 0 rgb(0 0 0 / 16%);
+  box-shadow: none;
   cursor: pointer;
   font-family: inherit;
-  padding: 10px 5px 9px;
+  padding: 5px 4px 3px;
   pointer-events: auto;
 }
 .pixel-office-handle-icon {
   position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 2px solid var(--office-ui-border);
-  background: var(--office-ui-panel);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
   color: var(--office-ui-border);
-  box-shadow: inset 2px 2px 0 rgb(255 255 255 / 55%), inset -2px -2px 0 rgb(0 0 0 / 10%);
+  box-shadow: none;
 }
 .pixel-office-handle-icon img {
-  width: 31px;
-  height: 31px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   image-rendering: pixelated;
+  filter: drop-shadow(2px 3px 0 rgb(10 15 22 / 72%));
 }
 .pixel-office-handle-count {
   position: absolute;
-  top: -7px;
-  right: -7px;
+  top: -2px;
+  right: -5px;
   display: grid;
   place-items: center;
   min-width: 17px;
@@ -1853,30 +1853,43 @@ to {
   font-weight: 950;
   line-height: 1;
   padding: 0 2px;
+  box-shadow: 2px 2px 0 rgb(10 15 22 / 72%);
 }
 .pixel-office-todo-handle strong {
-  writing-mode: vertical-rl;
-  color: var(--office-ui-accent-text);
-  font-size: 15px;
+  writing-mode: horizontal-tb;
+  color: #fff4dc;
+  font-size: 14px;
   font-weight: 950;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
+  text-shadow: 2px 2px 0 #17202c;
 }
 .pixel-office-todo-handle:hover,
-.pixel-office-todo-handle:focus-visible,
 .pixel-office-todo-drawer.open .pixel-office-todo-handle {
-  background: var(--office-ui-hover);
+  background: transparent;
   color: var(--office-ui-text);
-  outline: 0;
+}
+.pixel-office-todo-handle:focus-visible {
+  outline: 2px dashed #f4c96a;
+  outline-offset: -2px;
+}
+.pixel-office-todo-handle:hover .pixel-office-handle-icon img,
+.pixel-office-todo-drawer.open .pixel-office-handle-icon img {
+  filter: brightness(1.08) drop-shadow(2px 3px 0 rgb(10 15 22 / 72%));
 }
 .pixel-office-todo-handle:hover strong,
-.pixel-office-todo-handle:focus-visible strong,
 .pixel-office-todo-drawer.open .pixel-office-todo-handle strong {
-  color: var(--office-ui-text);
+  color: #f4c96a;
+}
+.pixel-office-todo-handle:focus-visible strong {
+  color: #fff4dc;
+  outline: 0;
 }
 .pixel-office-task-panel {
   position: absolute;
-  top: 50%;
-  right: 54px;
+  top: auto;
+  right: auto;
+  bottom: 100px;
+  left: 0;
   display: grid;
   width: min(470px, calc(100vw - 92px));
   max-height: min(780px, calc(100vh - 40px));
@@ -1888,7 +1901,10 @@ to {
   box-shadow: -7px 7px 0 var(--office-ui-shadow), 0 18px 48px rgb(0 0 0 / 24%), inset 0 0 0 2px rgb(255 255 255 / 42%);
   padding: 14px;
   pointer-events: auto;
-  transform: translateY(-50%);
+  transform: none;
+}
+.pixel-office-reminder-drawer .pixel-office-task-panel {
+  left: -68px;
 }
 .pixel-office-task-header {
   display: flex;
@@ -2299,8 +2315,14 @@ to {
     min-height: 48px;
     grid-template-columns: auto auto;
     justify-content: center;
-    border-right: 4px solid var(--office-ui-border);
+    border: 2px solid var(--office-ui-border);
+    background: rgb(17 24 32 / 92%);
+    box-shadow: 0 3px 0 rgb(10 15 22 / 72%);
     padding: 5px 10px;
+  }
+  .pixel-office-todo-handle:hover,
+  .pixel-office-todo-drawer.open .pixel-office-todo-handle {
+    background: rgb(17 24 32 / 96%);
   }
   .pixel-office-handle-icon {
     width: 32px;
@@ -2315,12 +2337,16 @@ to {
     letter-spacing: 1px;
   }
   .pixel-office-task-panel {
+    left: 0;
     right: 0;
     bottom: 58px;
     top: auto;
     width: 100%;
     max-height: min(70vh, 620px);
     transform: none;
+  }
+  .pixel-office-reminder-drawer .pixel-office-task-panel {
+    left: 0;
   }
   .pixel-office-task-filters,
   .pixel-office-task-form > div,
