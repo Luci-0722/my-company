@@ -1831,14 +1831,11 @@ to {
   color: var(--office-ui-border);
   box-shadow: inset 2px 2px 0 rgb(255 255 255 / 55%), inset -2px -2px 0 rgb(0 0 0 / 10%);
 }
-.pixel-office-handle-icon svg {
-  width: 27px;
-  height: 27px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: square;
-  stroke-linejoin: miter;
-  stroke-width: 2.5;
+.pixel-office-handle-icon img {
+  width: 31px;
+  height: 31px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 .pixel-office-handle-count {
   position: absolute;
@@ -2309,9 +2306,9 @@ to {
     width: 32px;
     height: 32px;
   }
-  .pixel-office-handle-icon svg {
-    width: 25px;
-    height: 25px;
+  .pixel-office-handle-icon img {
+    width: 29px;
+    height: 29px;
   }
   .pixel-office-todo-handle strong {
     writing-mode: horizontal-tb;
