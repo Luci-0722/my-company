@@ -22,7 +22,7 @@ const items: TimelineItem[] = [
   { id: 'thinking-1', kind: 'message', role: 'assistant', content: '先检查仓库状态。', thinkingContent: '先检查仓库状态。', showingThinking: true, runId: 'run-1' },
   { id: 'command', kind: 'tool', toolCallId: 'command', name: 'bash', status: 'completed', arguments: { command: 'git status --short' }, resultSummary: '工作区干净', runId: 'run-1' },
   { id: 'read', kind: 'tool', toolCallId: 'read', name: 'read', displayName: '读取文件', groupId: 'workspace_read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-1' },
-  { id: 'external', kind: 'message', role: 'system', content: '模块 2 已经清理。', externalInput: true, sourceLabel: '由苏晚从开发团队群聊发来', runId: 'run-1' },
+  { id: 'external', kind: 'process-message', direction: 'injected', source: 'social_group_message', title: '群聊消息', summary: '模块 2 已经清理。', content: '模块 2 已经清理。', senderName: '苏晚', channel: '开发团队', inboxBatch: { id: 'batch-live', index: 0, size: 1 }, runId: 'run-1' },
   { id: 'thinking-2', kind: 'message', role: 'assistant', content: '反馈与本地检查一致。', thinkingContent: '反馈与本地检查一致。', showingThinking: true, runId: 'run-1' },
   { id: 'edit-tool', kind: 'tool', toolCallId: 'edit-1', name: 'edit', displayName: '编辑文件', groupId: 'workspace_write', status: 'completed', arguments: { path: 'internal/a.go' }, runId: 'run-1' },
   { id: 'file-1', kind: 'file', toolCallId: 'edit-1', path: 'internal/a.go', summary: '删除旧实现', diff: '-old\n+new', runId: 'run-1' },
@@ -36,7 +36,7 @@ const items: TimelineItem[] = [
 
 const entries = buildTimelineRenderEntries(items);
 const kinds = entries.map((entry) => entry.kind).join(',');
-if (kinds !== 'message,process,message,process,message') {
+if (kinds !== 'message,process,message') {
   throw new Error(`处理过程时间线顺序不正确：${kinds}`);
 }
 const actions = timelineActions(entries);
@@ -80,8 +80,8 @@ if (!fileMarkup.includes('编辑了 2 个文件') || !fileMarkup.includes('inter
 }
 
 const timelineMarkup = renderToStaticMarkup(<ChatTimeline items={items} />);
-if (!timelineMarkup.includes('message system external-input') || !timelineMarkup.includes('由苏晚从开发团队群聊发来')) {
-  throw new Error('外部消息必须显示为带来源标记的右侧气泡');
+if (!timelineMarkup.includes('timeline-process-inbox') || !timelineMarkup.includes('处理中收到 1 条消息')) {
+  throw new Error('运行中 Drain 的外部消息必须显示在处理详情内');
 }
 if (timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('process-message-card')) {
   throw new Error('完成后的时间线不得显示 reasoningContent 或旧过程消息卡');
@@ -134,7 +134,8 @@ const privateGroupInput: TimelineItem = {
   role: 'system',
   content: '群里的修改已经清理完成。',
   externalInput: true,
-  sourceLabel: '由叶鑫从开发团队群聊发来',
+  sourceLabel: '收到群聊消息',
+  sourceDetail: '叶鑫 · 开发团队',
   sourceMessageId: 'group-source-1',
   createdAt: '2026-08-05T03:40:00.000Z',
 };
@@ -143,7 +144,7 @@ if (groupEntries.length !== 1 || groupEntries[0]?.kind !== 'message') {
   throw new Error('员工私聊中的群聊输入必须投影为右侧外部输入');
 }
 const groupMarkup = renderToStaticMarkup(<ChatTimeline items={[privateGroupInput]} />);
-if (!groupMarkup.includes('external-input') || !groupMarkup.includes('由叶鑫从开发团队群聊发来')) {
+if (!groupMarkup.includes('external-input') || !groupMarkup.includes('收到群聊消息') || !groupMarkup.includes('叶鑫 · 开发团队')) {
   throw new Error('员工私聊中的群聊输入必须显示为带来源标记的右侧消息');
 }
 if (groupMarkup.includes('timeline-participant-message') || groupMarkup.includes('friend-message-avatar')) {
@@ -152,12 +153,14 @@ if (groupMarkup.includes('timeline-participant-message') || groupMarkup.includes
 
 const inboxBatchItems: TimelineItem[] = Array.from({ length: 4 }, (_, index) => ({
   id: `batch-message-${index + 1}`,
-  kind: 'message' as const,
-  role: 'system' as const,
+  kind: 'process-message' as const,
+  direction: 'injected' as const,
+  source: 'social_group_message',
+  title: '群聊消息',
+  summary: `累计消息 ${index + 1}`,
   content: `累计消息 ${index + 1}`,
-  externalInput: true,
-  sourceLabel: `由${index % 2 === 0 ? '好友甲' : '好友乙'}从测试群发来`,
-  sourceMessageId: `social-source-${index + 1}`,
+  senderName: index % 2 === 0 ? '好友甲' : '好友乙',
+  channel: '测试群',
   runId: 'run-batch',
   inboxBatch: { id: 'batch-1', index, size: 4 },
 }));
@@ -166,7 +169,7 @@ const batchEntries = buildTimelineRenderEntries([
   { id: 'batch-tool', kind: 'tool', toolCallId: 'batch-tool', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-batch' },
   { id: 'batch-final', kind: 'message', role: 'assistant', content: '已处理累计消息。', responseCompleted: true, runId: 'run-batch' },
 ]);
-if (batchEntries.map((entry) => entry.kind).join(',') !== 'inbox-batch,process,message') {
+if (batchEntries.map((entry) => entry.kind).join(',') !== 'process,message') {
   throw new Error(`一次 Inbox 唤醒只能形成一个输入批次和一个处理过程：${batchEntries.map((entry) => entry.kind).join(',')}`);
 }
 const batchMarkup = renderToStaticMarkup(<ChatTimeline items={[
@@ -174,7 +177,7 @@ const batchMarkup = renderToStaticMarkup(<ChatTimeline items={[
   { id: 'batch-tool', kind: 'tool', toolCallId: 'batch-tool', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-batch' },
   { id: 'batch-final', kind: 'message', role: 'assistant', content: '已处理累计消息。', responseCompleted: true, runId: 'run-batch' },
 ]} />);
-if (!batchMarkup.includes('本次收到 4 条消息') || !batchMarkup.includes('查看全部 4 条') || !batchMarkup.includes('已收起较早的 1 条消息')) {
+if (!batchMarkup.includes('处理中收到 4 条消息') || !batchMarkup.includes('查看全部 4 条') || !batchMarkup.includes('较早 1 条已收起')) {
   throw new Error('超过 3 条的 Inbox 批次必须默认显示摘要和最新 3 条');
 }
 if (batchMarkup.includes('累计消息 1') || !batchMarkup.includes('累计消息 2') || !batchMarkup.includes('累计消息 4')) {

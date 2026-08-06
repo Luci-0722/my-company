@@ -27,6 +27,7 @@ export function messageToItem(message: Message, runStatus?: TimelineRunStatus): 
       runStatus,
       externalInput: true,
       sourceLabel: [message.notice.senderName, channelLabel(message.notice.channel)].filter(Boolean).join(' · ') || '外部输入',
+      socialAttachments: message.notice.attachments,
     };
   }
   const normalized = normalizeMessageForTimeline(message.role, message.content);

@@ -41,7 +41,6 @@ type Server struct {
 	socialAttachmentCache *socialattachment.Cache
 	attachmentDownloads   map[string]struct{}
 	secretaryDeliveries   map[string]struct{}
-	secretaryWakeups      map[string]uint64
 	mu                    sync.Mutex
 	runCancels            map[domain.ID]context.CancelFunc
 
@@ -68,7 +67,6 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		friendEvents:        newLocalFriendEventBroker(),
 		attachmentDownloads: make(map[string]struct{}),
 		secretaryDeliveries: make(map[string]struct{}),
-		secretaryWakeups:    make(map[string]uint64),
 	}
 	server.launchDesktopPet = func(ctx context.Context, serverURL string) error {
 		return desktoppet.Launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})

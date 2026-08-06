@@ -401,7 +401,7 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		ID: domain.ID("social-group-" + message.ID), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: renderSocialGroupAgentMessage(group, message), ContentBlocks: socialGroupSecretaryContent(group, message),
-		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeInjectOnly,
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger, ContextOnly: true,
 		AvailableAt: now, CreatedAt: now,
 		Metadata: map[string]any{
 			"group_id": group.ID, "group_name": group.Name, "message_id": message.ID,
@@ -413,13 +413,20 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 			"attachments": socialGroupDisplayAttachments(message.Attachments), "reply_target_id": "social-group:" + group.ID,
 		},
 	}
-	if err := s.store.EnqueueAgentInboxMessage(ctx, inbox); err != nil {
-		return err
+	trigger := inbox.ToMessage()
+	trigger.ContextOnly = false
+	trigger.Notice = &domain.ConversationNotice{
+		Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
+		Title: "收到群聊消息", Summary: message.Content, Status: "received",
+		Attachments: socialGroupDisplayAttachments(message.Attachments),
 	}
-	if delivery.Wake {
-		s.queueSocialGroupSecretaryWake(conversation, secretary, message)
+	source := domain.ConversationTurnSource{
+		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", ChannelName: group.Name,
+		SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
+		SenderAppearance: socialGroupSenderAppearance(group, message),
 	}
-	return nil
+	_, err = s.gateway.DeliverGroupTriggerOrEnqueue(ctx, conversation, secretary.ID, trigger, inbox, source, runtime.ToolPermissionFullAccess)
+	return err
 }
 
 func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string, delivery localSecretaryDelivery) {
@@ -467,75 +474,6 @@ func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, mes
 			pollDelay = min(3*time.Second, pollDelay*2)
 		}
 	}()
-}
-
-func (s *Server) queueSocialGroupSecretaryWake(conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage) {
-	key := string(conversation.ID) + ":" + secretary.ID
-	s.mu.Lock()
-	generation := s.secretaryWakeups[key] + 1
-	s.secretaryWakeups[key] = generation
-	start := generation == 1
-	s.mu.Unlock()
-	if !start {
-		return
-	}
-	go s.runSocialGroupSecretaryWakeLoop(key, conversation, secretary, source)
-}
-
-func (s *Server) runSocialGroupSecretaryWakeLoop(key string, conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage) {
-	deadline := time.Now().Add(2 * time.Minute)
-	for time.Now().Before(deadline) {
-		s.mu.Lock()
-		generation := s.secretaryWakeups[key]
-		s.mu.Unlock()
-		pending, pendingErr := s.inbox.HasPending(context.Background(), conversation.ID, secretary.ID)
-		if pendingErr != nil {
-			time.Sleep(500 * time.Millisecond)
-			continue
-		}
-		if !pending {
-			s.mu.Lock()
-			if s.secretaryWakeups[key] == generation {
-				delete(s.secretaryWakeups, key)
-				s.mu.Unlock()
-				return
-			}
-			s.mu.Unlock()
-			continue
-		}
-
-		now := time.Now().UTC()
-		trigger, turnSource := socialGroupWakeTrigger(conversation, secretary, source, now)
-		_, err := s.gateway.DeliverExternalTrigger(context.Background(), conversation, secretary.ID, trigger, turnSource, runtime.ToolPermissionFullAccess)
-		if err != nil {
-			time.Sleep(500 * time.Millisecond)
-			continue
-		}
-
-		for time.Now().Before(deadline) {
-			stillPending, err := s.inbox.HasPending(context.Background(), conversation.ID, secretary.ID)
-			if err == nil && !stillPending {
-				break
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-	}
-	s.mu.Lock()
-	delete(s.secretaryWakeups, key)
-	s.mu.Unlock()
-}
-
-func socialGroupWakeTrigger(conversation domain.Conversation, secretary domain.ConversationAgent, source domain.SocialGroupMessage, now time.Time) (domain.Message, domain.ConversationTurnSource) {
-	trigger := domain.Message{
-		ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: secretary.ID,
-		Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 在线好友群 Inbox 收到新消息，请结合刚注入的群聊上下文自行判断是否需要处理或回复。"}},
-		ContextOnly: true, CreatedAt: now,
-	}
-	sourceInfo := domain.ConversationTurnSource{
-		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", ChannelName: "在线好友群",
-		SourceMessageID: domain.ID(source.ID), SenderName: source.SenderName,
-	}
-	return trigger, sourceInfo
 }
 
 func (s *Server) loadStoredSocialGroupMessage(ctx context.Context, accountUserID, groupID, messageID string) (domain.SocialGroupMessage, bool, error) {

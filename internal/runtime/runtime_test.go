@@ -1250,6 +1250,61 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 	}
 }
 
+func TestRunDrainsInboxBeforePublishingSingleFinalResponse(t *testing.T) {
+	ctx := context.Background()
+	memoryStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, memoryStore)
+	inbox := NewMemoryAgentInbox()
+	now := time.Now().UTC()
+	client := &scriptedClient{
+		streams: [][]llm.Chunk{
+			{{Type: llm.ChunkText, Text: "先给出候选答复"}, {Type: llm.ChunkDone}},
+			{{Type: llm.ChunkText, Text: "结合群消息后的最终答复"}, {Type: llm.ChunkDone}},
+		},
+		onStream: func(call int) {
+			if call != 0 {
+				return
+			}
+			if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
+				ID: "inbox-during-final", ConversationID: conversation.ID, AgentID: "main",
+				Role: domain.RoleUser, Content: "运行中到达的群消息", Source: domain.AgentInboxSourceSocialGroupMessage,
+				Mode: domain.AgentInboxModeTrigger, ContextOnly: true, AvailableAt: now, CreatedAt: now,
+			}); err != nil {
+				t.Fatalf("AddInboxMessage() error = %v", err)
+			}
+		},
+	}
+	runtime := Runtime{
+		LLM: client, Tools: tools.NewStaticRegistry(), Store: memoryStore, Events: bus, EventLog: memoryStore,
+		Inbox: inbox, Limits: Limits{MaxIterations: 3, MaxToolCalls: 2},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if run.Status != domain.RunCompleted || len(client.requests) != 2 {
+		t.Fatalf("run = %#v, model calls = %d", run, len(client.requests))
+	}
+	completed := 0
+	for _, event := range bus.Events() {
+		if event.Type == domain.EventAssistantCompleted {
+			completed++
+		}
+	}
+	if completed != 1 {
+		t.Fatalf("assistant.completed count = %d, want 1", completed)
+	}
+	messages, err := memoryStore.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !messageTextExists(messages, "先给出候选答复") || !messageTextExists(messages, "结合群消息后的最终答复") {
+		t.Fatalf("中间与最终 Content 必须同时保留：%#v", messages)
+	}
+}
+
 func TestRunInjectsSkillListing(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -2371,6 +2426,7 @@ type scriptedClient struct {
 	streams  [][]llm.Chunk
 	calls    int
 	requests []llm.Request
+	onStream func(call int)
 }
 
 type captureClient struct {
@@ -2632,6 +2688,9 @@ func hasRuntimeEvent(items []domain.Event, eventType domain.EventType) bool {
 
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	c.requests = append(c.requests, req)
+	if c.onStream != nil {
+		c.onStream(c.calls)
+	}
 	if c.calls >= len(c.streams) {
 		return llm.FakeClient{Chunks: []llm.Chunk{{Type: llm.ChunkDone}}}.Stream(ctx, req)
 	}

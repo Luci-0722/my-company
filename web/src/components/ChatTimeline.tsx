@@ -7,7 +7,6 @@ import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
-import { TimelineInboxBatch } from './TimelineInboxBatch';
 import { TimelineProcess } from './TimelineProcess';
 
 type Props = {
@@ -132,6 +131,7 @@ function TimelineMessageBubble({
       <div className="message-role">
         {item.externalInput && <span aria-hidden="true" className="message-source-icon">↗</span>}
         {item.sourceLabel || roleLabel(item.role, item.agentId, agents, selectedAgentId)}
+        {item.sourceDetail && <span className="message-source-detail">{item.sourceDetail}</span>}
       </div>
       {item.senderKind === 'external_chairman' && (
         <div className="message-source-badge">来自：{item.senderCompanyName}董事长 {item.senderDisplayName}</div>
@@ -340,20 +340,8 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                     onBeforeLayoutChange={() => {
                       preserveBottomOnResize.current = stickToBottom.current;
                     }}
-                  />
-                );
-              }
-              if (entry.kind === 'inbox-batch') {
-                return (
-                  <TimelineInboxBatch
-                    id={entry.id}
-                    items={entry.items}
-                    key={entry.id}
-                    onBeforeLayoutChange={() => {
-                      preserveBottomOnResize.current = stickToBottom.current;
-                    }}
-                    renderItem={(item) => <TimelineMessageBubble item={item} agents={agents} selectedAgentId={selectedAgentId} onPreviewAttachment={setPreviewAttachment} onPreviewSocialAttachment={setSocialImagePreview} />}
-                    size={entry.size}
+                    onPreviewAttachment={setPreviewAttachment}
+                    onPreviewSocialAttachment={setSocialImagePreview}
                   />
                 );
               }

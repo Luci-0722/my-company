@@ -1,7 +1,7 @@
 import type { TimelineItem } from '../types/events';
 
 export type TimelineActionItem = Exclude<TimelineItem, { kind: 'message' } | { kind: 'group-message' } | { kind: 'notice' }>;
-export type TimelineInputItem = Extract<TimelineItem, { kind: 'message' }>;
+export type TimelineProcessMessageItem = Extract<TimelineItem, { kind: 'process-message' }>;
 
 export type TimelineActionKind =
   | 'command'
@@ -24,6 +24,7 @@ export type TimelineActionGroup = {
 export type TimelineProcessEntry =
   | { kind: 'commentary'; item: Extract<TimelineItem, { kind: 'message' }> }
   | { kind: 'thinking'; id: string }
+  | { kind: 'inbox-batch'; id: string; items: TimelineProcessMessageItem[]; size: number }
   | { kind: 'action'; action: TimelineActionGroup };
 
 export type TimelineProcessGroup = {
@@ -37,7 +38,6 @@ export type TimelineProcessGroup = {
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
   | { kind: 'group-message'; item: Extract<TimelineItem, { kind: 'group-message' }> }
-  | { kind: 'inbox-batch'; id: string; items: TimelineInputItem[]; size: number }
   | { kind: 'action'; action: TimelineActionGroup }
   | { kind: 'process'; process: TimelineProcessGroup };
 
@@ -240,6 +240,33 @@ function appendProcessAction(
   });
 }
 
+function appendProcessInboxMessage(
+  entries: TimelineRenderEntry[],
+  item: TimelineProcessMessageItem,
+  status: TimelineProcessGroup['status'],
+  durationMs: number | undefined,
+) {
+  const previous = entries[entries.length - 1];
+  const process = previous?.kind === 'process' && previous.process.runId === item.runId
+    ? previous.process
+    : undefined;
+  const batchId = item.inboxBatch?.id || `inbox-${item.id}`;
+  const previousProcessEntry = process?.entries[process.entries.length - 1];
+  if (process && previousProcessEntry?.kind === 'inbox-batch' && previousProcessEntry.id === batchId) {
+    previousProcessEntry.items.push(item);
+    previousProcessEntry.size = Math.max(previousProcessEntry.size, item.inboxBatch?.size || previousProcessEntry.items.length);
+    process.status = status;
+    process.durationMs = durationMs;
+    return;
+  }
+  appendProcessEntry(entries, item.runId, status, durationMs, {
+    kind: 'inbox-batch',
+    id: batchId,
+    items: [item],
+    size: item.inboxBatch?.size || 1,
+  });
+}
+
 // buildTimelineRenderEntries 把持久化条目投影成“外部输入 → 处理过程 → 最终回复”。
 export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRenderEntry[] {
   const entries: TimelineRenderEntry[] = [];
@@ -251,19 +278,9 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     if (item.kind === 'notice') {
       return;
     }
-    if (item.kind === 'message' && item.inboxBatch) {
-      const previous = entries[entries.length - 1];
-      if (previous?.kind === 'inbox-batch' && previous.id === item.inboxBatch.id) {
-        previous.items.push(item);
-        previous.size = previous.items.length;
-      } else {
-        entries.push({
-          kind: 'inbox-batch',
-          id: item.inboxBatch.id,
-          items: [item],
-          size: 1,
-        });
-      }
+    if (item.kind === 'process-message' && item.direction === 'injected') {
+      const status = statuses.get(item.runId) || item.runStatus || 'running';
+      appendProcessInboxMessage(entries, item, status, durations.get(item.runId));
       return;
     }
     if (item.kind === 'group-message') {

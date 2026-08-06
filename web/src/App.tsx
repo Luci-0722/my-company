@@ -336,22 +336,24 @@ function metadataText(metadata: Record<string, unknown> | undefined, ...keys: st
 }
 
 function injectedSourceLabel(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>) {
-  const metadata = event.payload.metadata;
-  const sender = metadataText(metadata, 'senderName', 'sender_name', 'fromAgentName', 'from_agent_name') || '外部消息';
-  const channel = metadataText(metadata, 'group_name', 'groupName', 'channel');
-  if (event.payload.source === 'social_group_message') {
-    return `由${sender}从${channel || '在线群聊'}发来`;
-  }
-  if (event.payload.source === 'company_message') {
-    return `由${sender}从跨公司通讯发来`;
-  }
-  return `由${sender}从员工私聊发来`;
+  return event.payload.channelName?.trim()
+    || event.payload.channel?.trim()
+    || event.payload.title?.trim()
+    || '运行上下文';
 }
 
-function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>, agentId?: string): TimelineItem | null {
-  if (!['employee_message', 'company_message', 'social_group_message'].includes(event.payload.source)) {
-    return null;
-  }
+function injectedImageAttachments(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>): ImageAttachment[] | undefined {
+  const attachments = (event.payload.contentBlocks || []).flatMap((block, index) => {
+    if (block.type !== 'image_url' || !block.imageUrl) {
+      return [];
+    }
+    const mimeType = /^data:([^;,]+)/.exec(block.imageUrl)?.[1] || 'image/*';
+    return [{ id: `${event.payload.messageId}-image-${index}`, type: 'image' as const, mimeType, dataUrl: block.imageUrl }];
+  });
+  return attachments.length > 0 ? attachments : undefined;
+}
+
+function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>, agentId?: string): TimelineItem {
   const inboxBatch = {
     id: event.payload.batchId,
     index: event.payload.batchIndex,
@@ -359,14 +361,19 @@ function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context
   };
   return {
     id: event.payload.messageId,
-    kind: 'message',
-    role: 'system',
+    kind: 'process-message',
+    direction: 'injected',
+    source: event.payload.source,
+    title: event.payload.title || '运行上下文',
+    summary: event.payload.summary,
     content: event.payload.content || event.payload.summary,
+    attachments: event.payload.source === 'social_group_message' ? undefined : injectedImageAttachments(event),
     socialAttachments: event.payload.source === 'social_group_message' ? event.payload.attachments : undefined,
     createdAt: event.payload.sourceCreatedAt || event.createdAt,
-    externalInput: true,
-    sourceLabel: injectedSourceLabel(event),
-    sourceMessageId: event.payload.sourceMessageId || event.payload.messageId,
+    channel: injectedSourceLabel(event),
+    senderName: event.payload.senderName || metadataText(event.payload.metadata, 'senderName', 'sender_name', 'fromAgentName', 'from_agent_name'),
+    status: 'delivered',
+    metadata: event.payload.metadata,
     inboxBatch,
     agentId,
     runId: event.runId,
@@ -1034,10 +1041,14 @@ function replayConversation(
         kind: 'message',
         role: 'system',
         content: item.notice.summary?.trim() || item.notice.title,
+        socialAttachments: item.notice.attachments,
         createdAt: item.createdAt,
         agentId: item.agentId || turn.agentId,
         externalInput: true,
         sourceLabel: externalInputLabel({ ...turn.source, senderName: item.notice.senderName || turn.source.senderName }),
+        sourceDetail: turn.source.channel === 'group' || turn.source.channel === 'social_group'
+          ? [item.notice.senderName || turn.source.senderName, turn.source.channelName].filter(Boolean).join(' · ')
+          : undefined,
       });
       resetMessageCursors();
       continue;

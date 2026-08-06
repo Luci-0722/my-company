@@ -129,13 +129,14 @@ const (
 
 // ConversationNotice 是面向用户展示的员工通讯通知，不包含模型内部指令。
 type ConversationNotice struct {
-	Channel         string `json:"channel"`
-	SourceMessageID ID     `json:"sourceMessageId,omitempty"`
-	SenderAgentID   string `json:"senderAgentId,omitempty"`
-	SenderName      string `json:"senderName,omitempty"`
-	Title           string `json:"title"`
-	Summary         string `json:"summary,omitempty"`
-	Status          string `json:"status,omitempty"`
+	Channel         string             `json:"channel"`
+	SourceMessageID ID                 `json:"sourceMessageId,omitempty"`
+	SenderAgentID   string             `json:"senderAgentId,omitempty"`
+	SenderName      string             `json:"senderName,omitempty"`
+	Title           string             `json:"title"`
+	Summary         string             `json:"summary,omitempty"`
+	Status          string             `json:"status,omitempty"`
+	Attachments     []SocialAttachment `json:"attachments,omitempty"`
 }
 
 // ConversationItem 是会话级追加日志中的一项，Sequence 决定唯一恢复顺序。
@@ -219,6 +220,8 @@ type AgentInboxMessage struct {
 	Source AgentInboxSource `json:"source"`
 	// Mode 表示消息是否需要触发运行时。
 	Mode AgentInboxMode `json:"mode"`
+	// ContextOnly 表示消息仅进入当前运行上下文，不生成顶层聊天消息。
+	ContextOnly bool `json:"contextOnly,omitempty"`
 	// AvailableAt 控制这条消息最早可被 drain 的时间。
 	AvailableAt time.Time `json:"availableAt"`
 	// CreatedAt 记录消息创建时间。
@@ -239,7 +242,7 @@ func (m AgentInboxMessage) ToMessage() Message {
 		AgentID:        m.AgentID,
 		Role:           m.Role,
 		Content:        content,
-		ContextOnly:    m.Mode == AgentInboxModeInjectOnly,
+		ContextOnly:    m.ContextOnly || m.Mode == AgentInboxModeInjectOnly,
 		CreatedAt:      m.CreatedAt,
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"nocode_go/internal/domain"
 )
@@ -157,22 +156,6 @@ func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 	}
 	if _, found := ownSocialGroupSecretary(group, "user-1", "secretary-2"); found {
 		t.Fatal("不能把其他账号的秘书识别成自己的秘书")
-	}
-}
-
-func TestSocialGroupWakeTriggerIsHiddenControlInput(t *testing.T) {
-	now := time.Date(2026, 8, 5, 10, 30, 0, 0, time.UTC)
-	trigger, source := socialGroupWakeTrigger(
-		domain.Conversation{ID: "conversation-1"},
-		domain.ConversationAgent{ID: "secretary-1"},
-		domain.SocialGroupMessage{ID: "social-message-1", SenderName: "好友"},
-		now,
-	)
-	if !trigger.ContextOnly || trigger.Notice != nil {
-		t.Fatalf("唤醒控制输入不得进入可见时间线：%+v", trigger)
-	}
-	if source.Channel != "social_group" || source.SourceMessageID != "social-message-1" {
-		t.Fatalf("唤醒轮次必须保留真实来源：%+v", source)
 	}
 }
 

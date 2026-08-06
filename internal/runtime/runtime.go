@@ -279,15 +279,21 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 			return state.Run, r.failRun(ctx, state, err)
 		}
 		if len(turn.ToolCalls) == 0 {
-			if err := r.persistCompletedAssistantTurn(ctx, state, turn); err != nil {
-				messages = state.Messages
-				return state.Run, err
-			}
 			if appended, err := r.drainInboxMessages(ctx, state); err != nil {
 				messages = state.Messages
 				return state.Run, r.failRun(ctx, state, err)
 			} else if appended > 0 {
+				if strings.TrimSpace(turn.Text) != "" || strings.TrimSpace(turn.Thinking) != "" {
+					if err := r.persistAssistantTurn(ctx, state, turn); err != nil {
+						messages = state.Messages
+						return state.Run, r.failRun(ctx, state, err)
+					}
+				}
 				continue
+			}
+			if err := r.persistCompletedAssistantTurn(ctx, state, turn); err != nil {
+				messages = state.Messages
+				return state.Run, err
 			}
 			if err := r.finishRun(ctx, state); err != nil {
 				messages = state.Messages
@@ -873,6 +879,7 @@ func contextInjectedPayload(message domain.AgentInboxMessage, batchID domain.ID,
 		"senderId":         metadataString(message.Metadata, "sender_id", "senderId"),
 		"senderName":       metadataString(message.Metadata, "sender_name", "senderName", "from_agent_name", "fromAgentName"),
 		"senderAppearance": metadataString(message.Metadata, "sender_appearance", "senderAppearance"),
+		"contentBlocks":    message.ContentBlocks,
 	}
 	if payload["sourceMessageId"] == "" {
 		payload["sourceMessageId"] = message.ID

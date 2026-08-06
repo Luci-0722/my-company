@@ -729,6 +729,102 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	}
 }
 
+func TestDeliverUserGroupMessageMergesIntoRunningParticipantsInbox(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-main")
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
+
+	result, err := service.DeliverUserMessage(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "运行中补充群消息"}}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RunID == "" || result.Message.ID == "" {
+		t.Fatalf("result = %#v", result)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("运行中群消息不得创建额外 Run：%#v", runs)
+	}
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 {
+		t.Fatalf("运行中群消息不得创建顶层触发消息：%#v", messages)
+	}
+	for _, agentID := range []string{"main", "general-1"} {
+		queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, agentID)
+		if len(queued) != 1 || queued[0].Mode != domain.AgentInboxModeTrigger || !queued[0].ContextOnly {
+			t.Fatalf("%s inbox = %#v", agentID, queued)
+		}
+		if queued[0].Metadata["display_content"] != "运行中补充群消息" || queued[0].Metadata["source_message_id"] != result.Message.ID {
+			t.Fatalf("%s inbox metadata = %#v", agentID, queued[0].Metadata)
+		}
+	}
+}
+
+func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	turnID := seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-main")
+	started := make(chan runtime.RunInput, 2)
+	service.StartRun = func(_ domain.ID, input runtime.RunInput) { started <- input }
+	now := time.Now().UTC()
+	if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: "inbox-race", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser,
+		Content: "最终 Drain 后到达", Source: domain.AgentInboxSourceSocialGroupMessage,
+		Mode: domain.AgentInboxModeTrigger, ContextOnly: true, AvailableAt: now, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service.WakeAgentInbox(conversation, "main", "")
+	completeGatewayTurn(t, ctx, mem, turnID, "run-main")
+
+	select {
+	case input := <-started:
+		if input.TurnID == "" || input.RunID == "run-main" {
+			t.Fatalf("hidden wake input = %#v", input)
+		}
+		turn, err := mem.GetConversationTurn(ctx, input.TurnID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		messages, err := mem.ListMessages(ctx, conversation.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		foundHidden := false
+		for _, message := range messages {
+			if message.TurnID == turn.ID && message.ContextOnly {
+				foundHidden = true
+			}
+		}
+		if !foundHidden {
+			t.Fatalf("隐藏唤醒输入不得进入可见时间线：turn=%#v messages=%#v", turn, messages)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Inbox 唤醒守卫没有在当前 Run 完成后创建新轮次")
+	}
+
+	select {
+	case duplicate := <-started:
+		t.Fatalf("同一批 Inbox 不得重复唤醒：%#v", duplicate)
+	case <-time.After(350 * time.Millisecond):
+	}
+	_ = drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
+}
+
 func TestDeliverUserMessageToCompanyGroupUsesOwnerIdentity(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -813,6 +909,42 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	messageIDs, ok := payload["messageIds"].(map[string]any)
 	if !ok || messageIDs["general-1"] == "" || messageIDs["plan-1"] == "" {
 		t.Fatalf("message ids = %#v", payload["messageIds"])
+	}
+}
+
+func TestDeliverAgentGroupMessageMergesIntoRunningRecipientsInbox(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	conversation.Participants = append(conversation.Participants, domain.ConversationAgent{ID: "plan-1", Type: "plan", Name: "Planner", JoinedAt: time.Now().UTC()})
+	if err := mem.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Events: events.NewMemoryBus(), Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "plan-1", "run-plan")
+
+	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "运行中补充方案", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if groupMessageID == "" || len(runIDs) != 2 {
+		t.Fatalf("groupMessageID=%s runIDs=%#v", groupMessageID, runIDs)
+	}
+	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("Agent 群消息不得为运行中接收者创建额外 Run：%#v", runs)
+	}
+	for _, agentID := range []string{"general-1", "plan-1"} {
+		queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, agentID)
+		if len(queued) != 1 || queued[0].Metadata["display_content"] != "运行中补充方案" || !queued[0].ContextOnly {
+			t.Fatalf("%s inbox = %#v", agentID, queued)
+		}
 	}
 }
 

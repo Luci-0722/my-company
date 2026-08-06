@@ -12,6 +12,7 @@ import (
 
 // AgentInbox 暂存投递给运行中 Agent 的消息，runtime 会在安全点消费。
 type AgentInbox interface {
+	AddInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
 	HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error)
 	Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error)
 }
@@ -106,6 +107,14 @@ func (p *StoreAgentInbox) Add(ctx context.Context, message domain.Message) error
 		AvailableAt:    message.CreatedAt,
 		CreatedAt:      message.CreatedAt,
 	})
+}
+
+// AddInboxMessage 保留来源、批次展示和唤醒语义后写入持久化 inbox。
+func (p *StoreAgentInbox) AddInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error {
+	if p == nil || p.store == nil {
+		return ErrMissingDependency
+	}
+	return p.store.EnqueueAgentInboxMessage(ctx, message)
 }
 
 // HasPending 判断某个 Agent 当前是否有待处理消息。

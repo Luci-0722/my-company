@@ -30,6 +30,9 @@ type Service struct {
 
 	// deliveryReservationMu 串行化 Turn 创建与领取，避免并发提交绕过空闲检查。
 	deliveryReservationMu sync.Mutex
+	// inboxWakeMu 保证同一会话与 Agent 同时只有一个 Inbox 唤醒守卫。
+	inboxWakeMu  sync.Mutex
+	inboxWakeups map[string]struct{}
 }
 
 // DeliverSocialGroupMessage 把秘书的工具调用转发到在线好友群。
@@ -40,16 +43,74 @@ func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secret
 	return s.SocialGroupSender(ctx, groupID, secretaryID, content)
 }
 
-// WakeAgentInbox 保留给上下文注入入口；inject_only 不创建轮次，也不主动唤醒。
+// WakeAgentInbox 确保触发型 Inbox 在当前运行结束后仍能准确启动一次新轮次。
 func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, toolPermissionMode string) {
-	_ = conversation
-	_ = agentID
-	_ = toolPermissionMode
+	if s == nil || s.Inbox == nil || s.Store == nil || strings.TrimSpace(agentID) == "" {
+		return
+	}
+	key := string(conversation.ID) + ":" + agentID
+	s.inboxWakeMu.Lock()
+	if s.inboxWakeups == nil {
+		s.inboxWakeups = make(map[string]struct{})
+	}
+	if _, exists := s.inboxWakeups[key]; exists {
+		s.inboxWakeMu.Unlock()
+		return
+	}
+	s.inboxWakeups[key] = struct{}{}
+	s.inboxWakeMu.Unlock()
+	go s.runInboxWakeGuard(key, conversation, agentID, toolPermissionMode)
+}
+
+func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation, agentID, toolPermissionMode string) {
+	defer func() {
+		s.inboxWakeMu.Lock()
+		delete(s.inboxWakeups, key)
+		s.inboxWakeMu.Unlock()
+	}()
+	for {
+		pending, err := s.Inbox.HasPending(context.Background(), conversation.ID, agentID)
+		if err != nil {
+			time.Sleep(time.Second)
+			continue
+		}
+		if !pending {
+			return
+		}
+		if _, active, err := s.activeRunIDWithError(context.Background(), conversation.ID, agentID); err != nil || active {
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
+		now := time.Now().UTC()
+		trigger := domain.Message{
+			ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: agentID,
+			Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> Inbox 收到新消息，请结合已注入的上下文继续处理。"}},
+			ContextOnly: true, CreatedAt: now,
+		}
+		_, err = s.deliverToAgentWithOptions(context.Background(), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{
+			rejectActiveAgent: true,
+			source: domain.ConversationTurnSource{
+				Kind: domain.ConversationTurnSourceExternal, Channel: "inbox", SourceMessageID: trigger.ID,
+			},
+		})
+		if err != nil && !errors.Is(err, ErrAgentBusy) {
+			time.Sleep(time.Second)
+			continue
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // DeliverExternalTrigger 把外部渠道消息作为独立轮次投递给目标 Agent。
 func (s *Service) DeliverExternalTrigger(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, source domain.ConversationTurnSource, toolPermissionMode string) (domain.ID, error) {
 	return s.deliverToAgentWithOptions(ctx, conversation, agentID, message, "", toolPermissionMode, deliveryOptions{source: source})
+}
+
+// DeliverGroupTriggerOrEnqueue 在目标空闲时创建可见群聊触发轮次，运行中则合并到 Inbox。
+func (s *Service) DeliverGroupTriggerOrEnqueue(ctx context.Context, conversation domain.Conversation, agentID string, message domain.Message, inbox domain.AgentInboxMessage, source domain.ConversationTurnSource, toolPermissionMode string) (domain.ID, error) {
+	return s.deliverToAgentWithOptions(ctx, conversation, agentID, message, "", toolPermissionMode, deliveryOptions{
+		source: source, groupInbox: &inbox,
+	})
 }
 
 // MessageNoticeSink 接收消息投递产生的未读提醒。
@@ -74,6 +135,7 @@ const groupMessageTargetName = "group"
 type deliveryOptions struct {
 	rejectActiveAgent bool
 	source            domain.ConversationTurnSource
+	groupInbox        *domain.AgentInboxMessage
 }
 
 type messageSenderInfo struct {
@@ -200,6 +262,10 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 				Kind: domain.ConversationTurnSourceHuman, Channel: "group", ChannelName: conversation.Title,
 				SourceMessageID: publicMessage.ID, SenderName: "我",
 			},
+			groupInbox: groupInboxMessage(trigger, domain.ConversationTurnSource{
+				Kind: domain.ConversationTurnSourceHuman, Channel: "group", ChannelName: conversation.Title,
+				SourceMessageID: publicMessage.ID, SenderName: "我",
+			}, messageDisplayText(trigger)),
 		})
 		if err != nil {
 			return UserMessageResult{}, err
@@ -310,7 +376,11 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
 			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 			SenderAppearance: sender.Appearance,
-		}})
+		}, groupInbox: groupInboxMessage(messages[target.ID], domain.ConversationTurnSource{
+			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
+			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
+			SenderAppearance: sender.Appearance,
+		}, content)})
 		if err != nil {
 			return "", startedRunIDs, err
 		}
@@ -471,6 +541,24 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	}
 	s.deliveryReservationMu.Lock()
 	defer s.deliveryReservationMu.Unlock()
+	if options.groupInbox != nil {
+		activeRunID, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID)
+		if err != nil {
+			return "", err
+		}
+		if active {
+			if s.Inbox == nil {
+				return "", fmt.Errorf("missing agent inbox")
+			}
+			inbox := *options.groupInbox
+			inbox.ConversationID, inbox.AgentID = conversation.ID, agentID
+			if err := s.Inbox.AddInboxMessage(ctx, inbox); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
+				return "", err
+			}
+			s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+			return activeRunID, nil
+		}
+	}
 	if options.rejectActiveAgent {
 		if _, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID); err != nil {
 			return "", err
@@ -500,7 +588,7 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	if err := s.Store.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
 		return "", err
 	}
-	if publisher, ok := s.Events.(events.LivePublisher); ok {
+	if publisher, ok := s.Events.(events.LivePublisher); ok && !message.ContextOnly {
 		_ = publisher.PublishLive(ctx, domain.Event{
 			ID: domain.NewID("evt"), Type: domain.EventMessageAdded, ConversationID: conversation.ID,
 			Payload: map[string]any{
@@ -512,6 +600,47 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 		})
 	}
 	return s.startNextTurnLocked(ctx, conversation, agentID)
+}
+
+func groupInboxMessage(message domain.Message, source domain.ConversationTurnSource, displayContent string) *domain.AgentInboxMessage {
+	createdAt := message.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	metadata := map[string]any{
+		"source_message_id": source.SourceMessageID,
+		"source_created_at": createdAt,
+		"channel":           source.Channel,
+		"channel_name":      source.ChannelName,
+		"group_name":        source.ChannelName,
+		"sender_id":         source.SenderAgentID,
+		"sender_name":       source.SenderName,
+		"sender_appearance": source.SenderAppearance,
+		"display_content":   strings.TrimSpace(displayContent),
+	}
+	return &domain.AgentInboxMessage{
+		ID: message.ID, ConversationID: message.ConversationID, AgentID: message.AgentID,
+		Role: message.Role, Content: messageDisplayText(message), ContentBlocks: message.Content,
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger, ContextOnly: true,
+		AvailableAt: createdAt, CreatedAt: createdAt, Metadata: metadata,
+	}
+}
+
+func messageDisplayText(message domain.Message) string {
+	if message.Notice != nil && strings.TrimSpace(message.Notice.Summary) != "" {
+		return strings.TrimSpace(message.Notice.Summary)
+	}
+	var builder strings.Builder
+	for _, block := range message.Content {
+		if block.Type != domain.ContentText || strings.TrimSpace(block.Text) == "" {
+			continue
+		}
+		if builder.Len() > 0 {
+			builder.WriteByte('\n')
+		}
+		builder.WriteString(block.Text)
+	}
+	return strings.TrimSpace(builder.String())
 }
 
 func turnIDForMessage(messageID domain.ID) domain.ID {
