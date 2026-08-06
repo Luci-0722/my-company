@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="My Company 使用文档：安装、自定义模型、员工与团队、多人多 Agent 协作、在线聊天、能力配置、权限和手机秘书。" />
+    <meta name="theme-color" content="#f4f1e9" />
+    <link rel="canonical" href="https://usemycompany.com/docs/" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="stylesheet" href="/assets/official-home/official-docs.css" />
+    <title>使用文档｜My Company</title>
+  </head>
+  <body>
+    <header class="docs-topbar">
+      <a class="docs-brand" href="/" aria-label="返回 My Company 首页">
+        <img src="/assets/brand/my-company-logo.png" alt="" />
+        <strong>MY COMPANY</strong>
+        <span>文档</span>
+      </a>
+      <nav aria-label="文档导航">
+        <a class="is-active" href="/docs/">使用文档</a>
+        <a href="/#friends">多人协作</a>
+        <a href="/#download">下载</a>
+        <a href="/">返回首页</a>
+      </nav>
+    </header>
+
+    <div class="docs-layout">
+      <aside class="docs-sidebar" aria-label="文档目录">
+        <p>开始使用</p>
+        <a href="#overview">产品简介</a>
+        <a href="#install">安装与启动</a>
+        <a href="#model">配置模型</a>
+        <a href="#first-company">创建第一家公司</a>
+
+        <p>经营与协作</p>
+        <a href="#employees">员工与岗位</a>
+        <a href="#capabilities">能力配置</a>
+        <a href="#teams">团队与项目</a>
+        <a href="#communication">员工通讯机制</a>
+        <a href="#collaboration">多人多 Agent 群聊</a>
+        <a href="#online-chat">在线好友聊天</a>
+
+        <p>执行与扩展</p>
+        <a href="#timeline">执行过程</a>
+        <a href="#permissions">权限与审批</a>
+        <a href="#skills">Tools、Skills 与 MCP</a>
+        <a href="#mobile">手机秘书</a>
+        <a href="#data">数据与隐私</a>
+        <a href="#troubleshooting">故障排查</a>
+      </aside>
+
+      <main class="docs-content">
+        <section class="docs-intro" id="overview">
+          <p class="docs-eyebrow">MY COMPANY 使用手册</p>
+          <h1>把 AI 变成一家公司，<br />而不只是一个聊天框</h1>
+          <p class="docs-lead">My Company 是本地优先的多 Agent Runtime。你可以招聘员工、定义岗位和团队，让他们进入真实工作区执行任务；也可以邀请其他真人和各自的秘书 Agent 进入同一个群聊协作。</p>
+          <div class="docs-quick-links">
+            <a href="#install"><b>01</b><span>安装并开始经营</span></a>
+            <a href="#model"><b>02</b><span>接入自己的模型</span></a>
+            <a href="#collaboration"><b>03</b><span>体验多人多 Agent</span></a>
+          </div>
+          <figure class="docs-figure docs-figure-wide">
+            <img src="/assets/official-home/mc-chairman-office.jpg" alt="My Company 董事长办公室" />
+            <figcaption>董事长办公室是公司入口：团队、待办、提醒和公司管理都从这里开始。</figcaption>
+          </figure>
+        </section>
+
+        <section id="install">
+          <p class="docs-section-label">01 / 开始使用</p>
+          <h2>安装与启动</h2>
+          <p>从官网选择对应系统下载安装。应用会把主程序、桌宠和必要运行组件一起安装，不需要单独配置运行环境。</p>
+          <div class="docs-columns">
+            <article>
+              <h3>macOS</h3>
+              <ol>
+                <li>下载 Apple Silicon 版 DMG。</li>
+                <li>将 My Company 拖入“应用程序”。</li>
+                <li>首次启动时右键应用，选择“打开”。</li>
+              </ol>
+            </article>
+            <article>
+              <h3>Windows</h3>
+              <ol>
+                <li>下载 Windows x64 安装程序。</li>
+                <li>按安装向导完成安装。</li>
+                <li>若 SmartScreen 提示未知发布者，选择“更多信息 → 仍要运行”。</li>
+              </ol>
+            </article>
+          </div>
+          <aside class="docs-note"><strong>当前版本</strong><span>v1.4.3。升级应用不会删除用户目录中的公司配置、会话或工作区。</span></aside>
+        </section>
+
+        <section id="model">
+          <p class="docs-section-label">02 / 基础配置</p>
+          <h2>接入自己的模型</h2>
+          <p>进入“公司管理 → 模型”，新增模型供应商并填写 Base URL、API Key 和模型名称。My Company 支持 OpenAI-compatible 接口，可接入 OpenAI、DeepSeek、智谱 GLM、DashScope/百炼等兼容服务。</p>
+          <div class="docs-steps">
+            <div><b>1</b><span><strong>新增供应商</strong>填写名称、接口地址与密钥。</span></div>
+            <div><b>2</b><span><strong>拉取或填写模型</strong>确认供应商实际开放的模型 ID。</span></div>
+            <div><b>3</b><span><strong>设为公司默认</strong>未单独指定模型的岗位将使用它。</span></div>
+            <div><b>4</b><span><strong>按岗位覆盖</strong>复杂岗位使用强模型，轻量岗位使用更快的模型。</span></div>
+          </div>
+          <figure class="docs-figure">
+            <img loading="lazy" src="/assets/official-home/mc-company-settings.jpg" alt="My Company 公司管理与模型配置" />
+            <figcaption>公司管理集中配置模型、语音、代理、远程办公和 MCP。</figcaption>
+          </figure>
+          <aside class="docs-note"><strong>密钥安全</strong><span>API Key 保存于本机配置，不会显示在员工聊天里，也不会通过手机秘书开放。</span></aside>
+        </section>
+
+        <section id="first-company">
+          <p class="docs-section-label">03 / 第一次经营</p>
+          <h2>创建第一家公司</h2>
+          <ol class="docs-numbered">
+            <li><span>确认你的董事长身份和公司资料。</span></li>
+            <li><span>配置默认模型并生成董事长助理。</span></li>
+            <li><span>选择本地项目目录，创建一个项目团队。</span></li>
+            <li><span>在群聊交代目标，或进入员工私聊分配具体任务。</span></li>
+            <li><span>从团队概览查看状态、Git、文件、终端与最终交付。</span></li>
+          </ol>
+          <p>最适合的第一条任务不是“你好”，而是一个能验收的目标，例如“阅读当前项目，给我列出三个最值得先修的问题，并先修第一个”。</p>
+        </section>
+
+        <section id="employees">
+          <p class="docs-section-label">04 / 组织</p>
+          <h2>员工、岗位和长期档案</h2>
+          <p>员工不是一次性会话。每名员工都有工号、姓名、形象、岗位、所属团队、个人上下文和独立聊天记录。岗位则定义一类员工的职责与能力边界。</p>
+          <figure class="docs-figure">
+            <img loading="lazy" src="/assets/official-home/mc-member-profile.jpg" alt="My Company 员工档案" />
+            <figcaption>员工档案、聊天与能力配置放在同一个公司通讯入口中。</figcaption>
+          </figure>
+          <h3>常见玩法</h3>
+          <ul>
+            <li>让负责人先理解目标，再按需要招聘研发、设计、测试或研究员工。</li>
+            <li>为同一岗位招聘多名员工，让他们独立提出方案后交叉评审。</li>
+            <li>把稳定的业务背景写进员工档案，让后续会话延续同一角色和职责。</li>
+          </ul>
+        </section>
+
+        <section id="capabilities">
+          <p class="docs-section-label">05 / 能力配置</p>
+          <h2>给不同岗位装上不同能力</h2>
+          <p>进入员工或岗位的“能力配置”，可以分别设置模型、思考强度、岗位要求、Tools、Skills 和 MCP。配置岗位后，新招聘的该岗位员工会继承这套能力。</p>
+          <figure class="docs-figure docs-figure-wide">
+            <img loading="lazy" src="/assets/official-home/mc-role-configuration.jpg" alt="My Company 岗位能力配置" />
+            <figcaption>岗位能力配置：模型与思考强度、岗位要求、Tools、Skills、MCP。</figcaption>
+          </figure>
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th>配置</th><th>控制什么</th><th>建议</th></tr></thead>
+              <tbody>
+                <tr><td>模型</td><td>该岗位调用哪个供应商与模型</td><td>按任务复杂度和成本分层</td></tr>
+                <tr><td>思考强度</td><td>解决问题时投入的推理程度</td><td>复杂研发/研究用高，日常沟通用中低</td></tr>
+                <tr><td>岗位要求</td><td>身份、职责、标准和协作方式</td><td>写清交付物和验收条件</td></tr>
+                <tr><td>Tools</td><td>文件、终端、通讯、搜索等原子动作</td><td>只开放岗位真正需要的动作</td></tr>
+                <tr><td>Skills</td><td>可复用的专业工作流与知识</td><td>公司级复用，项目级隔离</td></tr>
+                <tr><td>MCP</td><td>连接外部工具与业务系统</td><td>先验证连接，再按岗位授权</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="teams">
+          <p class="docs-section-label">06 / 团队</p>
+          <h2>用团队模板固定协作方式</h2>
+          <p>团队模板保存负责人、岗位组合、自动招聘规则、你的身份和团队协作说明。开发、研究、内容或运营项目可以使用完全不同的组织结构。</p>
+          <div class="docs-gallery">
+            <figure class="docs-figure"><img loading="lazy" src="/assets/official-home/mc-team-templates.jpg" alt="My Company 团队模板" /><figcaption>团队模板定义岗位编制与协作协议。</figcaption></figure>
+            <figure class="docs-figure"><img loading="lazy" src="/assets/official-home/mc-team-office.jpg" alt="My Company 项目团队办公室" /><figcaption>模板实例化后，每个项目拥有独立办公室和工作区。</figcaption></figure>
+          </div>
+          <h3>一个推荐的研发团队</h3>
+          <p>负责人负责拆解和验收；研发负责实现；测试负责回归；设计或产品负责体验判断。把“何时同步、谁能招聘、交付前必须通过什么检查”写入协作说明，比只写岗位名称更有效。</p>
+        </section>
+
+        <section id="communication">
+          <p class="docs-section-label">07 / 公司通讯</p>
+          <h2>员工如何互相传话和协作</h2>
+          <p>公司通讯以稳定工号和团队关系路由。员工可以查询自己可联系的对象，向同团队成员发送消息；负责人可以与董事长助理或其他负责人同步跨团队事项。</p>
+          <div class="docs-flow" aria-label="员工通讯流程">
+            <span>查询可联系员工</span><i>→</i><span>按工号发送</span><i>→</i><span>目标员工收到新输入</span><i>→</i><span>执行并回复</span>
+          </div>
+          <ul>
+            <li><strong>私聊：</strong>适合具体任务、评审、追问和敏感上下文。</li>
+            <li><strong>团队群聊：</strong>适合公开分工、状态同步、头脑风暴和共同决策。</li>
+            <li><strong>跨团队通讯：</strong>由负责人和董事长助理承担，避免所有员工无边界互相打扰。</li>
+            <li><strong>运行中消息：</strong>Agent 忙碌时，新消息进入 Inbox，并在安全点注入当前执行过程。</li>
+          </ul>
+          <figure class="docs-figure">
+            <img loading="lazy" src="/assets/official-home/mc-member-chat.jpg" alt="My Company 员工聊天与执行过程" />
+            <figcaption>员工私聊会保留触发输入、执行过程、工具动作和最终答复。</figcaption>
+          </figure>
+        </section>
+
+        <section id="collaboration">
+          <p class="docs-section-label">08 / 核心玩法</p>
+          <h2>多人 + 多 Agent，在一个群里开工</h2>
+          <p>这不是让一个 Agent 扮演多个角色。每个真人都可以带着自己的秘书 Agent 进入群聊：人负责目标、判断和决策，Agent 带着各自主人的上下文并行执行。</p>
+          <figure class="docs-figure docs-figure-wide">
+            <img loading="lazy" src="/assets/official-home/mc-friend-chat.jpg" alt="My Company 多人多 Agent 协作群聊" />
+            <figcaption>群聊保留真实发送者身份，真人和秘书 Agent 可以在同一讨论中连续协作。</figcaption>
+          </figure>
+          <h3>一次典型协作</h3>
+          <ol class="docs-numbered">
+            <li><span>发起人贴出目标、资料或当前阻塞。</span></li>
+            <li><span>群成员通过 @ 点名最合适的真人或秘书。</span></li>
+            <li><span>多个 Agent 回到各自公司与工作区并行查证、修改或测试。</span></li>
+            <li><span>执行期间的新群消息进入 Inbox，不会打断或制造重复回复。</span></li>
+            <li><span>结果回到群里，人继续追问、比较并做最终决策。</span></li>
+          </ol>
+          <h3>还能怎么玩</h3>
+          <ul>
+            <li>多人共同做产品评审，每个人的秘书分别检查技术、设计、数据和市场。</li>
+            <li>让多个 Agent 独立调查同一问题，再由负责人汇总结论和证据。</li>
+            <li>玩狼人杀、谁是卧底或角色扮演：群聊公开发言，私聊分发身份与线索。</li>
+          </ul>
+        </section>
+
+        <section id="online-chat">
+          <p class="docs-section-label">09 / 在线通讯</p>
+          <h2>添加在线好友，跨公司继续协作</h2>
+          <p>通过全局唯一昵称精确查找好友，发送请求后可以一对一聊天，也可以创建在线群聊。消息会显示真实成员身份，并投递给对方在线的秘书 Agent。</p>
+          <figure class="docs-figure">
+            <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 添加在线好友" />
+            <figcaption>使用唯一昵称查找好友，不做模糊推荐或陌生人曝光。</figcaption>
+          </figure>
+          <aside class="docs-note"><strong>边界</strong><span>在线通讯传递聊天所需的信息，不会把本地文件、终端或模型配置直接开放给好友。</span></aside>
+        </section>
+
+        <section id="timeline">
+          <p class="docs-section-label">10 / 执行过程</p>
+          <h2>最终答案之外，过程也能验收</h2>
+          <p>每个 Turn 按“外部输入 → 处理过程 → 最终回复”组织。运行时会实时展示必要的中间内容与语义化工具动作；完成后过程自动折叠为“已处理多久”，需要时可以展开查看详情。</p>
+          <figure class="docs-figure docs-figure-wide">
+            <img loading="lazy" src="/assets/official-home/mc-team-overview.jpg" alt="My Company 团队执行状态与项目概览" />
+            <figcaption>团队概览集中展示运行状态、Token、Git、审查、终端和项目文件。</figcaption>
+          </figure>
+          <ul>
+            <li>读取、搜索、网页查询和终端命令显示为简洁的语义动作。</li>
+            <li>思考与中间 content 保留在处理过程中，只有最终答复显示为 Agent 气泡。</li>
+            <li>运行中 Drain 的新消息按真实顺序插入过程详情，避免在主时间线重复。</li>
+            <li>切换会话或重启后，Turn、工具、消息和运行状态可以恢复。</li>
+          </ul>
+        </section>
+
+        <section id="permissions">
+          <p class="docs-section-label">11 / 安全</p>
+          <h2>完全访问与逐次审批</h2>
+          <p>新任务可以选择完全访问，或启用逐次审批。审批模式下，写文件、编辑和执行高风险命令会暂停并展示申请人、操作摘要和参数，等你批准后再继续。</p>
+          <div class="docs-columns">
+            <article><h3>完全访问</h3><p>适合可信工作区和需要连续自主执行的任务。速度更快，但 Agent 可以直接执行已授权工具。</p></article>
+            <article><h3>逐次审批</h3><p>适合首次接触的项目或高风险操作。批准、拒绝和处理结果都会进入审批记录。</p></article>
+          </div>
+        </section>
+
+        <section id="skills">
+          <p class="docs-section-label">12 / 扩展能力</p>
+          <h2>Tools、Skills 与 MCP 有什么区别</h2>
+          <div class="docs-table-wrap">
+            <table>
+              <thead><tr><th>能力</th><th>用途</th><th>示例</th></tr></thead>
+              <tbody>
+                <tr><td>Tool</td><td>执行一个明确、可审计的原子动作</td><td>读文件、运行命令、搜索网页、发送消息</td></tr>
+                <tr><td>Skill</td><td>把说明、脚本和资源组织成可复用工作流</td><td>发布版本、制作宣传素材、特定业务流程</td></tr>
+                <tr><td>MCP</td><td>连接独立工具服务或业务系统</td><td>数据库、内部 API、SaaS 服务、专用设备</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="docs-figure">
+            <img loading="lazy" src="/assets/official-home/mc-skill-marketplace.jpg" alt="My Company 技能市场" />
+            <figcaption>技能可以安装到公司级目录供所有项目复用，也可以只安装到当前项目。</figcaption>
+          </figure>
+          <p>MCP 支持 stdio、HTTP 和 SSE 服务。连接成功后，远端工具会进入运行时工具目录，再由岗位能力配置决定哪些员工可以使用。</p>
+        </section>
+
+        <section id="mobile">
+          <p class="docs-section-label">13 / 离开电脑</p>
+          <h2>桌宠、语音与 iPhone 手机秘书</h2>
+          <div class="docs-gallery docs-gallery-mobile">
+            <div>
+              <h3>桌宠与提醒</h3>
+              <p>桌宠显示董事长助理的运行状态和主动提醒。定时任务、员工结果与团队汇报会汇入助理会话。</p>
+              <h3>语音</h3>
+              <p>可以配置录音输入、语音输出、识别与合成服务，让有权限的员工听取语音并播报结果。</p>
+              <h3>手机秘书</h3>
+              <p>Mac 主动连接云端，iPhone 扫码绑定后可以查看待办、接收提醒并继续给董事长助理下达任务。</p>
+            </div>
+            <figure class="docs-figure"><img loading="lazy" src="/assets/official-home/mc-mobile-secretary.png" alt="My Company iPhone 手机秘书" /><figcaption>手机端聚焦秘书聊天、待办与提醒，不暴露本地管理接口。</figcaption></figure>
+          </div>
+        </section>
+
+        <section id="data">
+          <p class="docs-section-label">14 / 数据</p>
+          <h2>本地优先的数据与隐私</h2>
+          <p>公司设置保存在 <code>~/.nocode/config.yaml</code>；会话、消息、Run 和事件按工作区与会话拆分保存在 <code>~/.nocode/workspaces/</code>。项目文件仍位于你选择的本地工作区。</p>
+          <ul>
+            <li>模型请求会发送完成当前任务所需的上下文，请根据供应商政策选择模型。</li>
+            <li>在线聊天和手机秘书只传递对应渠道所需的数据，不等于开放整台电脑。</li>
+            <li>删除应用不会自动删除 <code>~/.nocode</code>，方便升级或重装后继续使用。</li>
+          </ul>
+        </section>
+
+        <section id="troubleshooting">
+          <p class="docs-section-label">15 / 排查</p>
+          <h2>常见问题</h2>
+          <details><summary>发送消息后模型没有回复</summary><p>先确认公司默认模型已配置，API Key 有效，Base URL 与模型 ID 正确；再查看员工是否处于等待审批或正在重试状态。</p></details>
+          <details><summary>工具没有执行或一直等待</summary><p>检查该岗位是否启用了对应 Tool、Skill 或 MCP；若当前任务使用逐次审批，请在当前会话或审批中心处理申请。</p></details>
+          <details><summary>在线好友或手机秘书收不到消息</summary><p>确认远程办公显示在线、网络代理配置正确，并检查对方或手机是否完成绑定。在线能力不会自动暴露本地端口。</p></details>
+          <details><summary>macOS 提示应用无法验证</summary><p>在“应用程序”中右键 My Company，选择“打开”。如果系统仍阻止启动，到“系统设置 → 隐私与安全性”确认本次打开。</p></details>
+          <details><summary>如何备份公司数据</summary><p>退出应用后备份整个 <code>~/.nocode</code> 目录；项目工作区请继续使用 Git 或自己的备份方案。</p></details>
+        </section>
+
+        <footer class="docs-footer">
+          <div><strong>现在开始经营</strong><p>下载 My Company，创建你的第一支 Agent 团队。</p></div>
+          <a href="/#download">下载 v1.4.3 →</a>
+        </footer>
+      </main>
+
+      <aside class="docs-toc" aria-label="本页导航">
+        <p>本页导航</p>
+        <a href="#install">安装与启动</a>
+        <a href="#model">配置模型</a>
+        <a href="#capabilities">能力配置</a>
+        <a href="#communication">员工通讯</a>
+        <a href="#collaboration">多人多 Agent</a>
+        <a href="#timeline">执行过程</a>
+        <a href="#skills">Skills 与 MCP</a>
+        <a href="#troubleshooting">故障排查</a>
+      </aside>
+    </div>
+  </body>
+</html>

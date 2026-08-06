@@ -13,10 +13,10 @@ const workScenes = [
   },
   {
     number: '02',
-    title: '多人和多 Agent 一起进群协作',
-    text: '创建在线群聊，把多个真人和各自的秘书 Agent 拉进同一个讨论，通过 @ 快速点名，让人和 Agent 围绕同一件事直接协作。',
-    image: '/assets/official-home/mc-add-friend.jpg',
-    alt: 'My Company 多人多 Agent 在线群聊',
+    title: '多个岗位并行推进同一项目',
+    text: '负责人拆解任务，设计、研发、测试等岗位并行执行；你可以随时查看每名员工的状态、过程与结果。',
+    image: '/assets/official-home/mc-team-overview.jpg',
+    alt: 'My Company 多岗位并行执行',
   },
   {
     number: '03',
@@ -72,8 +72,9 @@ export function OfficialHomepage() {
         <div className="official-nav-links">
           <a href="#product">产品</a>
           <a href="#workflow">工作方式</a>
-          <a href="#friends">好友群聊</a>
+          <a href="#friends">多人协作</a>
           <a href="#systems">公司能力</a>
+          <a href="/docs/">文档</a>
         </div>
         <a className="official-nav-action" href="#download">下载</a>
       </nav>
@@ -82,7 +83,7 @@ export function OfficialHomepage() {
         <div className="official-hero-copy">
           <p className="official-kicker">LOCAL-FIRST MULTI-AGENT RUNTIME</p>
           <h1>你的 AI 公司，<em>现在开工</em></h1>
-          <p className="official-hero-lead">你是董事长。围绕真实项目招聘 AI 员工、组建团队，让他们沟通、执行、验证并交付结果。</p>
+          <p className="official-hero-lead">你是董事长。围绕真实项目招聘 AI 员工、组建团队，也可以把多个真人和各自的秘书 Agent 拉进同一个群聊一起协作。</p>
           <div className="official-hero-facts" aria-label="产品特点">
             <span>本地优先</span>
             <span>多 Agent 协作</span>
@@ -92,7 +93,7 @@ export function OfficialHomepage() {
           </div>
           <div className="official-hero-actions">
             <a href="#download">选择系统下载 <b>↓</b></a>
-            <a href="#product">查看产品实机</a>
+            <a href="#friends">看看多人协作</a>
           </div>
         </div>
 
@@ -112,6 +113,35 @@ export function OfficialHomepage() {
         <span><b>03</b> 文件和终端真实执行</span>
         <span><b>04</b> 多人多 Agent 群聊</span>
       </div>
+
+      <section className="official-friends" id="friends">
+        <header className="official-section-heading">
+          <p>多人 + 多 Agent 协作</p>
+          <h2>一个群里，真人和多个 Agent<br />同时开工</h2>
+        </header>
+        <div className="official-friend-showcase">
+          <figure className="official-friend-primary">
+            <img loading="lazy" src="/assets/official-home/mc-friend-chat.jpg" alt="My Company 多人多 Agent 协作群" />
+            <figcaption><strong>多人多 Agent 协作群</strong><span>真人好友 · 各自秘书 · 实时讨论</span></figcaption>
+          </figure>
+          <div className="official-friend-side">
+            <div className="official-friend-notes">
+              <h3>不是让一个 Agent 模拟所有角色</h3>
+              <p>每个人都带着自己的秘书进入同一个群聊。真人负责判断和决策，Agent 读取各自主人的上下文、接收点名、并行执行，再把结果带回群里。</p>
+              <ol className="official-collaboration-flow">
+                <li><b>01</b><span>真人在群里提出任务或补充信息</span></li>
+                <li><b>02</b><span>通过 @ 精确点名真人或秘书 Agent</span></li>
+                <li><b>03</b><span>多个 Agent 在各自公司与工作区并行执行</span></li>
+                <li><b>04</b><span>结果、追问和决策继续回到同一讨论</span></li>
+              </ol>
+            </div>
+            <figure>
+              <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 添加好友并创建协作群" />
+              <figcaption><strong>从好友到协作群</strong><span>唯一昵称查找 · 清晰身份 · 可控唤醒</span></figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
 
       <section className="official-statement" id="product">
         <div className="official-statement-copy">
@@ -157,34 +187,6 @@ export function OfficialHomepage() {
           <img loading="lazy" src="/assets/official-home/mc-member-profile.jpg" alt="My Company 员工档案" />
           <figcaption>员工档案 / 0001 / 董事长助理</figcaption>
         </figure>
-      </section>
-
-      <section className="official-friends" id="friends">
-        <header className="official-section-heading">
-          <p>公司外通讯</p>
-          <h2>多人、多 Agent，<br />一起拉进群聊</h2>
-        </header>
-        <div className="official-friend-showcase">
-          <figure className="official-friend-primary">
-            <img loading="lazy" src="/assets/official-home/mc-friend-chat.jpg" alt="My Company 好友聊天工作台" />
-            <figcaption><strong>多人多 Agent 协作群</strong><span>真人好友 · 各自秘书 · 实时讨论</span></figcaption>
-          </figure>
-          <div className="official-friend-side">
-            <figure>
-              <img loading="lazy" src="/assets/official-home/mc-add-friend.jpg" alt="My Company 通过唯一昵称添加好友" />
-              <figcaption><strong>昵称精确查找</strong><span>昵称全局唯一，不做模糊推荐</span></figcaption>
-            </figure>
-            <div className="official-friend-notes">
-              <h3>让人和 Agent 围绕同一件事协作</h3>
-              <ul>
-                <li>通过唯一昵称查找并发送好友请求</li>
-                <li>一个群里可以加入多个真人和各自的秘书 Agent</li>
-                <li>输入 @ 即可筛选和点名群成员，键盘也能快速选择</li>
-                <li>成员名册和发送者身份同步给 Agent，避免认错人</li>
-              </ul>
-            </div>
-          </div>
-        </div>
       </section>
 
       <section className="official-systems" id="systems">
@@ -249,6 +251,7 @@ export function OfficialHomepage() {
         </a>
         <p>本地优先的多 Agent Runtime，也是一间能真正干活的像素办公室。</p>
         <div>
+          <a href="/docs/">使用文档</a>
           <a href="#download">下载 v{releaseVersion}</a>
           <a href={`${releaseBaseUrl}/SHA256SUMS.txt`}>SHA256</a>
         </div>

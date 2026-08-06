@@ -8,6 +8,7 @@ const outputRoot = join(webRoot, 'dist', 'official-site');
 
 const files = [
   ['my-company/index.html', 'index.html'],
+  ['my-company/docs/index.html', 'docs/index.html'],
   ['my-company/official-homepage.js', 'my-company/official-homepage.js'],
   ['my-company/robots.txt', 'robots.txt'],
   ['my-company/sitemap.xml', 'sitemap.xml'],

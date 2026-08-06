@@ -586,6 +586,40 @@
   line-height: 1.25;
 }
 
+.official-friend-notes > p {
+  margin: 18px 0 0;
+  color: #aeb2af;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.official-collaboration-flow {
+  display: grid;
+  margin: 24px 0 0;
+  padding: 0;
+  border-top: 1px solid #303438;
+  list-style: none;
+}
+
+.official-collaboration-flow li {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: baseline;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid #303438;
+  color: #c7cac7;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.official-collaboration-flow b {
+  color: var(--mc-accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
 .official-friend-notes ul {
   display: grid;
   gap: 13px;
