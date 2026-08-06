@@ -89,6 +89,13 @@ type localSecretaryDelivery struct {
 	Wake        bool   `json:"wake"`
 }
 
+func socialGroupSecretaryInboxMode(delivery localSecretaryDelivery) domain.AgentInboxMode {
+	if delivery.Wake {
+		return domain.AgentInboxModeTrigger
+	}
+	return domain.AgentInboxModeInjectOnly
+}
+
 func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string) domain.FriendMessageDirection {
 	if senderKind == "human" && senderUserID == accountUserID {
 		return domain.FriendMessageOutgoing
@@ -401,7 +408,7 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		ID: domain.ID("social-group-" + message.ID), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: renderSocialGroupAgentMessage(group, message), ContentBlocks: socialGroupSecretaryContent(group, message),
-		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger, ContextOnly: true,
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: socialGroupSecretaryInboxMode(delivery), ContextOnly: true,
 		AvailableAt: now, CreatedAt: now,
 		Metadata: map[string]any{
 			"group_id": group.ID, "group_name": group.Name, "message_id": message.ID,
@@ -412,6 +419,14 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 			"display_content":   message.Content, "source_created_at": message.CreatedAt,
 			"attachments": socialGroupDisplayAttachments(message.Attachments), "reply_target_id": "social-group:" + group.ID,
 		},
+	}
+	if !delivery.Wake {
+		// 静听状态只把群消息留在 Inbox，供秘书下次自然运行时读取，不创建轮次也不唤醒运行时。
+		err := s.store.EnqueueAgentInboxMessage(ctx, inbox)
+		if errors.Is(err, store.ErrAlreadyExists) {
+			return nil
+		}
+		return err
 	}
 	trigger := inbox.ToMessage()
 	trigger.ContextOnly = false

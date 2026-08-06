@@ -159,6 +159,15 @@ func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 	}
 }
 
+func TestSocialGroupSecretaryInboxModeHonorsWakeDecision(t *testing.T) {
+	if got := socialGroupSecretaryInboxMode(localSecretaryDelivery{Receive: true, Wake: false}); got != domain.AgentInboxModeInjectOnly {
+		t.Fatalf("静听状态的群消息模式 = %q，期望只注入 Inbox", got)
+	}
+	if got := socialGroupSecretaryInboxMode(localSecretaryDelivery{Receive: true, Wake: true}); got != domain.AgentInboxModeTrigger {
+		t.Fatalf("允许唤醒时的群消息模式 = %q，期望触发运行时", got)
+	}
+}
+
 func TestSocialGroupSenderAppearanceUsesMemberSnapshot(t *testing.T) {
 	group := localSocialGroup{}
 	member := localSocialMember{}
