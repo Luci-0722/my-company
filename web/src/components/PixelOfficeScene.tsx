@@ -97,6 +97,27 @@ function NoticeBadge({ count, label }: { count: number; label?: string }) {
   return <span className="notice-badge" aria-label={label || `${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
+function PixelOfficeEdgeIcon({ kind, count }: { kind: 'todo' | 'reminder'; count: number }) {
+  return (
+    <span className="pixel-office-handle-icon" aria-hidden="true">
+      {kind === 'todo' ? (
+        <svg viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <path d="M8 6h5V3h6v3h5v22H8z" />
+          <path d="M13 6h6M12 13h9M12 19h9" />
+          <path d="m11 25 2 2 5-6" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 32 32" shapeRendering="crispEdges">
+          <path d="M9 5 5 9M23 5l4 4M16 7v3M8 27l3-4M24 27l-3-4" />
+          <path d="M16 8a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" />
+          <path d="M16 12v6h5" />
+        </svg>
+      )}
+      <span className="pixel-office-handle-count">{count > 99 ? '99+' : count}</span>
+    </span>
+  );
+}
+
 export { pixelOfficeAgentMenuActions, pixelOfficeDockEntries } from './PixelOfficeScene.helpers';
 
 export function PixelOfficeScene({
@@ -1592,7 +1613,7 @@ export function PixelOfficeScene({
             aria-label={taskBoardOpen ? '收起董事长待办' : '展开董事长待办'}
             onClick={toggleChairmanTodoDrawer}
           >
-            <span>{activeChairmanTodoCount}</span>
+            <PixelOfficeEdgeIcon kind="todo" count={activeChairmanTodoCount} />
             <strong>待办</strong>
           </button>
           {taskBoardOpen && (
@@ -1690,7 +1711,7 @@ export function PixelOfficeScene({
             aria-label={reminderBoardOpen ? '收起定时提醒' : '展开定时提醒'}
             onClick={toggleReminderDrawer}
           >
-            <span>{visibleReminderTaskCount}</span>
+            <PixelOfficeEdgeIcon kind="reminder" count={visibleReminderTaskCount} />
             <strong>定时</strong>
           </button>
           {reminderBoardOpen && (
