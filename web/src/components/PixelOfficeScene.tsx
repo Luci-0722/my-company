@@ -1716,7 +1716,7 @@ export function PixelOfficeScene({
                   <strong>{visibleReminderTaskCount} 项提醒</strong>
                 </div>
                 <div className="pixel-office-task-header-actions">
-                  <button type="button" className="pixel-office-reminder-new-button" onClick={() => openNewReminder().catch(() => undefined)} disabled={reminderTasksLoading}>
+                  <button type="button" className="pixel-office-reminder-new-button" onClick={() => openNewReminder().catch(() => undefined)}>
                     ＋ 新建
                   </button>
                   <button type="button" onClick={() => onRefreshReminders().catch(() => setReminderError('提醒任务刷新失败，请稍后再试。'))} disabled={reminderTasksLoading}>
