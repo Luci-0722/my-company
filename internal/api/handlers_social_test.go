@@ -70,3 +70,22 @@ func TestSocialProxyPathAllowsSecretaryPresence(t *testing.T) {
 		}
 	}
 }
+
+func TestSocialProxyPathAllowsBusinessCircleEndpoints(t *testing.T) {
+	cases := []struct{ method, local, remote string }{
+		{http.MethodGet, "/business-circle/posts", "/v1/business-circle/posts"},
+		{http.MethodPost, "/business-circle/posts", "/v1/business-circle/posts"},
+		{http.MethodGet, "/business-circle/posts/post-1", "/v1/business-circle/posts/post-1"},
+		{http.MethodDelete, "/business-circle/posts/post-1", "/v1/business-circle/posts/post-1"},
+		{http.MethodPost, "/business-circle/posts/post-1/comments", "/v1/business-circle/posts/post-1/comments"},
+		{http.MethodDelete, "/business-circle/comments/comment-1", "/v1/business-circle/comments/comment-1"},
+		{http.MethodPut, "/business-circle/reactions/comment/comment-1", "/v1/business-circle/reactions/comment/comment-1"},
+		{http.MethodGet, "/business-circle/images/image-1/content", "/v1/business-circle/images/image-1/content"},
+	}
+	for _, testCase := range cases {
+		remote, ok := socialProxyPath(testCase.method, testCase.local)
+		if !ok || remote != testCase.remote {
+			t.Fatalf("%s %s -> %q, %v", testCase.method, testCase.local, remote, ok)
+		}
+	}
+}

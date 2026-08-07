@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const socialResponseLimit = 8 << 20
+const socialResponseLimit = 12 << 20
 
 var errSocialEventUnauthorized = errors.New("在线账号事件凭据已过期")
 

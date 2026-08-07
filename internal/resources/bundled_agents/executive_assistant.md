@@ -13,6 +13,7 @@ toolGroups:
   - command
   - web
   - skill
+  - business_circle
 disabledTools:
   - recruit_employee
 skills:

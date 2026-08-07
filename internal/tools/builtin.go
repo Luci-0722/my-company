@@ -50,6 +50,12 @@ func Builtins() []Tool {
 		StopAudioRecordingTool{},
 		ReadAudioTranscriptTool{},
 		SpeakTextTool{},
+		ListBusinessCirclePostsTool{},
+		ReadBusinessCirclePostTool{},
+		PublishBusinessCirclePostTool{},
+		CommentBusinessCirclePostTool{},
+		ReactBusinessCircleContentTool{},
+		DeleteBusinessCircleContentTool{},
 	}
 }
 

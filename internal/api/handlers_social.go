@@ -58,6 +58,10 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := splitSocialPath(localPath)
+	if r.Method == http.MethodPost && len(parts) == 2 && parts[0] == "business-circle" && parts[1] == "images" {
+		s.handleLocalBusinessCircleImageUpload(w, r)
+		return
+	}
 	if r.Method == http.MethodPost && len(parts) == 1 && parts[0] == "attachments" {
 		s.handleLocalSocialAttachmentUpload(w, r)
 		return
@@ -96,6 +100,9 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	response, err := s.cloudNodeManager.DoSocialRequest(r.Context(), r.Method, remotePath, body)
+	if strings.HasPrefix(localPath, "/business-circle") {
+		response.Body = rewriteBusinessCircleURLs(response.Body)
+	}
 	s.writeSocialProxyResponse(w, response, err)
 }
 
@@ -127,6 +134,25 @@ func socialProxyPath(method, localPath string) (string, bool) {
 	}
 	parts := splitSocialPath(localPath)
 	switch {
+	case len(parts) >= 2 && parts[0] == "business-circle":
+		remote := "/v1/business-circle/" + strings.Join(parts[1:], "/")
+		switch {
+		case method == http.MethodGet && len(parts) == 2 && parts[1] == "posts":
+			return remote, true
+		case method == http.MethodPost && len(parts) == 2 && parts[1] == "posts":
+			return remote, true
+		case (method == http.MethodGet || method == http.MethodDelete) && len(parts) == 3 && parts[1] == "posts":
+			return remote, true
+		case method == http.MethodPost && len(parts) == 4 && parts[1] == "posts" && parts[3] == "comments":
+			return remote, true
+		case method == http.MethodDelete && len(parts) == 3 && parts[1] == "comments":
+			return remote, true
+		case (method == http.MethodPut || method == http.MethodDelete) && len(parts) == 4 && parts[1] == "reactions" && (parts[2] == "post" || parts[2] == "comment"):
+			return remote, true
+		case method == http.MethodGet && len(parts) == 4 && parts[1] == "images" && parts[3] == "content":
+			return remote, true
+		}
+		return "", false
 	case method == http.MethodPost && len(parts) == 3 && parts[0] == "friend-requests" && (parts[2] == "accept" || parts[2] == "reject"):
 		return "/v1/friend-requests/" + parts[1] + "/" + parts[2], true
 	case method == http.MethodDelete && len(parts) == 2 && parts[0] == "friends":

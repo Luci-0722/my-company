@@ -99,6 +99,18 @@ func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
 func (s *Server) SetCloudNodeManager(manager *cloudnode.Manager) {
 	s.cloudNodeManager = manager
 	if manager != nil {
+		if s.runtime != nil && s.runtime.Tools != nil {
+			if registry, ok := s.runtime.Tools.(tools.StaticRegistry); ok {
+				s.runtime.Tools = registry.With(
+					tools.ListBusinessCirclePostsTool{Client: manager},
+					tools.ReadBusinessCirclePostTool{Client: manager},
+					tools.PublishBusinessCirclePostTool{Client: manager},
+					tools.CommentBusinessCirclePostTool{Client: manager},
+					tools.ReactBusinessCircleContentTool{Client: manager},
+					tools.DeleteBusinessCircleContentTool{Client: manager},
+				)
+			}
+		}
 		s.startFriendEventLoop()
 		s.resumeSocialAttachmentDownloads()
 	}

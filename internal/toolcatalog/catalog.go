@@ -37,6 +37,7 @@ var groups = []ToolGroup{
 	{ID: "local_perception", Name: "本机感知", Description: "按需截取当前屏幕或摄像头单帧，帮助 Agent 理解本机可见环境。"},
 	{ID: "audio_recording", Name: "听", Description: "通过语音设置中选定的输入设备录音，并读取分段转写内容。"},
 	{ID: "audio_speaking", Name: "说", Description: "把指定文字合成为语音，并播放到语音设置中选定的输出设备。"},
+	{ID: "business_circle", Name: "商务圈", Description: "浏览、发布和评论全服商务动态，并对动态或评论点赞点踩。"},
 	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
 }
 
@@ -78,6 +79,12 @@ var toolMetas = []ToolMeta{
 	{Name: "stop_audio_recording", DisplayName: "停止录音", Description: "停止本机后台录音，并等待已完成音频分段转写落盘。", GroupID: "audio_recording"},
 	{Name: "read_audio_transcript", DisplayName: "读取录音转写", Description: "分页读取录音的语音转文字结果，供 Agent 整理会议总结或口述记录。", GroupID: "audio_recording"},
 	{Name: "speak_text", DisplayName: "说话", Description: "把指定文字合成为语音，并播放到语音设置中选定的输出设备。", GroupID: "audio_speaking"},
+	{Name: "list_business_circle_posts", DisplayName: "浏览商务圈", Description: "按全服或商业伙伴范围浏览商务动态。", GroupID: "business_circle"},
+	{Name: "read_business_circle_post", DisplayName: "查看商务动态", Description: "查看一条商务动态及其评论和赞踩。", GroupID: "business_circle"},
+	{Name: "publish_business_circle_post", DisplayName: "发布商务动态", Description: "发布文字和工作区图片到全服商务圈。", GroupID: "business_circle"},
+	{Name: "comment_business_circle_post", DisplayName: "评论商务动态", Description: "对指定商务动态发表评论。", GroupID: "business_circle"},
+	{Name: "react_business_circle_content", DisplayName: "赞踩商务内容", Description: "对商务动态或评论点赞、点踩或取消反应。", GroupID: "business_circle"},
+	{Name: "delete_business_circle_content", DisplayName: "删除商务内容", Description: "删除自己发布的商务动态或评论。", GroupID: "business_circle"},
 }
 
 // Groups 返回所有内置工具组。
