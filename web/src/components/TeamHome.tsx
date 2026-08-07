@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { diffLineNumbers, diffSyntaxTokens, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
+import { diffSyntaxTokens, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
@@ -181,14 +181,6 @@ function fileChangeClass(kind: string) {
   if (kind === '新增') return 'add';
   if (kind === '删除') return 'delete';
   return 'edit';
-}
-
-function diffLineClass(line: string) {
-  if (line.startsWith('+') && !line.startsWith('+++')) return 'diff-add';
-  if (line.startsWith('-') && !line.startsWith('---')) return 'diff-del';
-  if (line.startsWith('@@')) return 'diff-hunk';
-  if (line.startsWith('diff --git') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++')) return 'diff-meta';
-  return 'diff-context';
 }
 
 function AgentAvatar({ agent, officeIndex }: { agent: ConversationAgent; officeIndex: number }) {
@@ -546,8 +538,9 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
           const kind = fileChangeKind(item);
           const expanded = expandedIds.has(item.id);
           const diffId = `team-change-diff-${item.id}`;
-          const diffLines = item.diff?.split('\n') || ['暂无 diff 内容'];
-          const lineNumbers = diffLineNumbers(diffLines);
+          const renderedDiff = renderUnifiedDiff(item.diff);
+          const addedLines = renderedDiff.filter((row) => row.kind === 'code' && row.change === 'add').length;
+          const deletedLines = renderedDiff.filter((row) => row.kind === 'code' && row.change === 'del').length;
           return (
             <article className="team-change-row" key={item.id}>
               <button className={`team-change-kind ${fileChangeClass(kind)}`} type="button" onClick={() => toggle(item.id)}>{kind}</button>
@@ -555,7 +548,15 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
                 <strong>{item.path}</strong>
                 <span>{item.summary}</span>
               </button>
-              <div className="team-change-agent">{item.kind === 'git' ? gitChangeSourceLabel(item) : fileChangeAgentLabel(item.agentId, agents)}</div>
+              <div className="team-change-agent">
+                <span className="team-change-source">{item.kind === 'git' ? gitChangeSourceLabel(item) : fileChangeAgentLabel(item.agentId, agents)}</span>
+                {item.diff && (
+                  <span className="team-change-stats" aria-label={`新增 ${addedLines} 行，删除 ${deletedLines} 行`}>
+                    <span className="team-change-stat-add">+{addedLines}</span>
+                    <span className="team-change-stat-del">-{deletedLines}</span>
+                  </span>
+                )}
+              </div>
               <button
                 className="team-change-open"
                 type="button"
@@ -565,24 +566,30 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
                 title={expanded ? '收起 diff' : '查看 diff'}
                 onClick={() => toggle(item.id)}
               >
-                <span>Diff</span>
-                <span className="team-change-open-chevron" aria-hidden="true">{expanded ? '−' : '›'}</span>
+                <span>{expanded ? '收起' : 'Diff'}</span>
               </button>
               {expanded && (
-                <div className="team-change-diff" id={diffId}>
-                  {diffLines.map((line, index) => {
-                    const lineClass = diffLineClass(line);
-                    const codeLine = lineClass === 'diff-add' || lineClass === 'diff-del' || lineClass === 'diff-context';
-                    const marker = codeLine && /^[+\- ]/.test(line) ? line[0] : '';
-                    const content = marker ? line.slice(1) : line;
-                    const tokens = codeLine ? diffSyntaxTokens(content, item.path) : [{ kind: 'plain' as const, text: content }];
-                    const numbers = lineNumbers[index];
+                <div className="team-change-diff" id={diffId} role="table" aria-label={`${item.path} 代码差异`}>
+                  {renderedDiff.map((row, index) => {
+                    if (row.kind === 'gap') {
+                      return (
+                        <div className="diff-gap-row" role="row" key={`${item.id}-gap-${index}`}>
+                          <span className="diff-gap-gutter" aria-hidden="true" />
+                          <span>{row.count} 行未修改</span>
+                        </div>
+                      );
+                    }
+                    const tokens = diffSyntaxTokens(row.content, item.path);
+                    const displayLineNumber = row.change === 'del' ? row.oldLineNumber : row.newLineNumber;
                     return (
-                      <div className={`diff-row ${lineClass}`} role="row" key={`${item.id}-${index}`}>
-                        <span className="diff-line-number diff-line-number-old" role="cell">{numbers?.oldLineNumber ?? ''}</span>
-                        <span className="diff-line-number diff-line-number-new" role="cell">{numbers?.newLineNumber ?? ''}</span>
+                      <div
+                        className={`diff-row diff-${row.change}`}
+                        role="row"
+                        aria-label={`${row.change === 'add' ? '新增' : row.change === 'del' ? '删除' : '未修改'}，旧行 ${row.oldLineNumber ?? '无'}，新行 ${row.newLineNumber ?? '无'}`}
+                        key={`${item.id}-${index}`}
+                      >
+                        <span className="diff-line-number" role="cell">{displayLineNumber ?? ''}</span>
                         <code role="cell">
-                          <span className="diff-code-marker">{marker}</span>
                           {tokens.map((token, tokenIndex) => (
                             <span className={`diff-token diff-token-${token.kind}`} key={`${item.id}-${index}-${tokenIndex}`}>{token.text || ' '}</span>
                           ))}
@@ -590,6 +597,7 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
                       </div>
                     );
                   })}
+                  {renderedDiff.length === 0 && <div className="diff-render-empty">没有可渲染的代码差异</div>}
                 </div>
               )}
             </article>

@@ -71,40 +71,79 @@ export function projectGitReviewItems(projectStatus: ProjectStatus | null, sourc
   return [];
 }
 
-export type DiffLineNumbers = {
-  oldLineNumber: number | null;
-  newLineNumber: number | null;
-};
+export type RenderedDiffRow =
+  | { kind: 'gap'; count: number }
+  | {
+      kind: 'code';
+      change: 'context' | 'add' | 'del';
+      content: string;
+      oldLineNumber: number | null;
+      newLineNumber: number | null;
+    };
 
-export function diffLineNumbers(lines: string[]): DiffLineNumbers[] {
+export function renderUnifiedDiff(diff?: string): RenderedDiffRow[] {
+  if (!diff) return [];
+
+  const rows: RenderedDiffRow[] = [];
   let oldLineNumber: number | null = null;
   let newLineNumber: number | null = null;
+  let previousNewLineNumber: number | null = null;
 
-  return lines.map((line) => {
+  for (const line of diff.split('\n')) {
     const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (hunk) {
-      oldLineNumber = Number(hunk[1]);
-      newLineNumber = Number(hunk[2]);
-      return { oldLineNumber: null, newLineNumber: null };
+      const oldStart = Number(hunk[1]);
+      const newStart = Number(hunk[2]);
+      const unmodifiedCount = previousNewLineNumber === null
+        ? Math.max(0, newStart - 1)
+        : Math.max(0, newStart - previousNewLineNumber);
+      if (unmodifiedCount > 0) rows.push({ kind: 'gap', count: unmodifiedCount });
+      oldLineNumber = oldStart;
+      newLineNumber = newStart;
+      previousNewLineNumber = newStart;
+      continue;
     }
-    if (oldLineNumber === null || newLineNumber === null || line.startsWith('\\ No newline')) {
-      return { oldLineNumber: null, newLineNumber: null };
-    }
+
+    if (oldLineNumber === null || newLineNumber === null || line.startsWith('\\ No newline')) continue;
+
     if (line.startsWith('+') && !line.startsWith('+++')) {
-      const result = { oldLineNumber: null, newLineNumber };
+      rows.push({
+        kind: 'code',
+        change: 'add',
+        content: line.slice(1),
+        oldLineNumber: null,
+        newLineNumber,
+      });
       newLineNumber += 1;
-      return result;
+      previousNewLineNumber = newLineNumber;
+      continue;
     }
     if (line.startsWith('-') && !line.startsWith('---')) {
-      const result = { oldLineNumber, newLineNumber: null };
+      rows.push({
+        kind: 'code',
+        change: 'del',
+        content: line.slice(1),
+        oldLineNumber,
+        newLineNumber: null,
+      });
       oldLineNumber += 1;
-      return result;
+      continue;
     }
-    const result = { oldLineNumber, newLineNumber };
+    if (!line.startsWith(' ')) continue;
+
+    rows.push({
+      kind: 'code',
+      change: 'context',
+      content: line.slice(1),
+      oldLineNumber,
+      newLineNumber,
+    });
     oldLineNumber += 1;
     newLineNumber += 1;
-    return result;
-  });
+    previousNewLineNumber = newLineNumber;
+  }
+
+  return rows;
 }
 
 export type DiffSyntaxTokenKind = 'plain' | 'comment' | 'keyword' | 'string' | 'number' | 'function' | 'type' | 'operator';

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { diffLineNumbers, diffSyntaxTokens, projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
+import { diffSyntaxTokens, projectGitReviewItems, renderUnifiedDiff, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
@@ -33,28 +33,36 @@ if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分�
   throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');
 }
 
-if (!teamHomeSource.includes('team-change-open-chevron')
-  || !teamHomeSource.includes('<span>Diff</span>')
+if (!teamHomeSource.includes("expanded ? '收起' : 'Diff'")
   || !teamHomeCss.includes('grid-row: 1 / span 2;')
   || !teamHomeCss.includes('white-space: nowrap;')) {
   throw new Error('Diff 操作应固定在文件行右侧并保持单行紧凑显示');
 }
 
-const renderedLineNumbers = diffLineNumbers([
+const renderedDiff = renderUnifiedDiff([
+  'diff --git a/panel.ts b/panel.ts',
+  'index 123..456 100644',
   '@@ -3,2 +3,3 @@',
   ' const before = 1;',
   '-const removed = 2;',
   '+const added = 3;',
   '+return added;',
-]);
-if (JSON.stringify(renderedLineNumbers) !== JSON.stringify([
-  { oldLineNumber: null, newLineNumber: null },
-  { oldLineNumber: 3, newLineNumber: 3 },
-  { oldLineNumber: 4, newLineNumber: null },
-  { oldLineNumber: null, newLineNumber: 4 },
-  { oldLineNumber: null, newLineNumber: 5 },
-])) {
-  throw new Error(`Diff 应渲染真实的新旧行号，实际 ${JSON.stringify(renderedLineNumbers)}`);
+  '@@ -10,1 +11,1 @@',
+  ' export default added;',
+].join('\n'));
+if (renderedDiff.some((row) => row.kind === 'code' && row.content.startsWith('diff --git'))
+  || !renderedDiff.some((row) => row.kind === 'gap' && row.count === 2)
+  || !renderedDiff.some((row) => row.kind === 'gap' && row.count === 5)
+  || !renderedDiff.some((row) => row.kind === 'code' && row.change === 'add' && row.newLineNumber === 4)
+  || !renderedDiff.some((row) => row.kind === 'code' && row.change === 'del' && row.oldLineNumber === 4)) {
+  throw new Error(`Diff 应隐藏原始补丁头并渲染代码、真实行号和未修改区间，实际 ${JSON.stringify(renderedDiff)}`);
+}
+
+if (!teamHomeSource.includes('diff-gap-row')
+  || !teamHomeSource.includes('行未修改')
+  || !teamHomeSource.includes('没有可渲染的代码差异')
+  || !teamHomeSource.includes('team-change-stats')) {
+  throw new Error('Git 审查应使用 Codex 风格的结构化代码差异渲染');
 }
 
 const renderedSyntaxTokens = diffSyntaxTokens('export const width = 260;', '/workspace/panel.ts');
