@@ -1,11 +1,24 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { diffSyntaxTokens, projectGitReviewItems, renderUnifiedDiff, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
+import { diffSyntaxTokens, projectFileHasUnsavedChanges, projectGitReviewItems, renderUnifiedDiff, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
 const teamHomeSource = readFileSync(new URL('./TeamHome.tsx', import.meta.url), 'utf8');
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+
+if (!projectFileHasUnsavedChanges('原始内容', '修改后的内容', true)
+  || projectFileHasUnsavedChanges('原始内容', '原始内容', true)
+  || projectFileHasUnsavedChanges('原始内容', '修改后的内容', false)) {
+  throw new Error('文件脏状态应基于当前内容与已保存内容比较，撤销回原文后必须恢复为未修改');
+}
+
+if (teamHomeSource.includes('window.confirm(')
+  || !teamHomeSource.includes('不保存并')
+  || !teamHomeSource.includes('保存并')
+  || !teamHomeSource.includes('team-file-unsaved-dialog')) {
+  throw new Error('文件切换和关闭应使用应用内三选项弹窗，不能调用浏览器确认框');
+}
 
 if (!teamHomeSource.includes('team-metric-action') || !teamHomeSource.includes('onOpenApprovalCenter')) {
   throw new Error('团队工作台的待审批指标应能打开全局审批中心');

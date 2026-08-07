@@ -23,6 +23,10 @@ export function teamHomeVisibleTabs(): { id: TeamHomeTab; label: string }[] {
   ];
 }
 
+export function projectFileHasUnsavedChanges(savedValue: string, editorValue: string, canEdit: boolean) {
+  return canEdit && savedValue !== editorValue;
+}
+
 export function teamAgentAvatarSrc(agent: ConversationAgent, officeIndex: number) {
   if (agent.customAppearanceImage?.trim()) return agent.customAppearanceImage;
   return officeCharacterIdleFramePath(agentOfficeAppearance(agent, officeIndex));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { diffSyntaxTokens, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
+import { diffSyntaxTokens, projectFileHasUnsavedChanges, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
@@ -21,6 +21,10 @@ type PendingDeleteEntry = {
   path: string;
   type: ProjectFileEntry['type'] | 'file';
 };
+
+type PendingFileAction =
+  | { kind: 'open'; path: string }
+  | { kind: 'close' };
 
 type TreeRowStyle = CSSProperties & {
   '--tree-depth': number;
@@ -620,11 +624,12 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [createDirectoryPath, setCreateDirectoryPath] = useState('.');
   const [filePayload, setFilePayload] = useState<ProjectFilesPayload | null>(null);
   const [editorValue, setEditorValue] = useState('');
-  const [dirty, setDirty] = useState(false);
+  const [savedEditorValue, setSavedEditorValue] = useState('');
   const [query, setQuery] = useState('');
   const [createKind, setCreateKind] = useState<'file' | 'directory' | null>(null);
   const [createName, setCreateName] = useState('');
   const [openMenuPath, setOpenMenuPath] = useState('');
+  const [pendingFileAction, setPendingFileAction] = useState<PendingFileAction | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteEntry | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -639,10 +644,11 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setCreateDirectoryPath('.');
     setFilePayload(null);
     setEditorValue('');
-    setDirty(false);
+    setSavedEditorValue('');
     setCreateKind(null);
     setCreateName('');
     setOpenMenuPath('');
+    setPendingFileAction(null);
     setPendingDelete(null);
     setError('');
   }, [workspacePath]);
@@ -678,7 +684,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     if (!workspacePath || !selectedPath) {
       setFilePayload(null);
       setEditorValue('');
-      setDirty(false);
+      setSavedEditorValue('');
       return;
     }
     let cancelled = false;
@@ -686,8 +692,9 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
       .then((payload) => {
         if (cancelled) return;
         setFilePayload(payload);
-        setEditorValue(payload.binary ? '' : payload.preview || '');
-        setDirty(false);
+        const nextEditorValue = payload.binary ? '' : payload.preview || '';
+        setEditorValue(nextEditorValue);
+        setSavedEditorValue(nextEditorValue);
       })
       .catch((caught) => {
         if (!cancelled) setError(caught instanceof Error ? caught.message : String(caught));
@@ -700,9 +707,26 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const entries = directoryPayload?.entries || [];
   const treeRows = projectFileTreeRows(entries, directoryPayloads, expandedPaths, loadingPaths, query);
   const canEdit = !!filePayload && filePayload.type === 'file' && !filePayload.binary && !filePayload.truncated;
+  const dirty = projectFileHasUnsavedChanges(savedEditorValue, editorValue, canEdit);
 
-  function confirmUnsaved() {
-    return !dirty || window.confirm('当前文件有未保存修改，确定要离开吗？');
+  function completeFileAction(action: PendingFileAction) {
+    if (action.kind === 'open') {
+      setSelectedPath(action.path);
+      return;
+    }
+    setSelectedPath('');
+    setFilePayload(null);
+    setEditorValue('');
+    setSavedEditorValue('');
+  }
+
+  function requestFileAction(action: PendingFileAction) {
+    setOpenMenuPath('');
+    if (dirty) {
+      setPendingFileAction(action);
+      return;
+    }
+    completeFileAction(action);
   }
 
   async function refreshDirectory(path: string) {
@@ -753,15 +777,14 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   }
 
   function openEntry(entry: ProjectFileEntry) {
-    if (!confirmUnsaved()) {
-      return;
-    }
     setOpenMenuPath('');
     if (entry.type === 'directory') {
       void toggleDirectory(entry);
       return;
     }
-    setSelectedPath(entry.path);
+    if (entry.path !== selectedPath) {
+      requestFileAction({ kind: 'open', path: entry.path });
+    }
   }
 
   async function submitCreate(event?: FormEvent<HTMLFormElement>) {
@@ -782,9 +805,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
       }
       await refreshDirectory(createDirectoryPath);
       if (payload.type === 'file') {
-        if (confirmUnsaved()) {
-          setSelectedPath(payload.path);
-        }
+        requestFileAction({ kind: 'open', path: payload.path });
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -831,7 +852,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         setSelectedPath('');
         setFilePayload(null);
         setEditorValue('');
-        setDirty(false);
+        setSavedEditorValue('');
       }
       setDirectoryPayloads((current) => {
         const next = { ...current };
@@ -864,22 +885,47 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
 
   async function saveSelectedFile() {
     if (!workspacePath || !selectedPath || !canEdit || saving) {
-      return;
+      return false;
     }
     setSaving(true);
     setError('');
     try {
       const payload = await saveProjectFile(workspacePath, selectedPath, editorValue);
       setFilePayload(payload);
-      setEditorValue(payload.preview || '');
-      setDirty(false);
+      const nextEditorValue = payload.preview || '';
+      setEditorValue(nextEditorValue);
+      setSavedEditorValue(nextEditorValue);
       const parentDirectory = selectedPath.split('/').slice(0, -1).join('/') || '.';
-      await refreshDirectory(parentDirectory);
+      void refreshDirectory(parentDirectory).catch((caught) => {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      });
+      return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveAndCompleteFileAction() {
+    if (!pendingFileAction) {
+      return;
+    }
+    const action = pendingFileAction;
+    if (await saveSelectedFile()) {
+      setPendingFileAction(null);
+      completeFileAction(action);
+    }
+  }
+
+  function discardAndCompleteFileAction() {
+    if (!pendingFileAction) {
+      return;
+    }
+    const action = pendingFileAction;
+    setPendingFileAction(null);
+    completeFileAction(action);
   }
 
   return (
@@ -965,6 +1011,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
               <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
                 {saving ? '保存中' : '保存'}
               </button>
+              <button type="button" onClick={() => requestFileAction({ kind: 'close' })} disabled={saving}>关闭</button>
               <button type="button" onClick={() => requestDeleteEntry(selectedPath, 'file')} disabled={saving}>删除</button>
             </div>
           )}
@@ -973,10 +1020,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
           <textarea
             className="team-file-editor"
             value={editorValue}
-            onChange={(event) => {
-              setEditorValue(event.target.value);
-              setDirty(true);
-            }}
+            onChange={(event) => setEditorValue(event.target.value)}
             spellCheck={false}
             aria-label="编辑文件内容"
           />
@@ -1006,11 +1050,35 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
           </form>
         </div>
       )}
+      {pendingFileAction && (
+        <div className="team-file-dialog-backdrop" role="presentation">
+          <div className="team-file-dialog team-file-unsaved-dialog" role="dialog" aria-modal="true" aria-labelledby="team-file-unsaved-title" aria-describedby="team-file-unsaved-description">
+            <strong id="team-file-unsaved-title">保存对这个文件的修改？</strong>
+            <p id="team-file-unsaved-description">
+              {filePayload?.path || selectedPath} 的修改尚未保存。不保存的话，这些修改会丢失。
+            </p>
+            <div>
+              <button className="team-file-discard-button" type="button" onClick={discardAndCompleteFileAction} disabled={saving}>
+                不保存并{pendingFileAction.kind === 'close' ? '关闭' : '打开'}
+              </button>
+              <button type="button" onClick={() => setPendingFileAction(null)} disabled={saving} autoFocus>取消</button>
+              <button className="team-file-save-button" type="button" onClick={saveAndCompleteFileAction} disabled={saving}>
+                {saving ? '保存中' : `保存并${pendingFileAction.kind === 'close' ? '关闭' : '打开'}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {pendingDelete && (
         <div className="team-file-dialog-backdrop" role="presentation">
           <div className="team-file-dialog team-file-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="team-file-delete-title">
             <strong id="team-file-delete-title">确认删除</strong>
-            <p>确定删除{pendingDelete.type === 'directory' ? '文件夹' : '文件'} {pendingDelete.path}？</p>
+            <p>
+              确定删除{pendingDelete.type === 'directory' ? '文件夹' : '文件'} {pendingDelete.path}？
+              {(selectedPath === pendingDelete.path || selectedPath.startsWith(`${pendingDelete.path}/`)) && dirty
+                ? ' 当前文件还有未保存的修改，删除后无法恢复。'
+                : ''}
+            </p>
             <div>
               <button type="button" onClick={() => setPendingDelete(null)} disabled={saving}>取消</button>
               <button type="button" onClick={confirmDeleteEntry} disabled={saving}>{saving ? '删除中' : '删除'}</button>

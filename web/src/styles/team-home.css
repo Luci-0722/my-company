@@ -4201,6 +4201,7 @@ body.employee-directory-resizing {
 }
 .team-file-dialog span,
 .team-file-delete-dialog p,
+.team-file-unsaved-dialog p,
 .team-file-error-dialog p {
   margin: 0;
   color: #6d5d49;
@@ -4223,6 +4224,19 @@ body.employee-directory-resizing {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+.team-file-unsaved-dialog {
+  width: min(430px, 100%);
+}
+.team-file-unsaved-dialog .team-file-discard-button {
+  margin-right: auto;
+  border-color: #9b4b3f;
+  background: #f6ded5;
+  color: #833c31;
+}
+.team-file-unsaved-dialog .team-file-save-button {
+  background: #27313d;
+  color: #fff7e8;
 }
 .team-empty-state {
   color: #6d5d49;
@@ -4426,6 +4440,16 @@ body.employee-directory-resizing {
   background: var(--team-theme-panel-soft);
   color: var(--team-theme-ink);
   box-shadow: 0 1px 2px var(--team-theme-shadow);
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-unsaved-dialog .team-file-discard-button {
+  border-color: color-mix(in srgb, #9b4b3f 72%, var(--team-theme-line-strong));
+  background: color-mix(in srgb, #f6ded5 72%, var(--team-theme-panel-soft));
+  color: #833c31;
+}
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-unsaved-dialog .team-file-save-button {
+  border-color: var(--team-theme-ink);
+  background: var(--team-theme-ink);
+  color: var(--team-theme-panel-soft);
 }
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-create-actions button:hover:not(:disabled),
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-file-preview-header button:hover:not(:disabled),
