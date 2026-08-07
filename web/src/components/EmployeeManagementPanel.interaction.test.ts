@@ -14,6 +14,13 @@ if (!employeeManagementPanelSource.includes('employee-team-context-pane')
   throw new Error('公司通讯应提供可拖动、可收起和可重新展开的团队右侧栏');
 }
 
+if (!employeeManagementPanelSource.includes('team-status.png')
+  || !employeeManagementPanelSource.includes('team-files.png')
+  || !employeeManagementPanelSource.includes('team-terminal.png')
+  || !employeeManagementPanelSource.includes('toggleTeamContextTab')) {
+  throw new Error('团队窄栏应直接提供状态、文件和终端三个带独立图标的入口');
+}
+
 if (!employeeManagementPanelSource.includes('teamContextAvailable && teamContextPanel')) {
   throw new Error('公司通讯右侧栏必须挂载当前团队的真实工作区内容，不能只展示静态摘要');
 }

@@ -58,7 +58,7 @@ import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
-import { TeamContextPanel, TeamHome } from './components/TeamHome';
+import { TeamContextPanel, TeamHome, type TeamContextTab } from './components/TeamHome';
 import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
@@ -1196,6 +1196,7 @@ function App() {
   const [employeePanelMode, setEmployeePanelMode] = useState<'management' | 'communication'>('management');
   const [employeeDirectoryRefreshVersion, setEmployeeDirectoryRefreshVersion] = useState(0);
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
+  const [companyTeamContextTab, setCompanyTeamContextTab] = useState<TeamContextTab>('overview');
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
@@ -3428,6 +3429,8 @@ function App() {
       messageNoticeSummary={messageNoticeSummary}
       chatPanel={companyMemberChatPanel}
       teamContextAvailable={Boolean(activeConversation && activeConversation.kind !== 'company')}
+      teamContextActiveTab={companyTeamContextTab}
+      onTeamContextActiveTabChange={setCompanyTeamContextTab}
       teamContextPanel={activeConversation && activeConversation.kind !== 'company' ? (
         <TeamContextPanel
           conversation={activeConversation}
@@ -3439,6 +3442,7 @@ function App() {
           pendingPermissionCount={permissionRecordsForTarget(pendingPermissions, activeConversation.id, GROUP_CHAT_ID).length}
           workspacePath={activeConversation.workspacePath || defaultConversationWorkspacePath}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+          activeTab={companyTeamContextTab}
           onCreateEmployee={openCreateEmployee}
           onOpenApprovalCenter={openApprovalCenter}
         />

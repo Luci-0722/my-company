@@ -42,15 +42,11 @@ type Props = {
   onOpenApprovalCenter: () => void;
 };
 
-type TeamContextPanelProps = Omit<Props, 'activeTab' | 'onActiveTabChange' | 'onEnterOffice'>;
+type TeamContextPanelProps = Omit<Props, 'activeTab' | 'onActiveTabChange' | 'onEnterOffice'> & {
+  activeTab: TeamContextTab;
+};
 
-type TeamContextTab = 'overview' | 'files' | 'terminal';
-
-const TEAM_CONTEXT_TABS: Array<{ id: TeamContextTab; label: string }> = [
-  { id: 'overview', label: '状态' },
-  { id: 'files', label: '文件' },
-  { id: 'terminal', label: '终端' },
-];
+export type TeamContextTab = 'overview' | 'files' | 'terminal';
 
 function projectNameFromPath(path: string) {
   const cleaned = path.trim().replace(/[\\/]+$/, '');
@@ -1099,10 +1095,10 @@ export function TeamContextPanel({
   pendingPermissionCount,
   workspacePath,
   decorationTheme,
+  activeTab,
   onCreateEmployee,
   onOpenApprovalCenter,
 }: TeamContextPanelProps) {
-  const [activeTab, setActiveTab] = useState<TeamContextTab>('overview');
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
   const [projectStatusUnavailable, setProjectStatusUnavailable] = useState(false);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || '当前团队';
@@ -1140,19 +1136,6 @@ export function TeamContextPanel({
           <span>{projectName}</span>
         </div>
       </header>
-      <nav className="team-context-tabs" aria-label="团队工作区分类">
-        {TEAM_CONTEXT_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={activeTab === tab.id ? 'active' : ''}
-            aria-current={activeTab === tab.id ? 'page' : undefined}
-            onClick={() => setActiveTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
       <div className={`team-context-content ${activeTab}`}>
         {activeTab === 'overview' && (
           <TeamContextOverview

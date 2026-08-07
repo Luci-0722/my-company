@@ -33,6 +33,7 @@ import {
   employeeDirectoryTeamKey,
   employeeDirectoryTeamName,
 } from './EmployeeManagementPanel.directory';
+import type { TeamContextTab } from './TeamHome';
 
 export {
   employeeAppearanceOptions,
@@ -145,6 +146,8 @@ type Props = {
   chatPanel?: ReactNode;
   teamContextPanel?: ReactNode;
   teamContextAvailable?: boolean;
+  teamContextActiveTab?: TeamContextTab;
+  onTeamContextActiveTabChange?: (tab: TeamContextTab) => void;
   onEmployeeUpdated?: (employee: Employee) => void;
   onSelectEmployeeChat?: (employee: Employee) => void;
   onSelectGroupChat?: (conversationId: string) => void;
@@ -182,6 +185,8 @@ export function EmployeeManagementPanel({
   chatPanel,
   teamContextPanel,
   teamContextAvailable = false,
+  teamContextActiveTab = 'overview',
+  onTeamContextActiveTabChange,
   onEmployeeUpdated,
   onSelectEmployeeChat,
   onSelectGroupChat,
@@ -244,6 +249,15 @@ export function EmployeeManagementPanel({
     document.body.classList.add('employee-team-context-resizing');
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', cleanup);
+  }
+
+  function toggleTeamContextTab(tab: TeamContextTab) {
+    if (teamContextOpen && teamContextActiveTab === tab) {
+      setTeamContextOpen(false);
+      return;
+    }
+    onTeamContextActiveTabChange?.(tab);
+    setTeamContextOpen(true);
   }
 
   useEffect(() => {
@@ -1687,14 +1701,6 @@ export function EmployeeManagementPanel({
               aria-orientation="vertical"
               onPointerDown={startTeamContextResize}
             />
-            <button
-              className="employee-team-context-collapse"
-              type="button"
-              onClick={() => setTeamContextOpen(false)}
-              title="收起团队侧栏"
-            >
-              收起
-            </button>
             {teamContextAvailable && teamContextPanel ? teamContextPanel : (
               <div className="employee-team-context-empty">
                 <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
@@ -1704,12 +1710,28 @@ export function EmployeeManagementPanel({
             )}
           </aside>
         )}
-        {communicationMode && !teamContextOpen && (
-          <aside className="employee-team-context-rail" aria-label="已收起的团队工作区">
-            <button type="button" onClick={() => setTeamContextOpen(true)} title="展开团队侧栏">
-              <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
-              <span>团队</span>
-            </button>
+        {communicationMode && (
+          <aside className="employee-team-context-rail" aria-label="团队工具栏">
+            {([
+              { id: 'overview', label: '状态', icon: '/assets/ui-icons/pixel-office-actions/team-status.png' },
+              { id: 'files', label: '文件', icon: '/assets/ui-icons/pixel-office-actions/team-files.png' },
+              { id: 'terminal', label: '终端', icon: '/assets/ui-icons/pixel-office-actions/team-terminal.png' },
+            ] as Array<{ id: TeamContextTab; label: string; icon: string }>).map((item) => {
+              const active = teamContextOpen && teamContextActiveTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={active ? 'active' : ''}
+                  aria-pressed={active}
+                  onClick={() => toggleTeamContextTab(item.id)}
+                  title={active ? `收起${item.label}` : `打开${item.label}`}
+                >
+                  <img src={item.icon} alt="" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </aside>
         )}
         </div>
