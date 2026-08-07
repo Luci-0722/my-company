@@ -49,7 +49,6 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [publishProgress, setPublishProgress] = useState('');
   const [composerOpen, setComposerOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [expandedPostId, setExpandedPostId] = useState('');
   const [detail, setDetail] = useState<BusinessCirclePostDetail | null>(null);
@@ -268,14 +267,10 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
     } catch (caught) { report(caught); } finally { setBusy(''); }
   }
 
-  const scopeLabel = scope === 'partners' ? '商业伙伴' : scope === 'mine' ? '我的动态' : '全服';
-  const sortLabel = sort === 'hot' ? '热门' : '最新';
-
   return <section className="business-circle-shell">
     <div className="business-circle-scroll">
       <header className="business-circle-cover">
         <div className="business-cover-actions">
-          <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>{scopeLabel} · {sortLabel}</button>
           <button type="button" onClick={() => setComposerOpen(true)}>发布动态</button>
         </div>
         <button type="button" className="business-cover-profile" onClick={() => setScope('mine')} aria-label="查看我的动态">
@@ -284,12 +279,12 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
         </button>
       </header>
 
-      {filtersOpen && <section className="business-circle-filter-bar" aria-label="筛选商务动态">
+      <section className="business-circle-filter-bar" aria-label="筛选商务动态">
         <div className="business-scope-tabs" role="group" aria-label="动态范围">
           {([['all', '全服'], ['partners', '商业伙伴'], ['mine', '我的动态']] as const).map(([value, label]) => <button type="button" key={value} className={scope === value ? 'active' : ''} aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}
         </div>
         <div className="business-sort-tabs" role="group" aria-label="动态排序"><button type="button" className={sort === 'latest' ? 'active' : ''} aria-pressed={sort === 'latest'} onClick={() => setSort('latest')}>最新</button><button type="button" className={sort === 'hot' ? 'active' : ''} aria-pressed={sort === 'hot'} onClick={() => setSort('hot')}>热门</button></div>
-      </section>}
+      </section>
 
       <main className="business-circle-feed" aria-busy={loading}>
         {loading && <div className="business-feed-state"><strong>正在读取商务圈…</strong><span>马上回来</span></div>}
