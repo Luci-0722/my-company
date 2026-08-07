@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -27,6 +27,10 @@ import {
   type EmployeeCommunicationConversation,
 } from './EmployeeManagementPanel.helpers';
 import {
+  EMPLOYEE_DIRECTORY_DEFAULT_WIDTH,
+  EMPLOYEE_DIRECTORY_MAX_WIDTH,
+  EMPLOYEE_DIRECTORY_MIN_WIDTH,
+  employeeDirectoryPanelWidth,
   employeeDirectoryProjectKey,
   employeeDirectoryProjectName,
   employeeDirectoryProjectPath,
@@ -159,6 +163,10 @@ type TeamContextLayoutStyle = CSSProperties & {
   '--employee-team-context-width': string;
 };
 
+type EmployeeDirectoryLayoutStyle = CSSProperties & {
+  '--employee-directory-width': string;
+};
+
 function clampedTeamContextWidth(width: number, viewportWidth: number) {
   const maximum = Math.max(320, Math.min(640, viewportWidth - 560));
   return Math.min(maximum, Math.max(320, width));
@@ -228,9 +236,64 @@ export function EmployeeManagementPanel({
   const [toolboxDraft, setToolboxDraft] = useState<AgentToolboxConfig>(() => emptyToolbox());
   const [teamContextOpen, setTeamContextOpen] = useState(true);
   const [teamContextWidth, setTeamContextWidth] = useState(440);
+  const [employeeDirectoryWidth, setEmployeeDirectoryWidth] = useState(() => (
+    employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, window.innerWidth)
+  ));
   const teamContextResizeCleanupRef = useRef<(() => void) | null>(null);
+  const employeeDirectoryResizeCleanupRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => () => teamContextResizeCleanupRef.current?.(), []);
+  useEffect(() => () => {
+    teamContextResizeCleanupRef.current?.();
+    employeeDirectoryResizeCleanupRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setEmployeeDirectoryWidth((current) => employeeDirectoryPanelWidth(current, window.innerWidth));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  function setClampedEmployeeDirectoryWidth(width: number) {
+    setEmployeeDirectoryWidth(employeeDirectoryPanelWidth(width, window.innerWidth));
+  }
+
+  function startEmployeeDirectoryResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    employeeDirectoryResizeCleanupRef.current?.();
+    const startX = event.clientX;
+    const startWidth = employeeDirectoryWidth;
+    const handleMove = (moveEvent: PointerEvent) => {
+      setClampedEmployeeDirectoryWidth(startWidth + moveEvent.clientX - startX);
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      document.body.classList.remove('employee-directory-resizing');
+      employeeDirectoryResizeCleanupRef.current = null;
+    };
+    employeeDirectoryResizeCleanupRef.current = cleanup;
+    document.body.classList.add('employee-directory-resizing');
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
+  }
+
+  function handleEmployeeDirectoryResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setClampedEmployeeDirectoryWidth(employeeDirectoryWidth - 16);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      setClampedEmployeeDirectoryWidth(employeeDirectoryWidth + 16);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setClampedEmployeeDirectoryWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH);
+    }
+  }
 
   function startTeamContextResize(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -445,6 +508,9 @@ export function EmployeeManagementPanel({
   const teamContextLayoutStyle = {
     '--employee-team-context-width': `${teamContextWidth}px`,
   } as TeamContextLayoutStyle;
+  const employeeDirectoryLayoutStyle = {
+    '--employee-directory-width': `${employeeDirectoryWidth}px`,
+  } as EmployeeDirectoryLayoutStyle;
   useEffect(() => {
     if (activeTab !== 'chat') return;
     if (!visibleEmployees.length || !selectedConversationId) return;
@@ -1023,7 +1089,10 @@ export function EmployeeManagementPanel({
             : 'employee-management-workbench-shell'}
           style={communicationMode ? teamContextLayoutStyle : undefined}
         >
-        <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">
+        <section
+          className="team-panel team-employees-panel employee-management-panel employee-management-workbench"
+          style={employeeDirectoryLayoutStyle}
+        >
           <aside className="employee-directory-pane">
             <div className="team-panel-header">
               <div className="employee-directory-heading">
@@ -1164,6 +1233,20 @@ export function EmployeeManagementPanel({
               {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
               {!loading && !error && employees.length > 0 && visibleEmployees.length === 0 && <div className="team-empty-state">没有符合条件的员工。</div>}
             </div>
+            <div
+              className="employee-directory-resizer"
+              role="separator"
+              aria-label="调整公司成员列表宽度"
+              aria-orientation="vertical"
+              aria-valuemin={EMPLOYEE_DIRECTORY_MIN_WIDTH}
+              aria-valuemax={employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_MAX_WIDTH, window.innerWidth)}
+              aria-valuenow={Math.round(employeeDirectoryWidth)}
+              tabIndex={0}
+              title="拖动调整宽度，双击恢复默认"
+              onPointerDown={startEmployeeDirectoryResize}
+              onDoubleClick={() => setClampedEmployeeDirectoryWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH)}
+              onKeyDown={handleEmployeeDirectoryResizeKeyDown}
+            />
           </aside>
           <section className="employee-detail-pane" aria-label="员工详情">
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
-import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
+import { EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -9,6 +9,22 @@ import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
 const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagementPanel.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const newConversationDialogSource = readFileSync(new URL('./NewConversationDialog.tsx', import.meta.url), 'utf8');
+const teamHomeCssSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+
+if (employeeDirectoryPanelWidth(120, 1280) !== 200
+  || employeeDirectoryPanelWidth(480, 1280) !== 420
+  || employeeDirectoryPanelWidth(420, 600) !== 220
+  || EMPLOYEE_DIRECTORY_DEFAULT_WIDTH !== 260) {
+  throw new Error('公司成员列表宽度必须限制在安全范围内，并根据小窗口进一步收紧');
+}
+
+if (!employeeManagementPanelSource.includes('className="employee-directory-resizer"')
+  || !employeeManagementPanelSource.includes('onPointerDown={startEmployeeDirectoryResize}')
+  || !employeeManagementPanelSource.includes('onKeyDown={handleEmployeeDirectoryResizeKeyDown}')
+  || !employeeManagementPanelSource.includes('aria-label="调整公司成员列表宽度"')
+  || !teamHomeCssSource.includes('grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);')) {
+  throw new Error('公司成员列表应支持鼠标拖动和键盘调整宽度');
+}
 
 if (!employeeManagementPanelSource.includes('className="employee-directory-create-team"')
   || !employeeManagementPanelSource.includes('onClick={onCreateTeam}')

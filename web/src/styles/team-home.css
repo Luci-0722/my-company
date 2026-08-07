@@ -993,17 +993,51 @@ body.employee-team-context-resizing {
 }
 .employee-management-workbench {
   display: grid;
-  grid-template-columns: clamp(210px, 17vw, 260px) minmax(0, 1fr);
+  grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 .employee-directory-pane {
+  position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
   background: var(--office-ui-frame, #f7e5c1);
+}
+.employee-directory-resizer {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  right: -7px;
+  bottom: 0;
+  width: 12px;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  outline: 0;
+  touch-action: none;
+}
+.employee-directory-resizer::after {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: 4px;
+  width: 3px;
+  height: 56px;
+  border-radius: 2px;
+  background: var(--office-ui-line, #caa96f);
+  content: '';
+  opacity: 0.55;
+}
+.employee-directory-resizer:hover::after,
+.employee-directory-resizer:focus-visible::after {
+  background: var(--team-theme-accent-dark, var(--office-ui-accent-dark, #2f7565));
+  opacity: 1;
+}
+body.employee-directory-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 .employee-detail-pane {
   display: grid;
@@ -1543,15 +1577,21 @@ body.employee-team-context-resizing {
     border-right: 0;
     border-bottom: 3px solid var(--office-ui-border, var(--pixel-ink));
   }
+  .employee-directory-resizer {
+    display: none;
+  }
 }
 @media (min-width: 841px) and (max-width: 960px) {
   .employee-communication-workspace .employee-management-workbench {
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);
   }
   .employee-communication-workspace .employee-directory-pane {
     max-height: none;
     border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
     border-bottom: 0;
+  }
+  .employee-communication-workspace .employee-directory-resizer {
+    display: block;
   }
 }
 @media (max-width: 840px) {
@@ -1560,13 +1600,16 @@ body.employee-team-context-resizing {
     display: block;
   }
   .employee-communication-workspace .employee-management-workbench {
-    grid-template-columns: clamp(190px, 28vw, 230px) minmax(0, 1fr);
+    grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);
     height: 100%;
   }
   .employee-communication-workspace .employee-directory-pane {
     max-height: none;
     border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
     border-bottom: 0;
+  }
+  .employee-communication-workspace .employee-directory-resizer {
+    display: block;
   }
   .employee-team-context-pane {
     position: absolute;
@@ -1597,6 +1640,9 @@ body.employee-team-context-resizing {
     max-height: 300px;
     border-right: 0;
     border-bottom: 3px solid var(--office-ui-border, var(--pixel-ink));
+  }
+  .employee-communication-workspace .employee-directory-resizer {
+    display: none;
   }
 }
 .team-employee-table-wrap {

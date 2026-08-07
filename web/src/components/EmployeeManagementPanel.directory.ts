@@ -1,5 +1,17 @@
 import type { Employee } from '../types/events';
 
+export const EMPLOYEE_DIRECTORY_DEFAULT_WIDTH = 260;
+export const EMPLOYEE_DIRECTORY_MIN_WIDTH = 200;
+export const EMPLOYEE_DIRECTORY_MAX_WIDTH = 420;
+
+export function employeeDirectoryPanelWidth(width: number, viewportWidth: number) {
+  const availableMaximum = Math.max(
+    EMPLOYEE_DIRECTORY_MIN_WIDTH,
+    Math.min(EMPLOYEE_DIRECTORY_MAX_WIDTH, viewportWidth - 380),
+  );
+  return Math.min(availableMaximum, Math.max(EMPLOYEE_DIRECTORY_MIN_WIDTH, width));
+}
+
 export function employeeDirectoryProjectPath(employee: Employee) {
   return employee.workspacePath?.trim() || '未选择项目';
 }
