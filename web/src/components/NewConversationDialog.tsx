@@ -79,7 +79,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onCancel}>
+    <div className="modal-backdrop new-conversation-backdrop" role="presentation" onMouseDown={onCancel}>
       <form
         className="new-conversation-dialog"
         role="dialog"

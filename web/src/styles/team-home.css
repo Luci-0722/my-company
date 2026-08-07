@@ -2800,6 +2800,35 @@ body.employee-team-context-resizing {
   font-size: 12px;
   font-weight: 900;
 }
+.employee-directory-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.employee-directory-create-team {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7e7);
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 950;
+  line-height: 1;
+  padding: 0;
+}
+.employee-directory-create-team:hover,
+.employee-directory-create-team:focus-visible {
+  background: var(--office-ui-hover, #ffe2b1);
+  outline: 2px solid color-mix(in srgb, var(--office-ui-border, var(--pixel-ink)) 38%, transparent);
+  outline-offset: 2px;
+}
 .team-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -3260,7 +3289,8 @@ body.employee-team-context-resizing {
 }
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-detail-tabs button,
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-employee-config-button,
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-gender-change-button {
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-gender-change-button,
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-directory-create-team {
   border-color: var(--team-theme-line-strong);
   background: var(--team-theme-panel-soft);
   color: var(--team-theme-ink);

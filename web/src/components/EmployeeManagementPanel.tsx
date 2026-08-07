@@ -131,6 +131,7 @@ async function cropCustomAppearanceImage(src: string, crop: CustomAppearanceCrop
 
 type Props = {
   onClose: () => void;
+  onCreateTeam: () => void;
   initialTab?: EmployeeDetailTab;
   communicationMode?: boolean;
   communicationScope?: 'internal' | 'external';
@@ -170,6 +171,7 @@ function NoticeBadge({ count }: { count: number }) {
 
 export function EmployeeManagementPanel({
   onClose,
+  onCreateTeam,
   initialTab = 'basic',
   communicationMode = false,
   communicationScope = 'internal',
@@ -1024,7 +1026,18 @@ export function EmployeeManagementPanel({
         <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">
           <aside className="employee-directory-pane">
             <div className="team-panel-header">
-              <strong>公司成员</strong>
+              <div className="employee-directory-heading">
+                <strong>公司成员</strong>
+                <button
+                  type="button"
+                  className="employee-directory-create-team"
+                  onClick={onCreateTeam}
+                  aria-label="新建团队"
+                  title="新建团队"
+                >
+                  ＋
+                </button>
+              </div>
               <span>{visibleEmployees.length} / {employees.length}</span>
             </div>
             {clearNoticeButton.visible && (

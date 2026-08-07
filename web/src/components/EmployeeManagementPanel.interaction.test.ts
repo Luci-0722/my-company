@@ -7,6 +7,26 @@ import { employeePersonalitySummary } from '../utils/employeePersonality';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
 
 const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagementPanel.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const newConversationDialogSource = readFileSync(new URL('./NewConversationDialog.tsx', import.meta.url), 'utf8');
+
+if (!employeeManagementPanelSource.includes('className="employee-directory-create-team"')
+  || !employeeManagementPanelSource.includes('onClick={onCreateTeam}')
+  || !employeeManagementPanelSource.includes('aria-label="新建团队"')) {
+  throw new Error('公司成员标题旁应提供可访问的新建团队按钮');
+}
+
+if (!appSource.includes('onCreateTeam={() => setNewConversationOpen(true)}')) {
+  throw new Error('公司成员页的新建团队按钮必须打开正式创建团队弹窗');
+}
+
+if (!appSource.includes('await refreshWorkspaceOptions();\n    setEmployeeDirectoryRefreshVersion((current) => current + 1);')) {
+  throw new Error('页面创建团队成功后必须刷新公司成员目录');
+}
+
+if (!newConversationDialogSource.includes('modal-backdrop new-conversation-backdrop')) {
+  throw new Error('创建团队弹窗必须覆盖公司成员页，不能被页面内容遮挡');
+}
 
 if (!employeeManagementPanelSource.includes('employee-team-context-pane')
   || !employeeManagementPanelSource.includes('employee-team-context-resizer')

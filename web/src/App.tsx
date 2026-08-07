@@ -1971,6 +1971,7 @@ function App() {
     const conversation = await createConversation(workspacePath, creationMode, teamTemplateId, title);
     await refreshConversations(conversation.id);
     await refreshWorkspaceOptions();
+    setEmployeeDirectoryRefreshVersion((current) => current + 1);
     setItems([]);
     setContextUsage(null);
     setAgentContextUsage({});
@@ -3415,6 +3416,7 @@ function App() {
           selectConversation(target.conversationId, target.agentId);
         }
       }}
+      onCreateTeam={() => setNewConversationOpen(true)}
       initialTab={employeePanelInitialTab}
       communicationMode={employeePanelMode === 'communication'}
       communicationScope={communicationScope}
