@@ -1035,8 +1035,13 @@ export function EmployeeManagementPanel({
                   aria-label="新建团队"
                   title="新建团队"
                 >
-                  <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
-                  <span className="employee-directory-create-team-badge" aria-hidden="true">＋</span>
+                  <svg className="employee-directory-create-team-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3.25" />
+                    <path d="M2.75 19c0-3.15 2.35-5.25 5.25-5.25s5.25 2.1 5.25 5.25" />
+                    <path d="M13.75 5.35a3.2 3.2 0 0 1 0 5.3" />
+                    <path d="M15.5 14.25c1.75.6 2.9 2 3.15 3.75" />
+                    <path d="M19 4.75v6.5M15.75 8h6.5" />
+                  </svg>
                 </button>
               </div>
               <span>{visibleEmployees.length} / {employees.length}</span>

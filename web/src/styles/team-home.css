@@ -2807,46 +2807,34 @@ body.employee-team-context-resizing {
   min-width: 0;
 }
 .employee-directory-create-team {
-  position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   place-items: center;
   border: 0;
   border-radius: 4px;
   background: transparent;
+  color: var(--team-theme-muted, var(--office-ui-muted, #6f665b));
   cursor: pointer;
-  padding: 2px;
+  padding: 3px;
 }
-.employee-directory-create-team img {
+.employee-directory-create-team-icon {
   display: block;
-  width: 30px;
-  height: 30px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-.employee-directory-create-team .employee-directory-create-team-badge {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  display: grid;
-  width: 14px;
-  height: 14px;
-  place-items: center;
-  border: 2px solid var(--team-theme-panel-warm, var(--office-ui-panel-soft, #fff7e7));
-  border-radius: 3px;
-  background: var(--team-theme-accent-dark, #8f352f);
-  color: var(--team-theme-panel-soft, #fffaf0);
-  box-shadow: 1px 1px 0 color-mix(in srgb, var(--team-theme-ink, var(--pixel-ink)) 46%, transparent);
-  font-size: 10px;
-  font-weight: 950;
-  line-height: 1;
+  width: 25px;
+  height: 25px;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .employee-directory-create-team:hover,
 .employee-directory-create-team:focus-visible {
-  background: color-mix(in srgb, var(--team-theme-highlight, var(--office-ui-hover, #ffe2b1)) 58%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--team-theme-line-strong, var(--office-ui-border, var(--pixel-ink))) 48%, transparent);
+  background: transparent;
+  color: var(--team-theme-accent-dark, var(--office-ui-accent-dark, #2f7565));
+}
+.employee-directory-create-team:focus-visible {
+  outline: 2px solid color-mix(in srgb, currentColor 44%, transparent);
   outline-offset: 1px;
 }
 .team-overview-grid {
