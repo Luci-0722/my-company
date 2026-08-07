@@ -2807,27 +2807,47 @@ body.employee-team-context-resizing {
   min-width: 0;
 }
 .employee-directory-create-team {
-  display: inline-grid;
-  width: 26px;
-  height: 26px;
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
   flex: 0 0 auto;
   place-items: center;
-  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border: 0;
   border-radius: 4px;
-  background: var(--office-ui-panel-soft, #fff7e7);
-  color: var(--office-ui-text, var(--pixel-ink));
+  background: transparent;
   cursor: pointer;
-  font: inherit;
-  font-size: 18px;
+  padding: 2px;
+}
+.employee-directory-create-team img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.employee-directory-create-team .employee-directory-create-team-badge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border: 2px solid var(--team-theme-panel-warm, var(--office-ui-panel-soft, #fff7e7));
+  border-radius: 3px;
+  background: var(--team-theme-accent-dark, #8f352f);
+  color: var(--team-theme-panel-soft, #fffaf0);
+  box-shadow: 1px 1px 0 color-mix(in srgb, var(--team-theme-ink, var(--pixel-ink)) 46%, transparent);
+  font-size: 10px;
   font-weight: 950;
   line-height: 1;
-  padding: 0;
 }
 .employee-directory-create-team:hover,
 .employee-directory-create-team:focus-visible {
-  background: var(--office-ui-hover, #ffe2b1);
-  outline: 2px solid color-mix(in srgb, var(--office-ui-border, var(--pixel-ink)) 38%, transparent);
-  outline-offset: 2px;
+  background: color-mix(in srgb, var(--team-theme-highlight, var(--office-ui-hover, #ffe2b1)) 58%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--team-theme-line-strong, var(--office-ui-border, var(--pixel-ink))) 48%, transparent);
+  outline-offset: 1px;
 }
 .team-overview-grid {
   display: grid;
@@ -3289,8 +3309,7 @@ body.employee-team-context-resizing {
 }
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-detail-tabs button,
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-employee-config-button,
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-gender-change-button,
-:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-directory-create-team {
+:where(.team-workspace, .employee-management-page)[data-decoration-theme] .employee-gender-change-button {
   border-color: var(--team-theme-line-strong);
   background: var(--team-theme-panel-soft);
   color: var(--team-theme-ink);

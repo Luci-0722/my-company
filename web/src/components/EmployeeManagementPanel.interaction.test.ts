@@ -12,8 +12,10 @@ const newConversationDialogSource = readFileSync(new URL('./NewConversationDialo
 
 if (!employeeManagementPanelSource.includes('className="employee-directory-create-team"')
   || !employeeManagementPanelSource.includes('onClick={onCreateTeam}')
-  || !employeeManagementPanelSource.includes('aria-label="新建团队"')) {
-  throw new Error('公司成员标题旁应提供可访问的新建团队按钮');
+  || !employeeManagementPanelSource.includes('aria-label="新建团队"')
+  || !employeeManagementPanelSource.includes('/assets/ui-icons/pixel-office-actions/team-list.png')
+  || !employeeManagementPanelSource.includes('employee-directory-create-team-badge')) {
+  throw new Error('公司成员标题旁应提供带团队图案和新增角标的可访问按钮');
 }
 
 if (!appSource.includes('onCreateTeam={() => setNewConversationOpen(true)}')) {
