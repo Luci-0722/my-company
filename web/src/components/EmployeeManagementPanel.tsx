@@ -28,9 +28,11 @@ import {
 } from './EmployeeManagementPanel.helpers';
 import {
   EMPLOYEE_DIRECTORY_DEFAULT_WIDTH,
+  EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH,
   EMPLOYEE_DIRECTORY_MAX_WIDTH,
   EMPLOYEE_DIRECTORY_MIN_WIDTH,
   employeeDirectoryPanelWidth,
+  employeeDirectoryShouldCollapse,
   employeeDirectoryProjectKey,
   employeeDirectoryProjectName,
   employeeDirectoryProjectPath,
@@ -239,6 +241,7 @@ export function EmployeeManagementPanel({
   const [employeeDirectoryWidth, setEmployeeDirectoryWidth] = useState(() => (
     employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, window.innerWidth)
   ));
+  const [employeeDirectoryCollapsed, setEmployeeDirectoryCollapsed] = useState(false);
   const teamContextResizeCleanupRef = useRef<(() => void) | null>(null);
   const employeeDirectoryResizeCleanupRef = useRef<(() => void) | null>(null);
 
@@ -250,10 +253,14 @@ export function EmployeeManagementPanel({
   useEffect(() => {
     const handleResize = () => {
       setEmployeeDirectoryWidth((current) => employeeDirectoryPanelWidth(current, window.innerWidth));
+      const collapseUnavailable = communicationMode ? window.innerWidth <= 560 : window.innerWidth <= 960;
+      if (collapseUnavailable) {
+        setEmployeeDirectoryCollapsed(false);
+      }
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [communicationMode]);
 
   function setClampedEmployeeDirectoryWidth(width: number) {
     setEmployeeDirectoryWidth(employeeDirectoryPanelWidth(width, window.innerWidth));
@@ -266,7 +273,13 @@ export function EmployeeManagementPanel({
     const startX = event.clientX;
     const startWidth = employeeDirectoryWidth;
     const handleMove = (moveEvent: PointerEvent) => {
-      setClampedEmployeeDirectoryWidth(startWidth + moveEvent.clientX - startX);
+      const requestedWidth = startWidth + moveEvent.clientX - startX;
+      if (employeeDirectoryShouldCollapse(requestedWidth)) {
+        setEmployeeDirectoryCollapsed(true);
+        return;
+      }
+      setEmployeeDirectoryCollapsed(false);
+      setClampedEmployeeDirectoryWidth(requestedWidth);
     };
     const cleanup = () => {
       window.removeEventListener('pointermove', handleMove);
@@ -285,12 +298,17 @@ export function EmployeeManagementPanel({
   function handleEmployeeDirectoryResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      setClampedEmployeeDirectoryWidth(employeeDirectoryWidth - 16);
+      if (employeeDirectoryWidth <= EMPLOYEE_DIRECTORY_MIN_WIDTH) {
+        setEmployeeDirectoryCollapsed(true);
+      } else {
+        setClampedEmployeeDirectoryWidth(employeeDirectoryWidth - 16);
+      }
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       setClampedEmployeeDirectoryWidth(employeeDirectoryWidth + 16);
     } else if (event.key === 'Home') {
       event.preventDefault();
+      setEmployeeDirectoryCollapsed(false);
       setClampedEmployeeDirectoryWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH);
     }
   }
@@ -509,7 +527,7 @@ export function EmployeeManagementPanel({
     '--employee-team-context-width': `${teamContextWidth}px`,
   } as TeamContextLayoutStyle;
   const employeeDirectoryLayoutStyle = {
-    '--employee-directory-width': `${employeeDirectoryWidth}px`,
+    '--employee-directory-width': `${employeeDirectoryCollapsed ? EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH : employeeDirectoryWidth}px`,
   } as EmployeeDirectoryLayoutStyle;
   useEffect(() => {
     if (activeTab !== 'chat') return;
@@ -1093,7 +1111,7 @@ export function EmployeeManagementPanel({
           className="team-panel team-employees-panel employee-management-panel employee-management-workbench"
           style={employeeDirectoryLayoutStyle}
         >
-          <aside className="employee-directory-pane">
+          <aside className={employeeDirectoryCollapsed ? 'employee-directory-pane collapsed' : 'employee-directory-pane'}>
             <div className="team-panel-header">
               <div className="employee-directory-heading">
                 <strong>公司成员</strong>
@@ -1233,20 +1251,39 @@ export function EmployeeManagementPanel({
               {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
               {!loading && !error && employees.length > 0 && visibleEmployees.length === 0 && <div className="team-empty-state">没有符合条件的员工。</div>}
             </div>
-            <div
-              className="employee-directory-resizer"
-              role="separator"
-              aria-label="调整公司成员列表宽度"
-              aria-orientation="vertical"
-              aria-valuemin={EMPLOYEE_DIRECTORY_MIN_WIDTH}
-              aria-valuemax={employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_MAX_WIDTH, window.innerWidth)}
-              aria-valuenow={Math.round(employeeDirectoryWidth)}
-              tabIndex={0}
-              title="拖动调整宽度，双击恢复默认"
-              onPointerDown={startEmployeeDirectoryResize}
-              onDoubleClick={() => setClampedEmployeeDirectoryWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH)}
-              onKeyDown={handleEmployeeDirectoryResizeKeyDown}
-            />
+            {!employeeDirectoryCollapsed && (
+              <div
+                className="employee-directory-resizer"
+                role="separator"
+                aria-label="调整公司成员列表宽度"
+                aria-orientation="vertical"
+                aria-valuemin={EMPLOYEE_DIRECTORY_MIN_WIDTH}
+                aria-valuemax={employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_MAX_WIDTH, window.innerWidth)}
+                aria-valuenow={Math.round(employeeDirectoryWidth)}
+                tabIndex={0}
+                title="拖动调整宽度，双击恢复默认"
+                onPointerDown={startEmployeeDirectoryResize}
+                onDoubleClick={() => {
+                  setEmployeeDirectoryCollapsed(false);
+                  setClampedEmployeeDirectoryWidth(EMPLOYEE_DIRECTORY_DEFAULT_WIDTH);
+                }}
+                onKeyDown={handleEmployeeDirectoryResizeKeyDown}
+              />
+            )}
+            {employeeDirectoryCollapsed && (
+              <button
+                type="button"
+                className="employee-directory-expand"
+                onClick={() => setEmployeeDirectoryCollapsed(false)}
+                aria-label="展开公司成员列表"
+                title="展开公司成员列表"
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 4v16" />
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            )}
           </aside>
           <section className="employee-detail-pane" aria-label="员工详情">
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}

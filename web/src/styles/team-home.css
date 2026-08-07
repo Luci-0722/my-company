@@ -1039,6 +1039,45 @@ body.employee-directory-resizing {
   cursor: col-resize;
   user-select: none;
 }
+.employee-directory-expand {
+  display: none;
+}
+.employee-directory-pane.collapsed {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.employee-directory-pane.collapsed > .team-panel-header,
+.employee-directory-pane.collapsed > .employee-directory-actions,
+.employee-directory-pane.collapsed > .employee-directory-list,
+.employee-directory-pane.collapsed > .employee-directory-resizer {
+  display: none;
+}
+.employee-directory-pane.collapsed > .employee-directory-expand {
+  display: grid;
+  width: 100%;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-bottom: 2px solid var(--office-ui-line, #caa96f);
+  background: transparent;
+  color: var(--team-theme-muted, var(--office-ui-muted, #6f665b));
+  cursor: pointer;
+  padding: 0;
+}
+.employee-directory-expand svg {
+  width: 24px;
+  height: 24px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.employee-directory-pane.collapsed > .employee-directory-expand:hover,
+.employee-directory-pane.collapsed > .employee-directory-expand:focus-visible {
+  background: color-mix(in srgb, var(--team-theme-highlight, var(--office-ui-hover, #ffe2b1)) 48%, transparent);
+  color: var(--team-theme-accent-dark, var(--office-ui-accent-dark, #2f7565));
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
 .employee-detail-pane {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

@@ -3,6 +3,12 @@ import type { Employee } from '../types/events';
 export const EMPLOYEE_DIRECTORY_DEFAULT_WIDTH = 260;
 export const EMPLOYEE_DIRECTORY_MIN_WIDTH = 200;
 export const EMPLOYEE_DIRECTORY_MAX_WIDTH = 420;
+export const EMPLOYEE_DIRECTORY_COLLAPSE_THRESHOLD = 176;
+export const EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH = 44;
+
+export function employeeDirectoryShouldCollapse(width: number) {
+  return width <= EMPLOYEE_DIRECTORY_COLLAPSE_THRESHOLD;
+}
 
 export function employeeDirectoryPanelWidth(width: number, viewportWidth: number) {
   const availableMaximum = Math.max(

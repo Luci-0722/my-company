@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
-import { EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
+import { EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH, EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryShouldCollapse, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
@@ -18,12 +18,20 @@ if (employeeDirectoryPanelWidth(120, 1280) !== 200
   throw new Error('公司成员列表宽度必须限制在安全范围内，并根据小窗口进一步收紧');
 }
 
+if (!employeeDirectoryShouldCollapse(176)
+  || employeeDirectoryShouldCollapse(177)
+  || EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH !== 44) {
+  throw new Error('公司成员列表拖过吸附阈值后应折叠成窄栏');
+}
+
 if (!employeeManagementPanelSource.includes('className="employee-directory-resizer"')
   || !employeeManagementPanelSource.includes('onPointerDown={startEmployeeDirectoryResize}')
   || !employeeManagementPanelSource.includes('onKeyDown={handleEmployeeDirectoryResizeKeyDown}')
   || !employeeManagementPanelSource.includes('aria-label="调整公司成员列表宽度"')
+  || !employeeManagementPanelSource.includes('aria-label="展开公司成员列表"')
+  || !employeeManagementPanelSource.includes('employeeDirectoryShouldCollapse(requestedWidth)')
   || !teamHomeCssSource.includes('grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);')) {
-  throw new Error('公司成员列表应支持鼠标拖动和键盘调整宽度');
+  throw new Error('公司成员列表应支持鼠标拖动、键盘调整、吸附收起和重新展开');
 }
 
 if (!employeeManagementPanelSource.includes('className="employee-directory-create-team"')
