@@ -5,6 +5,7 @@ import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
 const teamHomeSource = readFileSync(new URL('./TeamHome.tsx', import.meta.url), 'utf8');
+const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 
 if (!teamHomeSource.includes('team-metric-action') || !teamHomeSource.includes('onOpenApprovalCenter')) {
   throw new Error('团队工作台的待审批指标应能打开全局审批中心');
@@ -30,6 +31,13 @@ if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSou
 if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分员工'")
   || !teamHomeSource.includes('disabled={!supportsAgentFilter}')) {
   throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');
+}
+
+if (!teamHomeSource.includes('team-change-open-chevron')
+  || !teamHomeSource.includes('<span>Diff</span>')
+  || !teamHomeCss.includes('grid-row: 1 / span 2;')
+  || !teamHomeCss.includes('white-space: nowrap;')) {
+  throw new Error('Diff 操作应固定在文件行右侧并保持单行紧凑显示');
 }
 
 if (visibleTeamHomeTabIds.includes('chat')) {

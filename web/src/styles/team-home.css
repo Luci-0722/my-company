@@ -659,6 +659,18 @@
   min-height: 32px;
   padding: 0 12px;
 }
+.team-change-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.team-change-open-chevron {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+}
 .team-button {
   box-shadow: 2px 2px 0 var(--pixel-shadow);
 }
@@ -1372,12 +1384,31 @@ body.employee-directory-resizing {
 }
 .team-context-content .team-change-row {
   grid-template-columns: 54px minmax(0, 1fr) 72px;
+  grid-template-rows: auto auto;
   gap: 6px;
   padding: 8px;
 }
+.team-context-content .team-change-kind {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+.team-context-content .team-change-main {
+  grid-column: 2;
+  grid-row: 1;
+}
 .team-context-content .team-change-agent {
-  grid-column: 2 / -1;
+  grid-column: 2;
+  grid-row: 2;
   text-align: left;
+}
+.team-context-content .team-change-open {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: end;
+  min-width: 64px;
+  padding: 0 8px;
 }
 .team-context-content .team-change-diff {
   grid-column: 1 / -1;
@@ -4777,4 +4808,18 @@ body.employee-directory-resizing {
 }
 :where(.team-workspace, .employee-management-page)[data-decoration-theme] .team-positions-add-form label {
   color: var(--team-ui-muted);
+}
+
+.team-context-content .team-change-open {
+  border-color: var(--team-ui-line, var(--pixel-shadow));
+  background: var(--team-ui-panel-2, var(--pixel-paper));
+  box-shadow: none;
+  color: var(--team-ui-text, var(--pixel-ink));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+.team-context-content .team-change-open:hover,
+.team-context-content .team-change-open[aria-expanded="true"] {
+  border-color: var(--team-ui-border, var(--pixel-ink));
+  background: var(--team-ui-highlight, #f3dfb6);
 }

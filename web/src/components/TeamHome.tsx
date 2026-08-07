@@ -545,6 +545,7 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
         {visibleItems.map((item) => {
           const kind = fileChangeKind(item);
           const expanded = expandedIds.has(item.id);
+          const diffId = `team-change-diff-${item.id}`;
           return (
             <article className="team-change-row" key={item.id}>
               <button className={`team-change-kind ${fileChangeClass(kind)}`} type="button" onClick={() => toggle(item.id)}>{kind}</button>
@@ -553,9 +554,20 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
                 <span>{item.summary}</span>
               </button>
               <div className="team-change-agent">{item.kind === 'git' ? gitChangeSourceLabel(item) : fileChangeAgentLabel(item.agentId, agents)}</div>
-              <button className="team-change-open" type="button" onClick={() => toggle(item.id)}>{expanded ? '收起' : '查看 diff'}</button>
+              <button
+                className="team-change-open"
+                type="button"
+                aria-controls={diffId}
+                aria-expanded={expanded}
+                aria-label={`${expanded ? '收起' : '查看'} ${item.path} 的 diff`}
+                title={expanded ? '收起 diff' : '查看 diff'}
+                onClick={() => toggle(item.id)}
+              >
+                <span>Diff</span>
+                <span className="team-change-open-chevron" aria-hidden="true">{expanded ? '−' : '›'}</span>
+              </button>
               {expanded && (
-                <div className="team-change-diff">
+                <div className="team-change-diff" id={diffId}>
                   {(item.diff?.split('\n') || ['暂无 diff 内容']).map((line, index) => (
                     <div className={`diff-row ${diffLineClass(line)}`} role="row" key={`${item.id}-${index}`}>
                       <span className="diff-line-number" role="cell">{index + 1}</span>
