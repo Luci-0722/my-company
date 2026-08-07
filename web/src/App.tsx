@@ -58,7 +58,7 @@ import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
-import { TeamHome } from './components/TeamHome';
+import { TeamContextPanel, TeamHome } from './components/TeamHome';
 import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
@@ -3427,6 +3427,22 @@ function App() {
       selectedAgentId={agentSelectValue}
       messageNoticeSummary={messageNoticeSummary}
       chatPanel={companyMemberChatPanel}
+      teamContextAvailable={Boolean(activeConversation && activeConversation.kind !== 'company')}
+      teamContextPanel={activeConversation && activeConversation.kind !== 'company' ? (
+        <TeamContextPanel
+          conversation={activeConversation}
+          items={items}
+          runningRunByAgent={runningRunByAgent}
+          selectedAgentId={agentSelectValue}
+          contextUsage={contextUsage}
+          agentContextUsage={agentContextUsage}
+          pendingPermissionCount={permissionRecordsForTarget(pendingPermissions, activeConversation.id, GROUP_CHAT_ID).length}
+          workspacePath={activeConversation.workspacePath || defaultConversationWorkspacePath}
+          decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+          onCreateEmployee={openCreateEmployee}
+          onOpenApprovalCenter={openApprovalCenter}
+        />
+      ) : undefined}
       onEmployeeUpdated={handleEmployeeUpdated}
       onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
       onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}

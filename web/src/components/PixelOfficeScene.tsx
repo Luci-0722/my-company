@@ -365,7 +365,6 @@ export function PixelOfficeScene({
   ), 0) || 0;
   const companyCommunicationUnread = companyChatUnread || messageNoticeSummary?.companyCommunicationUnread || 0;
   const activeTeamUnread = conversation?.id ? messageNoticeSummary?.byConversation?.[conversation.id] || 0 : 0;
-  const teamManagementUnread = activeTeamUnread || messageNoticeSummary?.teamManagementUnread || 0;
   const activeAmenityLayout = useMemo(() => {
     const baseLayout = officeKind === 'company' ? COMPANY_OFFICE_AMENITY_LAYOUT : FIXED_OFFICE_AMENITY_LAYOUT;
     return baseLayout.map((amenity) => ({
@@ -1397,10 +1396,7 @@ export function PixelOfficeScene({
             }
             return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread + externalCommunicationUnreadCount);
           }
-          if (entry.id === 'company-management') {
-            return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
-          }
-          return renderDockButton(entry.id, 'overview', entry.title, entry.description, entry.iconSrc, teamManagementUnread);
+          return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
         })}
       </nav>
       {officeVoiceState !== 'idle' && (

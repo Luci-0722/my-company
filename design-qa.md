@@ -1,45 +1,55 @@
-# 好友通讯全屏界面 Design QA
+# 公司通讯团队侧栏设计 QA
 
-- source visual truth path: `/Users/lucheng/.codex/generated_images/019fc1aa-dd5f-7c10-880d-20e5e6bf5a0d/exec-b7db5955-808f-49c6-9924-e63aa97ea4f4.png`
-- implementation screenshot path: `/Users/lucheng/Projects/nocode_go/design-qa-implementation-final.png`
-- viewport: 2048 × 1138 CSS px
-- source pixels: 1682 × 935
-- implementation pixels: 1912 × 1138（Codex 内置浏览器截图裁掉了浏览器侧栏占用区域；页面实测 `innerWidth=2048`、`innerHeight=1138`、无页面溢出）
-- density normalization: 两张图都按原始像素完整展示，同一对照输入中比较；未依据密度差异提出问题
-- state: 已登录、没有好友的空通讯录；设计稿为已选择在线好友的填充态，因此只对共有框架、标题栏、左侧通讯录与主内容区比例做精确比较
+## 对比基准
 
-## Full-view comparison evidence
+- 视觉源：`/Users/lucheng/.codex/generated_images/019fd9b8-25b5-74d1-acec-16a5f8a5897a/exec-e08ac685-05e9-495f-aa72-6b987525251f.png`
+- 实现截图：`/Users/lucheng/.codex/visualizations/2026/08/07/019fd9b8-25b5-74d1-acec-16a5f8a5897a/company-communication-team-sidebar-implementation.png`
+- 全屏对比：`/Users/lucheng/.codex/visualizations/2026/08/07/019fd9b8-25b5-74d1-acec-16a5f8a5897a/company-communication-team-sidebar-comparison.png`
+- 右侧栏局部对比：`/Users/lucheng/.codex/visualizations/2026/08/07/019fd9b8-25b5-74d1-acec-16a5f8a5897a/company-communication-team-sidebar-focused-comparison.png`
+- 视口：1440 × 1024 CSS px
+- 视觉源像素：1487 × 1058，等比缩放并居中补齐为 1440 × 1024 后比较
+- 实现像素：1440 × 1024，devicePixelRatio 1
+- 状态：团队办公室打开“公司通讯”，公司内通讯，开发团队群聊，右侧“状态”页签展开
 
-同一对照输入中检查了设计稿和浏览器渲染图。实现保留了全屏标题栏、约三成宽的左侧好友通讯录、右侧主内容工作区、米白像素办公室主题、深色描边和真实像素角色资产。空状态没有伪造好友或聊天记录。
+## 全屏对比结论
 
-## Focused region comparison evidence
+- 信息架构与视觉源一致：左侧团队和成员目录、中间聊天、右侧独立团队工作区。
+- 右侧栏与聊天之间有明确分隔，默认常驻，可拖动调整宽度，也可收起为窄轨入口。
+- 实现沿用现有公司装饰主题、真实员工头像和实时团队数据，没有复制视觉稿中的虚构状态或另造一套 UI 皮肤。
+- 公司内/公司外切换、返回办公室、聊天输入区均保持在原有位置，没有被侧栏遮挡。
 
-未额外裁切局部图：标题、左侧搜索与快捷操作、空状态文字在全图原始尺寸中均清晰可读。好友填充态无法在不改动真实账号数据的前提下复现，因此通过组件交互和构建测试覆盖聊天态结构。
+## 局部对比结论
 
-## Findings
+- 字体与排版：标题、页签、团队摘要、成员姓名、岗位、任务、状态和待处理信息层级完整；字号与现有公司通讯页面一致。
+- 间距与布局节奏：右栏采用连续面板和行分隔，没有卡片套卡片；成员行密度适合长列表。
+- 色彩与视觉令牌：使用现有装饰主题变量、状态色和边框颜色；选中页签沿用主题强调色。
+- 图片质量与资产：团队图标和员工头像均使用现有像素资产，没有 CSS 拼图、占位图或伪造图标。
+- 文案与内容：页签为“状态 / 文件 / 终端”，团队、项目、成员状态和待审批数量均来自当前会话数据。
 
-- P3：设计稿使用更强的装饰性像素外框；实现沿用公司通讯和设置工作台的现有全屏框架，以保持产品内一致性。
-- 数据状态差异：设计稿含四位示例好友和聊天内容，当前真实账号为零好友。实现明确展示空状态，不把示例数据写入用户账号。
+## 对比历史
 
-## Required fidelity surfaces
+### 第一次对比
 
-- Fonts and typography: 标题、正文、弱提示的层级和粗细清晰；中文回退字体与现有公司通讯保持一致。
-- Spacing and layout rhythm: 第一轮左栏过窄、标题栏过薄；已调整为 `clamp(380px, 31vw, 560px)` 并将标题栏提高到 86px。第二轮无 P0/P1/P2 问题。
-- Colors and visual tokens: 使用现有办公室主题变量，米白背景、棕色边框和绿色在线状态与设计稿语义一致。
-- Image quality and asset fidelity: 标题、通讯录和空状态均复用真实 PNG 像素资产；未使用 emoji、手绘 SVG 或占位图形替代可见资产。
-- Copy and content: 明确说明本机保存、仅在线发送、好友与公司访问分离；空状态文案符合当前真实数据。
+- [P2] 空闲员工任务行为空白。
+  - 证据：`company-communication-team-sidebar-focused-comparison-before-task-fallback.png` 中实现侧成员行只有岗位与状态，视觉上像任务数据缺失。
+  - 修复：当运行记录没有可展示任务时，明确显示“等待任务”。
 
-## Comparison history
+### 修复后对比
 
-1. 第一轮发现左侧通讯录仅约 21% 宽，标题栏缺少像素好友图标，属于 P1 构图偏差。
-2. 修正：左侧通讯录改为约 31% 宽，标题栏加入真实像素资产并提高到 86px，同时保留双返回按钮区域。
-3. 第二轮证据：`design-qa-implementation-final.png`。页面无水平或垂直溢出；新建无热更新历史的浏览器标签页中，主界面、添加好友入口和好友码表单均唯一可操作，控制台无错误或警告。
+- 证据：`company-communication-team-sidebar-focused-comparison.png` 中六名成员均显示“等待任务”，任务层级与视觉源一致。
+- 未发现仍需处理的 P0、P1 或 P2 问题。
 
-## Primary interactions tested
+## 交互与控制台检查
 
-- 从董事长办公室打开好友通讯。
-- 打开“添加好友”面板。
-- 验证好友码输入框和发送好友请求按钮可访问。
-- 验证真实空状态、搜索框、好友请求和更多入口均存在。
+- 已验证公司通讯入口只保留“公司通讯 / 公司管理”，不再显示独立“团队管理”。
+- 已验证右侧“文件”和“终端”页签加载真实工作区，并可切回“状态”。
+- 已验证收起、重新展开和拖动改变侧栏宽度。
+- 已验证从 nocode_go 切换到 relay-claw-new 后，右栏项目上下文同步更新。
+- 已验证 820 × 900 视口无横向溢出，侧栏以覆盖层展示，收起后聊天输入区仍可见。
+- 最终浏览器会话无 error 或 warning 控制台日志。
+
+## 后续微调
+
+- 视觉稿的外框装饰强度高于当前产品主题；本次保留现有主题系统，未将生成稿的重装饰边框硬编码进公司通讯页面。
 
 final result: passed

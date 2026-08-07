@@ -10,6 +10,16 @@ if (!teamHomeSource.includes('team-metric-action') || !teamHomeSource.includes('
   throw new Error('团队工作台的待审批指标应能打开全局审批中心');
 }
 
+if (!teamHomeSource.includes("{ id: 'overview', label: '状态' }")
+  || !teamHomeSource.includes("{ id: 'files', label: '文件' }")
+  || !teamHomeSource.includes("{ id: 'terminal', label: '终端' }")) {
+  throw new Error('公司通讯右侧团队工作区应保留状态、文件和终端三个上下文页签');
+}
+
+if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSource.includes('team-context-member-list')) {
+  throw new Error('团队管理应提供可嵌入公司通讯右栏的真实团队上下文组件');
+}
+
 if (visibleTeamHomeTabIds.includes('chat')) {
   throw new Error('团队工作台不应再展示独立聊天页签，聊天统一进入公司级聊天软件');
 }

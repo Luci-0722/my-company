@@ -1,8 +1,22 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
 import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
+
+const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagementPanel.tsx', import.meta.url), 'utf8');
+
+if (!employeeManagementPanelSource.includes('employee-team-context-pane')
+  || !employeeManagementPanelSource.includes('employee-team-context-resizer')
+  || !employeeManagementPanelSource.includes('employee-team-context-rail')) {
+  throw new Error('公司通讯应提供可拖动、可收起和可重新展开的团队右侧栏');
+}
+
+if (!employeeManagementPanelSource.includes('teamContextAvailable && teamContextPanel')) {
+  throw new Error('公司通讯右侧栏必须挂载当前团队的真实工作区内容，不能只展示静态摘要');
+}
 
 if (APPEARANCE_GENDER_MANIFEST_SOURCE !== 'web/public/assets/office-sprites/appearance-genders') {
   throw new Error('员工形象性别分类必须来自目录 manifest，不能在前端代码里硬编码');

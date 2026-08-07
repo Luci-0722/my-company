@@ -9,7 +9,7 @@ export type PixelOfficeAgentMenuPosition = {
 };
 
 export type PixelOfficeDockEntry = {
-  id: 'team-management' | 'company-communication' | 'company-management';
+  id: 'company-communication' | 'company-management';
   title: string;
   description: string;
   iconSrc: string;
@@ -233,7 +233,6 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
   return [
     { id: 'company-communication', title: '公司通讯', description: '公司内 / 公司外', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
     { id: 'company-management', title: '公司管理', description: '模型 / 岗位 / 模版', iconSrc: '/assets/ui-icons/pixel-office-actions/company-management.png' },
-    { id: 'team-management', title: '团队管理', description: '状态 / 文件 / 终端', iconSrc: '/assets/ui-icons/pixel-office-actions/project-management.png' },
   ];
 }
 

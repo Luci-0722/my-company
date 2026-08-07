@@ -42,6 +42,16 @@ type Props = {
   onOpenApprovalCenter: () => void;
 };
 
+type TeamContextPanelProps = Omit<Props, 'activeTab' | 'onActiveTabChange' | 'onEnterOffice'>;
+
+type TeamContextTab = 'overview' | 'files' | 'terminal';
+
+const TEAM_CONTEXT_TABS: Array<{ id: TeamContextTab; label: string }> = [
+  { id: 'overview', label: '状态' },
+  { id: 'files', label: '文件' },
+  { id: 'terminal', label: '终端' },
+];
+
 function projectNameFromPath(path: string) {
   const cleaned = path.trim().replace(/[\\/]+$/, '');
   if (!cleaned) return '未选择项目';
@@ -377,6 +387,78 @@ function OverviewTab({
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function TeamContextOverview({
+  conversation,
+  items,
+  runningRunByAgent,
+  selectedAgentId,
+  pendingPermissionCount,
+  projectStatus,
+  onCreateEmployee,
+  onOpenApprovalCenter,
+}: Pick<Props, 'conversation' | 'items' | 'runningRunByAgent' | 'selectedAgentId' | 'pendingPermissionCount' | 'onCreateEmployee' | 'onOpenApprovalCenter'> & { projectStatus: ProjectStatus | null }) {
+  const agents = conversation?.participants || [];
+  const runningCount = agents.filter((agent) => Boolean(runningRunByAgent[agent.id])).length;
+  const git = projectStatus?.git;
+  const teamName = conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || '当前团队';
+
+  return (
+    <div className="team-context-overview">
+      <section className="team-context-summary" aria-label="团队摘要">
+        <div>
+          <strong>{teamName}</strong>
+          <span>{projectNameFromPath(conversation?.workspacePath || '')}</span>
+        </div>
+        <dl>
+          <div><dt>运行中</dt><dd>{runningCount}</dd></div>
+          <div><dt>成员</dt><dd>{agents.length}</dd></div>
+          <div><dt>待审批</dt><dd>{pendingPermissionCount}</dd></div>
+        </dl>
+        {git?.available && (
+          <p>分支 {git.branch || 'detached'} · {git.dirtyFiles || 0} 个未提交文件</p>
+        )}
+      </section>
+
+      <section className="team-context-members" aria-label="团队成员状态">
+        <header>
+          <strong>团队成员</strong>
+          <button type="button" onClick={onCreateEmployee}>{agents.length > 0 ? '添加员工' : '创建员工'}</button>
+        </header>
+        <div className="team-context-member-list">
+          {agents.map((agent, index) => {
+            const state = statusLabel(agent, runningRunByAgent, selectedAgentId);
+            return (
+              <article className="team-context-member" key={agent.id}>
+                <AgentAvatar agent={agent} officeIndex={index + 1} />
+                <div className="team-context-member-copy">
+                  <strong>{agentLabel(agent)}</strong>
+                  <span>{agentMeta(agent)}</span>
+                  <p>{latestAgentTask(agent, items) || '等待任务'}</p>
+                </div>
+                <span className={`team-agent-state ${statusClass(state)}`}>{state}</span>
+              </article>
+            );
+          })}
+          {agents.length === 0 && (
+            <div className="team-context-empty">
+              <strong>这个团队还没有员工</strong>
+              <span>创建第一名员工后，TA 会自动成为主管。</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="team-context-pending" aria-label="待处理事项">
+        <header><strong>待处理</strong></header>
+        <button type="button" onClick={onOpenApprovalCenter}>
+          <span>权限审批</span>
+          <strong>{pendingPermissionCount > 0 ? `${pendingPermissionCount} 项等待处理` : '暂无待审批权限'}</strong>
+        </button>
+      </section>
     </div>
   );
 }
@@ -1005,6 +1087,91 @@ function TerminalTab({ workspacePath }: { workspacePath: string }) {
         />
         <button type="submit" disabled={!workspacePath || running || !command.trim()}>{running ? '执行中' : '执行'}</button>
       </form>
+    </section>
+  );
+}
+
+export function TeamContextPanel({
+  conversation,
+  items,
+  runningRunByAgent,
+  selectedAgentId,
+  pendingPermissionCount,
+  workspacePath,
+  decorationTheme,
+  onCreateEmployee,
+  onOpenApprovalCenter,
+}: TeamContextPanelProps) {
+  const [activeTab, setActiveTab] = useState<TeamContextTab>('overview');
+  const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
+  const [projectStatusUnavailable, setProjectStatusUnavailable] = useState(false);
+  const teamName = conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || '当前团队';
+  const projectName = projectNameFromPath(conversation?.workspacePath || workspacePath);
+
+  useEffect(() => {
+    if (!conversation?.workspacePath) {
+      setProjectStatus(null);
+      setProjectStatusUnavailable(false);
+      return;
+    }
+    let cancelled = false;
+    loadProjectStatus(conversation.workspacePath)
+      .then((status) => {
+        if (cancelled) return;
+        setProjectStatus(status);
+        setProjectStatusUnavailable(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProjectStatus(null);
+        setProjectStatusUnavailable(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversation?.workspacePath]);
+
+  return (
+    <section className="team-context-panel" data-decoration-theme={decorationTheme} aria-label={`${teamName}团队工作区`}>
+      <header className="team-context-header">
+        <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+        <div>
+          <strong>{teamName}</strong>
+          <span>{projectName}</span>
+        </div>
+      </header>
+      <nav className="team-context-tabs" aria-label="团队工作区分类">
+        {TEAM_CONTEXT_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={activeTab === tab.id ? 'active' : ''}
+            aria-current={activeTab === tab.id ? 'page' : undefined}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+      <div className={`team-context-content ${activeTab}`}>
+        {activeTab === 'overview' && (
+          <TeamContextOverview
+            conversation={conversation}
+            items={items}
+            runningRunByAgent={runningRunByAgent}
+            selectedAgentId={selectedAgentId}
+            pendingPermissionCount={pendingPermissionCount}
+            projectStatus={projectStatus}
+            onCreateEmployee={onCreateEmployee}
+            onOpenApprovalCenter={onOpenApprovalCenter}
+          />
+        )}
+        {activeTab === 'overview' && projectStatusUnavailable && (
+          <div className="team-context-status-notice">暂时无法读取项目状态，成员运行情况仍可正常查看。</div>
+        )}
+        {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
+        {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
+      </div>
     </section>
   );
 }

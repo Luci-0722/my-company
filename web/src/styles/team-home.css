@@ -800,6 +800,137 @@
 .employee-communication-layout .employee-management-panel {
   margin: 10px 14px 14px;
 }
+.employee-management-workbench-shell {
+  display: contents;
+}
+.employee-communication-workspace {
+  --employee-team-context-width: 440px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--employee-team-context-width);
+  min-width: 0;
+  min-height: 0;
+  margin: 10px 14px 14px;
+}
+.employee-communication-workspace.team-context-collapsed {
+  grid-template-columns: minmax(0, 1fr) 48px;
+}
+.employee-communication-workspace .employee-management-panel {
+  margin: 0;
+  border-radius: 4px 0 0 4px;
+}
+.employee-team-context-pane,
+.employee-team-context-rail {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 3px solid var(--office-ui-border, var(--pixel-ink));
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--office-ui-panel, #fff1d1);
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--office-ui-border, var(--pixel-ink)) 24%, transparent);
+}
+.employee-team-context-pane {
+  display: grid;
+}
+.employee-team-context-resizer {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.employee-team-context-resizer::after {
+  position: absolute;
+  top: calc(50% - 28px);
+  left: 5px;
+  width: 3px;
+  height: 56px;
+  border-radius: 2px;
+  background: var(--office-ui-line, #caa96f);
+  content: '';
+}
+body.employee-team-context-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.employee-team-context-collapse {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  right: 10px;
+  min-height: 30px;
+  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 0 9px;
+}
+.employee-team-context-collapse:hover,
+.employee-team-context-collapse:focus-visible {
+  background: var(--office-ui-hover, #f9dc84);
+  outline: 0;
+}
+.employee-team-context-rail {
+  display: grid;
+  place-items: start center;
+  padding-top: 8px;
+}
+.employee-team-context-rail button {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  width: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 0 8px;
+}
+.employee-team-context-rail img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.employee-team-context-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 9px;
+  min-height: 100%;
+  color: var(--office-ui-muted, #6d5d49);
+  padding: 32px;
+  text-align: center;
+}
+.employee-team-context-empty img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.employee-team-context-empty strong {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 16px;
+  font-weight: 950;
+}
+.employee-team-context-empty span {
+  max-width: 240px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.6;
+}
 .employee-management-header-actions {
   display: flex;
   align-items: center;
@@ -813,12 +944,13 @@
   background: var(--office-ui-panel-soft, #fffaf1);
 }
 .employee-communication-switch > button {
-  width: 38px;
+  width: auto;
+  min-width: 64px;
   height: 36px;
   position: relative;
   display: inline-grid;
   place-items: center;
-  padding: 0;
+  padding: 0 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -883,6 +1015,299 @@
   min-height: 0;
   overflow: hidden;
   background: var(--office-ui-panel, #fff1d1);
+}
+.team-context-panel {
+  display: grid;
+  grid-template-rows: 58px 42px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--office-ui-text, var(--pixel-ink));
+}
+.team-context-header {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border-bottom: 2px solid var(--office-ui-line, #caa96f);
+  background: var(--office-ui-frame, #f7e5c1);
+  padding: 7px 76px 7px 12px;
+}
+.team-context-header img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.team-context-header div {
+  min-width: 0;
+}
+.team-context-header strong,
+.team-context-header span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-context-header strong {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 15px;
+  font-weight: 950;
+}
+.team-context-header span {
+  margin-top: 3px;
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 800;
+}
+.team-context-tabs {
+  display: flex;
+  align-items: end;
+  min-width: 0;
+  border-bottom: 2px solid var(--office-ui-line, #caa96f);
+  background: var(--office-ui-frame, #f7e5c1);
+  padding: 0 10px;
+}
+.team-context-tabs button {
+  height: 40px;
+  min-width: 72px;
+  margin-bottom: -2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--office-ui-muted, #6d5d49);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+}
+.team-context-tabs button:hover,
+.team-context-tabs button:focus-visible {
+  color: var(--office-ui-text, var(--pixel-ink));
+  outline: 0;
+}
+.team-context-tabs button.active {
+  border-bottom-color: var(--team-theme-accent, #b94a3f);
+  color: var(--office-ui-text, var(--pixel-ink));
+}
+.team-context-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--office-ui-panel, #fff1d1);
+}
+.team-context-content.overview {
+  overflow: auto;
+}
+.team-context-overview {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+.team-context-summary {
+  display: grid;
+  gap: 10px;
+  border-bottom: 2px solid var(--office-ui-line, #caa96f);
+  background: var(--office-ui-panel-soft, #fff7df);
+  padding: 14px;
+}
+.team-context-summary > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.team-context-summary > div:first-child strong {
+  overflow: hidden;
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 16px;
+  font-weight: 950;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-context-summary > div:first-child span,
+.team-context-summary p {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 800;
+}
+.team-context-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid var(--office-ui-line, #d8bf92);
+}
+.team-context-summary dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 8px 7px;
+}
+.team-context-summary dl > div + div {
+  border-left: 1px solid var(--office-ui-line, #d8bf92);
+}
+.team-context-summary dt {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 800;
+}
+.team-context-summary dd {
+  margin: 0;
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 14px;
+  font-weight: 950;
+}
+.team-context-summary p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-context-members,
+.team-context-pending {
+  display: grid;
+  border-bottom: 2px solid var(--office-ui-line, #caa96f);
+}
+.team-context-members > header,
+.team-context-pending > header {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--office-ui-frame, #f7e5c1);
+  padding: 0 12px;
+}
+.team-context-members > header strong,
+.team-context-pending > header strong {
+  font-size: 13px;
+  font-weight: 950;
+}
+.team-context-members > header button,
+.team-context-pending > button {
+  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+}
+.team-context-members > header button {
+  min-height: 28px;
+  padding: 0 9px;
+}
+.team-context-member-list {
+  display: grid;
+}
+.team-context-member {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  border-top: 1px solid var(--office-ui-line, #d8bf92);
+  background: var(--office-ui-panel, #fff1d1);
+  padding: 9px 12px;
+}
+.team-context-member:first-child {
+  border-top: 0;
+}
+.team-context-member .team-agent-avatar {
+  width: 40px;
+  height: 40px;
+}
+.team-context-member-copy {
+  display: grid;
+  min-width: 0;
+}
+.team-context-member-copy strong,
+.team-context-member-copy span,
+.team-context-member-copy p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-context-member-copy strong {
+  font-size: 13px;
+  font-weight: 950;
+}
+.team-context-member-copy span {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-weight: 800;
+}
+.team-context-member-copy p {
+  margin: 4px 0 0;
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 11px;
+  font-weight: 800;
+}
+.team-context-member .team-agent-state {
+  align-self: start;
+  margin-top: 2px;
+}
+.team-context-empty {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  color: var(--office-ui-muted, #6d5d49);
+  padding: 24px 14px;
+  text-align: center;
+}
+.team-context-empty strong {
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 13px;
+  font-weight: 950;
+}
+.team-context-empty span {
+  font-size: 11px;
+  font-weight: 800;
+}
+.team-context-pending > button {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 12px 12px;
+  padding: 0 12px;
+  text-align: left;
+}
+.team-context-pending > button strong {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+}
+.team-context-status-notice {
+  border-top: 1px solid var(--office-ui-line, #d8bf92);
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  padding: 10px 14px;
+}
+.team-context-content .team-terminal-panel,
+.team-context-content .team-files-layout {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.team-context-content .team-files-layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
+}
+.team-context-content .team-file-tree {
+  border-right: 0;
+  border-bottom: 2px solid var(--office-ui-border, var(--pixel-ink));
+}
+.team-context-content .team-file-preview {
+  min-height: 0;
 }
 .employee-directory-list {
   display: grid;
@@ -1148,6 +1573,61 @@
   }
   .employee-directory-pane {
     max-height: 360px;
+    border-right: 0;
+    border-bottom: 3px solid var(--office-ui-border, var(--pixel-ink));
+  }
+}
+@media (min-width: 841px) and (max-width: 960px) {
+  .employee-communication-workspace .employee-management-workbench {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .employee-communication-workspace .employee-directory-pane {
+    max-height: none;
+    border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
+    border-bottom: 0;
+  }
+}
+@media (max-width: 840px) {
+  .employee-communication-workspace,
+  .employee-communication-workspace.team-context-collapsed {
+    display: block;
+  }
+  .employee-communication-workspace .employee-management-workbench {
+    grid-template-columns: clamp(190px, 28vw, 230px) minmax(0, 1fr);
+    height: 100%;
+  }
+  .employee-communication-workspace .employee-directory-pane {
+    max-height: none;
+    border-right: 3px solid var(--office-ui-border, var(--pixel-ink));
+    border-bottom: 0;
+  }
+  .employee-team-context-pane {
+    position: absolute;
+    z-index: 8;
+    inset: 0 0 0 auto;
+    width: min(88vw, 440px);
+    border-left: 3px solid var(--office-ui-border, var(--pixel-ink));
+    box-shadow: -8px 0 24px rgb(54 39 24 / 24%);
+  }
+  .employee-team-context-resizer {
+    display: none;
+  }
+  .employee-team-context-rail {
+    position: absolute;
+    z-index: 7;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 48px;
+    border-left: 3px solid var(--office-ui-border, var(--pixel-ink));
+  }
+}
+@media (max-width: 560px) {
+  .employee-communication-workspace .employee-management-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .employee-communication-workspace .employee-directory-pane {
+    max-height: 300px;
     border-right: 0;
     border-bottom: 3px solid var(--office-ui-border, var(--pixel-ink));
   }

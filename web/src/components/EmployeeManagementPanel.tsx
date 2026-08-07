@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -143,11 +143,22 @@ type Props = {
   selectedAgentId?: string;
   messageNoticeSummary?: MessageNoticeSummary | null;
   chatPanel?: ReactNode;
+  teamContextPanel?: ReactNode;
+  teamContextAvailable?: boolean;
   onEmployeeUpdated?: (employee: Employee) => void;
   onSelectEmployeeChat?: (employee: Employee) => void;
   onSelectGroupChat?: (conversationId: string) => void;
   onClearMessageNotices?: () => void;
 };
+
+type TeamContextLayoutStyle = CSSProperties & {
+  '--employee-team-context-width': string;
+};
+
+function clampedTeamContextWidth(width: number, viewportWidth: number) {
+  const maximum = Math.max(320, Math.min(640, viewportWidth - 560));
+  return Math.min(maximum, Math.max(320, width));
+}
 
 function NoticeBadge({ count }: { count: number }) {
   if (count <= 0) return null;
@@ -169,6 +180,8 @@ export function EmployeeManagementPanel({
   selectedAgentId = '',
   messageNoticeSummary,
   chatPanel,
+  teamContextPanel,
+  teamContextAvailable = false,
   onEmployeeUpdated,
   onSelectEmployeeChat,
   onSelectGroupChat,
@@ -206,6 +219,32 @@ export function EmployeeManagementPanel({
   const [capabilityDialogOpen, setCapabilityDialogOpen] = useState(false);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>('tools');
   const [toolboxDraft, setToolboxDraft] = useState<AgentToolboxConfig>(() => emptyToolbox());
+  const [teamContextOpen, setTeamContextOpen] = useState(true);
+  const [teamContextWidth, setTeamContextWidth] = useState(440);
+  const teamContextResizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => teamContextResizeCleanupRef.current?.(), []);
+
+  function startTeamContextResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    teamContextResizeCleanupRef.current?.();
+    const startX = event.clientX;
+    const startWidth = teamContextWidth;
+    const handleMove = (moveEvent: PointerEvent) => {
+      setTeamContextWidth(clampedTeamContextWidth(startWidth + startX - moveEvent.clientX, window.innerWidth));
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', cleanup);
+      document.body.classList.remove('employee-team-context-resizing');
+      teamContextResizeCleanupRef.current = null;
+    };
+    teamContextResizeCleanupRef.current = cleanup;
+    document.body.classList.add('employee-team-context-resizing');
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', cleanup);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -387,6 +426,9 @@ export function EmployeeManagementPanel({
     project.teams.reduce((total, team) => total + noticeCountForDirectoryTeam(team), 0)
   );
   const clearNoticeButton = employeeNoticeClearButtonState(messageNoticeSummary);
+  const teamContextLayoutStyle = {
+    '--employee-team-context-width': `${teamContextWidth}px`,
+  } as TeamContextLayoutStyle;
   useEffect(() => {
     if (activeTab !== 'chat') return;
     if (!visibleEmployees.length || !selectedConversationId) return;
@@ -941,13 +983,13 @@ export function EmployeeManagementPanel({
         <header className="settings-header">
           <div className="settings-header-left">
             <h2>{communicationMode ? '公司通讯' : '公司成员详情'}</h2>
-            <span>{communicationMode ? '在公司内成员与公司外好友之间直接切换。' : '查看公司成员目录、聊天和能力配置。'}</span>
+            <span>{communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <div className="employee-management-header-actions">
             {communicationMode && (
               <div className="employee-communication-switch" role="group" aria-label="通讯范围">
-                <button type="button" className={communicationScope === 'internal' ? 'active' : ''} aria-label="切换到公司内通讯" title="公司内：秘书与员工" aria-pressed={communicationScope === 'internal'} onClick={() => onCommunicationScopeChange?.('internal')}>内</button>
-                <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-label="切换到公司外通讯" title="公司外：好友与群聊" aria-pressed={communicationScope === 'external'} onClick={() => onCommunicationScopeChange?.('external')}>外<NoticeBadge count={externalUnreadCount} /></button>
+                <button type="button" className={communicationScope === 'internal' ? 'active' : ''} aria-label="切换到公司内通讯" title="公司内：秘书与员工" aria-pressed={communicationScope === 'internal'} onClick={() => onCommunicationScopeChange?.('internal')}>公司内</button>
+                <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-label="切换到公司外通讯" title="公司外：好友与群聊" aria-pressed={communicationScope === 'external'} onClick={() => onCommunicationScopeChange?.('external')}>公司外<NoticeBadge count={externalUnreadCount} /></button>
               </div>
             )}
             <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
@@ -959,6 +1001,12 @@ export function EmployeeManagementPanel({
               {externalCommunicationPanel?.({ onOpenOwnSecretaryChat: openOwnSecretaryChatFromExternal }) || <div className="team-empty-state">公司外通讯尚未就绪。</div>}
             </section>
           ) : (
+        <div
+          className={communicationMode
+            ? `employee-communication-workspace ${teamContextOpen ? 'team-context-open' : 'team-context-collapsed'}`
+            : 'employee-management-workbench-shell'}
+          style={communicationMode ? teamContextLayoutStyle : undefined}
+        >
         <section className="team-panel team-employees-panel employee-management-panel employee-management-workbench">
           <aside className="employee-directory-pane">
             <div className="team-panel-header">
@@ -1630,6 +1678,41 @@ export function EmployeeManagementPanel({
             )}
           </section>
         </section>
+        {communicationMode && teamContextOpen && (
+          <aside className="employee-team-context-pane" aria-label="团队工作区">
+            <div
+              className="employee-team-context-resizer"
+              role="separator"
+              aria-label="调整团队侧栏宽度"
+              aria-orientation="vertical"
+              onPointerDown={startTeamContextResize}
+            />
+            <button
+              className="employee-team-context-collapse"
+              type="button"
+              onClick={() => setTeamContextOpen(false)}
+              title="收起团队侧栏"
+            >
+              收起
+            </button>
+            {teamContextAvailable && teamContextPanel ? teamContextPanel : (
+              <div className="employee-team-context-empty">
+                <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+                <strong>选择一个团队</strong>
+                <span>团队状态、项目文件和终端会显示在这里。</span>
+              </div>
+            )}
+          </aside>
+        )}
+        {communicationMode && !teamContextOpen && (
+          <aside className="employee-team-context-rail" aria-label="已收起的团队工作区">
+            <button type="button" onClick={() => setTeamContextOpen(true)} title="展开团队侧栏">
+              <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+              <span>团队</span>
+            </button>
+          </aside>
+        )}
+        </div>
           )}
         </div>
       </section>
