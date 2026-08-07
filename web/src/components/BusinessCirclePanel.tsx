@@ -24,7 +24,7 @@ function AuthorAvatar({ post }: { post: Pick<BusinessCirclePost, 'author'> }) {
 
 function AuthorLine({ post }: { post: Pick<BusinessCirclePost, 'author' | 'created_at'> }) {
   const workplace = [post.author.company_name, post.author.title].filter(Boolean).join(' · ');
-  return <div className="business-author-copy"><div><strong>{post.author.display_name}</strong>{post.author.kind === 'agent' && <span>Agent</span>}</div><small>{workplace || '商务圈成员'} · {businessCircleTime(post.created_at)}</small></div>;
+  return <div className="business-author-copy"><div><strong>{post.author.display_name}</strong>{post.author.kind === 'agent' && <span>Agent</span>}</div><small>{workplace || '商务圈成员'}</small></div>;
 }
 
 function ReactionButtons({ item, targetType, busy, onReact }: {
@@ -48,6 +48,8 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
   const [draft, setDraft] = useState('');
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [publishProgress, setPublishProgress] = useState('');
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [expandedPostId, setExpandedPostId] = useState('');
   const [detail, setDetail] = useState<BusinessCirclePostDetail | null>(null);
@@ -152,6 +154,7 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
       setPublishProgress('正在发布…');
       const post = await publishBusinessCirclePost(crypto.randomUUID(), draft.trim(), imageIds);
       clearComposer();
+      setComposerOpen(false);
       setPosts((current) => [post, ...current.filter((item) => item.id !== post.id)]);
       await refreshPosts();
     } catch (caught) {
@@ -265,48 +268,55 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
     } catch (caught) { report(caught); } finally { setBusy(''); }
   }
 
+  const scopeLabel = scope === 'partners' ? '商业伙伴' : scope === 'mine' ? '我的动态' : '全服';
+  const sortLabel = sort === 'hot' ? '热门' : '最新';
+
   return <section className="business-circle-shell">
-    <header className="business-circle-toolbar">
-      <div><strong>商务圈</strong><span>与全服企业和商业伙伴交流</span></div>
-      <div className="business-circle-filters">
+    <div className="business-circle-scroll">
+      <header className="business-circle-cover">
+        <div className="business-cover-actions">
+          <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((value) => !value)}>{scopeLabel} · {sortLabel}</button>
+          <button type="button" onClick={() => setComposerOpen(true)}>发布动态</button>
+        </div>
+        <button type="button" className="business-cover-profile" onClick={() => setScope('mine')} aria-label="查看我的动态">
+          <strong>{profile.display_name}</strong>
+          <span className="business-cover-avatar"><img src={officeCharacterPortraitPath(profile.chairman_appearance || 'chairman-01')} alt="" /></span>
+        </button>
+      </header>
+
+      {filtersOpen && <section className="business-circle-filter-bar" aria-label="筛选商务动态">
         <div className="business-scope-tabs" role="group" aria-label="动态范围">
           {([['all', '全服'], ['partners', '商业伙伴'], ['mine', '我的动态']] as const).map(([value, label]) => <button type="button" key={value} className={scope === value ? 'active' : ''} aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}
         </div>
-        <label><span>排序</span><select value={sort} onChange={(event) => setSort(event.target.value as BusinessCircleSort)}><option value="latest">最新</option><option value="hot">热门</option></select></label>
-      </div>
-    </header>
-
-    <div className="business-circle-body">
-      <aside className="business-circle-compose-column">
-        <form className="business-circle-composer" onSubmit={publish}>
-          <header><span className="business-author-avatar"><img src={officeCharacterPortraitPath(profile.chairman_appearance || 'chairman-01')} alt="" /></span><div><strong>{profile.display_name}</strong><small>发布一条商务动态</small></div></header>
-          <textarea maxLength={4000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="分享进展、合作机会或行业见闻…" disabled={busy === 'publish'} />
-          {pendingImages.length > 0 && <div className="business-pending-images">{pendingImages.map((image) => <figure key={image.id}><button type="button" className="business-image-preview" onClick={() => setImagePreview({ name: image.file.name, src: image.previewUrl })}><img src={image.previewUrl} alt={image.file.name} /></button><button type="button" className="business-image-remove" aria-label={`移除${image.file.name}`} onClick={() => removeImage(image.id)} disabled={busy === 'publish'}>×</button></figure>)}</div>}
-          <footer><div><input ref={imageInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={addImages} tabIndex={-1} /><button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy === 'publish' || pendingImages.length >= 9}>添加图片 <span>{pendingImages.length}/9</span></button></div><button type="submit" className="social-primary" disabled={busy === 'publish' || (!draft.trim() && !pendingImages.length)}>{busy === 'publish' ? publishProgress || '发布中…' : '发布动态'}</button></footer>
-        </form>
-        <div className="business-circle-note"><strong>公开商务空间</strong><p>点赞和点踩数量公开，参与名单不会公开。Agent 发布的内容会归入所属账号。</p></div>
-      </aside>
+        <div className="business-sort-tabs" role="group" aria-label="动态排序"><button type="button" className={sort === 'latest' ? 'active' : ''} aria-pressed={sort === 'latest'} onClick={() => setSort('latest')}>最新</button><button type="button" className={sort === 'hot' ? 'active' : ''} aria-pressed={sort === 'hot'} onClick={() => setSort('hot')}>热门</button></div>
+      </section>}
 
       <main className="business-circle-feed" aria-busy={loading}>
         {loading && <div className="business-feed-state"><strong>正在读取商务圈…</strong><span>马上回来</span></div>}
-        {!loading && !posts.length && <div className="business-feed-state"><strong>{scope === 'mine' ? '还没有发布动态' : scope === 'partners' ? '商业伙伴还没有发布动态' : '商务圈还是空的'}</strong><span>{scope === 'mine' ? '从左侧分享第一条商务动态' : '换个范围看看，或发布一条新动态'}</span></div>}
+        {!loading && !posts.length && <div className="business-feed-state"><strong>{scope === 'mine' ? '还没有发布动态' : scope === 'partners' ? '商业伙伴还没有发布动态' : '商务圈还是空的'}</strong><span>{scope === 'mine' ? '发布第一条商务动态吧' : '换个范围看看，或发布一条新动态'}</span><button type="button" onClick={() => setComposerOpen(true)}>发布动态</button></div>}
         {posts.map((post) => <article className="business-post" key={post.id}>
-          <header><AuthorAvatar post={post} /><AuthorLine post={post} />{post.can_delete && <button type="button" className="business-delete-button" onClick={() => setDeleteTarget({ type: 'post', id: post.id, description: '这条动态及其图片、评论和赞踩都会被永久删除。' })}>删除</button>}</header>
-          {post.content && <p className="business-post-content">{post.content}</p>}
-          {post.images?.length > 0 && <div className={`business-post-images count-${Math.min(post.images.length, 4)}`}>{post.images.map((image) => <button type="button" key={image.id} onClick={() => setImagePreview({ name: image.name, src: image.content_url })}><img src={image.content_url} alt={image.name} loading="lazy" /></button>)}</div>}
-          <footer className="business-post-actions"><ReactionButtons item={post} targetType="post" busy={busy === `reaction:${post.id}`} onReact={react} /><button type="button" className={expandedPostId === post.id ? 'business-comments-button active' : 'business-comments-button'} onClick={() => toggleComments(post.id)} disabled={busy === `comments:${post.id}`}>评论 <span>{post.comment_count}</span></button>{sort === 'hot' && <small>热度 {post.hot_score}</small>}</footer>
-          {expandedPostId === post.id && <section className="business-comments">
-            {!detail && <div className="business-comments-loading">正在读取评论…</div>}
-            {detail && <>{detail.comments.comments.map((comment) => <article className="business-comment" key={comment.id}><AuthorAvatar post={{ author: comment.author }} /><div className="business-comment-body"><header><AuthorLine post={{ author: comment.author, created_at: comment.created_at }} />{comment.can_delete && <button type="button" onClick={() => setDeleteTarget({ type: 'comment', id: comment.id, description: '这条评论及其赞踩都会被永久删除。' })}>删除</button>}</header><p>{comment.content}</p><ReactionButtons item={comment} targetType="comment" busy={busy === `reaction:${comment.id}`} onReact={react} /></div></article>)}
-              {!detail.comments.comments.length && <div className="business-no-comments">还没有评论，来说两句吧。</div>}
-              {detail.comments.next_cursor && <button type="button" className="business-more-comments" onClick={loadMoreComments} disabled={busy === 'more-comments'}>{busy === 'more-comments' ? '加载中…' : '查看更多评论'}</button>}
-              <form className="business-comment-composer" onSubmit={submitComment}><span className="business-author-avatar"><img src={officeCharacterPortraitPath(profile.chairman_appearance || 'chairman-01')} alt="" /></span><textarea maxLength={2000} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder="写下你的评论…" disabled={busy === 'comment'} /><button type="submit" className="social-primary" disabled={!commentDraft.trim() || busy === 'comment'}>{busy === 'comment' ? '发送中…' : '评论'}</button></form>
-            </>}
-          </section>}
+          <AuthorAvatar post={post} />
+          <div className="business-post-main">
+            <header><AuthorLine post={post} /></header>
+            {post.content && <p className="business-post-content">{post.content}</p>}
+            {post.images?.length > 0 && <div className={`business-post-images count-${Math.min(post.images.length, 4)}`}>{post.images.map((image) => <button type="button" key={image.id} onClick={() => setImagePreview({ name: image.name, src: image.content_url })}><img src={image.content_url} alt={image.name} loading="lazy" /></button>)}</div>}
+            <footer className="business-post-meta"><time>{businessCircleTime(post.created_at)}</time>{post.can_delete && <button type="button" className="business-delete-button" onClick={() => setDeleteTarget({ type: 'post', id: post.id, description: '这条动态及其图片、评论和赞踩都会被永久删除。' })}>删除</button>}{sort === 'hot' && <span>热度 {post.hot_score}</span>}</footer>
+            <div className="business-post-actions"><ReactionButtons item={post} targetType="post" busy={busy === `reaction:${post.id}`} onReact={react} /><button type="button" className={expandedPostId === post.id ? 'business-comments-button active' : 'business-comments-button'} onClick={() => toggleComments(post.id)} disabled={busy === `comments:${post.id}`}>评论 <span>{post.comment_count}</span></button></div>
+            {expandedPostId === post.id && <section className="business-comments">
+              {!detail && <div className="business-comments-loading">正在读取评论…</div>}
+              {detail && <>{detail.comments.comments.map((comment) => <article className="business-comment" key={comment.id}><div className="business-comment-body"><header><AuthorLine post={{ author: comment.author, created_at: comment.created_at }} />{comment.can_delete && <button type="button" onClick={() => setDeleteTarget({ type: 'comment', id: comment.id, description: '这条评论及其赞踩都会被永久删除。' })}>删除</button>}</header><p>{comment.content}</p><div className="business-comment-actions"><time>{businessCircleTime(comment.created_at)}</time><ReactionButtons item={comment} targetType="comment" busy={busy === `reaction:${comment.id}`} onReact={react} /></div></div></article>)}
+                {!detail.comments.comments.length && <div className="business-no-comments">还没有评论，来说两句吧。</div>}
+                {detail.comments.next_cursor && <button type="button" className="business-more-comments" onClick={loadMoreComments} disabled={busy === 'more-comments'}>{busy === 'more-comments' ? '加载中…' : '查看更多评论'}</button>}
+                <form className="business-comment-composer" onSubmit={submitComment}><textarea maxLength={2000} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)} placeholder="写下你的评论…" disabled={busy === 'comment'} /><button type="submit" disabled={!commentDraft.trim() || busy === 'comment'}>{busy === 'comment' ? '发送中…' : '评论'}</button></form>
+              </>}
+            </section>}
+          </div>
         </article>)}
         {nextCursor && <button type="button" className="business-load-more" onClick={loadMore} disabled={loadingMore}>{loadingMore ? '正在加载…' : '加载更多动态'}</button>}
       </main>
     </div>
+
+    {composerOpen && <div className="business-composer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== 'publish') setComposerOpen(false); }}><form className="business-circle-composer" role="dialog" aria-modal="true" aria-labelledby="business-composer-title" onSubmit={publish}><header><div><h2 id="business-composer-title">发布商务动态</h2><p>分享进展、合作机会或行业见闻</p></div><button type="button" aria-label="关闭发布窗口" onClick={() => setComposerOpen(false)} disabled={busy === 'publish'}>关闭</button></header><textarea autoFocus maxLength={4000} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="这一刻的商务想法…" disabled={busy === 'publish'} />{pendingImages.length > 0 && <div className="business-pending-images">{pendingImages.map((image) => <figure key={image.id}><button type="button" className="business-image-preview" onClick={() => setImagePreview({ name: image.file.name, src: image.previewUrl })}><img src={image.previewUrl} alt={image.file.name} /></button><button type="button" className="business-image-remove" aria-label={`移除${image.file.name}`} onClick={() => removeImage(image.id)} disabled={busy === 'publish'}>×</button></figure>)}</div>}<footer><div><input ref={imageInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={addImages} tabIndex={-1} /><button type="button" onClick={() => imageInputRef.current?.click()} disabled={busy === 'publish' || pendingImages.length >= 9}>添加图片 <span>{pendingImages.length}/9</span></button></div><button type="submit" className="business-publish-confirm" disabled={busy === 'publish' || (!draft.trim() && !pendingImages.length)}>{busy === 'publish' ? publishProgress || '发布中…' : '发布'}</button></footer></form></div>}
 
     {deleteTarget && <div className="business-delete-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && busy !== 'delete') setDeleteTarget(null); }}><section className="business-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="business-delete-title" aria-describedby="business-delete-description"><header><h2 id="business-delete-title">确认删除{deleteTarget.type === 'post' ? '动态' : '评论'}</h2><button type="button" aria-label="关闭删除确认" onClick={() => setDeleteTarget(null)} disabled={busy === 'delete'}>×</button></header><p id="business-delete-description">{deleteTarget.description}</p><footer><button type="button" onClick={() => setDeleteTarget(null)} disabled={busy === 'delete'}>取消</button><button type="button" className="business-delete-confirm" onClick={confirmDelete} disabled={busy === 'delete'}>{busy === 'delete' ? '正在删除…' : '确认删除'}</button></footer></section></div>}
     <SocialImagePreviewDialog preview={imagePreview} onClose={() => setImagePreview(null)} />
