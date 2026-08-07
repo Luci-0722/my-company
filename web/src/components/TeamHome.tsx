@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
@@ -476,7 +476,8 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
   const agents = conversation?.participants || [];
   const [reviewSource, setReviewSource] = useState('runtime');
   const fileItems = reviewSource === 'runtime' ? teamReviewFileItems(items) : projectGitReviewItems(projectStatus, reviewSource);
-  const agentOptions = Array.from(new Set(fileItems.map((item) => item.agentId || '')));
+  const supportsAgentFilter = reviewSource === 'runtime';
+  const agentOptions = supportsAgentFilter ? teamReviewAgentOptions(agents, fileItems) : [];
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
@@ -497,7 +498,7 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
   }, [reviewSource]);
   const visibleItems = fileItems.filter((item) => {
     const kind = fileChangeKind(item);
-    if (agentFilter !== 'all' && (item.agentId || '') !== agentFilter) return false;
+    if (supportsAgentFilter && agentFilter !== 'all' && (item.agentId || '') !== agentFilter) return false;
     if (kindFilter !== 'all' && kind !== kindFilter) return false;
     if (diffOnly && !item.diff) return false;
     return true;
@@ -520,8 +521,14 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
-        <select value={agentFilter} onChange={(event) => setAgentFilter(event.target.value)} aria-label="按员工过滤">
-          <option value="all">全部员工</option>
+        <select
+          value={supportsAgentFilter ? agentFilter : 'all'}
+          onChange={(event) => setAgentFilter(event.target.value)}
+          aria-label="按员工过滤"
+          disabled={!supportsAgentFilter}
+          title={supportsAgentFilter ? '按员工过滤运行时修改' : 'Git 变更暂不包含员工归属信息'}
+        >
+          <option value="all">{supportsAgentFilter ? '全部员工' : '不区分员工'}</option>
           {agentOptions.map((agentId) => (
             <option key={agentId || '__unknown__'} value={agentId}>{fileChangeAgentLabel(agentId, agents)}</option>
           ))}

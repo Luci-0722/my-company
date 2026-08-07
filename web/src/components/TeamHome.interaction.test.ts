@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
+import { projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
@@ -25,6 +25,11 @@ if (TEAM_CONTEXT_TOOL_ITEMS.map((item) => item.id).join(',') !== 'overview,chang
 
 if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSource.includes('team-context-member-list')) {
   throw new Error('团队管理应提供可嵌入公司通讯右栏的真实团队上下文组件');
+}
+
+if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分员工'")
+  || !teamHomeSource.includes('disabled={!supportsAgentFilter}')) {
+  throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');
 }
 
 if (visibleTeamHomeTabIds.includes('chat')) {
@@ -67,6 +72,15 @@ const customAvatar = teamAgentAvatarSrc({
 
 if (customAvatar !== 'data:image/png;base64,custom-team-avatar') {
   throw new Error('聊天任务成员上传自定义形象后，头像应优先使用自定义图片');
+}
+
+const reviewAgentOptions = teamReviewAgentOptions([
+  { id: 'agent-a', type: '001', name: '叶鑫', joinedAt: '' },
+  { id: 'agent-b', type: '002', name: '苏眠', joinedAt: '' },
+], []);
+
+if (reviewAgentOptions.join(',') !== 'agent-a,agent-b') {
+  throw new Error(`没有运行时修改时，员工筛选也应列出全部团队成员，实际 ${reviewAgentOptions.join(',')}`);
 }
 
 const reviewEvents: TimelineItem[] = [

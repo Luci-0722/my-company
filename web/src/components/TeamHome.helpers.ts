@@ -35,6 +35,14 @@ export type TeamReviewGitItem = ProjectGitChange & {
 };
 export type TeamReviewItem = TeamReviewFileItem | TeamReviewGitItem;
 
+export function teamReviewAgentOptions(agents: ConversationAgent[], items: TeamReviewItem[]): string[] {
+  const agentIds = new Set(agents.map((agent) => agent.id));
+  for (const item of items) {
+    if (item.agentId) agentIds.add(item.agentId);
+  }
+  return Array.from(agentIds);
+}
+
 export function teamReviewFileItems(items: TimelineItem[]): TeamReviewFileItem[] {
   const seen = new Set<string>();
   const reviewed: TeamReviewFileItem[] = [];
