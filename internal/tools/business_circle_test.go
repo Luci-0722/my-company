@@ -83,6 +83,21 @@ func TestBusinessCircleReactionUsesAutonomousMutation(t *testing.T) {
 	}
 }
 
+func TestBusinessCircleCommentRechecksPostBeforePublishing(t *testing.T) {
+	exec := businessCircleTestExecution(t)
+	client := &businessCircleTestClient{response: cloudnode.SocialResponse{Status: 200, Body: []byte(`{"data":{}}`)}}
+	exec.Call = domain.ToolCall{ID: "call-comment", Name: "comment_business_circle_post", Arguments: map[string]any{
+		"post_id": "post-1", "content": "期待合作",
+	}}
+	result, err := (CommentBusinessCirclePostTool{Client: client}).Execute(context.Background(), exec)
+	if err != nil || result.IsError {
+		t.Fatalf("result=%#v err=%v", result, err)
+	}
+	if len(client.calls) != 2 || client.calls[0] != "GET /v1/business-circle/posts/post-1?comments_limit=1" || client.calls[1] != "POST /v1/business-circle/posts/post-1/comments" {
+		t.Fatalf("calls = %#v", client.calls)
+	}
+}
+
 func businessCircleTestExecution(t *testing.T) Execution {
 	t.Helper()
 	st := store.NewMemoryStore()
@@ -115,10 +130,12 @@ type businessCircleTestClient struct {
 	agent    cloudnode.BusinessCircleAgent
 	upload   *cloudnode.BusinessCircleImageUpload
 	response cloudnode.SocialResponse
+	calls    []string
 }
 
 func (c *businessCircleTestClient) DoBusinessCircleRequest(_ context.Context, method, path string, body []byte, agent cloudnode.BusinessCircleAgent) (cloudnode.SocialResponse, error) {
 	c.method, c.path, c.body, c.agent = method, path, append([]byte(nil), body...), agent
+	c.calls = append(c.calls, method+" "+path)
 	return c.response, nil
 }
 

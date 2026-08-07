@@ -160,6 +160,10 @@ func (t CommentBusinessCirclePostTool) Execute(ctx context.Context, exec Executi
 	if postID == "" || content == "" {
 		return businessCircleResult(exec, "动态 ID 和评论正文不能为空", true), nil
 	}
+	check, checkErr := t.Client.DoBusinessCircleRequest(ctx, http.MethodGet, "/v1/business-circle/posts/"+url.PathEscape(postID)+"?comments_limit=1", nil, agent)
+	if checkErr != nil || check.Status < 200 || check.Status >= 300 {
+		return businessCircleResult(exec, businessResponseError(check, checkErr), true), nil
+	}
 	body, _ := json.Marshal(map[string]string{"id": stableBusinessID(exec, "comment"), "content": content})
 	return executeBusinessRequest(ctx, exec, t.Client, agent, http.MethodPost, "/v1/business-circle/posts/"+url.PathEscape(postID)+"/comments", body)
 }
