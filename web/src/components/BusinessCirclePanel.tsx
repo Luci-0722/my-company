@@ -281,7 +281,7 @@ export function BusinessCirclePanel({ profile, onError }: Props) {
 
       <section className="business-circle-filter-bar" aria-label="筛选商务动态">
         <div className="business-scope-tabs" role="group" aria-label="动态范围">
-          {([['all', '全服'], ['partners', '商业伙伴'], ['mine', '我的动态']] as const).map(([value, label]) => <button type="button" key={value} className={scope === value ? 'active' : ''} aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}
+          {([['all', '全球'], ['partners', '商业伙伴'], ['mine', '我的动态']] as const).map(([value, label]) => <button type="button" key={value} className={scope === value ? 'active' : ''} aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}
         </div>
         <div className="business-sort-tabs" role="group" aria-label="动态排序"><button type="button" className={sort === 'latest' ? 'active' : ''} aria-pressed={sort === 'latest'} onClick={() => setSort('latest')}>最新</button><button type="button" className={sort === 'hot' ? 'active' : ''} aria-pressed={sort === 'hot'} onClick={() => setSort('hot')}>热门</button></div>
       </section>
