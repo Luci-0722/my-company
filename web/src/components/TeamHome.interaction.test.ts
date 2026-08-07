@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
+import { diffLineNumbers, diffSyntaxTokens, projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
@@ -38,6 +38,29 @@ if (!teamHomeSource.includes('team-change-open-chevron')
   || !teamHomeCss.includes('grid-row: 1 / span 2;')
   || !teamHomeCss.includes('white-space: nowrap;')) {
   throw new Error('Diff 操作应固定在文件行右侧并保持单行紧凑显示');
+}
+
+const renderedLineNumbers = diffLineNumbers([
+  '@@ -3,2 +3,3 @@',
+  ' const before = 1;',
+  '-const removed = 2;',
+  '+const added = 3;',
+  '+return added;',
+]);
+if (JSON.stringify(renderedLineNumbers) !== JSON.stringify([
+  { oldLineNumber: null, newLineNumber: null },
+  { oldLineNumber: 3, newLineNumber: 3 },
+  { oldLineNumber: 4, newLineNumber: null },
+  { oldLineNumber: null, newLineNumber: 4 },
+  { oldLineNumber: null, newLineNumber: 5 },
+])) {
+  throw new Error(`Diff 应渲染真实的新旧行号，实际 ${JSON.stringify(renderedLineNumbers)}`);
+}
+
+const renderedSyntaxTokens = diffSyntaxTokens('export const width = 260;', '/workspace/panel.ts');
+if (!renderedSyntaxTokens.some((token) => token.kind === 'keyword' && token.text.includes('export'))
+  || !renderedSyntaxTokens.some((token) => token.kind === 'number' && token.text === '260')) {
+  throw new Error(`TypeScript diff 应渲染关键字和数字语法色，实际 ${JSON.stringify(renderedSyntaxTokens)}`);
 }
 
 if (visibleTeamHomeTabIds.includes('chat')) {

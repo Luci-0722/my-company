@@ -71,6 +71,142 @@ export function projectGitReviewItems(projectStatus: ProjectStatus | null, sourc
   return [];
 }
 
+export type DiffLineNumbers = {
+  oldLineNumber: number | null;
+  newLineNumber: number | null;
+};
+
+export function diffLineNumbers(lines: string[]): DiffLineNumbers[] {
+  let oldLineNumber: number | null = null;
+  let newLineNumber: number | null = null;
+
+  return lines.map((line) => {
+    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) {
+      oldLineNumber = Number(hunk[1]);
+      newLineNumber = Number(hunk[2]);
+      return { oldLineNumber: null, newLineNumber: null };
+    }
+    if (oldLineNumber === null || newLineNumber === null || line.startsWith('\\ No newline')) {
+      return { oldLineNumber: null, newLineNumber: null };
+    }
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      const result = { oldLineNumber: null, newLineNumber };
+      newLineNumber += 1;
+      return result;
+    }
+    if (line.startsWith('-') && !line.startsWith('---')) {
+      const result = { oldLineNumber, newLineNumber: null };
+      oldLineNumber += 1;
+      return result;
+    }
+    const result = { oldLineNumber, newLineNumber };
+    oldLineNumber += 1;
+    newLineNumber += 1;
+    return result;
+  });
+}
+
+export type DiffSyntaxTokenKind = 'plain' | 'comment' | 'keyword' | 'string' | 'number' | 'function' | 'type' | 'operator';
+
+export type DiffSyntaxToken = {
+  kind: DiffSyntaxTokenKind;
+  text: string;
+};
+
+type DiffSyntaxLanguage = 'plain' | 'typescript' | 'go' | 'css' | 'json' | 'shell' | 'python' | 'markup' | 'markdown';
+
+const DIFF_SYNTAX_KEYWORDS: Partial<Record<DiffSyntaxLanguage, Set<string>>> = {
+  typescript: new Set(['as', 'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'get', 'if', 'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'private', 'protected', 'public', 'readonly', 'return', 'set', 'static', 'super', 'switch', 'this', 'throw', 'true', 'try', 'type', 'typeof', 'undefined', 'var', 'void', 'while', 'with', 'yield']),
+  go: new Set(['break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', 'fallthrough', 'false', 'for', 'func', 'go', 'goto', 'if', 'import', 'interface', 'map', 'nil', 'package', 'range', 'return', 'select', 'struct', 'switch', 'true', 'type', 'var']),
+  css: new Set(['and', 'important', 'not', 'only', 'or']),
+  json: new Set(['false', 'null', 'true']),
+  shell: new Set(['case', 'do', 'done', 'elif', 'else', 'esac', 'export', 'fi', 'for', 'function', 'if', 'in', 'local', 'readonly', 'select', 'then', 'until', 'while']),
+  python: new Set(['and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'False', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'None', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'True', 'try', 'while', 'with', 'yield']),
+  markup: new Set([]),
+  markdown: new Set([]),
+};
+
+function diffSyntaxLanguage(path: string): DiffSyntaxLanguage {
+  const extension = path.toLowerCase().split('.').at(-1) || '';
+  if (['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs'].includes(extension)) return 'typescript';
+  if (extension === 'go') return 'go';
+  if (['css', 'scss', 'sass', 'less'].includes(extension)) return 'css';
+  if (['json', 'jsonl'].includes(extension)) return 'json';
+  if (['sh', 'bash', 'zsh', 'fish'].includes(extension)) return 'shell';
+  if (extension === 'py') return 'python';
+  if (['html', 'htm', 'xml', 'svg', 'vue', 'svelte'].includes(extension)) return 'markup';
+  if (['md', 'mdx'].includes(extension)) return 'markdown';
+  return 'plain';
+}
+
+export function diffSyntaxTokens(code: string, path: string): DiffSyntaxToken[] {
+  const language = diffSyntaxLanguage(path);
+  if (language === 'plain' || !code) return [{ kind: 'plain', text: code }];
+
+  const tokens: DiffSyntaxToken[] = [];
+  const keywords = DIFF_SYNTAX_KEYWORDS[language] || new Set<string>();
+  const push = (kind: DiffSyntaxTokenKind, text: string) => {
+    if (!text) return;
+    const previous = tokens.at(-1);
+    if (previous?.kind === kind) previous.text += text;
+    else tokens.push({ kind, text });
+  };
+  let cursor = 0;
+
+  while (cursor < code.length) {
+    if (code.startsWith('//', cursor) || code.startsWith('/*', cursor) || (language === 'markup' && code.startsWith('<!--', cursor))) {
+      push('comment', code.slice(cursor));
+      break;
+    }
+    if ((language === 'shell' || language === 'python') && code[cursor] === '#') {
+      push('comment', code.slice(cursor));
+      break;
+    }
+
+    const character = code[cursor];
+    if (character === '"' || character === "'" || character === '`') {
+      const quote = character;
+      let end = cursor + 1;
+      while (end < code.length) {
+        if (code[end] === '\\') end += 2;
+        else if (code[end] === quote) {
+          end += 1;
+          break;
+        } else end += 1;
+      }
+      push('string', code.slice(cursor, end));
+      cursor = end;
+      continue;
+    }
+
+    if (/\d/.test(character)) {
+      const number = code.slice(cursor).match(/^(?:0[xob][\da-f]+|\d+(?:\.\d+)?)/i)?.[0] || character;
+      push('number', number);
+      cursor += number.length;
+      continue;
+    }
+
+    if (/[A-Za-z_$]/.test(character)) {
+      const identifier = code.slice(cursor).match(/^[A-Za-z_$][\w$]*/)?.[0] || character;
+      const nextCharacter = code.slice(cursor + identifier.length).match(/^\s*(.)/)?.[1];
+      let kind: DiffSyntaxTokenKind = 'plain';
+      if (keywords.has(identifier)) kind = 'keyword';
+      else if (nextCharacter === '(') kind = 'function';
+      else if (/^[A-Z]/.test(identifier)) kind = 'type';
+      push(kind, identifier);
+      cursor += identifier.length;
+      continue;
+    }
+
+    if (/[=+\-*/%<>!&|?:.,;{}()[\]]/.test(character)) push('operator', character);
+    else push('plain', character);
+    cursor += 1;
+  }
+
+  return tokens;
+}
+
 export type ProjectFileTreeRow = {
   entry: ProjectFileEntry;
   depth: number;

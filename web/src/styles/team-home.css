@@ -1413,6 +1413,41 @@ body.employee-directory-resizing {
 .team-context-content .team-change-diff {
   grid-column: 1 / -1;
 }
+.team-change-diff .diff-row {
+  grid-template-columns: 38px 38px minmax(0, 1fr);
+}
+.team-change-diff .diff-line-number-old {
+  border-right: 0;
+}
+.team-change-diff .diff-code-marker {
+  display: inline-block;
+  width: 14px;
+  color: inherit;
+  user-select: none;
+}
+.team-change-diff .diff-token-keyword {
+  color: #d7b5ff;
+  font-weight: 850;
+}
+.team-change-diff .diff-token-string {
+  color: #f2cc8f;
+}
+.team-change-diff .diff-token-number {
+  color: #8bd5ff;
+}
+.team-change-diff .diff-token-comment {
+  color: #95aa91;
+  font-style: italic;
+}
+.team-change-diff .diff-token-function {
+  color: #f4df9b;
+}
+.team-change-diff .diff-token-type {
+  color: #7bd7c7;
+}
+.team-change-diff .diff-token-operator {
+  color: #e8edf2;
+}
 .employee-directory-list {
   display: grid;
   align-content: start;

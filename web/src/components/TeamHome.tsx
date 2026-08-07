@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
+import { diffLineNumbers, diffSyntaxTokens, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
@@ -546,6 +546,8 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
           const kind = fileChangeKind(item);
           const expanded = expandedIds.has(item.id);
           const diffId = `team-change-diff-${item.id}`;
+          const diffLines = item.diff?.split('\n') || ['暂无 diff 内容'];
+          const lineNumbers = diffLineNumbers(diffLines);
           return (
             <article className="team-change-row" key={item.id}>
               <button className={`team-change-kind ${fileChangeClass(kind)}`} type="button" onClick={() => toggle(item.id)}>{kind}</button>
@@ -568,12 +570,26 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
               </button>
               {expanded && (
                 <div className="team-change-diff" id={diffId}>
-                  {(item.diff?.split('\n') || ['暂无 diff 内容']).map((line, index) => (
-                    <div className={`diff-row ${diffLineClass(line)}`} role="row" key={`${item.id}-${index}`}>
-                      <span className="diff-line-number" role="cell">{index + 1}</span>
-                      <code role="cell">{line || ' '}</code>
-                    </div>
-                  ))}
+                  {diffLines.map((line, index) => {
+                    const lineClass = diffLineClass(line);
+                    const codeLine = lineClass === 'diff-add' || lineClass === 'diff-del' || lineClass === 'diff-context';
+                    const marker = codeLine && /^[+\- ]/.test(line) ? line[0] : '';
+                    const content = marker ? line.slice(1) : line;
+                    const tokens = codeLine ? diffSyntaxTokens(content, item.path) : [{ kind: 'plain' as const, text: content }];
+                    const numbers = lineNumbers[index];
+                    return (
+                      <div className={`diff-row ${lineClass}`} role="row" key={`${item.id}-${index}`}>
+                        <span className="diff-line-number diff-line-number-old" role="cell">{numbers?.oldLineNumber ?? ''}</span>
+                        <span className="diff-line-number diff-line-number-new" role="cell">{numbers?.newLineNumber ?? ''}</span>
+                        <code role="cell">
+                          <span className="diff-code-marker">{marker}</span>
+                          {tokens.map((token, tokenIndex) => (
+                            <span className={`diff-token diff-token-${token.kind}`} key={`${item.id}-${index}-${tokenIndex}`}>{token.text || ' '}</span>
+                          ))}
+                        </code>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </article>
