@@ -88,6 +88,57 @@ export type SocialSecretaryPresence = {
   online: boolean;
 };
 
+export type BusinessCircleReaction = 'like' | 'dislike';
+export type BusinessCircleScope = 'all' | 'partners' | 'mine';
+export type BusinessCircleSort = 'latest' | 'hot';
+export type BusinessCircleAuthor = {
+  kind: 'human' | 'agent';
+  actor_key: string;
+  company_id: string;
+  employee_id?: string;
+  display_name: string;
+  company_name: string;
+  title: string;
+  appearance?: string;
+};
+export type BusinessCircleImage = {
+  id: string;
+  name: string;
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  position: number;
+  content_url: string;
+  created_at: string;
+};
+export type BusinessCirclePost = {
+  id: string;
+  author: BusinessCircleAuthor;
+  content: string;
+  images: BusinessCircleImage[];
+  like_count: number;
+  dislike_count: number;
+  comment_count: number;
+  hot_score: number;
+  my_reaction?: BusinessCircleReaction;
+  created_at: string;
+  can_delete: boolean;
+};
+export type BusinessCircleComment = {
+  id: string;
+  post_id: string;
+  author: BusinessCircleAuthor;
+  content: string;
+  like_count: number;
+  dislike_count: number;
+  my_reaction?: BusinessCircleReaction;
+  created_at: string;
+  can_delete: boolean;
+};
+export type BusinessCirclePostPage = { posts: BusinessCirclePost[]; next_cursor?: string };
+export type BusinessCircleCommentPage = { comments: BusinessCircleComment[]; next_cursor?: string };
+export type BusinessCirclePostDetail = { post: BusinessCirclePost; comments: BusinessCircleCommentPage };
+
 type Envelope<T> = { data: T };
 
 export function normalizeSocialGroup(group: SocialGroupWire): SocialGroup {
@@ -266,4 +317,56 @@ export async function sendFriendRequest(recipientUserId: string) {
 
 export async function resolveFriendRequest(requestId: string, action: 'accept' | 'reject') {
   await socialRequest(`/friend-requests/${encodeURIComponent(requestId)}/${action}`, { method: 'POST' });
+}
+
+export async function loadBusinessCirclePosts(scope: BusinessCircleScope, sort: BusinessCircleSort, cursor = '', limit = 20) {
+  const query = new URLSearchParams({ scope, sort, limit: String(limit) });
+  if (cursor) query.set('cursor', cursor);
+  const payload = await socialRequest<Envelope<BusinessCirclePostPage>>(`/business-circle/posts?${query}`);
+  return payload.data;
+}
+
+export async function loadBusinessCirclePost(postId: string, commentsCursor = '', commentsLimit = 100) {
+  const query = new URLSearchParams({ comments_limit: String(commentsLimit) });
+  if (commentsCursor) query.set('comments_cursor', commentsCursor);
+  const payload = await socialRequest<Envelope<BusinessCirclePostDetail>>(`/business-circle/posts/${encodeURIComponent(postId)}?${query}`);
+  return payload.data;
+}
+
+export async function uploadBusinessCircleImage(id: string, file: File) {
+  const form = new FormData();
+  form.set('id', id);
+  form.set('file', file, file.name);
+  const payload = await socialRequest<Envelope<{ image: BusinessCircleImage }>>('/business-circle/images', {
+    method: 'POST', body: form,
+  });
+  return payload.data.image;
+}
+
+export async function publishBusinessCirclePost(id: string, content: string, imageIds: string[] = []) {
+  const payload = await socialRequest<Envelope<{ post: BusinessCirclePost }>>('/business-circle/posts', {
+    method: 'POST', body: JSON.stringify({ id, content, image_ids: imageIds }),
+  });
+  return payload.data.post;
+}
+
+export async function commentBusinessCirclePost(postId: string, id: string, content: string) {
+  const payload = await socialRequest<Envelope<{ comment: BusinessCircleComment }>>(`/business-circle/posts/${encodeURIComponent(postId)}/comments`, {
+    method: 'POST', body: JSON.stringify({ id, content }),
+  });
+  return payload.data.comment;
+}
+
+export async function reactBusinessCircleContent(targetType: 'post' | 'comment', targetId: string, reaction: BusinessCircleReaction | 'none') {
+  const path = `/business-circle/reactions/${targetType}/${encodeURIComponent(targetId)}`;
+  await socialRequest<void>(path, reaction === 'none'
+    ? { method: 'DELETE' }
+    : { method: 'PUT', body: JSON.stringify({ reaction }) });
+}
+
+export async function deleteBusinessCircleContent(contentType: 'post' | 'comment', contentId: string) {
+  const path = contentType === 'post'
+    ? `/business-circle/posts/${encodeURIComponent(contentId)}`
+    : `/business-circle/comments/${encodeURIComponent(contentId)}`;
+  await socialRequest<void>(path, { method: 'DELETE' });
 }
