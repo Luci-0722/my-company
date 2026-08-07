@@ -39,7 +39,7 @@ import {
   employeeDirectoryTeamKey,
   employeeDirectoryTeamName,
 } from './EmployeeManagementPanel.directory';
-import type { TeamContextTab } from './TeamHome';
+import { TEAM_CONTEXT_TOOL_ITEMS, type TeamContextTab } from './TeamHome.helpers';
 
 export {
   employeeAppearanceOptions,
@@ -1844,18 +1844,14 @@ export function EmployeeManagementPanel({
               <div className="employee-team-context-empty">
                 <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
                 <strong>选择一个团队</strong>
-                <span>团队状态、项目文件和终端会显示在这里。</span>
+                <span>团队状态、Git 变更、项目文件和终端会显示在这里。</span>
               </div>
             )}
           </aside>
         )}
         {communicationMode && (
           <aside className="employee-team-context-rail" aria-label="团队工具栏">
-            {([
-              { id: 'overview', label: '状态', icon: '/assets/ui-icons/pixel-office-actions/team-status.png' },
-              { id: 'files', label: '文件', icon: '/assets/ui-icons/pixel-office-actions/team-files.png' },
-              { id: 'terminal', label: '终端', icon: '/assets/ui-icons/pixel-office-actions/team-terminal.png' },
-            ] as Array<{ id: TeamContextTab; label: string; icon: string }>).map((item) => {
+            {TEAM_CONTEXT_TOOL_ITEMS.map((item) => {
               const active = teamContextOpen && teamContextActiveTab === item.id;
               return (
                 <button

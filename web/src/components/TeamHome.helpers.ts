@@ -4,6 +4,15 @@ import { officeCharacterIdleFramePath } from '../utils/officeSpritePaths';
 
 export type TeamHomeTab = 'overview' | 'changes' | 'terminal' | 'files' | 'positions';
 
+export type TeamContextTab = 'overview' | 'changes' | 'files' | 'terminal';
+
+export const TEAM_CONTEXT_TOOL_ITEMS: ReadonlyArray<{ id: TeamContextTab; label: string; icon: string }> = [
+  { id: 'overview', label: '状态', icon: '/assets/ui-icons/pixel-office-actions/team-status.png' },
+  { id: 'changes', label: 'Git', icon: '/assets/ui-icons/pixel-office-actions/team-git.png' },
+  { id: 'files', label: '文件', icon: '/assets/ui-icons/pixel-office-actions/team-files.png' },
+  { id: 'terminal', label: '终端', icon: '/assets/ui-icons/pixel-office-actions/team-terminal.png' },
+];
+
 export function teamHomeVisibleTabs(): { id: TeamHomeTab; label: string }[] {
   return [
     { id: 'overview', label: '概览' },

@@ -1349,6 +1349,39 @@ body.employee-directory-resizing {
 .team-context-content .team-file-preview {
   min-height: 0;
 }
+.team-context-content .team-changes-panel {
+  grid-template-rows: auto minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
+}
+.team-context-content .team-change-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 86px;
+  gap: 6px;
+  padding: 8px;
+}
+.team-context-content .team-change-filters select,
+.team-context-content .team-change-filters button {
+  width: 100%;
+  min-width: 0;
+}
+.team-context-content .team-change-list {
+  gap: 8px;
+  padding: 8px;
+}
+.team-context-content .team-change-row {
+  grid-template-columns: 54px minmax(0, 1fr) 72px;
+  gap: 6px;
+  padding: 8px;
+}
+.team-context-content .team-change-agent {
+  grid-column: 2 / -1;
+  text-align: left;
+}
+.team-context-content .team-change-diff {
+  grid-column: 1 / -1;
+}
 .employee-directory-list {
   display: grid;
   align-content: start;

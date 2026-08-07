@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
+import { projectGitReviewItems, TEAM_CONTEXT_TOOL_ITEMS, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems } from './TeamHome.helpers';
 import type { ProjectStatus, TimelineItem } from '../types/events';
 
 const visibleTeamHomeTabIds: string[] = teamHomeVisibleTabs().map((tab) => tab.id);
@@ -12,9 +12,15 @@ if (!teamHomeSource.includes('team-metric-action') || !teamHomeSource.includes('
 
 if (!teamHomeSource.includes('activeTab: TeamContextTab')
   || !teamHomeSource.includes("activeTab === 'overview'")
+  || !teamHomeSource.includes("activeTab === 'changes'")
   || !teamHomeSource.includes("activeTab === 'files'")
   || !teamHomeSource.includes("activeTab === 'terminal'")) {
-  throw new Error('公司通讯团队工作区必须由外部工具栏控制状态、文件和终端内容');
+  throw new Error('公司通讯团队工作区必须由外部工具栏控制状态、Git、文件和终端内容');
+}
+
+if (TEAM_CONTEXT_TOOL_ITEMS.map((item) => item.id).join(',') !== 'overview,changes,files,terminal'
+  || !TEAM_CONTEXT_TOOL_ITEMS.some((item) => item.id === 'changes' && item.label === 'Git' && item.icon.endsWith('/team-git.png'))) {
+  throw new Error('团队工具栏应在状态和文件之间提供带独立像素图标的 Git 入口');
 }
 
 if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSource.includes('team-context-member-list')) {

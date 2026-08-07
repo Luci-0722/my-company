@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
-import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
+import { projectFileIconKind, projectFileTreeRows, projectGitReviewItems, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
+export type { TeamContextTab } from './TeamHome.helpers';
 
 type TerminalEntry = {
   id: string;
@@ -45,8 +46,6 @@ type Props = {
 type TeamContextPanelProps = Omit<Props, 'activeTab' | 'onActiveTabChange' | 'onEnterOffice'> & {
   activeTab: TeamContextTab;
 };
-
-export type TeamContextTab = 'overview' | 'files' | 'terminal';
 
 function projectNameFromPath(path: string) {
   const cleaned = path.trim().replace(/[\\/]+$/, '');
@@ -1152,6 +1151,7 @@ export function TeamContextPanel({
         {activeTab === 'overview' && projectStatusUnavailable && (
           <div className="team-context-status-notice">暂时无法读取项目状态，成员运行情况仍可正常查看。</div>
         )}
+        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
         {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
       </div>
