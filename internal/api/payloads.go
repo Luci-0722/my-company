@@ -50,25 +50,12 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"team":            conversation.Team,
 		"defaultAgentId":  conversationDefaultAgentID(conversation),
 		"workspacePath":   conversation.WorkspacePath,
-		"projectName":     conversationProjectName(conversation.WorkspacePath),
 		"reasoningEffort": conversation.ReasoningEffort,
 		"participants":    conversation.Participants,
 		"agents":          conversation.Participants,
 		"createdAt":       conversation.CreatedAt,
 		"updatedAt":       conversation.UpdatedAt,
 	}
-}
-
-// conversationProjectName 从工作路径提取项目名称（最后一段目录名）。
-func conversationProjectName(workspacePath string) string {
-	path := strings.TrimRight(workspacePath, "/\\")
-	if path == "" {
-		return ""
-	}
-	if idx := strings.LastIndexAny(path, "/\\"); idx >= 0 {
-		return path[idx+1:]
-	}
-	return path
 }
 
 func conversationTurnPagePayload(conversation domain.Conversation, page store.ConversationTurnPage) map[string]any {
