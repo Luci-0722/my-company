@@ -1382,10 +1382,6 @@ export function PixelOfficeScene({
             <span>回到办公室</span>
           </button>
         )}
-        <button type="button" onClick={() => setDeliveryBoardOpen(true)} title={officeKind === 'company' ? '公司作战地图' : '团队看板'}>
-          <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
-          <span>{officeKind === 'company' ? '作战地图' : '团队看板'}</span>
-        </button>
         <button type="button" onClick={() => setTeamListOpen(true)} title="团队列表 (G)">
           <kbd className="pixel-office-shortcut-key">G</kbd>
           <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
@@ -1406,6 +1402,9 @@ export function PixelOfficeScene({
               return renderDockButton(entry.id, openCurrentTeamChat, entry.title, entry.description, entry.iconSrc, totalCommunicationUnread, totalCommunicationUnread > 0 ? `${totalCommunicationUnread} 条未读` : undefined);
             }
             return renderDockButton(entry.id, onOpenCompanyChat, entry.title, entry.description, entry.iconSrc, companyCommunicationUnread + externalCommunicationUnreadCount);
+          }
+          if (entry.id === 'delivery-board') {
+            return renderDockButton(entry.id, () => setDeliveryBoardOpen(true), entry.title, entry.description, entry.iconSrc);
           }
           return renderDockButton(entry.id, onOpenCompanyManagement, entry.title, entry.description, entry.iconSrc);
         })}

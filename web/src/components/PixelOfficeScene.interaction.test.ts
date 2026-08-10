@@ -95,13 +95,21 @@ if (!teamDockEntries.some((entry) => entry.id === 'company-communication' && ent
   throw new Error('团队办公室底部入口应展示统一的公司内外通讯');
 }
 
-if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理') {
-  throw new Error('团队管理合并进公司通讯后，团队办公室底部只应保留公司通讯和公司管理');
+if (teamDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,团队看板,公司管理') {
+  throw new Error('团队办公室底部应在公司通讯旁展示独立团队看板入口');
+}
+
+if (teamDockEntries.find((entry) => entry.id === 'delivery-board')?.iconSrc !== '/assets/ui-icons/pixel-office-actions/team-task-board.png') {
+  throw new Error('团队看板入口应使用独立的像素看板图案');
 }
 
 const companyDockEntries = pixelOfficeDockEntries('company');
-if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司管理') {
-  throw new Error('董事长办公室底部入口只保留公司通讯和公司管理');
+if (companyDockEntries.map((entry) => entry.title).join(',') !== '公司通讯,公司作战地图,公司管理') {
+  throw new Error('董事长办公室底部应在公司通讯旁展示公司作战地图入口');
+}
+
+if (companyDockEntries.find((entry) => entry.id === 'delivery-board')?.iconSrc !== '/assets/ui-icons/pixel-office-actions/company-war-map.png') {
+  throw new Error('公司作战地图入口应使用独立的像素地图图案');
 }
 
 if (!normalActions.includes('open-chat')) {

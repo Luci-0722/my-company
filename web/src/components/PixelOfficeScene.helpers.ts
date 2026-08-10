@@ -9,7 +9,7 @@ export type PixelOfficeAgentMenuPosition = {
 };
 
 export type PixelOfficeDockEntry = {
-  id: 'company-communication' | 'company-management';
+  id: 'company-communication' | 'delivery-board' | 'company-management';
   title: string;
   description: string;
   iconSrc: string;
@@ -227,11 +227,13 @@ export function pixelOfficeDockEntries(officeKind: 'team' | 'company'): PixelOff
   if (officeKind === 'company') {
     return [
       { id: 'company-communication', title: '公司通讯', description: '公司内 / 公司外', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
+      { id: 'delivery-board', title: '公司作战地图', description: '全公司任务 / 验收', iconSrc: '/assets/ui-icons/pixel-office-actions/company-war-map.png' },
       { id: 'company-management', title: '公司管理', description: '模型 / 岗位 / 模版', iconSrc: '/assets/ui-icons/pixel-office-actions/company-management.png' },
     ];
   }
   return [
     { id: 'company-communication', title: '公司通讯', description: '公司内 / 公司外', iconSrc: '/assets/ui-icons/pixel-office-actions/company-communication.png' },
+    { id: 'delivery-board', title: '团队看板', description: '分工 / 提交 / 验收', iconSrc: '/assets/ui-icons/pixel-office-actions/team-task-board.png' },
     { id: 'company-management', title: '公司管理', description: '模型 / 岗位 / 模版', iconSrc: '/assets/ui-icons/pixel-office-actions/company-management.png' },
   ];
 }
