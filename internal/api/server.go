@@ -218,6 +218,6 @@ func (s *Server) finishUnstartedRun(ctx context.Context, runID domain.ID, runErr
 }
 
 func (s *Server) DeliverReminder(ctx context.Context, conversationID domain.ID, targetAgentID string, text string) error {
-	_, err := s.gateway.DeliverSystemMessageToAgent(ctx, conversationID, targetAgentID, text)
+	_, err := s.gateway.DeliverScheduledMessageToAgent(ctx, conversationID, targetAgentID, text)
 	return err
 }

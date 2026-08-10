@@ -197,8 +197,18 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 	return UserMessageResult{Message: message, RunID: runID, TurnID: message.TurnID}, nil
 }
 
-// DeliverSystemMessageToAgent 将系统内部通知直接投递给目标 Agent。
-func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
+// DeliverScheduledMessageToAgent 将定时提醒直接投递给目标 Agent。
+func (s *Service) DeliverScheduledMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
+	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceSchedule, "schedule")
+}
+
+// DeliverBoardMessageToAgent 将看板事件直接投递给目标 Agent。
+func (s *Service) DeliverBoardMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
+	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceBoard, "board")
+}
+
+// deliverInternalMessageToAgent 按明确来源投递系统内部消息。
+func (s *Service) deliverInternalMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string, sourceKind domain.ConversationTurnSourceKind, sourceChannel string) (domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", fmt.Errorf("missing conversation gateway")
 	}
@@ -226,7 +236,7 @@ func (s *Service) DeliverSystemMessageToAgent(ctx context.Context, conversationI
 		CreatedAt:      time.Now().UTC(),
 	}
 	return s.deliverToAgentWithOptions(ctx, conversation, targetAgentID, message, "", "", deliveryOptions{
-		source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSchedule, Channel: "schedule", SourceMessageID: message.ID},
+		source: domain.ConversationTurnSource{Kind: sourceKind, Channel: sourceChannel, SourceMessageID: message.ID},
 	})
 }
 

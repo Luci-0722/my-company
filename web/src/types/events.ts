@@ -650,7 +650,7 @@ export type RunSnapshot = {
 };
 
 export type ConversationTurnSource = {
-  kind: 'human' | 'agent' | 'external' | 'schedule' | 'system_action';
+  kind: 'human' | 'agent' | 'external' | 'schedule' | 'board' | 'system_action';
   channel?: string;
   channelName?: string;
   sourceMessageId?: string;

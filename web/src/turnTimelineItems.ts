@@ -7,6 +7,7 @@ export function externalInputLabel(source: ConversationTurnSource) {
   if (source.channel === 'company') return `由${sender}从跨公司通讯发来`;
   if (source.kind === 'agent') return `由${sender}从员工私聊发来`;
   if (source.kind === 'schedule') return '由定时任务触发';
+  if (source.kind === 'board') return '由看板触发';
   if (source.kind === 'system_action') return '由系统操作触发';
   return `由${sender}发来`;
 }

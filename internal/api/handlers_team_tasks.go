@@ -243,11 +243,11 @@ func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (do
 		return s.markTeamTaskDispatchFailed(ctx, task, fmt.Errorf("主责团队没有可用的负责人或指定 Agent"))
 	}
 	text := fmt.Sprintf("看板任务已指派给你：[%s] %s\n验收标准：%s\nrevision=%d。开始前请先调用看板工具读取完整任务卡。", task.ID, task.Title, task.AcceptanceCriteria, task.Revision)
-	if _, err := s.gateway.DeliverSystemMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
+	if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
 		return s.markTeamTaskDispatchFailed(ctx, task, err)
 	}
 	if leader.ID != "" && leader.ID != target.ID && leader.ConversationID != "" && leader.ParticipantID != "" {
-		_, _ = s.gateway.DeliverSystemMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID, fmt.Sprintf("看板任务 [%s] %s 已指派给 %s，请关注进展和验收。", task.ID, task.Title, target.Name))
+		_, _ = s.gateway.DeliverBoardMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID, fmt.Sprintf("看板任务 [%s] %s 已指派给 %s，请关注进展和验收。", task.ID, task.Title, target.Name))
 	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, true, "")
 	if err != nil {
@@ -273,7 +273,7 @@ func (s *Server) wakeExecutiveAssistantForBlockedTask(ctx context.Context, task 
 	}
 	for _, employee := range employees {
 		if employee.Status == domain.EmployeeStatusActive && employee.Role == domain.EmployeeRoleExecutiveAssistant && employee.ConversationID != "" && employee.ParticipantID != "" {
-			_, _ = s.gateway.DeliverSystemMessageToAgent(ctx, employee.ConversationID, employee.ParticipantID, fmt.Sprintf("公司看板出现受阻任务：[%s] %s\n阻塞原因：%s\n请读取公司看板、整理需要董事长或其他团队介入的事项，但不得代替董事长验收。", task.ID, task.Title, task.Blocker))
+			_, _ = s.gateway.DeliverBoardMessageToAgent(ctx, employee.ConversationID, employee.ParticipantID, fmt.Sprintf("公司看板出现受阻任务：[%s] %s\n阻塞原因：%s\n请读取公司看板、整理需要董事长或其他团队介入的事项，但不得代替董事长验收。", task.ID, task.Title, task.Blocker))
 			return
 		}
 	}

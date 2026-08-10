@@ -43,6 +43,13 @@ func TestCompanyAndConversationTeamTaskAPIsEnforceScopeAndChairmanAcceptance(t *
 	if created.Task.AssigneeEmployeeID != "emp-leader-a" || created.Task.DispatchStatus != domain.TeamTaskDispatchStarted {
 		t.Fatalf("created task = %#v", created.Task)
 	}
+	turnPage, err := memory.ListConversationTurnPage(ctx, teamA.ID, store.ConversationTurnPageOptions{AgentID: "leader-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turnPage.Turns) != 1 || turnPage.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceBoard || turnPage.Turns[0].Turn.Source.Channel != "board" {
+		t.Fatalf("dispatched task turn source = %#v", turnPage.Turns)
+	}
 
 	teamAResponse := performJSON(t, handler, http.MethodGet, "/api/conversations/conv-team-a/team-tasks", nil)
 	if teamAResponse.Code != http.StatusOK {

@@ -87,6 +87,7 @@ const (
 	ConversationTurnSourceAgent        ConversationTurnSourceKind = "agent"
 	ConversationTurnSourceExternal     ConversationTurnSourceKind = "external"
 	ConversationTurnSourceSchedule     ConversationTurnSourceKind = "schedule"
+	ConversationTurnSourceBoard        ConversationTurnSourceKind = "board"
 	ConversationTurnSourceSystemAction ConversationTurnSourceKind = "system_action"
 )
 

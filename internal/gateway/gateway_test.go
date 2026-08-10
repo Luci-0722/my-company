@@ -492,7 +492,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	}
 }
 
-func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
+func TestDeliverScheduledMessageToAgentUsesScheduleSource(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -500,7 +500,7 @@ func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
-	runID, err := service.DeliverSystemMessageToAgent(ctx, conversation.ID, "general-1", "定时提醒：整理日报")
+	runID, err := service.DeliverScheduledMessageToAgent(ctx, conversation.ID, "general-1", "定时提醒：整理日报")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -520,6 +520,32 @@ func TestDeliverSystemMessageToAgentUsesDirectSystemMessage(t *testing.T) {
 	}
 	if strings.Contains(content, "agent_message_notice") || strings.Contains(content, `来自 ""`) {
 		t.Fatalf("system reminder should not use an agent message notice shell: %q", content)
+	}
+	page, err := mem.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "general-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceSchedule || page.Turns[0].Turn.Source.Channel != "schedule" {
+		t.Fatalf("schedule turn source = %#v", page.Turns)
+	}
+}
+
+func TestDeliverBoardMessageToAgentUsesBoardSource(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+
+	if _, err := service.DeliverBoardMessageToAgent(ctx, conversation.ID, "general-1", "看板任务已指派给你"); err != nil {
+		t.Fatal(err)
+	}
+	page, err := mem.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "general-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceBoard || page.Turns[0].Turn.Source.Channel != "board" {
+		t.Fatalf("board turn source = %#v", page.Turns)
 	}
 }
 

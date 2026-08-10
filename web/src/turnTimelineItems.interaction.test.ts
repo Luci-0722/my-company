@@ -1,5 +1,5 @@
 import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
-import { messageItemsForTurn, publicGroupMessageItem } from './turnTimelineItems';
+import { externalInputLabel, messageItemsForTurn, publicGroupMessageItem } from './turnTimelineItems';
 import type { Message, TimelineItem } from './types/events';
 
 const groupTrigger: Message = {
@@ -44,6 +44,10 @@ const agentTrigger = messageItemsForTurn({
 }, { kind: 'agent', channel: 'direct', senderName: '叶鑫' }, 'agent-a')[0];
 if (agentTrigger.kind !== 'message' || agentTrigger.role !== 'system' || agentTrigger.sourceLabel !== '由叶鑫从员工私聊发来') {
   throw new Error('其他 Agent 的触发消息必须显示为带来源标记的右侧外部输入');
+}
+
+if (externalInputLabel({ kind: 'board', channel: 'board' }) !== '由看板触发') {
+  throw new Error('看板派发的 Agent 轮次必须显示为由看板触发');
 }
 
 const injectedExternal: TimelineItem = {
