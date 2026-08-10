@@ -8,6 +8,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+	"nocode_go/internal/toolcatalog"
 )
 
 func TestResolveInjectsParticipantIdentityIntoSystemPrompt(t *testing.T) {
@@ -318,6 +319,108 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 	}
 	if got := strings.Join(config.Toolbox.MCPServers, ","); got != "github" {
 		t.Fatalf("mcp servers = %q, want employee override", got)
+	}
+	assertToolboxContains(t, config.Toolbox, "team_task_list", "team_task_read", "team_task_work_action")
+	assertToolboxExcludes(t, config.Toolbox, "team_task_manage_create", "team_task_manage_action")
+}
+
+func TestResolveRestoresMandatoryTeamBoardToolsDisabledByEmployee(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-board-member",
+		Participants: []domain.ConversationAgent{{
+			ID: "member", Type: "general", Name: "林舟", EmployeeID: "emp-member", Role: domain.EmployeeRoleEmployee,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-member", AgentType: "general", ParticipantID: "member", ConversationID: conversation.ID,
+		Name: "林舟", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{Toolbox: domain.AgentToolboxConfig{
+			Tools:         []string{"read"},
+			DisabledTools: []string{"team_task_list", "team_task_read", "team_task_work_action", "write"},
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	config, err := New(memory).Resolve(ctx, conversation, "member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertToolboxContains(t, config.Toolbox, "team_task_list", "team_task_read", "team_task_work_action")
+	assertToolboxExcludes(t, config.Toolbox, "team_task_manage_create", "team_task_manage_action", "write")
+	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "write" {
+		t.Fatalf("disabled tools = %q, want unrelated disabled tool preserved", got)
+	}
+}
+
+func TestResolveGivesTeamLeaderBoardManagementTools(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-board-leader",
+		Participants: []domain.ConversationAgent{{
+			ID: "leader", Type: "main", Name: "周岚", EmployeeID: "emp-board-leader", Role: domain.EmployeeRoleTeamLeader,
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-board-leader", AgentType: "main", ParticipantID: "leader", ConversationID: conversation.ID,
+		Name: "周岚", Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{Toolbox: domain.AgentToolboxConfig{
+			DisabledTools: []string{"team_task_manage_create", "team_task_manage_action"},
+		}},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	config, err := New(memory).Resolve(ctx, conversation, "leader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertToolboxContains(t, config.Toolbox,
+		"team_task_list", "team_task_read", "team_task_work_action",
+		"team_task_manage_create", "team_task_manage_action",
+	)
+}
+
+func assertToolboxContains(t *testing.T, toolbox domain.AgentToolboxConfig, names ...string) {
+	t.Helper()
+	enabled := map[string]bool{}
+	for _, name := range toolcatalog.ExpandTools(toolcatalog.Toolbox{
+		ToolGroups: toolbox.ToolGroups, Tools: toolbox.Tools, DisabledTools: toolbox.DisabledTools,
+	}) {
+		enabled[name] = true
+	}
+	for _, name := range names {
+		if !enabled[name] {
+			t.Errorf("toolbox should enable %q: %#v", name, toolbox)
+		}
+	}
+}
+
+func assertToolboxExcludes(t *testing.T, toolbox domain.AgentToolboxConfig, names ...string) {
+	t.Helper()
+	enabled := map[string]bool{}
+	for _, name := range toolcatalog.ExpandTools(toolcatalog.Toolbox{
+		ToolGroups: toolbox.ToolGroups, Tools: toolbox.Tools, DisabledTools: toolbox.DisabledTools,
+	}) {
+		enabled[name] = true
+	}
+	for _, name := range names {
+		if enabled[name] {
+			t.Errorf("toolbox should not enable %q: %#v", name, toolbox)
+		}
 	}
 }
 
