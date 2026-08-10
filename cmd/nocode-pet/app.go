@@ -977,6 +977,8 @@ const petHTMLTemplate = `<!doctype html>
     let replyPendingBubbleSignature = "";
     let interactionSyncInFlight = false;
     let interactionSyncQueued = false;
+    let replyInputComposing = false;
+    let replyCompositionEndTimer = null;
     const defaultAssistantAppearance = "assistant-01";
     const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04"]);
     const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
@@ -1931,10 +1933,24 @@ const petHTMLTemplate = `<!doctype html>
         setReplyOpen(false);
         return;
       }
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      const composing = event.isComposing || replyInputComposing || event.keyCode === 229;
+      if (event.key === "Enter" && !event.shiftKey && !composing) {
         event.preventDefault();
         void sendReply();
       }
+    });
+    replyInput.addEventListener("compositionstart", () => {
+      if (replyCompositionEndTimer) {
+        clearTimeout(replyCompositionEndTimer);
+        replyCompositionEndTimer = null;
+      }
+      replyInputComposing = true;
+    });
+    replyInput.addEventListener("compositionend", () => {
+      replyCompositionEndTimer = setTimeout(() => {
+        replyInputComposing = false;
+        replyCompositionEndTimer = null;
+      }, 0);
     });
     replyInput.addEventListener("input", () => {
       resizeReplyInput();

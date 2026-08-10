@@ -138,7 +138,7 @@ func TestPetReplyInputHasNoLengthLimitAndGrowsWithContent(t *testing.T) {
 		`function resizeReplyInput()`,
 		`replyInput.scrollHeight`,
 		`replyInput.addEventListener("input"`,
-		`event.key === "Enter" && !event.shiftKey && !event.isComposing`,
+		`event.key === "Enter" && !event.shiftKey && !composing`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠输入框应解除长度限制并随内容自动增高：%s", required)
@@ -147,6 +147,21 @@ func TestPetReplyInputHasNoLengthLimitAndGrowsWithContent(t *testing.T) {
 	for _, forbidden := range []string{`maxlength=`, `.reply-form input`} {
 		if strings.Contains(html, forbidden) {
 			t.Fatalf("桌宠输入框不应保留单行或长度限制：%s", forbidden)
+		}
+	}
+}
+
+func TestPetReplyInputDoesNotSubmitIMEConfirmation(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`let replyInputComposing = false`,
+		`replyInput.addEventListener("compositionstart"`,
+		`replyInput.addEventListener("compositionend"`,
+		`const composing = event.isComposing || replyInputComposing || event.keyCode === 229`,
+		`replyCompositionEndTimer = setTimeout(() => {`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠输入法确认候选词时不应发送消息：%s", required)
 		}
 	}
 }
