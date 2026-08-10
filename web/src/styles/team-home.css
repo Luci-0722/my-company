@@ -2441,16 +2441,88 @@ body.employee-directory-resizing {
   justify-content: flex-end;
   gap: 8px;
 }
-.employee-model-inline select {
+.employee-model-inline > .employee-model-picker {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.employee-model-trigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
   min-height: 34px;
   border: 2px solid var(--office-ui-border, var(--pixel-ink));
   border-radius: 4px;
   background: var(--office-ui-panel-soft, #fff7df);
   color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
   font-size: 12px;
   font-weight: 850;
-  padding: 0 8px;
+  padding: 0 9px;
+  text-align: left;
+}
+.employee-model-trigger:focus-visible {
+  outline: 2px solid var(--office-ui-accent, #5c8a4c);
+  outline-offset: 2px;
+}
+.employee-model-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+.employee-model-trigger > span {
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.employee-model-trigger svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.employee-model-menu {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  display: grid;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  box-shadow: 3px 3px 0 var(--office-ui-shadow, rgb(126 101 73 / 28%));
+  padding: 4px;
+}
+.employee-model-menu button {
+  min-width: 0;
+  min-height: 32px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--office-ui-text, var(--pixel-ink));
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  padding: 6px 8px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.employee-model-menu button:hover,
+.employee-model-menu button:focus-visible,
+.employee-model-menu button.active {
+  background: var(--office-ui-hover, #ffe2b1);
+  outline: 0;
 }
 .employee-basic-actions {
   display: flex;

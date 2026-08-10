@@ -89,6 +89,13 @@ if (employeeCapabilitySourceLabel() !== '员工独立' || employeeDefaultModelLa
   throw new Error('员工能力页不应继续显示继承岗位或恢复岗位默认配置的旧语义');
 }
 
+if (!employeeManagementPanelSource.includes('className="employee-model-trigger"')
+  || !employeeManagementPanelSource.includes('onClick={() => setModelMenuOpen((current) => !current)}')
+  || !employeeManagementPanelSource.includes('className="employee-model-menu" role="listbox"')
+  || !teamHomeCssSource.includes('.employee-model-menu button.active')) {
+  throw new Error('员工模型选择必须使用点击结束后才展开的菜单，避免同一次鼠标动作误选第一项');
+}
+
 const clearNoticeButton = employeeNoticeClearButtonState({ totalUnread: 41 });
 
 if (!clearNoticeButton.visible || clearNoticeButton.disabled || clearNoticeButton.label !== '清空提醒' || clearNoticeButton.title !== '清空全部 41 条提醒') {

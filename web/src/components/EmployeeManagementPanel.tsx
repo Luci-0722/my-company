@@ -219,6 +219,7 @@ export function EmployeeManagementPanel({
   const [expandedDirectoryTeams, setExpandedDirectoryTeams] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [modelDraft, setModelDraft] = useState('');
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [personalityDialogOpen, setPersonalityDialogOpen] = useState(false);
@@ -244,6 +245,7 @@ export function EmployeeManagementPanel({
   const [employeeDirectoryCollapsed, setEmployeeDirectoryCollapsed] = useState(false);
   const teamContextResizeCleanupRef = useRef<(() => void) | null>(null);
   const employeeDirectoryResizeCleanupRef = useRef<(() => void) | null>(null);
+  const employeeModelPickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => () => {
     teamContextResizeCleanupRef.current?.();
@@ -449,7 +451,27 @@ export function EmployeeManagementPanel({
 
   useEffect(() => {
     setModelDraft(selectedEmployee?.modelName || '');
+    setModelMenuOpen(false);
   }, [selectedEmployee?.id, selectedEmployee?.modelName]);
+
+  useEffect(() => {
+    function closeModelMenu(event: MouseEvent) {
+      if (!employeeModelPickerRef.current?.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    }
+    function closeModelMenuWithKeyboard(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setModelMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', closeModelMenu);
+    document.addEventListener('keydown', closeModelMenuWithKeyboard);
+    return () => {
+      document.removeEventListener('mousedown', closeModelMenu);
+      document.removeEventListener('keydown', closeModelMenuWithKeyboard);
+    };
+  }, []);
 
   useEffect(() => {
     setAppearanceDialogOpen(false);
@@ -1483,20 +1505,73 @@ export function EmployeeManagementPanel({
                         <strong>模型配置</strong>
                         <span>{selectedEmployee.modelName || employeeDefaultModelLabel()}</span>
                       </div>
-                      <select
-                        value={modelDraft}
-                        onChange={(event) => setModelDraft(event.target.value)}
-                        disabled={busyEmployeeId === selectedEmployee.id}
-                        aria-label={`配置 ${selectedEmployee.name || selectedEmployee.id} 的模型`}
-                      >
-                        <option value="">{employeeDefaultModelLabel()}</option>
-                        {modelOptions.map((model) => (
-                          <option key={model} value={model}>{model}</option>
-                        ))}
-                        {selectedEmployee.modelName && !modelOptions.includes(selectedEmployee.modelName) && (
-                          <option value={selectedEmployee.modelName}>{selectedEmployee.modelName}</option>
+                      <div className="employee-model-picker" ref={employeeModelPickerRef}>
+                        <button
+                          className="employee-model-trigger"
+                          type="button"
+                          onClick={() => setModelMenuOpen((current) => !current)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'ArrowDown') {
+                              event.preventDefault();
+                              setModelMenuOpen(true);
+                            }
+                          }}
+                          disabled={busyEmployeeId === selectedEmployee.id}
+                          aria-label={`配置 ${selectedEmployee.name || selectedEmployee.id} 的模型`}
+                          aria-haspopup="listbox"
+                          aria-expanded={modelMenuOpen}
+                        >
+                          <span>{modelDraft || employeeDefaultModelLabel()}</span>
+                          <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4 6l4 4 4-4" />
+                          </svg>
+                        </button>
+                        {modelMenuOpen && (
+                          <div className="employee-model-menu" role="listbox" aria-label="可用模型">
+                            <button
+                              className={!modelDraft ? 'active' : ''}
+                              type="button"
+                              role="option"
+                              aria-selected={!modelDraft}
+                              onClick={() => {
+                                setModelDraft('');
+                                setModelMenuOpen(false);
+                              }}
+                            >
+                              {employeeDefaultModelLabel()}
+                            </button>
+                            {modelOptions.map((model) => (
+                              <button
+                                className={modelDraft === model ? 'active' : ''}
+                                type="button"
+                                key={model}
+                                role="option"
+                                aria-selected={modelDraft === model}
+                                onClick={() => {
+                                  setModelDraft(model);
+                                  setModelMenuOpen(false);
+                                }}
+                              >
+                                {model}
+                              </button>
+                            ))}
+                            {selectedEmployee.modelName && !modelOptions.includes(selectedEmployee.modelName) && (
+                              <button
+                                className={modelDraft === selectedEmployee.modelName ? 'active' : ''}
+                                type="button"
+                                role="option"
+                                aria-selected={modelDraft === selectedEmployee.modelName}
+                                onClick={() => {
+                                  setModelDraft(selectedEmployee.modelName || '');
+                                  setModelMenuOpen(false);
+                                }}
+                              >
+                                {selectedEmployee.modelName}
+                              </button>
+                            )}
+                          </div>
                         )}
-                      </select>
+                      </div>
                       <button
                         className="team-employee-config-button"
                         type="button"
