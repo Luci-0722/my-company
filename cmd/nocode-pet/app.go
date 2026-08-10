@@ -840,9 +840,10 @@ const petHTMLTemplate = `<!doctype html>
       left: 8px;
       bottom: 14px;
       width: 256px;
-      height: 42px;
+      min-height: 42px;
+      max-height: 142px;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       gap: 8px;
       padding: 5px;
       box-sizing: border-box;
@@ -862,22 +863,26 @@ const petHTMLTemplate = `<!doctype html>
       transform: translateY(0) scale(1);
       pointer-events: auto;
     }
-    .reply-form input {
+    .reply-form textarea {
       width: 0;
       flex: 1;
-      height: 30px;
+      min-height: 30px;
+      max-height: 120px;
       border: 0;
       outline: none;
-      padding: 0 8px;
+      padding: 5px 8px;
       box-sizing: border-box;
       background: transparent;
       color: #20242d;
       font-size: 15px;
+      line-height: 20px;
       font-weight: 650;
       font-family: inherit;
+      resize: none;
+      overflow-y: hidden;
       --wails-draggable: no-drag;
     }
-    .reply-form input::placeholder {
+    .reply-form textarea::placeholder {
       color: rgba(87, 93, 105, .58);
     }
     .reply-close {
@@ -930,7 +935,7 @@ const petHTMLTemplate = `<!doctype html>
     <aside class="bubble-detail-popover" id="bubbleDetail" aria-hidden="true"></aside>
     <form class="reply-form" id="replyForm" aria-label="给董事长助理发送消息">
       <button class="reply-close" id="replyClose" type="button" aria-label="关闭输入框">×</button>
-      <input id="replyInput" type="text" autocomplete="off" maxlength="160" placeholder="发给助理" />
+      <textarea id="replyInput" rows="1" autocomplete="off" placeholder="发给助理"></textarea>
       <button id="replySend" type="submit">发送</button>
     </form>
     <div class="pet" id="pet" role="button" aria-label="和董事长助理对话" title="拖动移动，左键对话">
@@ -1133,6 +1138,13 @@ const petHTMLTemplate = `<!doctype html>
       replyForm.style.left = left + "px";
       replyForm.style.top = top + "px";
       replyForm.style.bottom = "auto";
+    }
+    function resizeReplyInput() {
+      const maxHeight = 120;
+      replyInput.style.height = "auto";
+      const nextHeight = Math.min(replyInput.scrollHeight, maxHeight);
+      replyInput.style.height = nextHeight + "px";
+      replyInput.style.overflowY = replyInput.scrollHeight > maxHeight ? "auto" : "hidden";
     }
     function elementHitBounds(element, active) {
       if (!active) {
@@ -1669,6 +1681,7 @@ const petHTMLTemplate = `<!doctype html>
         await callPet("Reply", text);
         traceInteraction("reply-sent", { length: text.length });
         replyInput.value = "";
+        resizeReplyInput();
         replyInput.placeholder = "发给助理";
         setReplyOpen(false);
         await refresh();
@@ -1916,7 +1929,16 @@ const petHTMLTemplate = `<!doctype html>
       if (event.key === "Escape") {
         event.preventDefault();
         setReplyOpen(false);
+        return;
       }
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        void sendReply();
+      }
+    });
+    replyInput.addEventListener("input", () => {
+      resizeReplyInput();
+      syncInteractionState();
     });
     whenWailsReady(() => {
       traceInteraction("pet-boot", {

@@ -130,6 +130,27 @@ func TestPetHTMLRendersCharacterAndBubblesWithoutPanel(t *testing.T) {
 	}
 }
 
+func TestPetReplyInputHasNoLengthLimitAndGrowsWithContent(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`<textarea id="replyInput" rows="1" autocomplete="off" placeholder="发给助理"></textarea>`,
+		`.reply-form textarea`,
+		`function resizeReplyInput()`,
+		`replyInput.scrollHeight`,
+		`replyInput.addEventListener("input"`,
+		`event.key === "Enter" && !event.shiftKey && !event.isComposing`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠输入框应解除长度限制并随内容自动增高：%s", required)
+		}
+	}
+	for _, forbidden := range []string{`maxlength=`, `.reply-form input`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("桌宠输入框不应保留单行或长度限制：%s", forbidden)
+		}
+	}
+}
+
 func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
