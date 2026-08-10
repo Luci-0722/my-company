@@ -77,11 +77,14 @@ func ensureTeamBoardToolbox(toolbox domain.AgentToolboxConfig, role domain.Emplo
 	case domain.EmployeeRoleTeamLeader:
 		requiredGroups["team_board_work"] = true
 		requiredGroups["team_board_manage"] = true
+	case domain.EmployeeRoleExecutiveAssistant:
+		requiredGroups["team_board_work"] = true
+		requiredGroups["company_board"] = true
 	default:
 		return toolbox
 	}
 
-	for _, groupID := range []string{"team_board_work", "team_board_manage"} {
+	for _, groupID := range []string{"team_board_work", "team_board_manage", "company_board"} {
 		if !requiredGroups[groupID] || containsString(toolbox.ToolGroups, groupID) {
 			continue
 		}
