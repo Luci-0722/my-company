@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/permissions"
 	"nocode_go/internal/reminder"
 )
 
@@ -21,7 +22,7 @@ const registerReminderToolName = "register_reminder"
 func (RegisterReminderTool) Spec() Spec {
 	return Spec{
 		Name:           registerReminderToolName,
-		Description:    "注册提醒任务，支持固定间隔 interval 和日历规则 cron。interval_seconds 与 cron_expression 都由服务端计算下一次触发时间，不需要也不应为了秒级间隔调用 bash 查询当前时间。repeat_count 表示总成功触发次数，传 1 即只提醒一次，不传则无限重复。到点后系统自动向目标员工发送提醒消息，如果目标员工当前不在线，消息会触发他上线。",
+		Description:    "注册提醒任务，支持固定间隔 interval 和日历规则 cron。interval_seconds 与 cron_expression 都由服务端计算下一次触发时间，不需要也不应为了秒级间隔调用 bash 查询当前时间。repeat_count 表示总成功触发次数，传 1 即只提醒一次，不传则无限重复。普通员工只能提醒自己，负责人可以提醒本团队成员，董事长秘书可以提醒全公司员工。到点后系统自动向目标员工发送提醒消息，如果目标员工当前不在线，消息会触发他上线。",
 		PermissionMode: PermissionNone,
 		Parameters: map[string]any{
 			"type":                 "object",
@@ -33,7 +34,7 @@ func (RegisterReminderTool) Spec() Spec {
 				"cron_expression":    map[string]any{"type": "string", "description": "cron 调度必填。支持含秒的六段表达式，例如 0 0 9 * * *，也支持 @every 10s、@hourly、@daily。不要在表达式内嵌 TZ 或 CRON_TZ。"},
 				"timezone":           map[string]any{"type": "string", "description": "cron 调度可选。IANA 时区名称，例如 Asia/Shanghai；不填时使用系统本地时区。"},
 				"repeat_count":       map[string]any{"type": "integer", "minimum": 1, "description": "可选，总成功触发次数。传 1 表示只提醒一次；不传表示无限重复。"},
-				"target_employee_id": map[string]any{"type": "string", "description": "目标员工工号（如 0001）。不填时默认通知当前调用工具的员工"},
+				"target_employee_id": map[string]any{"type": "string", "description": "目标员工工号（如 0001），必须在当前身份可管理范围内。不填时默认通知当前调用工具的员工"},
 			},
 			"required": []string{"message", "schedule_type"},
 		},
@@ -74,9 +75,17 @@ func (RegisterReminderTool) Execute(ctx context.Context, exec Execution) (domain
 	default:
 		return reminderResult(exec, "schedule_type 只能是 interval 或 cron", true), nil
 	}
+	actor, err := currentReminderActor(ctx, exec)
+	if err != nil {
+		return reminderResult(exec, err.Error(), true), nil
+	}
 	target, err := resolveReminderTarget(ctx, exec)
 	if err != nil {
 		return reminderResult(exec, err.Error(), true), nil
+	}
+	targetEmployee, err := exec.Store.GetEmployee(ctx, target.EmployeeID)
+	if err != nil || !(permissions.CompanyRolePolicy{}).CanManageReminderTarget(actor, targetEmployee) {
+		return reminderResult(exec, "当前身份无权为该员工创建提醒", true), nil
 	}
 	task, err := reminder.CreateTask(ctx, exec.Store, reminder.CreateInput{
 		Message:         message,
@@ -125,7 +134,7 @@ type ArchiveReminderTool struct{}
 func (ListRemindersTool) Spec() Spec {
 	return Spec{
 		Name:           "list_reminders",
-		Description:    "列出提醒任务，可按状态、目标员工或当前会话筛选。返回任务 ID、状态、interval 或 cron 调度配置、下次提醒时间、触发进度和目标员工。",
+		Description:    "列出当前身份有权管理的提醒任务，可按状态、目标员工或当前会话筛选。普通员工只能查看自己，负责人可以查看本团队，董事长秘书可以查看全公司。返回任务 ID、状态、interval 或 cron 调度配置、下次提醒时间、触发进度和目标员工。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
 			"status":             map[string]any{"type": "string", "description": "可选：active、paused、cancelled、completed"},
@@ -140,17 +149,34 @@ func (ListRemindersTool) Execute(ctx context.Context, exec Execution) (domain.To
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
+	actor, err := currentReminderActor(ctx, exec)
+	if err != nil {
+		return reminderResult(exec, err.Error(), true), nil
+	}
+	requestedTargetID := domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id", "targetEmployeeId")))
+	if requestedTargetID != "" && !reminderTargetAllowed(ctx, exec, actor, requestedTargetID) {
+		return reminderResult(exec, "当前身份无权查看该范围的提醒", true), nil
+	}
 	filter := domain.ReminderTaskFilter{
 		Status:           domain.ReminderTaskStatus(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "status"))),
 		ConversationID:   domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "conversation_id", "conversationId"))),
-		TargetEmployeeID: domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "target_employee_id", "targetEmployeeId"))),
+		TargetEmployeeID: requestedTargetID,
+	}
+	if actor.Role == domain.EmployeeRoleEmployee && filter.TargetEmployeeID == "" {
+		filter.TargetEmployeeID = actor.ID
 	}
 	filter.IncludeArchived, _ = boolArgAny(exec.Call.Arguments, "include_archived", "includeArchived")
 	tasks, err := exec.Store.ListReminderTasks(ctx, filter)
 	if err != nil {
 		return reminderResult(exec, fmt.Sprintf("读取提醒任务失败: %v", err), true), nil
 	}
-	return reminderResult(exec, renderReminderTasks(tasks), false), nil
+	visible := make([]domain.ReminderTask, 0, len(tasks))
+	for _, task := range tasks {
+		if reminderTaskAllowed(ctx, exec, actor, task) {
+			visible = append(visible, task)
+		}
+	}
+	return reminderResult(exec, renderReminderTasks(visible), false), nil
 }
 
 func (CancelReminderTool) Spec() Spec {
@@ -290,9 +316,39 @@ func reminderTaskByID(ctx context.Context, exec Execution) (domain.ReminderTask,
 	}
 	task, err := exec.Store.GetReminderTask(ctx, id)
 	if err != nil {
-		return domain.ReminderTask{}, fmt.Errorf("找不到提醒任务 %s", id)
+		return domain.ReminderTask{}, fmt.Errorf("找不到提醒任务或当前身份无权操作")
+	}
+	actor, err := currentReminderActor(ctx, exec)
+	if err != nil || !reminderTaskAllowed(ctx, exec, actor, task) {
+		return domain.ReminderTask{}, fmt.Errorf("找不到提醒任务或当前身份无权操作")
 	}
 	return task, nil
+}
+
+func currentReminderActor(ctx context.Context, exec Execution) (domain.Employee, error) {
+	employee, ok := currentEmployee(ctx, exec.Store, exec.Conversation, exec.AgentConfig.ID)
+	if !ok || employee.Status != domain.EmployeeStatusActive {
+		return domain.Employee{}, fmt.Errorf("无法确认当前员工身份，不能管理提醒")
+	}
+	return employee, nil
+}
+
+func reminderTargetAllowed(ctx context.Context, exec Execution, actor domain.Employee, targetID domain.ID) bool {
+	if actor.Role == domain.EmployeeRoleExecutiveAssistant || actor.Role == domain.EmployeeRoleChairman {
+		return true
+	}
+	target, err := exec.Store.GetEmployee(ctx, targetID)
+	return err == nil && (permissions.CompanyRolePolicy{}).CanManageReminderTarget(actor, target)
+}
+
+func reminderTaskAllowed(ctx context.Context, exec Execution, actor domain.Employee, task domain.ReminderTask) bool {
+	if actor.Role == domain.EmployeeRoleExecutiveAssistant || actor.Role == domain.EmployeeRoleChairman {
+		return true
+	}
+	if task.TargetEmployeeID == "" {
+		return false
+	}
+	return reminderTargetAllowed(ctx, exec, actor, task.TargetEmployeeID)
 }
 
 func renderReminderTaskCreated(task domain.ReminderTask, employeeName string) string {

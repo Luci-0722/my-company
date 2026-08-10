@@ -4,12 +4,28 @@ import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, emplo
 import { EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH, EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryShouldCollapse, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
+import { systemToolStatusLabel, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
 
 const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagementPanel.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const newConversationDialogSource = readFileSync(new URL('./NewConversationDialog.tsx', import.meta.url), 'utf8');
 const teamHomeCssSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+
+const reminderSystemTool = {
+  name: 'register_reminder',
+  description: '注册提醒',
+  permissionMode: 'none',
+  systemManaged: true,
+  requiredRoles: ['employee', 'team_leader', 'executive_assistant'],
+  allowedRoles: ['employee', 'team_leader', 'executive_assistant'],
+};
+
+for (const [role, label] of [['employee', '普通员工能力'], ['team_leader', '负责人能力'], ['executive_assistant', '秘书能力']] as const) {
+  if (!toolRequiredForRole(reminderSystemTool, role) || toolConfigurableForRole(reminderSystemTool, role) || systemToolStatusLabel(reminderSystemTool, role) !== label) {
+    throw new Error(`提醒管理必须为 ${role} 的锁定系统能力`);
+  }
+}
 
 if (employeeDirectoryPanelWidth(120, 1280) !== 200
   || employeeDirectoryPanelWidth(480, 1280) !== 420

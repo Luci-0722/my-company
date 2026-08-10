@@ -1442,7 +1442,7 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 	if reminder.DisplayName != "注册提醒" || reminder.GroupName != "提醒与任务" || !reminder.SystemManaged {
 		t.Fatalf("register_reminder metadata = %#v", reminder)
 	}
-	if got := fmt.Sprint(reminder.RequiredRoles); got != "[executive_assistant]" || fmt.Sprint(reminder.AllowedRoles) != "[executive_assistant]" {
+	if got := fmt.Sprint(reminder.RequiredRoles); got != "[employee team_leader executive_assistant]" || fmt.Sprint(reminder.AllowedRoles) != "[employee team_leader executive_assistant]" {
 		t.Fatalf("register_reminder roles = required %v allowed %v", reminder.RequiredRoles, reminder.AllowedRoles)
 	}
 	read := byName["read"]
@@ -4511,13 +4511,13 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 		} `json:"employee"`
 	}
 	decodeBody(t, response, &updated)
-	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_work_action") {
+	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_work_action") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "register_reminder") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "archive_reminder") {
 		t.Fatalf("effective toolbox should restore employee tools: %#v", updated.Employee.EffectiveToolbox)
 	}
 	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_manage_action") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
 		t.Fatalf("effective toolbox should reject elevated tools: %#v", updated.Employee.EffectiveToolbox)
 	}
-	if !sliceHas(updated.Employee.LockedToolNames, "send_message") || !sliceHas(updated.Employee.LockedToolNames, "team_task_work_action") {
+	if !sliceHas(updated.Employee.LockedToolNames, "send_message") || !sliceHas(updated.Employee.LockedToolNames, "team_task_work_action") || !sliceHas(updated.Employee.LockedToolNames, "register_reminder") || !sliceHas(updated.Employee.LockedToolNames, "archive_reminder") {
 		t.Fatalf("locked tools = %#v", updated.Employee.LockedToolNames)
 	}
 	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {
@@ -4535,6 +4535,19 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	}
 	if !strings.Contains(response.Body.String(), "员工入职后使用独立能力配置") {
 		t.Fatalf("reset employee body = %s", response.Body.String())
+	}
+}
+
+func TestMobileCompanyMemberPayloadIncludesLockedReminderTools(t *testing.T) {
+	employee := domain.Employee{
+		ID: "employee-mobile", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{Toolbox: domain.AgentToolboxConfig{DisabledTools: []string{"register_reminder", "archive_reminder"}}},
+	}
+	payload := mobileCompanyMemberPayload(employee)
+	for _, name := range []string{"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder"} {
+		if !sliceHas(payload.EffectiveToolbox.Tools, name) || !sliceHas(payload.LockedToolNames, name) {
+			t.Fatalf("mobile payload missing locked reminder tool %s: %#v", name, payload)
+		}
 	}
 }
 

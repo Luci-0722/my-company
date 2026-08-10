@@ -20,7 +20,10 @@ func TestEffectiveToolboxAppliesEmployeePolicy(t *testing.T) {
 		MCPServers:    []string{"github"},
 	}
 	effective := EffectiveToolbox(toolbox, domain.EmployeeRoleEmployee)
-	assertContains(t, effective.Tools, "read", "send_message", "team_task_list", "team_task_read", "team_task_work_action")
+	assertContains(t, effective.Tools,
+		"read", "send_message", "team_task_list", "team_task_read", "team_task_work_action",
+		"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder",
+	)
 	assertExcludes(t, effective.Tools, "recruit_employee", "company_team_task_create", "team_task_manage_action")
 	assertContains(t, effective.Skills, "frontend-design")
 	assertContains(t, effective.MCPServers, "github")
@@ -30,16 +33,32 @@ func TestEffectiveToolboxAppliesLeaderPolicyThroughWildcard(t *testing.T) {
 	effective := EffectiveToolbox(domain.AgentToolboxConfig{Tools: []string{"*"}}, domain.EmployeeRoleTeamLeader)
 	assertContains(t, effective.Tools, "*")
 	assertContains(t, effective.DisabledTools, "company_team_task_create", "chairman_todo_create", "create_team")
-	assertExcludes(t, effective.DisabledTools, "send_message", "team_task_work_action", "recruit_employee", "team_task_manage_create", "team_task_manage_action", "read", "edit", "bash")
+	assertExcludes(t, effective.DisabledTools,
+		"send_message", "team_task_work_action", "recruit_employee", "team_task_manage_create", "team_task_manage_action",
+		"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder",
+		"read", "edit", "bash",
+	)
 }
 
 func TestEffectiveToolboxWildcardCannotDisableRequiredTool(t *testing.T) {
 	effective := EffectiveToolbox(domain.AgentToolboxConfig{
 		Tools:         []string{"*"},
-		DisabledTools: []string{"send_message", "read"},
+		DisabledTools: []string{"send_message", "register_reminder", "archive_reminder", "read"},
 	}, domain.EmployeeRoleEmployee)
-	assertExcludes(t, effective.DisabledTools, "send_message")
+	assertExcludes(t, effective.DisabledTools, "send_message", "register_reminder", "archive_reminder")
 	assertContains(t, effective.DisabledTools, "read", "recruit_employee", "company_team_task_action")
+}
+
+func TestReminderToolsAreRequiredForEveryEmployeeRole(t *testing.T) {
+	reminderTools := []string{"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder"}
+	for _, role := range []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant} {
+		effective := EffectiveToolbox(domain.AgentToolboxConfig{
+			ToolGroups:    []string{"reminder_task"},
+			DisabledTools: append([]string(nil), reminderTools...),
+		}, role)
+		assertContains(t, effective.Tools, reminderTools...)
+		assertExcludes(t, effective.DisabledTools, reminderTools...)
+	}
 }
 
 func TestEffectiveToolboxAppliesAssistantPolicy(t *testing.T) {
@@ -66,6 +85,11 @@ func TestConfigurableKeepsWorkToolsEditable(t *testing.T) {
 	}
 	if Configurable(domain.EmployeeRoleEmployee, "send_message") {
 		t.Fatal("employee should not configure required send_message")
+	}
+	for _, name := range []string{"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder"} {
+		if Configurable(domain.EmployeeRoleEmployee, name) || Configurable(domain.EmployeeRoleTeamLeader, name) || Configurable(domain.EmployeeRoleExecutiveAssistant, name) {
+			t.Fatalf("%s should be locked for every employee role", name)
+		}
 	}
 	if Configurable(domain.EmployeeRoleEmployee, "team_task_manage_action") {
 		t.Fatal("employee should not configure leader-only team_task_manage_action")

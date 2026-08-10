@@ -67,6 +67,23 @@ func (CompanyRolePolicy) CanSendMessage(source domain.Employee, target domain.Em
 	}
 }
 
+// CanManageReminderTarget 判断 source 是否可以为 target 创建或管理提醒。
+func (CompanyRolePolicy) CanManageReminderTarget(source domain.Employee, target domain.Employee) bool {
+	if source.ID == "" || target.ID == "" {
+		return false
+	}
+	switch source.Role {
+	case domain.EmployeeRoleChairman, domain.EmployeeRoleExecutiveAssistant:
+		return true
+	case domain.EmployeeRoleTeamLeader:
+		return sameEmployeeTeam(source, target)
+	case domain.EmployeeRoleEmployee:
+		return source.ID == target.ID
+	default:
+		return false
+	}
+}
+
 // PositionScope 返回 source 可以查询的岗位范围。
 func (CompanyRolePolicy) PositionScope(source domain.Employee) CompanyPositionScope {
 	switch source.Role {
