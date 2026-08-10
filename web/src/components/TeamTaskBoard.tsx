@@ -12,7 +12,13 @@ type Props = {
 };
 
 const BOARD_STATUSES: TeamTaskStatus[] = ['unclaimed', 'in_progress', 'review', 'blocked', 'completed'];
-const STATUS_LABELS: Record<TeamTaskStatus, string> = {
+
+// teamProjectName 返回团队会话对应的项目名称，用于区分同名团队。
+function teamProjectName(team: Conversation): string {
+  if (team.projectName) return team.projectName;
+  const parts = team.workspacePath.split(/[\\/]/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : '';
+}const STATUS_LABELS: Record<TeamTaskStatus, string> = {
   unclaimed: '待认领',
   in_progress: '进行中',
   review: '待验收',
@@ -233,7 +239,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
     const visibleTasks = companyTeamFilter === 'all' ? tasks : tasks.filter((task) => task.teamId === companyTeamFilter);
     return (
       <div className="company-task-matrix" style={{ '--team-count': visibleTeams.length } as CSSProperties}>
-        <label className="company-task-corner">团队筛选<select value={companyTeamFilter} onChange={(event) => setCompanyTeamFilter(event.target.value)}><option value="all">全部团队</option>{teamConversations.map((team) => <option key={team.teamId} value={team.teamId}>{team.team?.name || team.title}</option>)}</select></label>
+        <label className="company-task-corner">团队筛选<select value={companyTeamFilter} onChange={(event) => setCompanyTeamFilter(event.target.value)}><option value="all">全部团队</option>{teamConversations.map((team) => <option key={team.teamId} value={team.teamId}>{team.team?.name || team.title}{teamProjectName(team) ? `（${teamProjectName(team)}）` : ''}</option>)}</select></label>
         {BOARD_STATUSES.map((status) => <div className={`company-task-status-head status-${status}`} key={status}>{STATUS_LABELS[status]}<small>{visibleTasks.filter((task) => task.status === status).length}</small></div>)}
         {visibleTeams.map((team) => {
           const teamTasks = tasks.filter((task) => task.teamId === team.teamId);
@@ -244,7 +250,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
           return [
             <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => { onClose(); onSelectConversation(team.id); }}>
               <img className="company-task-team-icon" src="/assets/ui-icons/pixel-office-actions/team-task-board.png" alt="" aria-hidden="true" />
-              <span className="company-task-team-copy"><strong>{team.team?.name || team.title}</strong><span>{team.teamId}</span></span>
+              <span className="company-task-team-copy"><strong>{team.team?.name || team.title}</strong><span>{team.teamId}{teamProjectName(team) ? ` · ${teamProjectName(team)}` : ''}</span></span>
               {leader && <span className="company-task-team-leader"><span className="company-task-team-avatar"><img src={employeeAvatar(leader)} alt="" /></span><span>负责人：{leader.name}</span></span>}
               <span className="company-task-current-delivery"><b>当前交付：</b>{currentDelivery?.title || '暂无进行中的交付'}</span>
             </button>,

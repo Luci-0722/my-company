@@ -143,6 +143,7 @@ export type Conversation = {
   team: ConversationTeam;
   participants: ConversationAgent[];
   workspacePath: string;
+  projectName?: string;
   reasoningEffort: string;
   createdAt: string;
   updatedAt: string;
