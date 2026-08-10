@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
+import { actOnTeamTask, createTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
+import type { Conversation, Employee, TeamTask, TeamTaskPriority, TeamTaskStatus } from '../types/events';
+
+type Props = {
+  open: boolean;
+  conversation: Conversation | null;
+  conversations: Conversation[];
+  onClose: () => void;
+  onSelectConversation: (conversationId: string) => void;
+};
+
+const BOARD_STATUSES: TeamTaskStatus[] = ['unclaimed', 'in_progress', 'review', 'blocked', 'completed'];
+const STATUS_LABELS: Record<TeamTaskStatus, string> = {
+  unclaimed: '待认领',
+  in_progress: '进行中',
+  review: '待验收',
+  blocked: '受阻',
+  completed: '已完成',
+  archived: '已归档',
+};
+const PRIORITY_LABELS: Record<TeamTaskPriority, string> = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
+
+function emptyDraft(teamId = '') {
+  return { teamId, title: '', detail: '', acceptanceCriteria: '', priority: 'normal' as TeamTaskPriority, assigneeEmployeeId: '', dueAt: '' };
+}
+
+function userFacingBoardError(caught: unknown) {
+  const raw = (caught instanceof Error ? caught.message : String(caught || '')).replace(/^Error:\s*/i, '').trim();
+  if (!raw || raw.includes('<!doctype') || raw.includes('<html')) return '看板操作失败，请稍后再试。';
+  if (raw === 'Failed to fetch') return '无法连接本地服务，请确认应用后端正在运行。';
+  return raw;
+}
+
+function employeeName(employees: Employee[], id?: string) {
+  if (!id) return '待认领';
+  return employees.find((employee) => employee.id === id)?.name || id;
+}
+
+function dueText(dueAt?: string) {
+  if (!dueAt) return '';
+  return new Date(dueAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+}
+
+export function TeamTaskBoard({ open, conversation, conversations, onClose, onSelectConversation }: Props) {
+  const companyMode = conversation?.kind === 'company';
+  const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company' && item.teamId), [conversations]);
+  const [tasks, setTasks] = useState<TeamTask[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draft, setDraft] = useState(() => emptyDraft());
+  const [action, setAction] = useState<{ kind: 'assign' | 'submit' | 'block' | 'reopen'; task: TeamTask } | null>(null);
+  const [actionDraft, setActionDraft] = useState({ assigneeEmployeeId: '', resultSummary: '', evidence: '', blocker: '', feedback: '' });
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
+  const scopeConversationId = companyMode ? undefined : conversation?.id;
+
+  const refresh = useCallback(async () => {
+    if (!open || !conversation) return;
+    setLoading(true);
+    try {
+      const [nextTasks, nextEmployees] = await Promise.all([listTeamTasks(scopeConversationId), listEmployees()]);
+      setTasks(nextTasks);
+      setEmployees(nextEmployees.filter((employee) => employee.status === 'active'));
+    } catch (caught) {
+      setError(userFacingBoardError(caught));
+    } finally {
+      setLoading(false);
+    }
+  }, [conversation, open, scopeConversationId]);
+
+  useEffect(() => {
+    if (!open) return;
+    refresh();
+    const source = openTeamTaskEvents();
+    const reload = () => refresh();
+    source.addEventListener('team_task.changed', reload);
+    source.onerror = () => { /* EventSource 会自动重连，列表仍可手动刷新。 */ };
+    return () => source.close();
+  }, [open, refresh]);
+
+  useEffect(() => {
+    if (!open || !conversation) return;
+    setDraft(emptyDraft(companyMode ? (teamConversations[0]?.teamId || '') : (conversation.teamId || '')));
+    setSelectedTaskId('');
+  }, [companyMode, conversation, open, teamConversations]);
+
+  if (!open || !conversation) return null;
+
+  const selectedTeamId = companyMode ? draft.teamId : (conversation.teamId || '');
+  const assignableEmployees = employees.filter((employee) => employee.teamId === (action?.task.teamId || selectedTeamId));
+
+  async function createTask(event: FormEvent) {
+    event.preventDefault();
+    if (!draft.title.trim() || !draft.acceptanceCriteria.trim()) {
+      setError('请填写任务标题和验收标准。');
+      return;
+    }
+    if (companyMode && !draft.teamId) {
+      setError('请选择主责团队。');
+      return;
+    }
+    setSaving(true);
+    try {
+      const created = await createTeamTask({
+        teamId: companyMode ? draft.teamId : undefined,
+        title: draft.title.trim(),
+        detail: draft.detail.trim(),
+        acceptanceCriteria: draft.acceptanceCriteria.trim(),
+        priority: draft.priority,
+        assigneeEmployeeId: draft.assigneeEmployeeId || undefined,
+        dueAt: draft.dueAt ? new Date(`${draft.dueAt}T18:00:00`).toISOString() : undefined,
+      }, scopeConversationId);
+      setTasks((current) => [created, ...current.filter((task) => task.id !== created.id)]);
+      setCreateOpen(false);
+      setSelectedTaskId(created.id);
+      setDraft(emptyDraft(companyMode ? draft.teamId : (conversation?.teamId || '')));
+    } catch (caught) {
+      setError(userFacingBoardError(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runAction(task: TeamTask, kind: 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
+    setSaving(true);
+    try {
+      const updated = await actOnTeamTask(task.id, kind, { expectedRevision: task.revision, ...input }, scopeConversationId);
+      setTasks((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setSelectedTaskId(updated.id);
+      setAction(null);
+    } catch (caught) {
+      setError(userFacingBoardError(caught));
+      if (String(caught).includes('刷新后重试')) refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openAction(task: TeamTask, kind: 'assign' | 'submit' | 'block' | 'reopen') {
+    setAction({ task, kind });
+    setActionDraft({ assigneeEmployeeId: task.assigneeEmployeeId || '', resultSummary: task.resultSummary || '', evidence: task.verificationEvidence?.join('\n') || '', blocker: task.blocker || '', feedback: '' });
+  }
+
+  function dropTask(event: DragEvent, status: TeamTaskStatus) {
+    event.preventDefault();
+    const task = tasks.find((item) => item.id === event.dataTransfer.getData('text/team-task-id'));
+    if (!task || task.status === status || status === 'unclaimed') return;
+    if (status === 'review') {
+      if (task.status !== 'in_progress') return setError('只有进行中的任务可以提交待验收。');
+      return openAction(task, 'submit');
+    }
+    if (status === 'blocked') {
+      if (task.status !== 'unclaimed' && task.status !== 'in_progress') return setError('只有待认领或进行中的任务可以标记受阻。');
+      return openAction(task, 'block');
+    }
+    if (status === 'completed') {
+      if (task.status !== 'review') return setError('只有待验收任务可以进入已完成。');
+      if (task.origin === 'chairman' && !companyMode) return setError('董事长下发的任务只能在公司作战地图验收。');
+      if (task.origin === 'team' && companyMode) return setError('团队内部任务必须由团队负责人验收。');
+      void runAction(task, 'accept');
+      return;
+    }
+    if (status === 'in_progress') {
+      if (task.status === 'review' || task.status === 'blocked' || task.status === 'completed') return openAction(task, 'reopen');
+      setError('任务需要先由负责人指派，再由 Agent 认领进入处理中。');
+    }
+  }
+
+  function renderCard(task: TeamTask, compact = false) {
+    return (
+      <article
+        key={task.id}
+        className={`team-task-card priority-${task.priority}${selectedTaskId === task.id ? ' selected' : ''}`}
+        draggable={task.status !== 'archived'}
+        onDragStart={(event) => event.dataTransfer.setData('text/team-task-id', task.id)}
+        onClick={() => setSelectedTaskId(task.id)}
+      >
+        <div className="team-task-card-topline">
+          <span className={`team-task-priority ${task.priority}`}>{PRIORITY_LABELS[task.priority]}</span>
+          <code>{task.id.slice(-6)}</code>
+        </div>
+        <strong>{task.title}</strong>
+        {!compact && <p>{task.acceptanceCriteria}</p>}
+        <footer>
+          <span>{employeeName(employees, task.assigneeEmployeeId)}</span>
+          {task.dueAt && <time>{dueText(task.dueAt)}</time>}
+        </footer>
+        {task.dispatchStatus === 'failed' && <em className="team-task-dispatch-failed">派发失败</em>}
+      </article>
+    );
+  }
+
+  function renderCompanyMatrix() {
+    return (
+      <div className="company-task-matrix" style={{ '--team-count': teamConversations.length } as CSSProperties}>
+        <div className="company-task-corner">主责团队</div>
+        {BOARD_STATUSES.map((status) => <div className={`company-task-status-head status-${status}`} key={status}>{STATUS_LABELS[status]}<small>{tasks.filter((task) => task.status === status).length}</small></div>)}
+        {teamConversations.map((team) => {
+          const teamTasks = tasks.filter((task) => task.teamId === team.teamId);
+          return [
+            <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => { onClose(); onSelectConversation(team.id); }}>
+              <strong>{team.team?.name || team.title}</strong><span>{teamTasks.filter((task) => task.status !== 'completed').length} 项进行</span>
+            </button>,
+            ...BOARD_STATUSES.map((status) => {
+              const cellTasks = teamTasks.filter((task) => task.status === status);
+              return <section className={`company-task-cell status-${status}`} key={`${team.id}-${status}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropTask(event, status)}>
+                {cellTasks[0] ? renderCard(cellTasks[0], true) : <span className="team-task-cell-empty">—</span>}
+                {cellTasks.length > 1 && <button type="button" className="team-task-more" onClick={() => setSelectedTaskId(cellTasks[1].id)}>+{cellTasks.length - 1}</button>}
+              </section>;
+            }),
+          ];
+        })}
+      </div>
+    );
+  }
+
+  function renderTeamBoard() {
+    return <div className="team-task-columns">{BOARD_STATUSES.map((status) => {
+      const columnTasks = tasks.filter((task) => task.status === status);
+      return <section className={`team-task-column status-${status}`} key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropTask(event, status)}>
+        <header><strong>{STATUS_LABELS[status]}</strong><span>{columnTasks.length}</span></header>
+        <div className="team-task-column-list">{columnTasks.map((task) => renderCard(task))}{!columnTasks.length && <div className="team-task-column-empty">把任务拖到这里</div>}</div>
+      </section>;
+    })}</div>;
+  }
+
+  function submitAction(event: FormEvent) {
+    event.preventDefault();
+    if (!action) return;
+    if (action.kind === 'assign') void runAction(action.task, 'assign', { assigneeEmployeeId: actionDraft.assigneeEmployeeId });
+    if (action.kind === 'submit') void runAction(action.task, 'submit', { resultSummary: actionDraft.resultSummary, verificationEvidence: actionDraft.evidence.split('\n').map((line) => line.trim()).filter(Boolean) });
+    if (action.kind === 'block') void runAction(action.task, 'block', { blocker: actionDraft.blocker });
+    if (action.kind === 'reopen') void runAction(action.task, 'reopen', { feedback: actionDraft.feedback });
+  }
+
+  return (
+    <div className="team-task-board-backdrop">
+      <section className={`team-task-board-shell ${companyMode ? 'company-mode' : 'team-mode'}`} aria-label={companyMode ? '公司作战地图' : '团队任务看板'}>
+        <header className="team-task-board-header">
+          <div className="team-task-board-title">
+            <img src="/assets/office-sprites/office-task-board.png" alt="" />
+            <div><span>{companyMode ? 'CHAIRMAN WAR ROOM' : 'TEAM DELIVERY BOARD'}</span><h2>{companyMode ? '公司作战地图' : `${conversation.team?.name || conversation.title} · 团队看板`}</h2></div>
+          </div>
+          <div className="team-task-board-header-actions">
+            <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
+            <button type="button" className="primary" onClick={() => setCreateOpen(true)}>＋ 下发任务</button>
+            <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>
+          </div>
+        </header>
+        <div className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入</div>
+        <div className="team-task-board-canvas">{companyMode ? renderCompanyMatrix() : renderTeamBoard()}</div>
+        {selectedTask && <aside className="team-task-inspector">
+          <button type="button" className="team-task-inspector-close" onClick={() => setSelectedTaskId('')} aria-label="关闭任务详情">×</button>
+          <span>{STATUS_LABELS[selectedTask.status]} · revision {selectedTask.revision}</span>
+          <h3>{selectedTask.title}</h3>
+          <dl><dt>主责团队</dt><dd>{teamConversations.find((team) => team.teamId === selectedTask.teamId)?.team?.name || selectedTask.teamId}</dd><dt>负责人</dt><dd>{employeeName(employees, selectedTask.assigneeEmployeeId)}</dd><dt>验收标准</dt><dd>{selectedTask.acceptanceCriteria}</dd></dl>
+          {selectedTask.detail && <p>{selectedTask.detail}</p>}
+          {selectedTask.blocker && <div className="team-task-inspector-alert"><strong>阻塞原因</strong>{selectedTask.blocker}</div>}
+          {selectedTask.resultSummary && <div className="team-task-inspector-result"><strong>结果摘要</strong>{selectedTask.resultSummary}{selectedTask.verificationEvidence?.map((item) => <code key={item}>{item}</code>)}</div>}
+          {selectedTask.dispatchStatus === 'failed' && <div className="team-task-inspector-alert"><strong>派发失败</strong>{selectedTask.dispatchMessage}</div>}
+          <div className="team-task-inspector-actions">
+            {selectedTask.status !== 'completed' && selectedTask.status !== 'archived' && <button type="button" onClick={() => openAction(selectedTask, 'assign')}>指派 Agent</button>}
+            {selectedTask.dispatchStatus === 'failed' && <button type="button" onClick={() => runAction(selectedTask, 'retry_dispatch')}>重新派发</button>}
+            {selectedTask.status === 'review' && ((companyMode && selectedTask.origin === 'chairman') || (!companyMode && selectedTask.origin === 'team')) && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
+            {(selectedTask.status === 'review' || selectedTask.status === 'blocked' || selectedTask.status === 'completed') && <button type="button" onClick={() => openAction(selectedTask, 'reopen')}>带反馈重开</button>}
+            {selectedTask.status === 'completed' && <button type="button" onClick={() => runAction(selectedTask, 'archive')}>归档</button>}
+          </div>
+        </aside>}
+      </section>
+
+      {createOpen && <div className="team-task-dialog-layer"><form className="team-task-dialog" onSubmit={createTask}>
+        <header><div><span>NEW MISSION</span><h3>下发可验收任务</h3></div><button type="button" onClick={() => setCreateOpen(false)}>×</button></header>
+        {companyMode && <label>主责团队<select value={draft.teamId} onChange={(event) => setDraft((current) => ({ ...current, teamId: event.target.value, assigneeEmployeeId: '' }))}>{teamConversations.map((team) => <option value={team.teamId} key={team.id}>{team.team?.name || team.title}</option>)}</select></label>}
+        <label>任务标题<input value={draft.title} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} autoFocus /></label>
+        <label>任务说明<textarea value={draft.detail} rows={3} onChange={(event) => setDraft((current) => ({ ...current, detail: event.target.value }))} /></label>
+        <label>验收标准<textarea value={draft.acceptanceCriteria} rows={3} onChange={(event) => setDraft((current) => ({ ...current, acceptanceCriteria: event.target.value }))} placeholder="写清楚可检查、可判断的完成条件" /></label>
+        <div className="team-task-dialog-grid"><label>优先级<select value={draft.priority} onChange={(event) => setDraft((current) => ({ ...current, priority: event.target.value as TeamTaskPriority }))}><option value="normal">普通</option><option value="high">高</option><option value="urgent">紧急</option><option value="low">低</option></select></label><label>截止日期<input type="date" value={draft.dueAt} onChange={(event) => setDraft((current) => ({ ...current, dueAt: event.target.value }))} /></label></div>
+        <label>负责人<select value={draft.assigneeEmployeeId} onChange={(event) => setDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}><option value="">默认指派团队负责人</option>{employees.filter((employee) => employee.teamId === selectedTeamId).map((employee) => <option value={employee.id} key={employee.id}>{employee.name} · {employee.title}</option>)}</select></label>
+        <footer><button type="button" onClick={() => setCreateOpen(false)}>取消</button><button type="submit" className="primary" disabled={saving}>{saving ? '派发中…' : '创建并启动 Agent'}</button></footer>
+      </form></div>}
+
+      {action && <div className="team-task-dialog-layer"><form className="team-task-dialog compact" onSubmit={submitAction}>
+        <header><div><span>{action.task.id}</span><h3>{action.kind === 'assign' ? '指派 Agent' : action.kind === 'submit' ? '提交待验收' : action.kind === 'block' ? '记录阻塞' : '带反馈重开'}</h3></div><button type="button" onClick={() => setAction(null)}>×</button></header>
+        {action.kind === 'assign' && <label>负责人<select required value={actionDraft.assigneeEmployeeId} onChange={(event) => setActionDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}><option value="">请选择</option>{assignableEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name} · {employee.title}</option>)}</select></label>}
+        {action.kind === 'submit' && <><label>结果摘要<textarea required rows={3} value={actionDraft.resultSummary} onChange={(event) => setActionDraft((current) => ({ ...current, resultSummary: event.target.value }))} /></label><label>验证证据（每行一条）<textarea required rows={5} value={actionDraft.evidence} onChange={(event) => setActionDraft((current) => ({ ...current, evidence: event.target.value }))} placeholder="测试命令与结果 / 文件 / 提交 / 来源" /></label></>}
+        {action.kind === 'block' && <label>阻塞原因与所需帮助<textarea required rows={5} value={actionDraft.blocker} onChange={(event) => setActionDraft((current) => ({ ...current, blocker: event.target.value }))} /></label>}
+        {action.kind === 'reopen' && <label>验收反馈<textarea required rows={5} value={actionDraft.feedback} onChange={(event) => setActionDraft((current) => ({ ...current, feedback: event.target.value }))} /></label>}
+        <footer><button type="button" onClick={() => setAction(null)}>取消</button><button className="primary" type="submit" disabled={saving}>{saving ? '更新中…' : '确认写回看板'}</button></footer>
+      </form></div>}
+
+      {error && <div className="team-task-dialog-layer error-layer"><section className="team-task-error-dialog" role="alertdialog" aria-label="看板操作失败"><header><h3>看板操作失败</h3><button type="button" onClick={() => setError('')}>×</button></header><p>{error}</p><footer><button type="button" onClick={() => setError('')}>知道了</button></footer></section></div>}
+    </div>
+  );
+}

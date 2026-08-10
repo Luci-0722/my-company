@@ -4,6 +4,7 @@ import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShor
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
+import { TeamTaskBoard } from './TeamTaskBoard';
 import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
 import type { Employee } from '../types/events';
 import {
@@ -167,6 +168,7 @@ export function PixelOfficeScene({
   const [actionMenuAgentId, setActionMenuAgentId] = useState<string | null>(null);
   const [actionMenuCanReturnToDesk, setActionMenuCanReturnToDesk] = useState(false);
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
+  const [deliveryBoardOpen, setDeliveryBoardOpen] = useState(false);
   const [reminderBoardOpen, setReminderBoardOpen] = useState(false);
   const [chairmanTodoFilters, setChairmanTodoFilters] = useState<ChairmanTodoFilters>({ status: 'all', priority: 'all', assigneeEmployeeId: '' });
   const [chairmanTodoSavingId, setChairmanTodoSavingId] = useState<string | null>(null);
@@ -725,13 +727,13 @@ export function PixelOfficeScene({
   }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
 
   const officeVoiceBlockedByOverlay = useCallback(() => (
-    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId || actionMenuAgentId)
-  ), [actionMenuAgentId, chatOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || deliveryBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId || actionMenuAgentId)
+  ), [actionMenuAgentId, chatOpen, deliveryBoardOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   useEffect(() => {
-    if (!chatOpen && !officeNavigatorOpen && !taskBoardOpen && !reminderBoardOpen && !teamListOpen && !dialogueInputAgentId) return;
+    if (!chatOpen && !officeNavigatorOpen && !taskBoardOpen && !deliveryBoardOpen && !reminderBoardOpen && !teamListOpen && !dialogueInputAgentId) return;
     handleAgentActionMenuChange(null);
-  }, [chatOpen, dialogueInputAgentId, handleAgentActionMenuChange, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+  }, [chatOpen, deliveryBoardOpen, dialogueInputAgentId, handleAgentActionMenuChange, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   useEffect(() => {
     officeVoiceBlockedByOverlayRef.current = officeVoiceBlockedByOverlay;
@@ -897,6 +899,11 @@ export function PixelOfficeScene({
       }
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
+        if (deliveryBoardOpen) {
+          event.preventDefault();
+          setDeliveryBoardOpen(false);
+          return;
+        }
         if (actionMenuAgentId) {
           event.preventDefault();
           handleAgentActionMenuChange(null);
@@ -974,7 +981,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenApprovalCenter, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, deliveryBoardOpen, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenApprovalCenter, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || nearbyDialogueAgentId;
@@ -1270,7 +1277,7 @@ export function PixelOfficeScene({
       onNearbyDialogueTargetChange: setNearbyDialogueAgentId,
       onOpenDialogueInput: openQuickAgentDialogue,
       onOpenAgentChat: openAgentChat,
-      onOpenTaskBoard: () => undefined,
+      onOpenTaskBoard: () => setDeliveryBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
@@ -1326,7 +1333,7 @@ export function PixelOfficeScene({
       onNearbyDialogueTargetChange: setNearbyDialogueAgentId,
       onOpenDialogueInput: openQuickAgentDialogue,
       onOpenAgentChat: openAgentChat,
-      onOpenTaskBoard: () => undefined,
+      onOpenTaskBoard: () => setDeliveryBoardOpen(true),
       onOpenOfficeNavigator: () => setOfficeNavigatorOpen(true),
       onCloseOfficeNavigator: () => setOfficeNavigatorOpen(false),
       onAgentMove: handleAgentMove,
@@ -1375,6 +1382,10 @@ export function PixelOfficeScene({
             <span>回到办公室</span>
           </button>
         )}
+        <button type="button" onClick={() => setDeliveryBoardOpen(true)} title={officeKind === 'company' ? '公司作战地图' : '团队看板'}>
+          <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+          <span>{officeKind === 'company' ? '作战地图' : '团队看板'}</span>
+        </button>
         <button type="button" onClick={() => setTeamListOpen(true)} title="团队列表 (G)">
           <kbd className="pixel-office-shortcut-key">G</kbd>
           <img src="/assets/ui-icons/pixel-office-actions/team-list.png" alt="" aria-hidden="true" />
@@ -2226,6 +2237,13 @@ export function PixelOfficeScene({
           </div>
         </section>
       )}
+      <TeamTaskBoard
+        open={deliveryBoardOpen}
+        conversation={conversation}
+        conversations={conversations}
+        onClose={() => setDeliveryBoardOpen(false)}
+        onSelectConversation={onSelectConversation}
+      />
     </main>
   );
 }

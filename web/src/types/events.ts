@@ -76,6 +76,40 @@ export type ChairmanTodo = {
   updatedAt: string;
 };
 
+export type TeamTaskStatus = 'unclaimed' | 'in_progress' | 'review' | 'blocked' | 'completed' | 'archived';
+export type TeamTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type TeamTaskOrigin = 'chairman' | 'team';
+export type TeamTaskDispatchStatus = 'pending' | 'started' | 'failed';
+
+export type TeamTask = {
+  id: string;
+  teamId: string;
+  conversationId: string;
+  parentTaskId?: string;
+  title: string;
+  detail?: string;
+  acceptanceCriteria: string;
+  status: TeamTaskStatus;
+  priority: TeamTaskPriority;
+  assigneeEmployeeId?: string;
+  collaboratorEmployeeIds?: string[];
+  dueAt?: string;
+  resultSummary?: string;
+  verificationEvidence?: string[];
+  blocker?: string;
+  needsChairmanDecision?: boolean;
+  origin: TeamTaskOrigin;
+  dispatchStatus: TeamTaskDispatchStatus;
+  dispatchMessage?: string;
+  lastDispatchedAt?: string;
+  submittedAt?: string;
+  completedAt?: string;
+  archivedAt?: string;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ReminderScheduleType = 'interval' | 'cron';
 
 export type ReminderTaskStatus = 'active' | 'paused' | 'cancelled' | 'completed' | 'archived';
