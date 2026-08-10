@@ -1,0 +1,49 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
+import { groupTaskBoardTeamsByProject, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers';
+
+const boardSource = readFileSync(new URL('./TeamTaskBoard.tsx', import.meta.url), 'utf8');
+const boardStyles = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
+
+function team(id: string, name: string, workspacePath: string) {
+  return {
+    id,
+    teamId: id,
+    kind: 'team',
+    title: name,
+    threadId: id,
+    team: { name },
+    participants: [],
+    workspacePath,
+    reasoningEffort: '',
+    createdAt: '',
+    updatedAt: '',
+  };
+}
+
+const conversations = [
+  team('team-a', '开发团队', '/workspace/alpha'),
+  team('team-b', '测试团队', '/workspace/alpha/'),
+  team('team-c', '开发团队', 'C:\\workspace\\beta'),
+  team('team-d', '运营团队', ''),
+];
+
+const groups = groupTaskBoardTeamsByProject(conversations);
+if (groups.length !== 3 || groups[0].name !== 'alpha' || groups[0].teams.length !== 2 || groups[1].name !== 'beta') {
+  throw new Error(`作战地图应按完整工作目录分类项目，实际 ${JSON.stringify(groups)}`);
+}
+
+if (teamTaskProjectName(conversations[3]) !== '未设置项目') {
+  throw new Error('没有工作目录的团队应进入“未设置项目”分类');
+}
+
+if (teamTaskTeamLabel(conversations[0]) !== '开发团队 · alpha' || teamTaskTeamLabel(conversations[2]) !== '开发团队 · beta') {
+  throw new Error('同名团队的选择项必须带项目名称以便区分');
+}
+
+if (!boardSource.includes('aria-label="项目筛选"')
+  || !boardSource.includes('company-task-project-head')
+  || !boardSource.includes('teamTaskTeamLabel(team)')
+  || !boardStyles.includes('.company-task-project-head')) {
+  throw new Error('作战地图必须接入项目筛选、项目分组行和带项目名的团队标签');
+}

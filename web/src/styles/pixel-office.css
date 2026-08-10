@@ -1500,6 +1500,46 @@ to {
   padding: 12px 18px 18px;
 }
 
+.company-task-matrix-wrap {
+  min-width: 1120px;
+}
+.company-task-filters {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  border: 1px solid #c9bca9;
+  border-bottom: 0;
+  background: #eee6da;
+  padding: 8px 12px;
+}
+.company-task-filters label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #493d34;
+  font-size: 11px;
+  font-weight: 900;
+}
+.company-task-filters select {
+  min-width: 180px;
+  height: 32px;
+  border: 1px solid #9d8e7b;
+  border-radius: 2px;
+  outline: 0;
+  background: #fffdf8;
+  color: #403832;
+  font: 800 11px/1 inherit;
+  padding: 0 8px;
+}
+.company-task-filters select:focus { border-color: #714b30; box-shadow: 0 0 0 2px rgb(209 145 75 / 20%); }
+.company-task-filter-summary {
+  margin-left: auto;
+  color: #716559;
+  font-size: 10px;
+  font-weight: 800;
+}
+
 .company-task-matrix {
   display: grid;
   grid-template-columns: minmax(220px, .9fr) repeat(5, minmax(176px, 1fr));
@@ -1510,6 +1550,7 @@ to {
 }
 .company-task-corner,
 .company-task-status-head,
+.company-task-project-head,
 .company-task-team-head,
 .company-task-cell {
   min-width: 0;
@@ -1529,18 +1570,7 @@ to {
 }
 .company-task-status-head { gap: 7px; }
 .company-task-corner {
-  gap: 10px;
   padding: 7px 12px;
-}
-.company-task-corner select {
-  min-width: 116px;
-  height: 30px;
-  border: 1px solid #a99b88;
-  border-radius: 2px;
-  background: #fffdf8;
-  color: #403832;
-  font: 800 11px/1 inherit;
-  padding: 0 8px;
 }
 .company-task-status-head small,
 .team-task-column > header span {
@@ -1554,16 +1584,29 @@ to {
 }
 .company-task-status-head.status-blocked { background: #f6e4e0; color: #8b3d3d; }
 .company-task-status-head.status-completed { background: #e7efe1; color: #355b36; }
+.company-task-project-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  background: #d9ccb8;
+  color: #4d4035;
+  padding: 0 12px;
+}
+.company-task-project-head strong { font-size: 11px; }
+.company-task-project-head span { color: #796b5d; font-size: 9px; }
 .company-task-team-head {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   grid-template-areas:
     "icon copy"
+    "project project"
     "leader leader"
     "delivery delivery";
   align-content: center;
   gap: 6px 9px;
-  min-height: 128px;
+  min-height: 148px;
   border-top: 0;
   border-left: 0;
   background: #f2eadc;
@@ -1578,6 +1621,8 @@ to {
 .company-task-team-copy { grid-area: copy; display: grid; gap: 2px; min-width: 0; }
 .company-task-team-copy strong { overflow: hidden; color: #2e4f85; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .company-task-team-copy > span { color: #8c7f70; font-size: 9px; }
+.company-task-team-project { grid-area: project; overflow: hidden; color: #584a3e; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.company-task-team-project b { color: #8b6a45; font-weight: 900; }
 .company-task-team-leader { grid-area: leader; display: flex; align-items: center; gap: 7px; color: #5d534a; font-size: 10px; }
 .company-task-team-avatar { position: relative; width: 34px; height: 34px; overflow: hidden; border: 1px solid #aa9a85; background: #eadbc5; }
 .company-task-team-avatar img { position: absolute; top: -20px; left: 50%; width: 200px; height: 200px; max-width: none; object-fit: contain; transform: translateX(-50%); }
@@ -1587,7 +1632,7 @@ to {
   position: relative;
   display: grid;
   align-content: start;
-  min-height: 128px;
+  min-height: 148px;
   background: rgb(255 253 248 / 88%);
   padding: 7px;
 }
