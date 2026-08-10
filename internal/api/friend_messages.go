@@ -112,7 +112,7 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 			return err
 		}
 		response, err := s.cloudNodeManager.DoSocialRequest(context.Background(), http.MethodPost, "/v1/friend-messages/"+incoming.ID+"/ack", nil)
-		if err != nil || response.Status != http.StatusNoContent {
+		if err != nil || (response.Status != http.StatusNoContent && response.Status != http.StatusNotFound) {
 			return cloudnode.ErrRemoteUnavailable
 		}
 	case "friend_message.delivered":
@@ -285,8 +285,8 @@ func (s *Server) handleLocalFriendMessages(w http.ResponseWriter, r *http.Reques
 		s.writeSocialProxyResponse(w, response, remoteErr)
 		return
 	}
-	_ = messageStore.UpdateFriendMessageStatus(r.Context(), message.ID, domain.FriendMessageDelivered)
-	message.Status = domain.FriendMessageDelivered
+	_ = messageStore.UpdateFriendMessageStatus(r.Context(), message.ID, domain.FriendMessageQueued)
+	message.Status = domain.FriendMessageQueued
 	message.UpdatedAt = time.Now().UTC()
-	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"message": message}})
+	writeJSON(w, http.StatusAccepted, map[string]any{"data": map[string]any{"message": message}})
 }

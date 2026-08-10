@@ -1,5 +1,9 @@
 import type { SocialGroup, SocialGroupMessage, SocialProfile } from '../api/socialClient';
-import { SOCIAL_SECRETARY_PRESETS, activeSocialGroupMentions, formatSocialAttachmentSize, insertSocialGroupMention, nextSocialGroupMentionSelection, reconcileSocialGroupMentionSelections, scrollFriendMessagesToBottom, selectSocialGroupMention, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryStatusDescription, socialSecretaryStatusGlyph, socialSecretaryStatusLabel, socialSecretaryStatusPreset, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
+import { SOCIAL_SECRETARY_PRESETS, activeSocialGroupMentions, formatSocialAttachmentSize, friendMessageStatusLabel, insertSocialGroupMention, nextSocialGroupMentionSelection, reconcileSocialGroupMentionSelections, scrollFriendMessagesToBottom, selectSocialGroupMention, socialAttachmentKind, socialClipboardFiles, socialFriendCandidatePresentation, socialGroupMentionCandidates, socialGroupMentionMatch, socialGroupMessageAvatarPath, socialGroupPrivateChatAction, socialSecretaryStatusDescription, socialSecretaryStatusGlyph, socialSecretaryStatusLabel, socialSecretaryStatusPreset, validateSocialAttachmentSelection } from './FriendsPanel.helpers';
+
+if (friendMessageStatusLabel('queued') !== '已发送' || friendMessageStatusLabel('delivered') !== '已送达' || friendMessageStatusLabel('failed') !== '发送失败') {
+  throw new Error('离线消息必须区分已发送、已送达和发送失败');
+}
 
 if (socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.offline) !== '离线'
   || socialSecretaryStatusLabel(SOCIAL_SECRETARY_PRESETS.listening) !== '静听'

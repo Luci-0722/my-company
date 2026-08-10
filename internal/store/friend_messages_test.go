@@ -65,11 +65,11 @@ func TestSQLiteFriendMessageStatusTransition(t *testing.T) {
 	if err := sqliteStore.UpsertFriendMessage(context.Background(), message); err != nil {
 		t.Fatal(err)
 	}
-	if err := sqliteStore.UpdateFriendMessageStatus(context.Background(), message.ID, domain.FriendMessageFailed); err != nil {
+	if err := sqliteStore.UpdateFriendMessageStatus(context.Background(), message.ID, domain.FriendMessageQueued); err != nil {
 		t.Fatal(err)
 	}
 	messages, err := sqliteStore.ListFriendMessages(context.Background(), "account", "friend")
-	if err != nil || len(messages) != 1 || messages[0].Status != domain.FriendMessageFailed {
+	if err != nil || len(messages) != 1 || messages[0].Status != domain.FriendMessageQueued {
 		t.Fatalf("状态转换失败: %#v, %v", messages, err)
 	}
 }

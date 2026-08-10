@@ -1,4 +1,4 @@
-import type { SocialFriendCandidate, SocialGroup, SocialGroupMention, SocialGroupMessage, SocialGroupSecretary, SocialProfile, SocialSecretaryPresence, SocialSecretaryWakeMode } from '../api/socialClient';
+import type { FriendMessage, SocialFriendCandidate, SocialGroup, SocialGroupMention, SocialGroupMessage, SocialGroupSecretary, SocialProfile, SocialSecretaryPresence, SocialSecretaryWakeMode } from '../api/socialClient';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
 export type SocialGroupPrivateChatAction = 'friend' | 'own_secretary' | null;
@@ -36,6 +36,12 @@ export const SOCIAL_ATTACHMENT_LIMITS = {
 } as const;
 
 export const SOCIAL_VISUAL_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+export function friendMessageStatusLabel(status: FriendMessage['status']) {
+  if (status === 'failed') return '发送失败';
+  if (status === 'delivered') return '已送达';
+  return '已发送';
+}
 
 export type SocialAttachmentCandidate = Pick<File, 'name' | 'size' | 'type'>;
 

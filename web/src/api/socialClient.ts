@@ -38,7 +38,7 @@ export type FriendMessage = {
   direction: 'incoming' | 'outgoing';
   content: string;
   attachments: SocialAttachment[];
-  status: 'sending' | 'delivered' | 'failed';
+  status: 'sending' | 'queued' | 'delivered' | 'failed';
   created_at: string;
   updated_at: string;
 };

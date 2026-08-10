@@ -10,6 +10,7 @@ const (
 	FriendMessageIncoming FriendMessageDirection = "incoming"
 
 	FriendMessageSending   FriendMessageStatus = "sending"
+	FriendMessageQueued    FriendMessageStatus = "queued"
 	FriendMessageDelivered FriendMessageStatus = "delivered"
 	FriendMessageFailed    FriendMessageStatus = "failed"
 )
