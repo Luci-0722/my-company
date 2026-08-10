@@ -191,6 +191,8 @@ export type Employee = {
   personality?: string;
   modelName?: string;
   toolboxOverride?: AgentToolboxConfig | null;
+  effectiveToolbox?: AgentToolboxConfig;
+  lockedToolNames?: string[];
   description?: string;
   createdAt: string;
   updatedAt: string;
@@ -588,6 +590,9 @@ export type ToolOption = {
   groupId?: string;
   groupName?: string;
   groupDescription?: string;
+  systemManaged?: boolean;
+  requiredRoles?: string[];
+  allowedRoles?: string[];
 };
 
 export type ModelOption = {

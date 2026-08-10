@@ -2362,6 +2362,16 @@ body.employee-directory-resizing {
   border-color: var(--office-ui-accent, #5c8a4c);
   background: color-mix(in srgb, var(--office-ui-accent, #5c8a4c) 18%, var(--office-ui-panel-soft, #dff0c6));
 }
+.employee-capability-option.locked {
+  cursor: not-allowed;
+}
+.employee-capability-option.locked:not(.active) {
+  background: color-mix(in srgb, var(--office-ui-panel-soft, #fff7df) 72%, var(--office-ui-line, #caa96f));
+  color: var(--office-ui-muted, #6d5d49);
+}
+.employee-capability-option.locked .employee-capability-meta {
+  color: var(--office-ui-text, var(--pixel-ink));
+}
 .employee-capability-check {
   display: grid;
   place-items: center;

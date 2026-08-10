@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
+import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
@@ -1581,6 +1582,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!active) {
       return;
     }
+    const option = toolOptions.find((tool) => tool.name === name);
+    if (!toolConfigurableForRole(option, 'employee')) return;
     const toolbox = active.toolbox;
     const disabled = new Set(toolbox.disabledTools || []);
     const tools = new Set(toolbox.tools || []);
@@ -1604,7 +1607,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     const toolbox = active.toolbox;
     const groups = new Set(toolbox.toolGroups || []);
     const disabled = new Set(toolbox.disabledTools || []);
-    const groupTools = toolOptions.filter((tool) => tool.groupId === groupId);
+    const groupTools = toolOptions.filter((tool) => tool.groupId === groupId && toolConfigurableForRole(tool, 'employee'));
     if (enabled) {
       groups.add(groupId);
       groupTools.forEach((tool) => disabled.delete(tool.name));
@@ -2197,8 +2200,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
     return [...options];
   })();
+  const availablePositionTools = toolOptions.filter((tool) => toolAllowedForRole(tool, 'employee'));
   const toolboxRows: Array<{ key: AgentToolboxTab; label: string; total: number; selected: number }> = activeAgentConfig ? [
-    { key: 'tools', label: 'Tools', total: toolOptions.length, selected: toolOptions.filter((tool) => toolSelected(activeAgentConfig.toolbox, tool)).length },
+    { key: 'tools', label: 'Tools', total: availablePositionTools.length, selected: availablePositionTools.filter((tool) => toolSelected(activeAgentConfig.toolbox, tool)).length },
     { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
     { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.mcpServers, mcpServers.length) },
   ] : [];
@@ -2236,6 +2240,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!tool) {
       return false;
     }
+    if (toolRequiredForRole(tool, 'employee')) return true;
+    if (!toolAllowedForRole(tool, 'employee')) return false;
     const disabled = toolbox.disabledTools || [];
     if (disabled.includes(tool.name)) {
       return false;
@@ -2260,6 +2266,65 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       groups[index.get(id)!].tools.push(tool);
     });
     return groups;
+  }
+
+  function renderPositionToolGroups(systemManaged: boolean) {
+    if (!activeAgentConfig) return null;
+    const groups = groupedToolOptions()
+      .map((group) => ({
+        ...group,
+        tools: group.tools
+          .filter((tool) => Boolean(tool.systemManaged) === systemManaged)
+          .sort((left, right) => Number(toolRequiredForRole(right, 'employee')) - Number(toolRequiredForRole(left, 'employee'))),
+      }))
+      .filter((group) => group.tools.length > 0)
+      .sort((left, right) => Number(right.tools.some((tool) => toolRequiredForRole(tool, 'employee'))) - Number(left.tools.some((tool) => toolRequiredForRole(tool, 'employee'))));
+    const title = systemManaged ? '系统能力' : '工作工具';
+    const description = systemManaged
+      ? '系统根据员工身份自动分配。岗位模板不能关闭，也不能把其他身份的能力授予普通员工。'
+      : '这些工具会随岗位模板分配给普通员工，入职后仍可单独调整。';
+    return (
+      <section className={`toolbox-capability-section${systemManaged ? ' system' : ''}`} aria-label={title}>
+        <header className="toolbox-capability-section-header">
+          <strong>{title}</strong>
+          <span>{description}</span>
+        </header>
+        {groups.map((group) => {
+          const editableTools = group.tools.filter((tool) => toolConfigurableForRole(tool, 'employee'));
+          const groupChecked = editableTools.length > 0 && editableTools.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
+          const systemToolsForEmployee = group.tools.filter((tool) => toolAllowedForRole(tool, 'employee'));
+          const systemGroupChecked = systemToolsForEmployee.length > 0 && systemToolsForEmployee.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
+          return (
+            <section className="toolbox-tool-group" key={`${systemManaged ? 'system' : 'work'}-${group.id}`}>
+              <label className="toolbox-tool-group-header">
+                <input type="checkbox" checked={systemManaged ? systemGroupChecked : groupChecked} onChange={(event) => updateActiveAgentToolGroup(group.id, event.target.checked)} disabled={systemManaged || editableTools.length === 0} />
+                <span>
+                  <strong>{group.name}</strong>
+                  <em>{group.description}</em>
+                </span>
+              </label>
+              <div className="toolbox-tool-list">
+                {group.tools.map((tool) => {
+                  const selected = toolSelected(activeAgentConfig.toolbox, tool);
+                  const configurable = toolConfigurableForRole(tool, 'employee');
+                  return (
+                    <label className={`toolbox-tool-item${!configurable ? ' locked' : ''}`} key={tool.name}>
+                      <input type="checkbox" checked={selected} onChange={(event) => updateActiveAgentTool(tool.name, event.target.checked)} disabled={!configurable} />
+                      <span>
+                        <strong>{tool.displayName || tool.name}</strong>
+                        <em>{tool.description || tool.name}</em>
+                        <code>{tool.name}</code>
+                      </span>
+                      {tool.systemManaged && <b>{systemToolStatusLabel(tool, 'employee')}</b>}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </section>
+    );
   }
 
   function enabledCapabilityCount(values: string[] | undefined, total: number) {
@@ -4705,36 +4770,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 </button>
               </div>
               <div className={agentToolboxDialog === 'tools' ? 'toolbox-dialog-list toolbox-tool-groups' : 'agent-check-list agent-check-list-wide toolbox-dialog-list'}>
-                {agentToolboxDialog === 'tools' && groupedToolOptions().map((group) => {
-                  const groupTools = group.tools;
-                  const groupChecked = groupTools.length > 0 && groupTools.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
-                  return (
-                    <section className="toolbox-tool-group" key={group.id}>
-                      <label className="toolbox-tool-group-header">
-                        <input type="checkbox" checked={groupChecked} onChange={(event) => updateActiveAgentToolGroup(group.id, event.target.checked)} disabled={groupTools.length === 0} />
-                        <span>
-                          <strong>{group.name}</strong>
-                          <em>{group.description}</em>
-                        </span>
-                      </label>
-                      <div className="toolbox-tool-list">
-                        {group.tools.map((tool) => {
-                          const selected = toolSelected(activeAgentConfig.toolbox, tool);
-                          return (
-                            <label className="toolbox-tool-item" key={tool.name}>
-                              <input type="checkbox" checked={selected} onChange={(event) => updateActiveAgentTool(tool.name, event.target.checked)} />
-                              <span>
-                                <strong>{tool.displayName || tool.name}</strong>
-                                <em>{tool.description || tool.name}</em>
-                                <code>{tool.name}</code>
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
+                {agentToolboxDialog === 'tools' && renderPositionToolGroups(true)}
+                {agentToolboxDialog === 'tools' && renderPositionToolGroups(false)}
                 {agentToolboxDialog === 'skills' && skillOptions.map((skill) => (
                   <label key={skill.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.skills, skill.name)} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
                 ))}
