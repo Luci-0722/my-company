@@ -1,3 +1,24 @@
+# 公司作战地图与团队看板设计 QA
+
+## 对照条件
+
+- 参考稿：`/Users/lucheng/.codex/generated_images/019fcb84-c4ac-7780-b9c3-cca8d04b1d09/exec-c70777ea-d9c7-4ac5-898f-cd8d88e15810.png`
+- 公司看板截图：`/Users/lucheng/.codex/visualizations/2026/08/10/team-task-board-company.png`
+- 团队看板截图：`/Users/lucheng/.codex/visualizations/2026/08/10/team-task-board-team.png`
+- 同屏对照图：`/Users/lucheng/.codex/visualizations/2026/08/10/team-task-board-comparison.png`
+- 浏览器与视口：Codex 内置浏览器，1440 × 1024
+
+## 检查结果
+
+- P0：未发现。公司任务创建、自动派发、成员开始处理、提交结果与证据、董事长验收的主流程可完成。
+- P1：未发现。董事长视图保持“团队行 × 状态列”，团队视图保持完整五列；团队隔离、分层验收和中文可关闭错误弹窗均已验证。
+- P2：已修复同名团队难以辨识的问题，在团队行和选择器中显示稳定团队编号；已增加成员“确认开始处理”和“提交待验收”的明确操作入口。
+- 视觉：沿用现有像素办公室的木质、纸张、暖色和硬边框语言；标题、工具栏、状态色、任务卡和空态层级清晰，无裁切、溢出或遮挡。
+- 浏览器控制台：0 条 error，0 条 warn。
+- 说明：对照稿使用高密度演示数据，实测截图使用当前真实数据，因此卡片密度不同，不属于布局偏差。
+
+---
+
 # Codex 风格 Git Diff 设计 QA
 
 ## 对比基准

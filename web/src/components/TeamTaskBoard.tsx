@@ -44,7 +44,15 @@ function dueText(dueAt?: string) {
 
 export function TeamTaskBoard({ open, conversation, conversations, onClose, onSelectConversation }: Props) {
   const companyMode = conversation?.kind === 'company';
-  const teamConversations = useMemo(() => conversations.filter((item) => item.kind !== 'company' && item.teamId), [conversations]);
+  const teamConversations = useMemo(() => {
+    const byTeam = new Map<string, Conversation>();
+    for (const item of conversations) {
+      if (item.kind === 'company' || !item.teamId) continue;
+      const current = byTeam.get(item.teamId);
+      if (!current || new Date(item.updatedAt).getTime() > new Date(current.updatedAt).getTime()) byTeam.set(item.teamId, item);
+    }
+    return [...byTeam.values()];
+  }, [conversations]);
   const [tasks, setTasks] = useState<TeamTask[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
@@ -125,7 +133,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
     }
   }
 
-  async function runAction(task: TeamTask, kind: 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
+  async function runAction(task: TeamTask, kind: 'claim' | 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
     setSaving(true);
     try {
       const updated = await actOnTeamTask(task.id, kind, { expectedRevision: task.revision, ...input }, scopeConversationId);
@@ -203,7 +211,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
           const teamTasks = tasks.filter((task) => task.teamId === team.teamId);
           return [
             <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => { onClose(); onSelectConversation(team.id); }}>
-              <strong>{team.team?.name || team.title}</strong><span>{teamTasks.filter((task) => task.status !== 'completed').length} 项进行</span>
+              <strong>{team.team?.name || team.title}</strong><span>{team.teamId} · {teamTasks.filter((task) => task.status !== 'completed').length} 项进行</span>
             </button>,
             ...BOARD_STATUSES.map((status) => {
               const cellTasks = teamTasks.filter((task) => task.status === status);
@@ -263,6 +271,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
           {selectedTask.resultSummary && <div className="team-task-inspector-result"><strong>结果摘要</strong>{selectedTask.resultSummary}{selectedTask.verificationEvidence?.map((item) => <code key={item}>{item}</code>)}</div>}
           {selectedTask.dispatchStatus === 'failed' && <div className="team-task-inspector-alert"><strong>派发失败</strong>{selectedTask.dispatchMessage}</div>}
           <div className="team-task-inspector-actions">
+            {selectedTask.status === 'unclaimed' && selectedTask.assigneeEmployeeId && !companyMode && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'claim')}>确认开始处理</button>}
+            {selectedTask.status === 'in_progress' && <button type="button" className="accept" onClick={() => openAction(selectedTask, 'submit')}>提交待验收</button>}
             {selectedTask.status !== 'completed' && selectedTask.status !== 'archived' && <button type="button" onClick={() => openAction(selectedTask, 'assign')}>指派 Agent</button>}
             {selectedTask.dispatchStatus === 'failed' && <button type="button" onClick={() => runAction(selectedTask, 'retry_dispatch')}>重新派发</button>}
             {selectedTask.status === 'review' && ((companyMode && selectedTask.origin === 'chairman') || (!companyMode && selectedTask.origin === 'team')) && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
@@ -274,7 +284,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
 
       {createOpen && <div className="team-task-dialog-layer"><form className="team-task-dialog" onSubmit={createTask}>
         <header><div><span>NEW MISSION</span><h3>下发可验收任务</h3></div><button type="button" onClick={() => setCreateOpen(false)}>×</button></header>
-        {companyMode && <label>主责团队<select value={draft.teamId} onChange={(event) => setDraft((current) => ({ ...current, teamId: event.target.value, assigneeEmployeeId: '' }))}>{teamConversations.map((team) => <option value={team.teamId} key={team.id}>{team.team?.name || team.title}</option>)}</select></label>}
+        {companyMode && <label>主责团队<select value={draft.teamId} onChange={(event) => setDraft((current) => ({ ...current, teamId: event.target.value, assigneeEmployeeId: '' }))}>{teamConversations.map((team) => <option value={team.teamId} key={team.id}>{team.team?.name || team.title} · {team.teamId}</option>)}</select></label>}
         <label>任务标题<input value={draft.title} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} autoFocus /></label>
         <label>任务说明<textarea value={draft.detail} rows={3} onChange={(event) => setDraft((current) => ({ ...current, detail: event.target.value }))} /></label>
         <label>验收标准<textarea value={draft.acceptanceCriteria} rows={3} onChange={(event) => setDraft((current) => ({ ...current, acceptanceCriteria: event.target.value }))} placeholder="写清楚可检查、可判断的完成条件" /></label>

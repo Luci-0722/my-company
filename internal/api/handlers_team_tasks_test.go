@@ -101,3 +101,64 @@ func TestTeamTaskAPIRejectsStaleRevision(t *testing.T) {
 		t.Fatalf("stale status=%d body=%s", stale.Code, stale.Body.String())
 	}
 }
+
+func TestTeamTaskBoardUICanStartAndSubmitAssignedTask(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	conversation := domain.Conversation{
+		ID: "conv-board-ui", TeamID: "T4001", Kind: domain.ConversationKindTeam, Title: "看板组",
+		Participants: []domain.ConversationAgent{{ID: "member-ui", EmployeeID: "emp-ui", Role: domain.EmployeeRoleEmployee}},
+		CreatedAt:    time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-ui", ParticipantID: "member-ui", ConversationID: conversation.ID, TeamID: conversation.TeamID,
+		Name: "看板成员", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memory, events.NewMemoryBus(), nil, permissions.NewInteractiveService())
+	handler := server.Routes()
+	createdResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-board-ui/team-tasks", map[string]any{
+		"title": "实现交付", "acceptanceCriteria": "提交结果和证据", "assigneeEmployeeId": "emp-ui",
+	})
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var created struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, createdResponse, &created)
+
+	claimedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-board-ui/team-tasks/"+string(created.Task.ID)+"/claim", map[string]any{
+		"expectedRevision": created.Task.Revision,
+	})
+	if claimedResponse.Code != http.StatusOK {
+		t.Fatalf("claim status=%d body=%s", claimedResponse.Code, claimedResponse.Body.String())
+	}
+	var claimed struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, claimedResponse, &claimed)
+	if claimed.Task.Status != domain.TeamTaskStatusInProgress {
+		t.Fatalf("claim task status=%s", claimed.Task.Status)
+	}
+
+	submittedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-board-ui/team-tasks/"+string(claimed.Task.ID)+"/submit", map[string]any{
+		"expectedRevision":     claimed.Task.Revision,
+		"resultSummary":        "已完成交付",
+		"verificationEvidence": []string{"测试通过"},
+	})
+	if submittedResponse.Code != http.StatusOK {
+		t.Fatalf("submit status=%d body=%s", submittedResponse.Code, submittedResponse.Body.String())
+	}
+	var submitted struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, submittedResponse, &submitted)
+	if submitted.Task.Status != domain.TeamTaskStatusReview || len(submitted.Task.VerificationEvidence) != 1 {
+		t.Fatalf("submitted task=%#v", submitted.Task)
+	}
+}

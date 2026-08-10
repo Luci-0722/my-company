@@ -143,7 +143,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	// 本地看板 UI 代表董事长操作；拖入待验收时仍使用卡片已指定的负责人身份校验参与关系。
-	if action == "submit" && !scope.Company && scope.ActorEmployeeID == "" {
+	if (action == "claim" || action == "submit") && !scope.Company && scope.ActorEmployeeID == "" {
 		if current, readErr := service.Get(r.Context(), scope, taskID); readErr == nil {
 			scope.ActorEmployeeID = current.AssigneeEmployeeID
 		}
