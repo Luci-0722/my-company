@@ -2241,7 +2241,6 @@ export function PixelOfficeScene({
         conversation={conversation}
         conversations={conversations}
         onClose={() => setDeliveryBoardOpen(false)}
-        onSelectConversation={onSelectConversation}
       />
     </main>
   );

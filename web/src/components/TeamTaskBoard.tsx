@@ -9,7 +9,6 @@ type Props = {
   conversation: Conversation | null;
   conversations: Conversation[];
   onClose: () => void;
-  onSelectConversation: (conversationId: string) => void;
 };
 
 const BOARD_STATUSES: TeamTaskStatus[] = ['unclaimed', 'in_progress', 'review', 'blocked', 'completed'];
@@ -57,7 +56,7 @@ function employeeAvatar(employee?: Employee) {
   return employee.customAppearanceImage || officeCharacterPortraitPath(employee.appearance || 'style-01');
 }
 
-export function TeamTaskBoard({ open, conversation, conversations, onClose, onSelectConversation }: Props) {
+export function TeamTaskBoard({ open, conversation, conversations, onClose }: Props) {
   const companyMode = conversation?.kind === 'company';
   const teamConversations = useMemo(() => {
     const byTeam = new Map<string, Conversation>();
@@ -74,6 +73,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [focusedCompanyTeamId, setFocusedCompanyTeamId] = useState('');
   const [companyProjectFilter, setCompanyProjectFilter] = useState('all');
   const [companyTeamFilter, setCompanyTeamFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
@@ -82,6 +82,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
   const [actionDraft, setActionDraft] = useState({ assigneeEmployeeId: '', resultSummary: '', evidence: '', blocker: '', feedback: '' });
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
   const selectedTaskTeam = selectedTask ? teamConversations.find((team) => team.teamId === selectedTask.teamId) : null;
+  const focusedCompanyTeam = teamConversations.find((team) => team.teamId === focusedCompanyTeamId) || null;
   const scopeConversationId = companyMode ? undefined : conversation?.id;
 
   const refresh = useCallback(async () => {
@@ -112,6 +113,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
     if (!open || !conversation) return;
     setDraft(emptyDraft(companyMode ? (teamConversations[0]?.teamId || '') : (conversation.teamId || '')));
     setSelectedTaskId('');
+    setFocusedCompanyTeamId('');
     setCompanyProjectFilter('all');
     setCompanyTeamFilter('all');
   }, [companyMode, conversation, open, teamConversations]);
@@ -120,6 +122,36 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
 
   const selectedTeamId = companyMode ? draft.teamId : (conversation.teamId || '');
   const assignableEmployees = employees.filter((employee) => employee.teamId === (action?.task.teamId || selectedTeamId));
+  const boardTitle = focusedCompanyTeam
+    ? `${teamTaskTeamName(focusedCompanyTeam)} · 团队看板`
+    : companyMode
+      ? '公司作战地图'
+      : `${conversation.team?.name || conversation.title} · 团队看板`;
+  const boardSubtitle = focusedCompanyTeam
+    ? `${teamTaskProjectName(focusedCompanyTeam)} · 从公司总览直接查看`
+    : companyMode
+      ? '公司任务总览'
+      : '团队任务分工与交付';
+
+  function openCompanyTeamBoard(team: Conversation) {
+    const teamId = team.teamId;
+    if (!teamId) return;
+    setFocusedCompanyTeamId(teamId);
+    setSelectedTaskId('');
+    setDraft((current) => ({ ...current, teamId, assigneeEmployeeId: '' }));
+  }
+
+  function closeCompanyTeamBoard() {
+    setFocusedCompanyTeamId('');
+    setSelectedTaskId('');
+  }
+
+  function openCreateDialog() {
+    if (focusedCompanyTeamId) {
+      setDraft((current) => ({ ...current, teamId: focusedCompanyTeamId, assigneeEmployeeId: '' }));
+    }
+    setCreateOpen(true);
+  }
 
   async function createTask(event: FormEvent) {
     event.preventDefault();
@@ -264,12 +296,13 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
                 .filter((task) => task.status !== 'completed' && task.status !== 'archived')
                 .sort((left, right) => PRIORITY_WEIGHT[right.priority] - PRIORITY_WEIGHT[left.priority])[0];
               return [
-                <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => { onClose(); onSelectConversation(team.id); }}>
+                <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => openCompanyTeamBoard(team)} aria-label={`直接查看 ${teamTaskTeamName(team)} 团队看板`}>
                   <img className="company-task-team-icon" src="/assets/ui-icons/pixel-office-actions/team-task-board.png" alt="" aria-hidden="true" />
                   <span className="company-task-team-copy"><strong>{teamTaskTeamName(team)}</strong><span>{team.teamId}</span></span>
                   <span className="company-task-team-project"><b>项目：</b>{teamTaskProjectName(team)}</span>
                   {leader && <span className="company-task-team-leader"><span className="company-task-team-avatar"><img src={employeeAvatar(leader)} alt="" /></span><span>负责人：{leader.name}</span></span>}
                   <span className="company-task-current-delivery"><b>当前交付：</b>{currentDelivery?.title || '暂无进行中的交付'}</span>
+                  <span className="company-task-team-action">查看团队看板 →</span>
                 </button>,
                 ...BOARD_STATUSES.map((status) => {
                   const cellTasks = teamTasks.filter((task) => task.status === status);
@@ -286,9 +319,10 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
     );
   }
 
-  function renderTeamBoard() {
+  function renderTeamBoard(teamId?: string) {
+    const boardTasks = teamId ? tasks.filter((task) => task.teamId === teamId) : tasks;
     return <div className="team-task-columns">{BOARD_STATUSES.map((status) => {
-      const columnTasks = tasks.filter((task) => task.status === status);
+      const columnTasks = boardTasks.filter((task) => task.status === status);
       return <section className={`team-task-column status-${status}`} key={status} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropTask(event, status)}>
         <header><strong>{STATUS_LABELS[status]}</strong><span>{columnTasks.length}</span></header>
         <div className="team-task-column-list">{columnTasks.map((task) => renderCard(task))}{!columnTasks.length && <div className="team-task-column-empty">把任务拖到这里</div>}</div>
@@ -310,18 +344,19 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
       <section className={`team-task-board-shell ${companyMode ? 'company-mode' : 'team-mode'}`} aria-label={companyMode ? '公司作战地图' : '团队任务看板'}>
         <header className="team-task-board-header">
           <div className="team-task-board-title">
-            <img src={companyMode ? '/assets/ui-icons/pixel-office-actions/company-war-map.png' : '/assets/ui-icons/pixel-office-actions/team-task-board.png'} alt="" />
-            <div><h2>{companyMode ? '公司作战地图' : `${conversation.team?.name || conversation.title} · 团队看板`}</h2><p>{companyMode ? '公司任务总览' : '团队任务分工与交付'}</p></div>
+            <img src={companyMode && !focusedCompanyTeam ? '/assets/ui-icons/pixel-office-actions/company-war-map.png' : '/assets/ui-icons/pixel-office-actions/team-task-board.png'} alt="" />
+            <div><h2>{boardTitle}</h2><p>{boardSubtitle}</p></div>
           </div>
           <div className="team-task-board-header-actions">
+            {focusedCompanyTeam && <button type="button" className="board-back" onClick={closeCompanyTeamBoard}>← 公司总览</button>}
             <time>{boardDateText()}</time>
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
-            <button type="button" className="primary" onClick={() => setCreateOpen(true)}>＋ 下发任务</button>
+            <button type="button" className="primary" onClick={openCreateDialog}>＋ 下发任务</button>
             {companyMode && tasks.some((task) => task.needsChairmanDecision) && <button type="button" className="decision">需要董事长决策 {tasks.filter((task) => task.needsChairmanDecision).length}</button>}
             <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>
           </div>
         </header>
-        <div className="team-task-board-canvas">{companyMode ? renderCompanyMatrix() : renderTeamBoard()}</div>
+        <div className="team-task-board-canvas">{companyMode && !focusedCompanyTeam ? renderCompanyMatrix() : renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)}</div>
         <footer className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入<i className="completed" />结果与证据已提交</footer>
         {selectedTask && <aside className="team-task-inspector">
           <button type="button" className="team-task-inspector-close" onClick={() => setSelectedTaskId('')} aria-label="关闭任务详情">×</button>

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { groupTaskBoardTeamsByProject, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers';
+import { groupTaskBoardTeamsByProject, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers.ts';
 
 const boardSource = readFileSync(new URL('./TeamTaskBoard.tsx', import.meta.url), 'utf8');
 const boardStyles = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
@@ -46,4 +46,11 @@ if (!boardSource.includes('aria-label="项目筛选"')
   || !boardSource.includes('teamTaskTeamLabel(team)')
   || !boardStyles.includes('.company-task-project-head')) {
   throw new Error('作战地图必须接入项目筛选、项目分组行和带项目名的团队标签');
+}
+
+if (!boardSource.includes('openCompanyTeamBoard(team)')
+  || !boardSource.includes('renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)')
+  || !boardSource.includes('← 公司总览')
+  || boardSource.includes('onSelectConversation(team.id)')) {
+  throw new Error('公司作战地图必须原地打开团队看板，并提供返回公司总览的入口');
 }

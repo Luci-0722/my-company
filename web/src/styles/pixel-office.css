@@ -1628,6 +1628,13 @@ to {
 .company-task-team-avatar img { position: absolute; top: -20px; left: 50%; width: 200px; height: 200px; max-width: none; object-fit: contain; transform: translateX(-50%); }
 .company-task-current-delivery { grid-area: delivery; display: block; overflow: hidden; color: #433b35; font-size: 10px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .company-task-current-delivery b { color: #8b7c6b; font-weight: 750; }
+.company-task-team-action {
+  grid-column: 1 / -1;
+  color: #2e4f85;
+  font-size: 10px;
+  font-weight: 900;
+  text-align: right;
+}
 .company-task-cell {
   position: relative;
   display: grid;
@@ -1826,7 +1833,7 @@ to {
   .team-task-board-header { align-items: flex-start; padding: 12px 18px; }
   .team-task-board-title img { display: none; }
   .team-task-board-title h2 { font-size: 18px; }
-  .team-task-board-header-actions button:not(.primary):not(.close) { display: none; }
+  .team-task-board-header-actions button:not(.primary):not(.close):not(.board-back) { display: none; }
   .team-task-inspector { top: 124px; width: min(420px, 92vw); }
 }
 .pixel-office-team-group-items .notice-badge {
