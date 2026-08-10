@@ -8,7 +8,6 @@ import (
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
-	"nocode_go/internal/toolcatalog"
 )
 
 // Builder 把全局 Agent 类型配置和会话内 Agent 实例组装成运行时配置。
@@ -58,57 +57,8 @@ func applyParticipant(config domain.AgentConfig, conversation domain.Conversatio
 	if participant.Description != "" {
 		config.Description = participant.Description
 	}
-	role := participant.Role
-	if employee != nil && employee.Role != "" {
-		role = employee.Role
-	}
-	config.Toolbox = ensureTeamBoardToolbox(config.Toolbox, role)
 	config.SystemPrompt = injectParticipantPrompt(config.SystemPrompt, conversation, participant, employee)
 	return config
-}
-
-// ensureTeamBoardToolbox 把团队看板作为在职团队成员的基础能力。
-// 个人能力配置仍可控制其他工具，但不能移除完成团队协作闭环所需的看板工具。
-func ensureTeamBoardToolbox(toolbox domain.AgentToolboxConfig, role domain.EmployeeRole) domain.AgentToolboxConfig {
-	requiredGroups := map[string]bool{}
-	switch role {
-	case domain.EmployeeRoleEmployee:
-		requiredGroups["team_board_work"] = true
-	case domain.EmployeeRoleTeamLeader:
-		requiredGroups["team_board_work"] = true
-		requiredGroups["team_board_manage"] = true
-	default:
-		return toolbox
-	}
-
-	for _, groupID := range []string{"team_board_work", "team_board_manage"} {
-		if !requiredGroups[groupID] || containsString(toolbox.ToolGroups, groupID) {
-			continue
-		}
-		toolbox.ToolGroups = append(toolbox.ToolGroups, groupID)
-	}
-
-	if len(toolbox.DisabledTools) == 0 {
-		return toolbox
-	}
-	disabled := make([]string, 0, len(toolbox.DisabledTools))
-	for _, toolName := range toolbox.DisabledTools {
-		if requiredGroups[toolcatalog.Meta(toolName).GroupID] {
-			continue
-		}
-		disabled = append(disabled, toolName)
-	}
-	toolbox.DisabledTools = disabled
-	return toolbox
-}
-
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if strings.TrimSpace(value) == target {
-			return true
-		}
-	}
-	return false
 }
 
 func injectParticipantPrompt(base string, conversation domain.Conversation, participant domain.ConversationAgent, employee *domain.Employee) string {
