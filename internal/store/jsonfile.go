@@ -26,6 +26,7 @@ const (
 	permissionsFile   = "permission_records.json"
 	noticesFile       = "message_notices.json"
 	chairmanTodosFile = "chairman_todos.json"
+	teamTasksFile     = "team_tasks.json"
 	reminderTasksFile = "reminder_tasks.json"
 	recordingsFile    = "audio_recordings.json"
 	segmentsFile      = "audio_recording_segments.json"
@@ -53,6 +54,7 @@ type jsonState struct {
 	Permissions    map[domain.ID]domain.PermissionRecord
 	MessageNotices map[domain.ID]domain.MessageNotice
 	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
+	TeamTasks      map[domain.ID]domain.TeamTask
 	ReminderTasks  map[domain.ID]domain.ReminderTask
 	Recordings     map[domain.ID]domain.AudioRecording
 	Segments       map[domain.ID][]domain.AudioRecordingSegment
@@ -290,10 +292,18 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 			delete(s.state.MessageNotices, noticeID)
 		}
 	}
+	for taskID, task := range s.state.TeamTasks {
+		if task.ConversationID == id {
+			delete(s.state.TeamTasks, taskID)
+		}
+	}
 	if s.path == "" {
 		return nil
 	}
 	if err := s.saveNoticesLocked(); err != nil {
+		return err
+	}
+	if err := s.saveTeamTasksLocked(); err != nil {
 		return err
 	}
 	return os.RemoveAll(s.conversationDir(conversation))
@@ -1109,6 +1119,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadChairmanTodos(); err != nil {
 		return err
 	}
+	if err := s.loadTeamTasks(); err != nil {
+		return err
+	}
 	if err := s.loadReminderTasks(); err != nil {
 		return err
 	}
@@ -1653,6 +1666,7 @@ func newJSONState() jsonState {
 		Permissions:    make(map[domain.ID]domain.PermissionRecord),
 		MessageNotices: make(map[domain.ID]domain.MessageNotice),
 		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
+		TeamTasks:      make(map[domain.ID]domain.TeamTask),
 		ReminderTasks:  make(map[domain.ID]domain.ReminderTask),
 		Recordings:     make(map[domain.ID]domain.AudioRecording),
 		Segments:       make(map[domain.ID][]domain.AudioRecordingSegment),

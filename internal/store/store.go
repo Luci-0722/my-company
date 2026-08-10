@@ -95,6 +95,17 @@ type Store interface {
 	// UpdateChairmanTodo 持久化董事长待办变更。
 	UpdateChairmanTodo(ctx context.Context, todo domain.ChairmanTodo) error
 
+	// CreateTeamTask 持久化一条团队任务。
+	CreateTeamTask(ctx context.Context, task domain.TeamTask) error
+	// GetTeamTask 根据 ID 读取团队任务。
+	GetTeamTask(ctx context.Context, id domain.ID) (domain.TeamTask, error)
+	// ListTeamTasks 按团队、状态或负责人筛选任务。
+	ListTeamTasks(ctx context.Context, filter domain.TeamTaskFilter) ([]domain.TeamTask, error)
+	// UpdateTeamTask 按期望版本原子更新团队任务。
+	UpdateTeamTask(ctx context.Context, task domain.TeamTask, expectedRevision int64) error
+	// DeleteTeamTasksByConversation 删除指定团队会话的全部任务。
+	DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error
+
 	// CreateReminderTask 持久化一条提醒调度任务。
 	CreateReminderTask(ctx context.Context, task domain.ReminderTask) error
 	// GetReminderTask 根据 ID 读取提醒调度任务。

@@ -1,0 +1,445 @@
+package teamtask
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
+)
+
+var (
+	// ErrRevisionConflict 表示任务已被其他成员更新。
+	ErrRevisionConflict = errors.New("任务已被其他成员更新，请刷新后重试")
+	// ErrTeamScope 表示调用者尝试访问其他团队的任务。
+	ErrTeamScope = errors.New("不能访问其他团队的任务")
+)
+
+// Service 统一管理团队任务校验、状态流转和并发版本。
+type Service struct {
+	Store store.Store
+	Now   func() time.Time
+}
+
+// Scope 描述本次操作能够访问的团队范围。
+type Scope struct {
+	TeamID          string
+	Company         bool
+	CanManage       bool
+	ActorEmployeeID domain.ID
+}
+
+// CreateInput 描述创建团队任务所需字段。
+type CreateInput struct {
+	TeamID                  string
+	ConversationID          domain.ID
+	ParentTaskID            domain.ID
+	Title                   string
+	Detail                  string
+	AcceptanceCriteria      string
+	Priority                domain.TeamTaskPriority
+	AssigneeEmployeeID      domain.ID
+	CollaboratorEmployeeIDs []domain.ID
+	DueAt                   *time.Time
+}
+
+// UpdateInput 描述任务基础信息的可更新字段。
+type UpdateInput struct {
+	Title                   *string
+	Detail                  *string
+	AcceptanceCriteria      *string
+	Priority                *domain.TeamTaskPriority
+	CollaboratorEmployeeIDs *[]domain.ID
+	DueAt                   *time.Time
+}
+
+// ActionInput 描述一次任务状态动作。
+type ActionInput struct {
+	Action               string
+	ExpectedRevision     int64
+	AssigneeEmployeeID   domain.ID
+	ResultSummary        string
+	VerificationEvidence []string
+	Blocker              string
+	Feedback             string
+}
+
+// List 返回调用范围内的任务。
+func (s Service) List(ctx context.Context, scope Scope, filter domain.TeamTaskFilter) ([]domain.TeamTask, error) {
+	if s.Store == nil {
+		return nil, errors.New("团队任务存储不可用")
+	}
+	if !scope.Company {
+		if strings.TrimSpace(scope.TeamID) == "" {
+			return nil, errors.New("当前会话没有团队编号")
+		}
+		filter.TeamID = strings.TrimSpace(scope.TeamID)
+	}
+	return s.Store.ListTeamTasks(ctx, filter)
+}
+
+// Get 返回调用范围内的一条任务。
+func (s Service) Get(ctx context.Context, scope Scope, id domain.ID) (domain.TeamTask, error) {
+	if s.Store == nil {
+		return domain.TeamTask{}, errors.New("团队任务存储不可用")
+	}
+	task, err := s.Store.GetTeamTask(ctx, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	if !scope.Company && task.TeamID != strings.TrimSpace(scope.TeamID) {
+		return domain.TeamTask{}, ErrTeamScope
+	}
+	return task, nil
+}
+
+// Create 创建一条可验收的团队任务。
+func (s Service) Create(ctx context.Context, scope Scope, input CreateInput) (domain.TeamTask, error) {
+	if s.Store == nil {
+		return domain.TeamTask{}, errors.New("团队任务存储不可用")
+	}
+	if !scope.Company && !scope.CanManage {
+		return domain.TeamTask{}, errors.New("只有团队负责人可以创建团队任务")
+	}
+	teamID := strings.TrimSpace(input.TeamID)
+	if !scope.Company {
+		teamID = strings.TrimSpace(scope.TeamID)
+	}
+	conversation, err := s.resolveTeamConversation(ctx, teamID, input.ConversationID)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	if !scope.Company && conversation.TeamID != strings.TrimSpace(scope.TeamID) {
+		return domain.TeamTask{}, ErrTeamScope
+	}
+	title := strings.TrimSpace(input.Title)
+	if title == "" {
+		return domain.TeamTask{}, errors.New("任务标题不能为空")
+	}
+	acceptance := strings.TrimSpace(input.AcceptanceCriteria)
+	if acceptance == "" {
+		return domain.TeamTask{}, errors.New("验收标准不能为空")
+	}
+	priority, err := normalizePriority(input.Priority)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	if err := s.validateTaskMembers(ctx, conversation, input.AssigneeEmployeeID, input.CollaboratorEmployeeIDs); err != nil {
+		return domain.TeamTask{}, err
+	}
+	if input.ParentTaskID != "" {
+		parent, err := s.Store.GetTeamTask(ctx, input.ParentTaskID)
+		if err != nil {
+			return domain.TeamTask{}, fmt.Errorf("读取父任务失败: %w", err)
+		}
+		if !scope.Company && parent.TeamID != conversation.TeamID {
+			return domain.TeamTask{}, ErrTeamScope
+		}
+	}
+	now := s.now()
+	task := domain.TeamTask{
+		ID: domain.NewID("task"), TeamID: conversation.TeamID, ConversationID: conversation.ID,
+		ParentTaskID: input.ParentTaskID, Title: title, Detail: strings.TrimSpace(input.Detail), AcceptanceCriteria: acceptance,
+		Status: domain.TeamTaskStatusUnclaimed, Priority: priority, AssigneeEmployeeID: input.AssigneeEmployeeID,
+		CollaboratorEmployeeIDs: normalizeIDs(input.CollaboratorEmployeeIDs), DueAt: cloneTime(input.DueAt),
+		Origin: domain.TeamTaskOriginTeam, CreatedByEmployeeID: scope.ActorEmployeeID, UpdatedByEmployeeID: scope.ActorEmployeeID,
+		DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if scope.Company {
+		task.Origin = domain.TeamTaskOriginChairman
+	}
+	if err := s.Store.CreateTeamTask(ctx, task); err != nil {
+		return domain.TeamTask{}, err
+	}
+	return task, nil
+}
+
+// Update 更新任务基础信息。
+func (s Service) Update(ctx context.Context, scope Scope, id domain.ID, expectedRevision int64, input UpdateInput) (domain.TeamTask, error) {
+	task, err := s.Get(ctx, scope, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	if !scope.Company && !scope.CanManage {
+		return domain.TeamTask{}, errors.New("只有团队负责人可以编辑任务定义")
+	}
+	if input.Title != nil {
+		task.Title = strings.TrimSpace(*input.Title)
+		if task.Title == "" {
+			return domain.TeamTask{}, errors.New("任务标题不能为空")
+		}
+	}
+	if input.Detail != nil {
+		task.Detail = strings.TrimSpace(*input.Detail)
+	}
+	if input.AcceptanceCriteria != nil {
+		task.AcceptanceCriteria = strings.TrimSpace(*input.AcceptanceCriteria)
+		if task.AcceptanceCriteria == "" {
+			return domain.TeamTask{}, errors.New("验收标准不能为空")
+		}
+	}
+	if input.Priority != nil {
+		priority, err := normalizePriority(*input.Priority)
+		if err != nil {
+			return domain.TeamTask{}, err
+		}
+		task.Priority = priority
+	}
+	if input.CollaboratorEmployeeIDs != nil {
+		if err := s.validateTaskMembers(ctx, domain.Conversation{ID: task.ConversationID, TeamID: task.TeamID}, task.AssigneeEmployeeID, *input.CollaboratorEmployeeIDs); err != nil {
+			return domain.TeamTask{}, err
+		}
+		task.CollaboratorEmployeeIDs = normalizeIDs(*input.CollaboratorEmployeeIDs)
+	}
+	if input.DueAt != nil {
+		task.DueAt = cloneTime(input.DueAt)
+	}
+	return s.save(ctx, task, expectedRevision, scope.ActorEmployeeID)
+}
+
+// Action 执行认领、指派、提交、验收等状态动作。
+func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input ActionInput) (domain.TeamTask, error) {
+	task, err := s.Get(ctx, scope, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	now := s.now()
+	switch strings.TrimSpace(input.Action) {
+	case "claim":
+		if task.Status != domain.TeamTaskStatusUnclaimed {
+			return domain.TeamTask{}, errors.New("只能认领待认领任务")
+		}
+		if scope.ActorEmployeeID == "" {
+			return domain.TeamTask{}, errors.New("无法识别认领任务的员工")
+		}
+		if task.AssigneeEmployeeID != "" && task.AssigneeEmployeeID != scope.ActorEmployeeID {
+			return domain.TeamTask{}, errors.New("任务已经指派给其他员工")
+		}
+		if err := s.validateTaskMembers(ctx, domain.Conversation{ID: task.ConversationID, TeamID: task.TeamID}, scope.ActorEmployeeID, nil); err != nil {
+			return domain.TeamTask{}, err
+		}
+		task.AssigneeEmployeeID, task.Status = scope.ActorEmployeeID, domain.TeamTaskStatusInProgress
+	case "assign":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以指派任务")
+		}
+		if input.AssigneeEmployeeID == "" {
+			return domain.TeamTask{}, errors.New("请选择负责人")
+		}
+		if task.Status == domain.TeamTaskStatusCompleted || task.Status == domain.TeamTaskStatusArchived {
+			return domain.TeamTask{}, errors.New("已完成或已归档任务不能重新指派，请先重开")
+		}
+		if err := s.validateTaskMembers(ctx, domain.Conversation{ID: task.ConversationID, TeamID: task.TeamID}, input.AssigneeEmployeeID, task.CollaboratorEmployeeIDs); err != nil {
+			return domain.TeamTask{}, err
+		}
+		task.AssigneeEmployeeID, task.Status = input.AssigneeEmployeeID, domain.TeamTaskStatusUnclaimed
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
+	case "submit":
+		if task.Status != domain.TeamTaskStatusInProgress {
+			return domain.TeamTask{}, errors.New("只有进行中的任务可以提交验收")
+		}
+		if !taskActorParticipates(task, scope.ActorEmployeeID) && !scope.Company {
+			return domain.TeamTask{}, errors.New("只有负责人或协作者可以提交任务")
+		}
+		task.ResultSummary = strings.TrimSpace(input.ResultSummary)
+		task.VerificationEvidence = normalizeStrings(input.VerificationEvidence)
+		if task.ResultSummary == "" || len(task.VerificationEvidence) == 0 {
+			return domain.TeamTask{}, errors.New("提交待验收时必须填写结果摘要和验证证据")
+		}
+		task.Status, task.SubmittedAt, task.Blocker, task.NeedsChairmanDecision = domain.TeamTaskStatusReview, &now, "", false
+	case "accept":
+		if task.Status != domain.TeamTaskStatusReview {
+			return domain.TeamTask{}, errors.New("只有待验收任务可以通过验收")
+		}
+		if task.Origin == domain.TeamTaskOriginChairman && !scope.Company {
+			return domain.TeamTask{}, errors.New("董事长下发的任务只能由董事长验收")
+		}
+		if task.Origin == domain.TeamTaskOriginTeam && (scope.Company || !scope.CanManage) {
+			return domain.TeamTask{}, errors.New("团队内部任务只能由团队负责人验收")
+		}
+		task.Status, task.CompletedAt = domain.TeamTaskStatusCompleted, &now
+	case "reopen":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以重开任务")
+		}
+		if task.Status != domain.TeamTaskStatusReview && task.Status != domain.TeamTaskStatusBlocked && task.Status != domain.TeamTaskStatusCompleted {
+			return domain.TeamTask{}, errors.New("只能重开待验收、受阻或已完成任务")
+		}
+		task.Status, task.CompletedAt, task.ArchivedAt, task.SubmittedAt = domain.TeamTaskStatusInProgress, nil, nil, nil
+		if feedback := strings.TrimSpace(input.Feedback); feedback != "" {
+			task.Blocker = "验收反馈：" + feedback
+		}
+	case "block":
+		if task.Status != domain.TeamTaskStatusUnclaimed && task.Status != domain.TeamTaskStatusInProgress {
+			return domain.TeamTask{}, errors.New("只能将待认领或进行中任务标记为受阻")
+		}
+		task.Blocker = strings.TrimSpace(input.Blocker)
+		if task.Blocker == "" {
+			return domain.TeamTask{}, errors.New("标记受阻时必须填写阻塞原因和需要的帮助")
+		}
+		task.Status, task.NeedsChairmanDecision = domain.TeamTaskStatusBlocked, true
+	case "archive":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以归档任务")
+		}
+		if task.Status != domain.TeamTaskStatusCompleted {
+			return domain.TeamTask{}, errors.New("只能归档已完成任务")
+		}
+		task.Status, task.ArchivedAt = domain.TeamTaskStatusArchived, &now
+	case "retry_dispatch":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以重新派发任务")
+		}
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
+	default:
+		return domain.TeamTask{}, errors.New("不支持的任务动作")
+	}
+	return s.save(ctx, task, input.ExpectedRevision, scope.ActorEmployeeID)
+}
+
+// MarkDispatchResult 记录任务派发结果。
+func (s Service) MarkDispatchResult(ctx context.Context, id domain.ID, expectedRevision int64, started bool, message string) (domain.TeamTask, error) {
+	task, err := s.Store.GetTeamTask(ctx, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	now := s.now()
+	task.DispatchStatus, task.DispatchMessage, task.LastDispatchedAt = domain.TeamTaskDispatchStarted, "", &now
+	if !started {
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchFailed, strings.TrimSpace(message)
+	}
+	return s.save(ctx, task, expectedRevision, "")
+}
+
+func (s Service) save(ctx context.Context, task domain.TeamTask, expectedRevision int64, actor domain.ID) (domain.TeamTask, error) {
+	if task.Revision != expectedRevision {
+		return domain.TeamTask{}, ErrRevisionConflict
+	}
+	task.Revision++
+	task.UpdatedAt, task.UpdatedByEmployeeID = s.now(), actor
+	if err := s.Store.UpdateTeamTask(ctx, task, expectedRevision); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return domain.TeamTask{}, ErrRevisionConflict
+		}
+		return domain.TeamTask{}, err
+	}
+	return task, nil
+}
+
+func (s Service) resolveTeamConversation(ctx context.Context, teamID string, conversationID domain.ID) (domain.Conversation, error) {
+	if conversationID != "" {
+		conversation, err := s.Store.GetConversation(ctx, conversationID)
+		if err != nil {
+			return domain.Conversation{}, err
+		}
+		if conversation.Kind != domain.ConversationKindTeam || (teamID != "" && conversation.TeamID != teamID) {
+			return domain.Conversation{}, ErrTeamScope
+		}
+		return conversation, nil
+	}
+	if teamID == "" {
+		return domain.Conversation{}, errors.New("请选择主责团队")
+	}
+	conversations, err := s.Store.ListConversations(ctx)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+	for _, conversation := range conversations {
+		if conversation.Kind == domain.ConversationKindTeam && conversation.TeamID == teamID {
+			return conversation, nil
+		}
+	}
+	return domain.Conversation{}, errors.New("找不到主责团队")
+}
+
+func (s Service) validateTaskMembers(ctx context.Context, conversation domain.Conversation, assignee domain.ID, collaborators []domain.ID) error {
+	if assignee == "" && len(collaborators) == 0 {
+		return nil
+	}
+	employees, err := s.Store.ListEmployees(ctx)
+	if err != nil {
+		return err
+	}
+	byID := make(map[domain.ID]domain.Employee, len(employees))
+	for _, employee := range employees {
+		byID[employee.ID] = employee
+	}
+	for _, id := range append([]domain.ID{assignee}, collaborators...) {
+		if id == "" {
+			continue
+		}
+		employee, ok := byID[id]
+		if !ok || employee.Status != domain.EmployeeStatusActive || employee.TeamID != conversation.TeamID || employee.ConversationID != conversation.ID {
+			return fmt.Errorf("员工 %s 不属于当前团队或已停用", id)
+		}
+	}
+	return nil
+}
+
+func (s Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func normalizePriority(priority domain.TeamTaskPriority) (domain.TeamTaskPriority, error) {
+	if priority == "" {
+		return domain.TeamTaskPriorityNormal, nil
+	}
+	switch priority {
+	case domain.TeamTaskPriorityLow, domain.TeamTaskPriorityNormal, domain.TeamTaskPriorityHigh, domain.TeamTaskPriorityUrgent:
+		return priority, nil
+	default:
+		return "", errors.New("任务优先级无效")
+	}
+}
+
+func normalizeIDs(values []domain.ID) []domain.ID {
+	seen := map[domain.ID]bool{}
+	out := make([]domain.ID, 0, len(values))
+	for _, value := range values {
+		if value != "" && !seen[value] {
+			seen[value], out = true, append(out, value)
+		}
+	}
+	return out
+}
+
+func normalizeStrings(values []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value != "" && !seen[value] {
+			seen[value], out = true, append(out, value)
+		}
+	}
+	return out
+}
+
+func taskActorParticipates(task domain.TeamTask, actor domain.ID) bool {
+	if actor == "" {
+		return false
+	}
+	if task.AssigneeEmployeeID == actor {
+		return true
+	}
+	for _, id := range task.CollaboratorEmployeeIDs {
+		if id == actor {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	cloned := value.UTC()
+	return &cloned
+}

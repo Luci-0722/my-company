@@ -171,6 +171,18 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS team_tasks (
+			id TEXT PRIMARY KEY,
+			value_json TEXT NOT NULL,
+			team_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			status TEXT NOT NULL,
+			priority TEXT NOT NULL,
+			assignee_employee_id TEXT NOT NULL,
+			revision INTEGER NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS reminder_tasks (
 			id TEXT PRIMARY KEY,
 			value_json TEXT NOT NULL,
@@ -260,6 +272,9 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_status ON chairman_todos(status, priority, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_chairman_todos_assignee ON chairman_todos(assignee_employee_id, status, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_team_tasks_team_status ON team_tasks(team_id, status, priority, updated_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_team_tasks_conversation ON team_tasks(conversation_id, status, updated_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_team_tasks_assignee ON team_tasks(assignee_employee_id, status, updated_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_due ON reminder_tasks(status, next_remind_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_target ON reminder_tasks(conversation_id, target_agent_id, target_employee_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_audio_recordings_status_started ON audio_recordings(status, started_at, id)`,
@@ -733,6 +748,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM message_notices WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM team_tasks WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id)
