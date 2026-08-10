@@ -8,6 +8,7 @@ import (
 
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/roletools"
 	"nocode_go/internal/store"
 )
 
@@ -47,6 +48,7 @@ func BindConversationParticipants(ctx context.Context, st store.Store, conversat
 func NewEmployee(conversation domain.Conversation, participant domain.ConversationAgent, config domain.AgentConfig, now time.Time) domain.Employee {
 	role := EmployeeRole(conversation, participant)
 	runtimeConfig := domain.RuntimeConfigFromAgentConfig(config)
+	runtimeConfig.Toolbox = roletools.EditableToolbox(runtimeConfig.Toolbox, role)
 	return domain.Employee{
 		AgentType:      participant.Type,
 		RuntimeConfig:  &runtimeConfig,

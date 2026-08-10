@@ -1526,8 +1526,11 @@ func agentAllowsCapability(toolbox domain.AgentToolboxConfig, name string) bool 
 	if strings.TrimSpace(name) == "" {
 		return false
 	}
+	if toolboxHasWildcard(toolbox) {
+		return !toolboxDisables(toolbox, name)
+	}
 	set := normalizeToolSet(expandAgentToolbox(toolbox))
-	return set["*"] || set[name]
+	return set[name]
 }
 
 func agentAllowsNamedCapability(enabled []string, name string) bool {
@@ -1581,11 +1584,12 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 		}
 		settings = loaded
 	}
-	enabledTools := normalizeToolSet(expandAgentToolbox(state.AgentConfig.Toolbox))
+	enabledTools := map[string]bool{}
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if enabledTools["*"] || enabledTools[spec.Name] {
+			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) {
+				enabledTools[spec.Name] = true
 				specs = append(specs, spec)
 			}
 		}
@@ -1606,6 +1610,24 @@ func expandAgentToolbox(toolbox domain.AgentToolboxConfig) []string {
 		Tools:         toolbox.Tools,
 		DisabledTools: toolbox.DisabledTools,
 	})
+}
+
+func toolboxHasWildcard(toolbox domain.AgentToolboxConfig) bool {
+	for _, name := range toolbox.Tools {
+		if strings.TrimSpace(name) == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func toolboxDisables(toolbox domain.AgentToolboxConfig, name string) bool {
+	for _, disabled := range toolbox.DisabledTools {
+		if strings.TrimSpace(disabled) == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Runtime) snapshot(state *domain.AgentState) *runSnapshot {

@@ -1430,14 +1430,24 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
-	body := response.Body.String()
-	for _, want := range []string{`"name":"register_reminder"`, `"displayName":"注册提醒"`, `"groupName":"提醒与任务"`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("tools response missing %s: %s", want, body)
-		}
+	var body struct {
+		Tools []toolOptionPayload `json:"tools"`
 	}
-	if strings.Contains(body, `"required"`) {
-		t.Fatalf("tools response should not expose fixed tool requirements: %s", body)
+	decodeBody(t, response, &body)
+	byName := map[string]toolOptionPayload{}
+	for _, item := range body.Tools {
+		byName[item.Name] = item
+	}
+	reminder := byName["register_reminder"]
+	if reminder.DisplayName != "注册提醒" || reminder.GroupName != "提醒与任务" || !reminder.SystemManaged {
+		t.Fatalf("register_reminder metadata = %#v", reminder)
+	}
+	if got := fmt.Sprint(reminder.RequiredRoles); got != "[executive_assistant]" || fmt.Sprint(reminder.AllowedRoles) != "[executive_assistant]" {
+		t.Fatalf("register_reminder roles = required %v allowed %v", reminder.RequiredRoles, reminder.AllowedRoles)
+	}
+	read := byName["read"]
+	if read.SystemManaged || len(read.RequiredRoles) != 0 || len(read.AllowedRoles) != 0 {
+		t.Fatalf("read should remain configurable: %#v", read)
 	}
 }
 
@@ -4468,8 +4478,8 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
 		"toolbox_override": map[string]any{
 			"toolGroups":    []string{"local_perception", "workspace_read", "local_perception"},
-			"tools":         []string{"read", "send_message", "read"},
-			"disabledTools": []string{"write", ""},
+			"tools":         []string{"read", "send_message", "team_task_manage_action", "company_team_task_create", "read"},
+			"disabledTools": []string{"write", "send_message", ""},
 			"skills":        []string{"find-skills", ""},
 			"mcpServers":    []string{"github", "gmail"},
 		},
@@ -4485,14 +4495,30 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if reloaded.RuntimeConfig == nil {
 		t.Fatalf("runtime config should be saved")
 	}
-	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.ToolGroups, ","); got != "local_perception,workspace_read" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.ToolGroups, ","); got != "" {
 		t.Fatalf("tool groups = %q", got)
 	}
-	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Tools, ","); got != "read,send_message" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Tools, ","); got != "read,glob,grep,capture_screen,capture_camera" {
 		t.Fatalf("tools = %q", got)
 	}
-	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.DisabledTools, ","); got != "write" {
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.DisabledTools, ","); got != "" {
 		t.Fatalf("disabled tools = %q", got)
+	}
+	var updated struct {
+		Employee struct {
+			EffectiveToolbox domain.AgentToolboxConfig `json:"effectiveToolbox"`
+			LockedToolNames  []string                  `json:"lockedToolNames"`
+		} `json:"employee"`
+	}
+	decodeBody(t, response, &updated)
+	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_work_action") {
+		t.Fatalf("effective toolbox should restore employee tools: %#v", updated.Employee.EffectiveToolbox)
+	}
+	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_manage_action") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
+		t.Fatalf("effective toolbox should reject elevated tools: %#v", updated.Employee.EffectiveToolbox)
+	}
+	if !sliceHas(updated.Employee.LockedToolNames, "send_message") || !sliceHas(updated.Employee.LockedToolNames, "team_task_work_action") {
+		t.Fatalf("locked tools = %#v", updated.Employee.LockedToolNames)
 	}
 	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q", got)
@@ -4510,6 +4536,15 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if !strings.Contains(response.Body.String(), "员工入职后使用独立能力配置") {
 		t.Fatalf("reset employee body = %s", response.Body.String())
 	}
+}
+
+func sliceHas(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 func TestSkillPurchaseTargetUsesNocodeSkillDirs(t *testing.T) {

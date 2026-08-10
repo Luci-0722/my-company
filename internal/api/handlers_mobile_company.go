@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/gateway"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/resources"
+	"nocode_go/internal/roletools"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 	"nocode_go/internal/toolcatalog"
@@ -41,23 +42,25 @@ type mobileCompanyTeam struct {
 }
 
 type mobileCompanyMember struct {
-	ID             string                     `json:"id"`
-	AgentType      string                     `json:"agentType"`
-	ParticipantID  string                     `json:"participantId"`
-	ConversationID string                     `json:"conversationId"`
-	TeamID         string                     `json:"teamId"`
-	TeamName       string                     `json:"teamName"`
-	ProjectName    string                     `json:"projectName"`
-	Name           string                     `json:"name"`
-	Title          string                     `json:"title"`
-	Role           domain.EmployeeRole        `json:"role"`
-	Status         domain.EmployeeStatus      `json:"status"`
-	Appearance     string                     `json:"appearance"`
-	AvatarURL      string                     `json:"avatarUrl"`
-	ModelName      string                     `json:"modelName"`
-	Toolbox        *domain.AgentToolboxConfig `json:"toolboxOverride,omitempty"`
-	Description    string                     `json:"description,omitempty"`
-	Personality    string                     `json:"personality,omitempty"`
+	ID               string                     `json:"id"`
+	AgentType        string                     `json:"agentType"`
+	ParticipantID    string                     `json:"participantId"`
+	ConversationID   string                     `json:"conversationId"`
+	TeamID           string                     `json:"teamId"`
+	TeamName         string                     `json:"teamName"`
+	ProjectName      string                     `json:"projectName"`
+	Name             string                     `json:"name"`
+	Title            string                     `json:"title"`
+	Role             domain.EmployeeRole        `json:"role"`
+	Status           domain.EmployeeStatus      `json:"status"`
+	Appearance       string                     `json:"appearance"`
+	AvatarURL        string                     `json:"avatarUrl"`
+	ModelName        string                     `json:"modelName"`
+	Toolbox          *domain.AgentToolboxConfig `json:"toolboxOverride,omitempty"`
+	EffectiveToolbox domain.AgentToolboxConfig  `json:"effectiveToolbox"`
+	LockedToolNames  []string                   `json:"lockedToolNames"`
+	Description      string                     `json:"description,omitempty"`
+	Personality      string                     `json:"personality,omitempty"`
 }
 
 type mobileCompanyChatProfile struct {
@@ -103,6 +106,7 @@ type mobileEmployeeConfigurationResponse struct {
 	UsesDefaultToolbox bool                      `json:"usesDefaultToolbox"`
 	Toolbox            domain.AgentToolboxConfig `json:"toolbox"`
 	DefaultToolbox     domain.AgentToolboxConfig `json:"defaultToolbox"`
+	LockedToolNames    []string                  `json:"lockedToolNames"`
 	Models             []modelcatalog.Option     `json:"models"`
 	Tools              []toolOptionPayload       `json:"tools"`
 	Skills             []resources.SkillOption   `json:"skills"`
@@ -203,24 +207,33 @@ func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
 		toolbox = &cloned
 	}
 	return mobileCompanyMember{
-		ID:             string(employee.ID),
-		AgentType:      employee.AgentType,
-		ParticipantID:  employee.ParticipantID,
-		ConversationID: string(employee.ConversationID),
-		TeamID:         employee.TeamID,
-		TeamName:       employee.TeamName,
-		ProjectName:    mobileProjectName(employee.WorkspacePath),
-		Name:           employee.Name,
-		Title:          employee.Title,
-		Role:           employee.Role,
-		Status:         employee.Status,
-		Appearance:     employee.Appearance,
-		AvatarURL:      mobileEmployeeAvatarURL(employee.ID),
-		ModelName:      modelName,
-		Toolbox:        toolbox,
-		Description:    employee.Description,
-		Personality:    employee.Personality,
+		ID:               string(employee.ID),
+		AgentType:        employee.AgentType,
+		ParticipantID:    employee.ParticipantID,
+		ConversationID:   string(employee.ConversationID),
+		TeamID:           employee.TeamID,
+		TeamName:         employee.TeamName,
+		ProjectName:      mobileProjectName(employee.WorkspacePath),
+		Name:             employee.Name,
+		Title:            employee.Title,
+		Role:             employee.Role,
+		Status:           employee.Status,
+		Appearance:       employee.Appearance,
+		AvatarURL:        mobileEmployeeAvatarURL(employee.ID),
+		ModelName:        modelName,
+		Toolbox:          toolbox,
+		EffectiveToolbox: roletools.EffectiveToolbox(configuredEmployeeToolbox(employee), employee.Role),
+		LockedToolNames:  roletools.LockedToolNames(employee.Role),
+		Description:      employee.Description,
+		Personality:      employee.Personality,
 	}
+}
+
+func configuredEmployeeToolbox(employee domain.Employee) domain.AgentToolboxConfig {
+	if employee.RuntimeConfig == nil {
+		return domain.AgentToolboxConfig{}
+	}
+	return employee.RuntimeConfig.Toolbox
 }
 
 func mobileEmployeeAvatarURL(employeeID domain.ID) string {
@@ -528,7 +541,7 @@ func (s *Server) handleMobileUpdateEmployeeConfiguration(w http.ResponseWriter, 
 		writeError(w, http.StatusBadRequest, fmt.Errorf("员工入职后使用独立能力配置，不能恢复为岗位模板"))
 		return
 	} else if req.ToolboxOverride != nil {
-		toolbox := normalizeEmployeeToolboxOverride(*req.ToolboxOverride)
+		toolbox := roletools.EditableToolbox(normalizeEmployeeToolboxOverride(*req.ToolboxOverride), employee.Role)
 		employee.RuntimeConfig.Toolbox = toolbox
 	}
 	employee.UpdatedAt = time.Now().UTC()
@@ -556,7 +569,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 	if employee.RuntimeConfig == nil {
 		return mobileEmployeeConfigurationResponse{}, fmt.Errorf("员工运行配置缺失")
 	}
-	toolbox := employee.RuntimeConfig.Toolbox
+	toolbox := roletools.EffectiveToolbox(employee.RuntimeConfig.Toolbox, employee.Role)
 
 	models := []modelcatalog.Option{}
 	if settings.Model.DefaultModel != "" {
@@ -587,6 +600,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 		UsesDefaultToolbox: false,
 		Toolbox:            toolbox,
 		DefaultToolbox:     domain.AgentToolboxConfig{},
+		LockedToolNames:    roletools.LockedToolNames(employee.Role),
 		Models:             models,
 		Tools:              toolOptions,
 		Skills:             skills,

@@ -19,6 +19,7 @@ import (
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/resources"
+	"nocode_go/internal/roletools"
 	"nocode_go/internal/teammanager"
 	"nocode_go/internal/teams"
 	"nocode_go/internal/toolcatalog"
@@ -29,13 +30,16 @@ import (
 const companyOfficeTeamID = "company_office"
 
 type toolOptionPayload struct {
-	Name             string `json:"name"`
-	DisplayName      string `json:"displayName"`
-	Description      string `json:"description"`
-	PermissionMode   string `json:"permissionMode"`
-	GroupID          string `json:"groupId"`
-	GroupName        string `json:"groupName"`
-	GroupDescription string `json:"groupDescription"`
+	Name             string                `json:"name"`
+	DisplayName      string                `json:"displayName"`
+	Description      string                `json:"description"`
+	PermissionMode   string                `json:"permissionMode"`
+	GroupID          string                `json:"groupId"`
+	GroupName        string                `json:"groupName"`
+	GroupDescription string                `json:"groupDescription"`
+	SystemManaged    bool                  `json:"systemManaged"`
+	RequiredRoles    []domain.EmployeeRole `json:"requiredRoles,omitempty"`
+	AllowedRoles     []domain.EmployeeRole `json:"allowedRoles,omitempty"`
 }
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -371,6 +375,7 @@ func (s *Server) handleSaveAgentSettings(w http.ResponseWriter, r *http.Request)
 		if !item.BuiltIn {
 			item.PromptSources = []domain.PromptSource{{Path: "AGENTS.md", Enabled: true}}
 		}
+		item.Toolbox = roletools.EditableToolbox(item.Toolbox, domain.EmployeeRoleEmployee)
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		settings.Agents = req
@@ -544,7 +549,7 @@ func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolG
 	if description == "" {
 		description = spec.Description
 	}
-	return toolOptionPayload{
+	payload := toolOptionPayload{
 		Name:             spec.Name,
 		DisplayName:      displayName,
 		Description:      description,
@@ -553,6 +558,12 @@ func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolG
 		GroupName:        group.Name,
 		GroupDescription: group.Description,
 	}
+	if policy, ok := roletools.Lookup(spec.Name); ok {
+		payload.SystemManaged = true
+		payload.RequiredRoles = policy.RequiredRoles
+		payload.AllowedRoles = policy.AllowedRoles
+	}
+	return payload
 }
 
 func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Request) {

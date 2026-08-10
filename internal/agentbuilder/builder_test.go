@@ -167,9 +167,10 @@ func TestResolveUsesFrozenEmployeeConfigAfterTemplateChanges(t *testing.T) {
 	if !strings.Contains(config.SystemPrompt, "入职时提示词") || strings.Contains(config.SystemPrompt, "模板后来被修改") {
 		t.Fatalf("system prompt = %q", config.SystemPrompt)
 	}
-	if config.ModelName != "model/original" || strings.Join(config.Toolbox.Tools, ",") != "read" {
+	if config.ModelName != "model/original" || !toolboxEnables(config.Toolbox, "read") || toolboxEnables(config.Toolbox, "write") {
 		t.Fatalf("config should remain frozen: %#v", config)
 	}
+	assertToolboxEnables(t, config.Toolbox, "send_message", "team_task_work_action")
 }
 
 func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
@@ -204,18 +205,14 @@ func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(config.Toolbox.Tools, ","); got != "read" {
-		t.Fatalf("tools = %q, want saved assistant configuration", got)
-	}
-	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "create_team" {
-		t.Fatalf("disabled tools = %q, want saved assistant configuration", got)
-	}
+	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "create_team", "company_team_task_create")
+	assertToolboxDisables(t, config.Toolbox, "recruit_employee", "team_task_work_action", "team_task_manage_action")
 	if strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
 		t.Fatalf("system prompt should not inject role capabilities: %q", config.SystemPrompt)
 	}
 }
 
-func TestResolvePreservesTeamLeaderRecruitToolDisable(t *testing.T) {
+func TestResolveRestoresTeamLeaderRecruitTool(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -243,9 +240,8 @@ func TestResolvePreservesTeamLeaderRecruitToolDisable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "recruit_employee" {
-		t.Fatalf("disabled tools = %q, want saved leader configuration", got)
-	}
+	assertToolboxEnables(t, config.Toolbox, "recruit_employee", "team_task_manage_create", "team_task_manage_action")
+	assertToolboxDisables(t, config.Toolbox, "company_team_task_create", "chairman_todo_list")
 }
 
 func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
@@ -310,15 +306,48 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	if got := strings.Join(config.Toolbox.Tools, ","); got != "read,send_message" {
-		t.Fatalf("tools = %q, want employee override", got)
-	}
+	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "team_task_work_action")
+	assertToolboxDisables(t, config.Toolbox, "write", "recruit_employee", "company_team_task_create")
 	if got := strings.Join(config.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q, want employee override", got)
 	}
 	if got := strings.Join(config.Toolbox.MCPServers, ","); got != "github" {
 		t.Fatalf("mcp servers = %q, want employee override", got)
 	}
+}
+
+func assertToolboxEnables(t *testing.T, toolbox domain.AgentToolboxConfig, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if !toolboxEnables(toolbox, name) {
+			t.Errorf("toolbox should enable %q: %#v", name, toolbox)
+		}
+	}
+}
+
+func assertToolboxDisables(t *testing.T, toolbox domain.AgentToolboxConfig, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if toolboxEnables(toolbox, name) {
+			t.Errorf("toolbox should disable %q: %#v", name, toolbox)
+		}
+	}
+}
+
+func toolboxEnables(toolbox domain.AgentToolboxConfig, name string) bool {
+	disabled := map[string]bool{}
+	for _, item := range toolbox.DisabledTools {
+		disabled[item] = true
+	}
+	if disabled[name] {
+		return false
+	}
+	for _, item := range toolbox.Tools {
+		if item == "*" || item == name {
+			return true
+		}
+	}
+	return false
 }
 
 func TestResolveInjectsEmployeeGenderIntoSystemPrompt(t *testing.T) {

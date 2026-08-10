@@ -7,6 +7,7 @@ import (
 
 	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/roletools"
 	"nocode_go/internal/store"
 )
 
@@ -37,6 +38,7 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 		return domain.AgentConfig{}, fmt.Errorf("员工 %s 缺少独立运行配置", employee.ID)
 	}
 	config := employee.RuntimeConfig.AgentConfig(participant.ID, participant.Name, participant.Description)
+	config.Toolbox = roletools.EffectiveToolbox(config.Toolbox, employee.Role)
 	return applyParticipant(config, conversation, *participant, &employee), nil
 }
 

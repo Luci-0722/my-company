@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/roletools"
 )
 
 const (
@@ -40,11 +41,14 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 func employeePayload(employee domain.Employee) map[string]any {
 	var modelName string
 	var toolbox *domain.AgentToolboxConfig
+	configuredToolbox := domain.AgentToolboxConfig{}
 	if employee.RuntimeConfig != nil {
 		modelName = employee.RuntimeConfig.ModelName
 		cloned := employee.RuntimeConfig.Toolbox
 		toolbox = &cloned
+		configuredToolbox = cloned
 	}
+	effectiveToolbox := roletools.EffectiveToolbox(configuredToolbox, employee.Role)
 	return map[string]any{
 		"id":                    employee.ID,
 		"sourceTemplateId":      employee.AgentType,
@@ -64,6 +68,8 @@ func employeePayload(employee domain.Employee) map[string]any {
 		"personality":           employee.Personality,
 		"modelName":             modelName,
 		"toolboxOverride":       toolbox,
+		"effectiveToolbox":      effectiveToolbox,
+		"lockedToolNames":       roletools.LockedToolNames(employee.Role),
 		"description":           employee.Description,
 		"createdAt":             employee.CreatedAt,
 		"updatedAt":             employee.UpdatedAt,
@@ -213,7 +219,7 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusConflict, fmt.Errorf("员工运行配置缺失，请先完成数据升级"))
 			return
 		}
-		toolbox := normalizeEmployeeToolboxOverride(*req.ToolboxOverride)
+		toolbox := roletools.EditableToolbox(normalizeEmployeeToolboxOverride(*req.ToolboxOverride), employee.Role)
 		employee.RuntimeConfig.Toolbox = toolbox
 	}
 	employee.UpdatedAt = now
