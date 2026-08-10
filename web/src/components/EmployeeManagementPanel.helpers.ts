@@ -154,8 +154,9 @@ export function employeeCapabilitySourceLabel() {
   return '员工独立';
 }
 
-export function employeeDefaultModelLabel() {
-  return '使用公司默认模型';
+export function employeeDefaultModelLabel(defaultModel = '') {
+  const modelName = defaultModel.trim();
+  return modelName ? `公司默认：${modelName}` : '使用公司默认模型';
 }
 
 export function employeeAppearanceSuccessTitle() {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
@@ -208,6 +208,7 @@ export function EmployeeManagementPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [companyDefaultModel, setCompanyDefaultModel] = useState('');
   const [agentConfigs, setAgentConfigs] = useState<AgentConfig[]>([]);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -381,6 +382,13 @@ export function EmployeeManagementPanel({
       .catch(() => {
         if (!cancelled) setModelOptions([]);
       });
+    loadModelSettings()
+      .then((settings) => {
+        if (!cancelled) setCompanyDefaultModel(settings.defaultModel || '');
+      })
+      .catch(() => {
+        if (!cancelled) setCompanyDefaultModel('');
+      });
     return () => {
       cancelled = true;
     };
@@ -426,6 +434,7 @@ export function EmployeeManagementPanel({
     [communicationConversations, communicationMode, employees],
   );
   const selectedEmployee = visibleEmployees.find((employee) => employee.id === selectedEmployeeId) || null;
+  const defaultModelLabel = employeeDefaultModelLabel(companyDefaultModel);
   const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
   const customAppearanceCropStyle = {
     '--crop-zoom': customAppearanceCrop.zoom,
@@ -1503,7 +1512,7 @@ export function EmployeeManagementPanel({
                     <section className="employee-model-inline">
                       <div>
                         <strong>模型配置</strong>
-                        <span>{selectedEmployee.modelName || employeeDefaultModelLabel()}</span>
+                        <span>{selectedEmployee.modelName || defaultModelLabel}</span>
                       </div>
                       <div className="employee-model-picker" ref={employeeModelPickerRef}>
                         <button
@@ -1521,7 +1530,7 @@ export function EmployeeManagementPanel({
                           aria-haspopup="listbox"
                           aria-expanded={modelMenuOpen}
                         >
-                          <span>{modelDraft || employeeDefaultModelLabel()}</span>
+                          <span>{modelDraft || defaultModelLabel}</span>
                           <svg viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M4 6l4 4 4-4" />
                           </svg>
@@ -1538,7 +1547,7 @@ export function EmployeeManagementPanel({
                                 setModelMenuOpen(false);
                               }}
                             >
-                              {employeeDefaultModelLabel()}
+                              {defaultModelLabel}
                             </button>
                             {modelOptions.map((model) => (
                               <button

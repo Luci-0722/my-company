@@ -89,6 +89,15 @@ if (employeeCapabilitySourceLabel() !== '员工独立' || employeeDefaultModelLa
   throw new Error('员工能力页不应继续显示继承岗位或恢复岗位默认配置的旧语义');
 }
 
+if (employeeDefaultModelLabel('custom/deepseek-v4-flash') !== '公司默认：custom/deepseek-v4-flash') {
+  throw new Error('员工模型选择器必须显示公司默认实际对应的模型');
+}
+
+if (!employeeManagementPanelSource.includes('loadModelSettings()')
+  || !employeeManagementPanelSource.includes('employeeDefaultModelLabel(companyDefaultModel)')) {
+  throw new Error('员工模型选择器必须加载公司默认模型并生成可见标签');
+}
+
 if (!employeeManagementPanelSource.includes('className="employee-model-trigger"')
   || !employeeManagementPanelSource.includes('onClick={() => setModelMenuOpen((current) => !current)}')
   || !employeeManagementPanelSource.includes('className="employee-model-menu" role="listbox"')
