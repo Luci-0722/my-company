@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
 import { actOnTeamTask, createTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
 import type { Conversation, Employee, TeamTask, TeamTaskPriority, TeamTaskStatus } from '../types/events';
+import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 
 type Props = {
   open: boolean;
@@ -20,6 +21,7 @@ const STATUS_LABELS: Record<TeamTaskStatus, string> = {
   archived: '已归档',
 };
 const PRIORITY_LABELS: Record<TeamTaskPriority, string> = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
+const PRIORITY_WEIGHT: Record<TeamTaskPriority, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
 
 function emptyDraft(teamId = '') {
   return { teamId, title: '', detail: '', acceptanceCriteria: '', priority: 'normal' as TeamTaskPriority, assigneeEmployeeId: '', dueAt: '' };
@@ -42,6 +44,18 @@ function dueText(dueAt?: string) {
   return new Date(dueAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 }
 
+function boardDateText() {
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now);
+  return `今天 ${date} ${weekday}`;
+}
+
+function employeeAvatar(employee?: Employee) {
+  if (!employee) return '';
+  return employee.customAppearanceImage || officeCharacterPortraitPath(employee.appearance || 'style-01');
+}
+
 export function TeamTaskBoard({ open, conversation, conversations, onClose, onSelectConversation }: Props) {
   const companyMode = conversation?.kind === 'company';
   const teamConversations = useMemo(() => {
@@ -59,6 +73,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [companyTeamFilter, setCompanyTeamFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState(() => emptyDraft());
   const [action, setAction] = useState<{ kind: 'assign' | 'submit' | 'block' | 'reopen'; task: TeamTask } | null>(null);
@@ -94,6 +109,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
     if (!open || !conversation) return;
     setDraft(emptyDraft(companyMode ? (teamConversations[0]?.teamId || '') : (conversation.teamId || '')));
     setSelectedTaskId('');
+    setCompanyTeamFilter('all');
   }, [companyMode, conversation, open, teamConversations]);
 
   if (!open || !conversation) return null;
@@ -179,6 +195,9 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
   }
 
   function renderCard(task: TeamTask, compact = false) {
+    const taskMembers = [task.assigneeEmployeeId, ...(task.collaboratorEmployeeIds || [])]
+      .map((id) => employees.find((employee) => employee.id === id))
+      .filter((employee): employee is Employee => Boolean(employee));
     return (
       <article
         key={task.id}
@@ -188,35 +207,51 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
         onClick={() => setSelectedTaskId(task.id)}
       >
         <div className="team-task-card-topline">
-          <span className={`team-task-priority ${task.priority}`}>{PRIORITY_LABELS[task.priority]}</span>
+          <span className={`team-task-priority ${task.priority}`}>{PRIORITY_LABELS[task.priority]}优先</span>
           <code>{task.id.slice(-6)}</code>
         </div>
         <strong>{task.title}</strong>
-        {!compact && <p>{task.acceptanceCriteria}</p>}
+        <p>{task.acceptanceCriteria}</p>
         <footer>
-          <span>{employeeName(employees, task.assigneeEmployeeId)}</span>
-          {task.dueAt && <time>{dueText(task.dueAt)}</time>}
+          <span className="team-task-card-members">
+            {taskMembers.slice(0, compact ? 3 : 4).map((employee) => <span className="team-task-card-avatar" key={employee.id} title={`${employee.name} · ${employee.title}`}><img src={employeeAvatar(employee)} alt={employee.name} /></span>)}
+            {!taskMembers.length && <em>{employeeName(employees, task.assigneeEmployeeId)}</em>}
+            {taskMembers.length > (compact ? 3 : 4) && <b>+{taskMembers.length - (compact ? 3 : 4)}</b>}
+          </span>
+          <span className="team-task-card-deadline">{task.dueAt ? `${dueText(task.dueAt)} 截止` : `rev.${task.revision}`}</span>
         </footer>
+        {task.status === 'review' && <span className="team-task-card-state review">结果与证据已提交</span>}
+        {task.status === 'completed' && <span className="team-task-card-state completed">已通过验收</span>}
+        {task.needsChairmanDecision && <span className="team-task-card-state decision">需要董事长决策</span>}
         {task.dispatchStatus === 'failed' && <em className="team-task-dispatch-failed">派发失败</em>}
       </article>
     );
   }
 
   function renderCompanyMatrix() {
+    const visibleTeams = companyTeamFilter === 'all' ? teamConversations : teamConversations.filter((team) => team.teamId === companyTeamFilter);
+    const visibleTasks = companyTeamFilter === 'all' ? tasks : tasks.filter((task) => task.teamId === companyTeamFilter);
     return (
-      <div className="company-task-matrix" style={{ '--team-count': teamConversations.length } as CSSProperties}>
-        <div className="company-task-corner">主责团队</div>
-        {BOARD_STATUSES.map((status) => <div className={`company-task-status-head status-${status}`} key={status}>{STATUS_LABELS[status]}<small>{tasks.filter((task) => task.status === status).length}</small></div>)}
-        {teamConversations.map((team) => {
+      <div className="company-task-matrix" style={{ '--team-count': visibleTeams.length } as CSSProperties}>
+        <label className="company-task-corner">团队筛选<select value={companyTeamFilter} onChange={(event) => setCompanyTeamFilter(event.target.value)}><option value="all">全部团队</option>{teamConversations.map((team) => <option key={team.teamId} value={team.teamId}>{team.team?.name || team.title}</option>)}</select></label>
+        {BOARD_STATUSES.map((status) => <div className={`company-task-status-head status-${status}`} key={status}>{STATUS_LABELS[status]}<small>{visibleTasks.filter((task) => task.status === status).length}</small></div>)}
+        {visibleTeams.map((team) => {
           const teamTasks = tasks.filter((task) => task.teamId === team.teamId);
+          const leader = employees.find((employee) => employee.teamId === team.teamId && employee.role === 'team_leader') || employees.find((employee) => employee.teamId === team.teamId);
+          const currentDelivery = [...teamTasks]
+            .filter((task) => task.status !== 'completed' && task.status !== 'archived')
+            .sort((left, right) => PRIORITY_WEIGHT[right.priority] - PRIORITY_WEIGHT[left.priority])[0];
           return [
             <button className="company-task-team-head" type="button" key={`${team.id}-name`} onClick={() => { onClose(); onSelectConversation(team.id); }}>
-              <strong>{team.team?.name || team.title}</strong><span>{team.teamId} · {teamTasks.filter((task) => task.status !== 'completed').length} 项进行</span>
+              <img className="company-task-team-icon" src="/assets/ui-icons/pixel-office-actions/team-task-board.png" alt="" aria-hidden="true" />
+              <span className="company-task-team-copy"><strong>{team.team?.name || team.title}</strong><span>{team.teamId}</span></span>
+              {leader && <span className="company-task-team-leader"><span className="company-task-team-avatar"><img src={employeeAvatar(leader)} alt="" /></span><span>负责人：{leader.name}</span></span>}
+              <span className="company-task-current-delivery"><b>当前交付：</b>{currentDelivery?.title || '暂无进行中的交付'}</span>
             </button>,
             ...BOARD_STATUSES.map((status) => {
               const cellTasks = teamTasks.filter((task) => task.status === status);
               return <section className={`company-task-cell status-${status}`} key={`${team.id}-${status}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropTask(event, status)}>
-                {cellTasks[0] ? renderCard(cellTasks[0], true) : <span className="team-task-cell-empty">—</span>}
+                {cellTasks[0] ? renderCard(cellTasks[0], true) : <span className="team-task-cell-empty">暂无</span>}
                 {cellTasks.length > 1 && <button type="button" className="team-task-more" onClick={() => setSelectedTaskId(cellTasks[1].id)}>+{cellTasks.length - 1}</button>}
               </section>;
             }),
@@ -250,17 +285,19 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, onSe
       <section className={`team-task-board-shell ${companyMode ? 'company-mode' : 'team-mode'}`} aria-label={companyMode ? '公司作战地图' : '团队任务看板'}>
         <header className="team-task-board-header">
           <div className="team-task-board-title">
-            <img src="/assets/office-sprites/office-task-board.png" alt="" />
-            <div><span>{companyMode ? 'CHAIRMAN WAR ROOM' : 'TEAM DELIVERY BOARD'}</span><h2>{companyMode ? '公司作战地图' : `${conversation.team?.name || conversation.title} · 团队看板`}</h2></div>
+            <img src={companyMode ? '/assets/ui-icons/pixel-office-actions/company-war-map.png' : '/assets/ui-icons/pixel-office-actions/team-task-board.png'} alt="" />
+            <div><h2>{companyMode ? '公司作战地图' : `${conversation.team?.name || conversation.title} · 团队看板`}</h2><p>{companyMode ? '公司任务总览' : '团队任务分工与交付'}</p></div>
           </div>
           <div className="team-task-board-header-actions">
+            <time>{boardDateText()}</time>
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
             <button type="button" className="primary" onClick={() => setCreateOpen(true)}>＋ 下发任务</button>
+            {companyMode && tasks.some((task) => task.needsChairmanDecision) && <button type="button" className="decision">需要董事长决策 {tasks.filter((task) => task.needsChairmanDecision).length}</button>}
             <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>
           </div>
         </header>
-        <div className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入</div>
         <div className="team-task-board-canvas">{companyMode ? renderCompanyMatrix() : renderTeamBoard()}</div>
+        <footer className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入<i className="completed" />结果与证据已提交</footer>
         {selectedTask && <aside className="team-task-inspector">
           <button type="button" className="team-task-inspector-close" onClick={() => setSelectedTaskId('')} aria-label="关闭任务详情">×</button>
           <span>{STATUS_LABELS[selectedTask.status]} · revision {selectedTask.revision}</span>
