@@ -54,3 +54,11 @@ if (!boardSource.includes('openCompanyTeamBoard(team)')
   || boardSource.includes('onSelectConversation(team.id)')) {
   throw new Error('公司作战地图必须原地打开团队看板，并提供返回公司总览的入口');
 }
+
+if (!boardSource.includes('cellTasks.map((task) => renderCard(task, true))')
+  || !boardSource.includes('className="company-task-cell-list"')
+  || boardSource.includes('className="team-task-more"')
+  || !boardStyles.includes('.company-task-cell-list')
+  || !boardStyles.includes('overflow-y: auto')) {
+  throw new Error('状态格必须直接展示全部任务卡并支持格内滚动，不能再折叠成 +N');
+}

@@ -1640,24 +1640,31 @@ to {
   display: grid;
   align-content: start;
   min-height: 148px;
+  overflow: hidden;
   background: rgb(255 253 248 / 88%);
   padding: 7px;
 }
 .company-task-cell.status-blocked { background: rgb(205 88 74 / 7%); }
+.company-task-cell-list {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  height: 134px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #9d8e7b #eee6da;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding-right: 2px;
+}
+.company-task-cell-list:focus-visible { outline: 2px solid #714b30; outline-offset: -2px; }
+.company-task-cell-list::-webkit-scrollbar { width: 7px; }
+.company-task-cell-list::-webkit-scrollbar-track { background: #eee6da; }
+.company-task-cell-list::-webkit-scrollbar-thumb { border: 1px solid #eee6da; background: #9d8e7b; }
 .team-task-cell-empty {
   place-self: center;
   color: #c2b8aa;
   font-size: 9px;
-}
-.team-task-more {
-  position: absolute;
-  right: 7px;
-  bottom: 6px;
-  border: 0;
-  background: transparent;
-  color: #6c5948;
-  cursor: pointer;
-  font: 900 11px/1 inherit;
 }
 
 .team-task-columns {

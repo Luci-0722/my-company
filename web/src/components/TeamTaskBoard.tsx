@@ -307,8 +307,13 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose }: Pr
                 ...BOARD_STATUSES.map((status) => {
                   const cellTasks = teamTasks.filter((task) => task.status === status);
                   return <section className={`company-task-cell status-${status}`} key={`${team.id}-${status}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropTask(event, status)}>
-                    {cellTasks[0] ? renderCard(cellTasks[0], true) : <span className="team-task-cell-empty">暂无</span>}
-                    {cellTasks.length > 1 && <button type="button" className="team-task-more" onClick={() => setSelectedTaskId(cellTasks[1].id)}>+{cellTasks.length - 1}</button>}
+                    <div
+                      className="company-task-cell-list"
+                      tabIndex={cellTasks.length > 1 ? 0 : undefined}
+                      aria-label={`${teamTaskTeamName(team)} · ${STATUS_LABELS[status]} · ${cellTasks.length} 个任务`}
+                    >
+                      {cellTasks.length ? cellTasks.map((task) => renderCard(task, true)) : <span className="team-task-cell-empty">暂无</span>}
+                    </div>
                   </section>;
                 }),
               ];
