@@ -89,6 +89,10 @@ type Runtime struct {
 	Inbox AgentInbox
 	// Notices 记录运行完成后的前端未读提醒。
 	Notices RunNoticeSink
+	// TeamTaskChanged 通知看板前端任务已变更。
+	TeamTaskChanged func(context.Context, domain.TeamTask)
+	// DispatchTeamTask 把任务派发给目标 Agent 并启动其工作。
+	DispatchTeamTask func(context.Context, domain.TeamTask) (domain.TeamTask, error)
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
@@ -1184,6 +1188,8 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Store:              r.Store,
 		PublishEvent:       r.publish,
 		DeleteSession:      r.DeleteSession,
+		TeamTaskChanged:    r.TeamTaskChanged,
+		DispatchTeamTask:   r.DispatchTeamTask,
 	}, nil
 }
 

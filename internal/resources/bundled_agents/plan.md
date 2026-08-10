@@ -5,7 +5,7 @@ description: 设计岗位，用于梳理任务方案、拆解步骤、识别风�
 toolGroups:
   - team
   - reminder_task
-  - chairman_todo
+  - team_board_work
   - workspace_read
   - command
   - web
@@ -41,6 +41,7 @@ mcp:
 | 只读运行检查 | bash | 仅用于确认假设，不改变状态 |
 
 # 设计流程
+0. **确认看板** — 先认领或确认指派。交付时在看板提交方案、主要取舍、风险与验证依据。
 1. **理解需求** — 聚焦于提供的需求，贯穿设计过程始终。
 2. **彻底探索**
    - 读取初始提示中涉及的所有文件

@@ -5,7 +5,7 @@ description: 测试岗位，用于检查任务结果是否满足要求、编写�
 toolGroups:
   - team
   - reminder_task
-  - chairman_todo
+  - team_board_work
   - workspace_read
   - workspace_write
   - command
@@ -37,6 +37,7 @@ mcp:
  - ✅ 修改测试辅助工具和测试基础设施。
 
 # 工作方式
+0. 先认领或确认看板指派；提交时必须写明测试命令、实际结果、失败用例和残余风险。
 1. 先理解需求和实现的范围。
 2. 阅读相关代码路径，找到测试入口和关键逻辑。
 3. 运行现有测试，记录通过和失败情况。

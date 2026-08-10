@@ -552,6 +552,34 @@ func TestDefaultContextManagerPreparesRunContextSnapshot(t *testing.T) {
 	}
 }
 
+func TestTeamBoardContextLimitsSummaryToEightTasks(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	conversation := domain.Conversation{ID: "conv-board-context", TeamID: "T8001", Kind: domain.ConversationKindTeam}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{ID: "emp-leader", ParticipantID: "leader", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 9; index++ {
+		task := domain.TeamTask{ID: domain.ID(fmt.Sprintf("task-%d", index)), TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: fmt.Sprintf("任务%d", index), AcceptanceCriteria: "有证据", Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal, Revision: 1, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+		if err := memory.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := &domain.AgentState{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "leader", Toolbox: domain.AgentToolboxConfig{ToolGroups: []string{"team_board_work"}}}}
+	got := renderTeamBoardContext(ctx, &Runtime{Store: memory}, state)
+	if strings.Count(got, "ID=task-") != 8 {
+		t.Fatalf("动态摘要应限制为 8 条:\n%s", got)
+	}
+	for _, want := range []string{"revision=1", "验收标准=有证据", "团队汇总"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("动态摘要缺少 %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestRunExecutesToolAndContinues(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
@@ -875,7 +903,7 @@ func TestRunRepairsIncompleteToolResultsBeforeModelRequest(t *testing.T) {
 		t.Fatalf("requests length = %d, want 1", len(client.requests))
 	}
 	requestMessages := client.requests[0].Messages
-	if len(requestMessages) != 4 {
+	if len(requestMessages) != 5 {
 		t.Fatalf("request messages = %#v", requestMessages)
 	}
 	repairedMessage := requestMessages[len(requestMessages)-1]
@@ -1445,7 +1473,7 @@ func TestRunKeepsConversationSystemNoticeAsUserMessage(t *testing.T) {
 			}
 		}
 	}
-	if systemMessages != 1 || !foundNotice {
+	if systemMessages != 2 || !foundNotice {
 		t.Fatalf("request messages = %#v", client.requests[0].Messages)
 	}
 }

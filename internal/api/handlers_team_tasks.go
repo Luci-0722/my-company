@@ -1,0 +1,274 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
+	"nocode_go/internal/teamtask"
+)
+
+type teamTaskCreateRequest struct {
+	TeamID                  string                  `json:"teamId"`
+	ParentTaskID            domain.ID               `json:"parentTaskId"`
+	Title                   string                  `json:"title"`
+	Detail                  string                  `json:"detail"`
+	AcceptanceCriteria      string                  `json:"acceptanceCriteria"`
+	Priority                domain.TeamTaskPriority `json:"priority"`
+	AssigneeEmployeeID      domain.ID               `json:"assigneeEmployeeId"`
+	CollaboratorEmployeeIDs []domain.ID             `json:"collaboratorEmployeeIds"`
+	DueAt                   *time.Time              `json:"dueAt"`
+}
+
+type teamTaskUpdateRequest struct {
+	ExpectedRevision        int64                    `json:"expectedRevision"`
+	Title                   *string                  `json:"title"`
+	Detail                  *string                  `json:"detail"`
+	AcceptanceCriteria      *string                  `json:"acceptanceCriteria"`
+	Priority                *domain.TeamTaskPriority `json:"priority"`
+	CollaboratorEmployeeIDs *[]domain.ID             `json:"collaboratorEmployeeIds"`
+	DueAt                   *time.Time               `json:"dueAt"`
+}
+
+type teamTaskActionRequest struct {
+	ExpectedRevision     int64     `json:"expectedRevision"`
+	AssigneeEmployeeID   domain.ID `json:"assigneeEmployeeId"`
+	ResultSummary        string    `json:"resultSummary"`
+	VerificationEvidence []string  `json:"verificationEvidence"`
+	Blocker              string    `json:"blocker"`
+	Feedback             string    `json:"feedback"`
+}
+
+func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) {
+	service := teamtask.Service{Store: s.store}
+	scope := teamtask.Scope{Company: true, CanManage: true}
+	if r.Method == http.MethodGet {
+		tasks, err := service.List(r.Context(), scope, teamTaskFilterFromRequest(r))
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": tasks})
+		return
+	}
+	var request teamTaskCreateRequest
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请检查任务内容"))
+		return
+	}
+	task, err := service.Create(r.Context(), scope, request.createInput(""))
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	task = s.afterTeamTaskMutation(r.Context(), task, true)
+	writeJSON(w, http.StatusCreated, map[string]any{"task": task})
+}
+
+func (s *Server) handleCompanyTeamTask(w http.ResponseWriter, r *http.Request) {
+	s.handleTeamTaskMutation(w, r, teamtask.Scope{Company: true, CanManage: true}, domain.ID(r.PathValue("taskId")))
+}
+
+func (s *Server) handleConversationTeamTasks(w http.ResponseWriter, r *http.Request) {
+	conversation, err := s.teamConversation(r.Context(), domain.ID(r.PathValue("conversationId")))
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	service := teamtask.Service{Store: s.store}
+	scope := teamtask.Scope{TeamID: conversation.TeamID, CanManage: true}
+	if r.Method == http.MethodGet {
+		filter := teamTaskFilterFromRequest(r)
+		filter.ConversationID = conversation.ID
+		tasks, err := service.List(r.Context(), scope, filter)
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": tasks})
+		return
+	}
+	var request teamTaskCreateRequest
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请检查任务内容"))
+		return
+	}
+	task, err := service.Create(r.Context(), scope, request.createInput(conversation.ID))
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	task = s.afterTeamTaskMutation(r.Context(), task, true)
+	writeJSON(w, http.StatusCreated, map[string]any{"task": task})
+}
+
+func (s *Server) handleConversationTeamTask(w http.ResponseWriter, r *http.Request) {
+	conversation, err := s.teamConversation(r.Context(), domain.ID(r.PathValue("conversationId")))
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	s.handleTeamTaskMutation(w, r, teamtask.Scope{TeamID: conversation.TeamID, CanManage: true}, domain.ID(r.PathValue("taskId")))
+}
+
+func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, scope teamtask.Scope, taskID domain.ID) {
+	service := teamtask.Service{Store: s.store}
+	if r.Method == http.MethodPatch {
+		var request teamTaskUpdateRequest
+		if err := readJSON(r, &request); err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("请检查任务内容"))
+			return
+		}
+		task, err := service.Update(r.Context(), scope, taskID, request.ExpectedRevision, teamtask.UpdateInput{
+			Title: request.Title, Detail: request.Detail, AcceptanceCriteria: request.AcceptanceCriteria,
+			Priority: request.Priority, CollaboratorEmployeeIDs: request.CollaboratorEmployeeIDs, DueAt: request.DueAt,
+		})
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		task = s.afterTeamTaskMutation(r.Context(), task, false)
+		writeJSON(w, http.StatusOK, map[string]any{"task": task})
+		return
+	}
+	action := strings.TrimSpace(r.PathValue("action"))
+	var request teamTaskActionRequest
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请检查任务操作内容"))
+		return
+	}
+	task, err := service.Action(r.Context(), scope, taskID, teamtask.ActionInput{
+		Action: action, ExpectedRevision: request.ExpectedRevision, AssigneeEmployeeID: request.AssigneeEmployeeID,
+		ResultSummary: request.ResultSummary, VerificationEvidence: request.VerificationEvidence,
+		Blocker: request.Blocker, Feedback: request.Feedback,
+	})
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	dispatch := action == "assign" || action == "retry_dispatch"
+	task = s.afterTeamTaskMutation(r.Context(), task, dispatch)
+	writeJSON(w, http.StatusOK, map[string]any{"task": task})
+}
+
+func (request teamTaskCreateRequest) createInput(conversationID domain.ID) teamtask.CreateInput {
+	return teamtask.CreateInput{
+		TeamID: request.TeamID, ConversationID: conversationID, ParentTaskID: request.ParentTaskID,
+		Title: request.Title, Detail: request.Detail, AcceptanceCriteria: request.AcceptanceCriteria,
+		Priority: request.Priority, AssigneeEmployeeID: request.AssigneeEmployeeID,
+		CollaboratorEmployeeIDs: request.CollaboratorEmployeeIDs, DueAt: request.DueAt,
+	}
+}
+
+func teamTaskFilterFromRequest(r *http.Request) domain.TeamTaskFilter {
+	return domain.TeamTaskFilter{
+		TeamID: r.URL.Query().Get("teamId"), Status: domain.TeamTaskStatus(r.URL.Query().Get("status")),
+		AssigneeEmployeeID: domain.ID(r.URL.Query().Get("assigneeEmployeeId")), IncludeArchived: r.URL.Query().Get("includeArchived") == "true",
+	}
+}
+
+func (s *Server) teamConversation(ctx context.Context, conversationID domain.ID) (domain.Conversation, error) {
+	conversation, err := s.store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return domain.Conversation{}, err
+	}
+	if conversation.Kind != domain.ConversationKindTeam || strings.TrimSpace(conversation.TeamID) == "" {
+		return domain.Conversation{}, fmt.Errorf("当前会话不是团队工作会话")
+	}
+	return conversation, nil
+}
+
+func (s *Server) writeTeamTaskError(w http.ResponseWriter, err error) {
+	status := http.StatusBadRequest
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, teamtask.ErrRevisionConflict), errors.Is(err, store.ErrConflict):
+		status = http.StatusConflict
+	case errors.Is(err, teamtask.ErrTeamScope):
+		status = http.StatusForbidden
+	}
+	writeError(w, status, err)
+}
+
+func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask, dispatch bool) domain.TeamTask {
+	s.publishTeamTaskChanged(ctx, task)
+	if dispatch {
+		updated, _ := s.dispatchTeamTask(ctx, task)
+		return updated
+	}
+	return task
+}
+
+func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+	employees, err := s.store.ListEmployees(ctx)
+	if err != nil {
+		return s.markTeamTaskDispatchFailed(ctx, task, err)
+	}
+	var target, leader domain.Employee
+	for _, employee := range employees {
+		if employee.Status != domain.EmployeeStatusActive || employee.TeamID != task.TeamID {
+			continue
+		}
+		if employee.Role == domain.EmployeeRoleTeamLeader {
+			leader = employee
+		}
+		if employee.ID == task.AssigneeEmployeeID {
+			target = employee
+		}
+	}
+	if target.ID == "" {
+		target = leader
+		if target.ID != "" {
+			updated, assignErr := (teamtask.Service{Store: s.store}).Action(ctx, teamtask.Scope{Company: true, CanManage: true}, task.ID, teamtask.ActionInput{Action: "assign", ExpectedRevision: task.Revision, AssigneeEmployeeID: target.ID})
+			if assignErr != nil {
+				return s.markTeamTaskDispatchFailed(ctx, task, assignErr)
+			}
+			task = updated
+			s.publishTeamTaskChanged(ctx, task)
+		}
+	}
+	if target.ID == "" || target.ConversationID == "" || strings.TrimSpace(target.ParticipantID) == "" {
+		return s.markTeamTaskDispatchFailed(ctx, task, fmt.Errorf("主责团队没有可用的负责人或指定 Agent"))
+	}
+	text := fmt.Sprintf("看板任务已指派给你：[%s] %s\n验收标准：%s\nrevision=%d。开始前请先调用看板工具读取完整任务卡。", task.ID, task.Title, task.AcceptanceCriteria, task.Revision)
+	if _, err := s.gateway.DeliverSystemMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
+		return s.markTeamTaskDispatchFailed(ctx, task, err)
+	}
+	if leader.ID != "" && leader.ID != target.ID && leader.ConversationID != "" && leader.ParticipantID != "" {
+		_, _ = s.gateway.DeliverSystemMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID, fmt.Sprintf("看板任务 [%s] %s 已指派给 %s，请关注进展和验收。", task.ID, task.Title, target.Name))
+	}
+	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, true, "")
+	if err != nil {
+		return task, err
+	}
+	s.publishTeamTaskChanged(ctx, updated)
+	return updated, nil
+}
+
+func (s *Server) markTeamTaskDispatchFailed(ctx context.Context, task domain.TeamTask, dispatchErr error) (domain.TeamTask, error) {
+	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, false, dispatchErr.Error())
+	if err == nil {
+		s.publishTeamTaskChanged(ctx, updated)
+		return updated, dispatchErr
+	}
+	return task, dispatchErr
+}
+
+func (s *Server) wakeExecutiveAssistantForBlockedTask(ctx context.Context, task domain.TeamTask) {
+	employees, err := s.store.ListEmployees(ctx)
+	if err != nil {
+		return
+	}
+	for _, employee := range employees {
+		if employee.Status == domain.EmployeeStatusActive && employee.Role == domain.EmployeeRoleExecutiveAssistant && employee.ConversationID != "" && employee.ParticipantID != "" {
+			_, _ = s.gateway.DeliverSystemMessageToAgent(ctx, employee.ConversationID, employee.ParticipantID, fmt.Sprintf("公司看板出现受阻任务：[%s] %s\n阻塞原因：%s\n请读取公司看板、整理需要董事长或其他团队介入的事项，但不得代替董事长验收。", task.ID, task.Title, task.Blocker))
+			return
+		}
+	}
+}

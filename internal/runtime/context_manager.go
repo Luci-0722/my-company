@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -109,8 +111,8 @@ func contextCompressionTokenCount(ctx context.Context, runtime *Runtime, state *
 
 func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, []domain.ContextBlock) {
 	baseMessages := append([]domain.Message(nil), state.Messages...)
-	messages := make([]domain.Message, 0, len(baseMessages)+1)
-	blocks := make([]domain.ContextBlock, 0, 2)
+	messages := make([]domain.Message, 0, len(baseMessages)+2)
+	blocks := make([]domain.ContextBlock, 0, 3)
 	if runtime == nil {
 		return baseMessages, nil
 	}
@@ -129,6 +131,13 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 			MessageCount: 1,
 		})
 	}
+	if boardContext := renderTeamBoardContext(ctx, runtime, state); boardContext != "" {
+		messages = append(messages, domain.Message{
+			ID: "team-board-context", ConversationID: state.Conversation.ID, AgentID: state.AgentConfig.ID,
+			Role: domain.RoleSystem, Content: textContent(boardContext),
+		})
+		blocks = append(blocks, domain.ContextBlock{Name: "team_board_context", Role: domain.ContextBlockConversation, MessageCount: 1})
+	}
 	if len(baseMessages) > 0 {
 		messages = append(messages, baseMessages...)
 		blocks = append(blocks, domain.ContextBlock{
@@ -138,6 +147,86 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 		})
 	}
 	return messages, blocks
+}
+
+func renderTeamBoardContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) string {
+	if runtime == nil || runtime.Store == nil || state == nil || renderTeamBoardProtocol(state.AgentConfig.Toolbox) == "" {
+		return ""
+	}
+	employees, err := runtime.Store.ListEmployees(ctx)
+	if err != nil {
+		return ""
+	}
+	var actor domain.Employee
+	for _, employee := range employees {
+		if employee.Status == domain.EmployeeStatusActive && employee.ParticipantID == state.AgentConfig.ID {
+			actor = employee
+			break
+		}
+	}
+	if actor.ID == "" {
+		return ""
+	}
+	filter := domain.TeamTaskFilter{}
+	if actor.Role != domain.EmployeeRoleExecutiveAssistant {
+		filter.TeamID = actor.TeamID
+	}
+	tasks, err := runtime.Store.ListTeamTasks(ctx, filter)
+	if err != nil {
+		return ""
+	}
+	visible := make([]domain.TeamTask, 0, len(tasks))
+	counts := map[domain.TeamTaskStatus]int{}
+	for _, task := range tasks {
+		counts[task.Status]++
+		switch actor.Role {
+		case domain.EmployeeRoleExecutiveAssistant:
+			if task.Status == domain.TeamTaskStatusBlocked || (task.Status == domain.TeamTaskStatusReview && task.Origin == domain.TeamTaskOriginChairman) || task.DispatchStatus == domain.TeamTaskDispatchFailed {
+				visible = append(visible, task)
+			}
+		case domain.EmployeeRoleTeamLeader:
+			visible = append(visible, task)
+		default:
+			if task.AssigneeEmployeeID == "" || task.AssigneeEmployeeID == actor.ID || containsTaskEmployee(task.CollaboratorEmployeeIDs, actor.ID) {
+				visible = append(visible, task)
+			}
+		}
+	}
+	if len(visible) > 8 {
+		visible = visible[:8]
+	}
+	lines := []string{"# team_board_context（动态摘要）", "以下最多 8 条，完整内容必须调用看板工具读取。"}
+	if actor.Role == domain.EmployeeRoleTeamLeader {
+		lines = append(lines, fmt.Sprintf("团队汇总：待认领 %d，进行中 %d，待验收 %d，受阻 %d。", counts[domain.TeamTaskStatusUnclaimed], counts[domain.TeamTaskStatusInProgress], counts[domain.TeamTaskStatusReview], counts[domain.TeamTaskStatusBlocked]))
+	}
+	if len(visible) == 0 {
+		return strings.Join(append(lines, "- 当前没有需要关注的看板任务。"), "\n")
+	}
+	for _, task := range visible {
+		assignee := "待认领"
+		if task.AssigneeEmployeeID != "" {
+			assignee = string(task.AssigneeEmployeeID)
+		}
+		due := "未设置"
+		if task.DueAt != nil {
+			due = task.DueAt.Format(time.RFC3339)
+		}
+		line := fmt.Sprintf("- ID=%s | 状态=%s | 负责人=%s | 验收标准=%s | 截止=%s | revision=%d", task.ID, task.Status, assignee, task.AcceptanceCriteria, due, task.Revision)
+		if task.DispatchStatus == domain.TeamTaskDispatchFailed {
+			line += " | 派发失败=" + task.DispatchMessage
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func containsTaskEmployee(values []domain.ID, id domain.ID) bool {
+	for _, value := range values {
+		if value == id {
+			return true
+		}
+	}
+	return false
 }
 
 func runContextMessages(state *domain.AgentState) []domain.Message {

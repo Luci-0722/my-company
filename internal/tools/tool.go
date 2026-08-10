@@ -53,6 +53,10 @@ type Execution struct {
 	PublishEvent func(ctx context.Context, eventType domain.EventType, runID domain.ID, payload any) error
 	// DeleteSession 清理已经删除的团队会话对应的运行时 Session。
 	DeleteSession func(conversationID domain.ID)
+	// TeamTaskChanged 通知前端重新读取看板。
+	TeamTaskChanged func(ctx context.Context, task domain.TeamTask)
+	// DispatchTeamTask 派发任务并启动目标 Agent。
+	DispatchTeamTask func(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error)
 }
 
 // Tool 是 agent 可使用的可执行能力。

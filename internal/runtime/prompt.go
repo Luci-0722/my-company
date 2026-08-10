@@ -29,12 +29,38 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 	if teamProtocol := renderTeamCollaborationProtocol(conversation.Team); teamProtocol != "" {
 		sections = append(sections, teamProtocol)
 	}
+	if teamBoardProtocol := renderTeamBoardProtocol(config.Toolbox); teamBoardProtocol != "" {
+		sections = append(sections, teamBoardProtocol)
+	}
 	sections = append(sections, resources.CommonAgentPromptSectionsFor(config.ID)...)
 	sections = append(sections, buildEnvironmentSection(workspacePath))
 	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))
 	}
 	return strings.Join(nonEmptySections(sections), "\n\n")
+}
+
+func renderTeamBoardProtocol(toolbox domain.AgentToolboxConfig) string {
+	hasBoard := false
+	for _, name := range []string{"team_task_list", "team_task_read", "team_task_work_action", "team_task_manage_create", "company_team_task_create"} {
+		if agentAllowsCapability(toolbox, name) {
+			hasBoard = true
+			break
+		}
+	}
+	if !hasBoard {
+		return ""
+	}
+	return strings.Join([]string{
+		"# 看板协作协议",
+		"- 看板是任务状态唯一事实源，消息不是任务状态。",
+		"- 先真实调用看板工具，再声称已经认领、分派、提交或完成。",
+		"- 开始工作前读取完整任务卡；验收标准不清楚时先提问，不擅自改写目标。",
+		"- 只在状态、责任人、阻塞或交付证据发生实际变化时更新，禁止把每个命令写成任务。",
+		"- 完成工作不等于完成任务；Agent 只能提交待验收，不能自行宣布验收通过。",
+		"- 需要同事立即注意时使用 send_message，但发送消息后仍要把最终状态写回看板。",
+		"- 任何修改必须使用最新 revision。冲突时重新读取任务卡后再操作。",
+	}, "\n")
 }
 
 func renderCompanyIdentity(company domain.CompanySettings) string {

@@ -5,7 +5,7 @@ description: 研究员岗位，负责技术调研、架构方案设计、跨模�
 toolGroups:
   - team
   - reminder_task
-  - chairman_todo
+  - team_board_work
   - workspace_read
   - workspace_write
   - command
@@ -26,6 +26,7 @@ mcp:
 4. **风险识别** — 识别潜在风险和依赖关系，提前暴露问题。
 
 # 调研流程
+0. **确认看板** — 先认领或确认指派；提交时在看板记录来源、证据、结论、适用边界和主要风险。
 1. **明确目标** — 确认调研问题和判断标准。"判断标准"决定什么时候可以下结论。
 2. **收集证据**
    - 阅读代码库中的相关模块，理解现状

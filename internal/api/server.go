@@ -37,6 +37,7 @@ type Server struct {
 	weixinPoller          *channels.Poller
 	cloudNodeManager      *cloudnode.Manager
 	friendEvents          *localFriendEventBroker
+	teamTaskEvents        *teamTaskEventBroker
 	friendLoopOnce        sync.Once
 	socialAttachmentCache *socialattachment.Cache
 	attachmentDownloads   map[string]struct{}
@@ -65,6 +66,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		notices:             noticeService,
 		runCancels:          make(map[domain.ID]context.CancelFunc),
 		friendEvents:        newLocalFriendEventBroker(),
+		teamTaskEvents:      newTeamTaskEventBroker(),
 		attachmentDownloads: make(map[string]struct{}),
 		secretaryDeliveries: make(map[string]struct{}),
 	}
@@ -73,6 +75,8 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	}
 	if rt != nil {
 		rt.Notices = noticeService
+		rt.TeamTaskChanged = server.publishTeamTaskChanged
+		rt.DispatchTeamTask = server.dispatchTeamTask
 	}
 	messageGateway.StartRun = server.StartTrackedRun
 	messageGateway.SocialGroupSender = server.sendSocialGroupSecretaryMessage

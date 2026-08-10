@@ -87,3 +87,21 @@ func TestRenderOwnerIdentitySkipsEmptyConfig(t *testing.T) {
 		t.Fatalf("空用户身份不应该生成提示词段落: %q", got)
 	}
 }
+
+func TestTeamBoardProtocolIsCapabilityConditional(t *testing.T) {
+	without := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{SystemPrompt: "执行", Toolbox: domain.AgentToolboxConfig{Tools: []string{"read"}}}, domain.CompanySettings{})
+	if strings.Contains(without, "看板是任务状态唯一事实源") {
+		t.Fatalf("无看板工具时不应注入协议: %s", without)
+	}
+	with := buildAgentSystemPrompt(domain.Conversation{}, domain.AgentConfig{SystemPrompt: "执行", Toolbox: domain.AgentToolboxConfig{ToolGroups: []string{"team_board_work"}}}, domain.CompanySettings{})
+	for _, want := range []string{
+		"看板是任务状态唯一事实源，消息不是任务状态",
+		"先真实调用看板工具",
+		"Agent 只能提交待验收",
+		"需要同事立即注意时使用 send_message",
+	} {
+		if !strings.Contains(with, want) {
+			t.Fatalf("看板协议缺少 %q:\n%s", want, with)
+		}
+	}
+}
