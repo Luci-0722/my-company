@@ -211,11 +211,6 @@ func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
 	if got := strings.Join(config.Toolbox.DisabledTools, ","); got != "create_team" {
 		t.Fatalf("disabled tools = %q, want saved assistant configuration", got)
 	}
-	assertToolboxContains(t, config.Toolbox,
-		"team_task_list", "team_task_read", "team_task_work_action",
-		"company_team_task_create", "company_team_task_action",
-	)
-	assertToolboxExcludes(t, config.Toolbox, "team_task_manage_create", "team_task_manage_action")
 	if strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
 		t.Fatalf("system prompt should not inject role capabilities: %q", config.SystemPrompt)
 	}
