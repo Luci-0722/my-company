@@ -268,16 +268,6 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         {task.status === 'completed' && <span className="team-task-card-state completed">已通过验收</span>}
         {task.needsChairmanDecision && <span className="team-task-card-state decision">需要董事长决策</span>}
         {task.dispatchStatus === 'failed' && <em className="team-task-dispatch-failed">派发失败</em>}
-        {teamTaskBoardCanAccept(task, companyAccess) && <button
-          type="button"
-          className="team-task-card-accept"
-          draggable={false}
-          disabled={saving}
-          aria-label={`验收通过：${task.title}`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onDragStart={(event) => { event.preventDefault(); event.stopPropagation(); }}
-          onClick={(event) => { event.stopPropagation(); void runAction(task, 'accept'); }}
-        >✓ 验收通过</button>}
       </article>
     );
   }
@@ -393,9 +383,9 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
           <div className="team-task-inspector-actions">
             {selectedTask.status === 'unclaimed' && selectedTask.assigneeEmployeeId && !companyAccess && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'claim')}>确认开始处理</button>}
             {selectedTask.status === 'in_progress' && <button type="button" className="accept" onClick={() => openAction(selectedTask, 'submit')}>提交待验收</button>}
+            {canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
             {selectedTask.status !== 'completed' && selectedTask.status !== 'archived' && <button type="button" onClick={() => openAction(selectedTask, 'assign')}>指派 Agent</button>}
             {selectedTask.dispatchStatus === 'failed' && <button type="button" onClick={() => runAction(selectedTask, 'retry_dispatch')}>重新派发</button>}
-            {canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
             {(selectedTask.status === 'review' || selectedTask.status === 'blocked' || selectedTask.status === 'completed') && <button type="button" onClick={() => openAction(selectedTask, 'reopen')}>带反馈重开</button>}
             {selectedTask.status === 'completed' && <button type="button" onClick={() => runAction(selectedTask, 'archive')}>归档</button>}
           </div>

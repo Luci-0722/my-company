@@ -5,6 +5,7 @@ import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUses
 const boardSource = readFileSync(new URL('./TeamTaskBoard.tsx', import.meta.url), 'utf8');
 const boardStyles = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const pixelOfficeSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');
 
 function team(id: string, name: string, workspacePath: string) {
   return {
@@ -92,8 +93,18 @@ if (!boardSource.includes("variant?: 'modal' | 'embedded'")
 
 if (!boardSource.includes('listTeamTasks(scopeConversationId, scopedTeamId ? { teamId: scopedTeamId } : {})')
   || !appSource.includes('accessScope="company"')
-  || !boardSource.includes('className="team-task-card-accept"')
-  || !boardSource.includes('aria-label={`验收通过：${task.title}`}')
-  || !boardStyles.includes('.team-task-card-accept')) {
-  throw new Error('右侧团队看板必须按当前团队过滤公司任务，并在待验收任务卡片内提供验收通过按钮');
+  || !pixelOfficeSource.includes('accessScope="company"')) {
+  throw new Error('右侧通讯看板和团队办公室全屏看板必须按当前团队过滤任务，并显式使用公司操作作用域');
+}
+
+if (boardSource.includes('team-task-card-accept') || boardStyles.includes('.team-task-card-accept')) {
+  throw new Error('任务卡片不能重复显示验收通过按钮');
+}
+
+const acceptActionIndex = boardSource.indexOf('{canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, \'accept\')}>验收通过</button>}');
+const assignActionIndex = boardSource.indexOf('{selectedTask.status !== \'completed\' && selectedTask.status !== \'archived\' && <button type="button" onClick={() => openAction(selectedTask, \'assign\')}>指派 Agent</button>}');
+const reopenActionIndex = boardSource.indexOf('{(selectedTask.status === \'review\' || selectedTask.status === \'blocked\' || selectedTask.status === \'completed\') && <button type="button" onClick={() => openAction(selectedTask, \'reopen\')}>带反馈重开</button>}');
+if (acceptActionIndex < 0 || assignActionIndex < 0 || reopenActionIndex < 0
+  || !(acceptActionIndex < assignActionIndex && assignActionIndex < reopenActionIndex)) {
+  throw new Error('任务详情操作必须按“验收通过、指派 Agent、带反馈重开”的顺序显示');
 }

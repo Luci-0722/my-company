@@ -2238,6 +2238,7 @@ export function PixelOfficeScene({
       )}
       <TeamTaskBoard
         open={deliveryBoardOpen}
+        accessScope="company"
         conversation={conversation}
         conversations={conversations}
         onClose={() => setDeliveryBoardOpen(false)}
