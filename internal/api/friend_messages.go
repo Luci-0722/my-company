@@ -172,6 +172,13 @@ func (s *Server) handleRemoteFriendEvent(payload []byte) error {
 		if err := messageStore.UpsertSocialGroupMessage(context.Background(), message); err != nil {
 			return err
 		}
+		if err := s.persistIncomingSocialGroupMailbox(context.Background(), incoming.GroupName, message, incoming.SecretaryDelivery); err != nil {
+			return err
+		}
+		response, err := s.cloudNodeManager.DoSocialRequest(context.Background(), http.MethodPost, "/v1/social-group-messages/"+incoming.ID+"/ack", nil)
+		if err != nil || (response.Status != http.StatusNoContent && response.Status != http.StatusNotFound) {
+			return cloudnode.ErrRemoteUnavailable
+		}
 		s.queueSocialGroupMessageForSecretary(accountUserID, incoming.GroupID, incoming.ID, incoming.SecretaryDelivery)
 	case "social_group.updated":
 		var update struct {

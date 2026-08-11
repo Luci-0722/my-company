@@ -109,7 +109,7 @@ type CompanyMessageGateway interface {
 
 // SocialGroupMessageGateway 把秘书回复发送到在线好友群。
 type SocialGroupMessageGateway interface {
-	DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string) (string, error)
+	DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string, urgency domain.MessageUrgency, recipients []domain.MessageRecipient) (string, error)
 }
 
 type sourceToolCallIDContextKey struct{}
@@ -187,15 +187,17 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	ctx = WithSourceToolCallID(ctx, exec.Call.ID)
 	if strings.HasPrefix(targetID, "social-group:") {
-		if recipientsProvided {
-			return domain.ToolResult{}, fmt.Errorf("在线群聊收件人参数暂不可用")
+		for _, recipient := range recipients {
+			if recipient.Kind == domain.MessageRecipientEmployee {
+				return domain.ToolResult{}, fmt.Errorf("在线群聊不支持 employee 收件人")
+			}
 		}
 		groupID := strings.TrimSpace(strings.TrimPrefix(targetID, "social-group:"))
 		gateway, ok := t.Gateway.(SocialGroupMessageGateway)
 		if !ok || groupID == "" {
 			return domain.ToolResult{}, fmt.Errorf("在线群聊发送能力不可用")
 		}
-		messageID, err := gateway.DeliverSocialGroupMessage(ctx, groupID, exec.AgentConfig.ID, content)
+		messageID, err := gateway.DeliverSocialGroupMessage(ctx, groupID, exec.AgentConfig.ID, content, urgency, recipients)
 		if err != nil {
 			return domain.ToolResult{}, err
 		}

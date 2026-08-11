@@ -26,7 +26,7 @@ type Service struct {
 	Notices  MessageNoticeSink
 	StartRun func(runID domain.ID, input runtime.RunInput)
 	// SocialGroupSender 把本机会话中的秘书回复发送到在线好友群。
-	SocialGroupSender func(ctx context.Context, groupID, secretaryID, content string) (string, error)
+	SocialGroupSender func(ctx context.Context, groupID, secretaryID, content string, urgency domain.MessageUrgency, recipients []domain.MessageRecipient) (string, error)
 
 	// deliveryReservationMu 串行化 Turn 创建与领取，避免并发提交绕过空闲检查。
 	deliveryReservationMu sync.Mutex
@@ -36,11 +36,16 @@ type Service struct {
 }
 
 // DeliverSocialGroupMessage 把秘书的工具调用转发到在线好友群。
-func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string) (string, error) {
+func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secretaryID, content string, urgency domain.MessageUrgency, recipients []domain.MessageRecipient) (string, error) {
 	if s == nil || s.SocialGroupSender == nil {
 		return "", fmt.Errorf("在线群聊发送能力不可用")
 	}
-	return s.SocialGroupSender(ctx, groupID, secretaryID, content)
+	return s.SocialGroupSender(ctx, groupID, secretaryID, content, urgency, recipients)
+}
+
+// NotifyMailboxMessage 向目标运行时投递只含 Mailbox 消息 ID 的提示。
+func (s *Service) NotifyMailboxMessage(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
+	return s.enqueueMailboxNotification(ctx, conversation, agentID, messageID, urgency, source, toolPermissionMode, turnSource)
 }
 
 // WakeAgentInbox 确保触发型 Inbox 在当前运行结束后仍能准确启动一次新轮次。

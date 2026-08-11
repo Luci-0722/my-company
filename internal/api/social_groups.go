@@ -83,17 +83,25 @@ type localSocialGroupMention struct {
 	SecretaryID string `json:"secretary_id,omitempty"`
 }
 
-type localSecretaryDelivery struct {
-	SecretaryID string `json:"secretary_id"`
-	Receive     bool   `json:"receive"`
-	Wake        bool   `json:"wake"`
+type localSocialGroupRecipient struct {
+	Kind        string `json:"kind"`
+	UserID      string `json:"user_id,omitempty"`
+	OwnerUserID string `json:"owner_user_id,omitempty"`
+	SecretaryID string `json:"secretary_id,omitempty"`
 }
 
-func socialGroupSecretaryInboxMode(delivery localSecretaryDelivery) domain.AgentInboxMode {
-	if delivery.Wake {
-		return domain.AgentInboxModeQueued
+type localSecretaryDelivery struct {
+	SecretaryID  string `json:"secretary_id"`
+	Receive      bool   `json:"receive"`
+	Wake         bool   `json:"wake"`
+	DeliveryMode string `json:"delivery_mode"`
+}
+
+func socialGroupSecretaryUrgency(delivery localSecretaryDelivery) domain.MessageUrgency {
+	if delivery.DeliveryMode == string(domain.MessageUrgencyInject) {
+		return domain.MessageUrgencyInject
 	}
-	return domain.AgentInboxModeInject
+	return domain.MessageUrgencyQueued
 }
 
 func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string) domain.FriendMessageDirection {
@@ -171,6 +179,48 @@ func socialGroupSecretaryContent(group localSocialGroup, message domain.SocialGr
 	return blocks
 }
 
+func (s *Server) persistIncomingSocialGroupMailbox(ctx context.Context, groupName string, message domain.SocialGroupMessage, delivery localSecretaryDelivery) error {
+	if strings.TrimSpace(delivery.SecretaryID) == "" {
+		return nil
+	}
+	conversation, secretary, err := s.mobileSecretaryConversation(ctx)
+	if err != nil || secretary.ID != delivery.SecretaryID {
+		return nil
+	}
+	if message.SenderKind == "secretary" && message.SenderOwnerUserID == message.AccountUserID && message.SenderID == secretary.ID {
+		return nil
+	}
+	blocks := []domain.ContentBlock{{Type: domain.ContentText, Text: message.Content}}
+	visualBlocks := socialGroupSecretaryContent(localSocialGroup{ID: message.GroupID, Name: groupName}, message)
+	if len(visualBlocks) > 1 {
+		blocks = append(blocks, visualBlocks[1:]...)
+	}
+	metadata := map[string]any{
+		"group_id": message.GroupID, "group_name": groupName, "message_id": message.ID,
+		"channel": "social_group", "source_message_id": message.ID,
+		"sender_kind": message.SenderKind, "sender_id": message.SenderID,
+		"sender_owner_user_id": message.SenderOwnerUserID, "sender_name": message.SenderName,
+		"source_created_at": message.CreatedAt, "attachments": socialGroupDisplayAttachments(message.Attachments),
+		"reply_target_id": "social-group:" + message.GroupID,
+		"instruction":     "如需回复，请使用 send_message，target_id=social-group:" + message.GroupID + "。",
+	}
+	sender := domain.MailboxSender{Kind: message.SenderKind, Name: message.SenderName}
+	if message.SenderKind == "secretary" {
+		sender.AgentID, sender.UserID = message.SenderID, message.SenderOwnerUserID
+	} else {
+		sender.UserID = message.SenderID
+	}
+	err = s.store.CreateMailboxMessage(ctx, domain.MailboxMessage{
+		ID: domain.ID(message.ID), SourceMessageID: domain.ID(message.ID), ConversationID: conversation.ID,
+		GroupID: domain.ID(message.GroupID), Scope: domain.MailboxScopeSocialGroup, Sender: sender,
+		Content: blocks, Metadata: metadata, CreatedAt: message.CreatedAt,
+	}, []string{secretary.ID})
+	if errors.Is(err, store.ErrAlreadyExists) {
+		return nil
+	}
+	return err
+}
+
 func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.Request, groupID string) {
 	messageStore, ok := s.store.(store.SocialGroupMessageStore)
 	if !ok {
@@ -191,10 +241,12 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 	var request struct {
-		ID            string                    `json:"id"`
-		Content       string                    `json:"content"`
-		AttachmentIDs []string                  `json:"attachment_ids"`
-		Mentions      []localSocialGroupMention `json:"mentions"`
+		ID            string                      `json:"id"`
+		Content       string                      `json:"content"`
+		AttachmentIDs []string                    `json:"attachment_ids"`
+		Mentions      []localSocialGroupMention   `json:"mentions"`
+		Urgency       string                      `json:"urgency"`
+		Recipients    []localSocialGroupRecipient `json:"recipients"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, localSocialBodyLimit)).Decode(&request) != nil {
 		writeError(w, http.StatusBadRequest, errors.New("群消息格式无效"))
@@ -232,6 +284,7 @@ func (s *Server) handleLocalSocialGroupMessages(w http.ResponseWriter, r *http.R
 	body, _ := json.Marshal(map[string]any{
 		"id": request.ID, "content": request.Content, "sender_type": "human",
 		"attachment_ids": request.AttachmentIDs, "mentions": request.Mentions,
+		"urgency": request.Urgency, "recipients": request.Recipients,
 	})
 	response, remoteErr := s.cloudNodeManager.DoSocialRequest(r.Context(), http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
 	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
@@ -263,7 +316,7 @@ func (s *Server) handleLocalSocialGroupSecretary(w http.ResponseWriter, r *http.
 	s.writeSocialProxyResponse(w, response, remoteErr)
 }
 
-func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, secretaryID, content string) (string, error) {
+func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, secretaryID, content string, urgency domain.MessageUrgency, recipients []domain.MessageRecipient) (string, error) {
 	messageStore, ok := s.store.(store.SocialGroupMessageStore)
 	if !ok || s.cloudNodeManager == nil {
 		return "", errors.New("在线群聊发送能力不可用")
@@ -295,8 +348,9 @@ func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, s
 	if err := messageStore.UpsertSocialGroupMessage(ctx, message); err != nil {
 		return "", err
 	}
-	body, _ := json.Marshal(map[string]string{
+	body, _ := json.Marshal(map[string]any{
 		"id": messageID, "content": message.Content, "sender_type": "secretary", "secretary_id": secretaryID,
+		"urgency": urgency, "recipients": socialGroupRecipientsPayload(recipients),
 	})
 	response, remoteErr := s.cloudNodeManager.DoSocialRequest(ctx, http.MethodPost, "/v1/social-groups/"+groupID+"/messages", body)
 	if remoteErr != nil || response.Status < 200 || response.Status >= 300 {
@@ -305,6 +359,17 @@ func (s *Server) sendSocialGroupSecretaryMessage(ctx context.Context, groupID, s
 	}
 	_ = messageStore.UpdateSocialGroupMessageStatus(ctx, messageID, domain.FriendMessageDelivered)
 	return messageID, nil
+}
+
+func socialGroupRecipientsPayload(recipients []domain.MessageRecipient) []localSocialGroupRecipient {
+	items := make([]localSocialGroupRecipient, 0, len(recipients))
+	for _, recipient := range recipients {
+		items = append(items, localSocialGroupRecipient{
+			Kind: string(recipient.Kind), UserID: recipient.UserID,
+			OwnerUserID: recipient.OwnerUserID, SecretaryID: recipient.SecretaryID,
+		})
+	}
+	return items
 }
 
 func (s *Server) currentSocialAccountUserID(w http.ResponseWriter) (string, bool) {
@@ -397,55 +462,20 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 	if !delivery.Receive || delivery.SecretaryID != secretary.ID || !inGroup || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
 		return nil
 	}
-	message.TargetAgentID = secretary.ID
-	if messageStore, ok := s.store.(store.SocialGroupMessageStore); ok {
-		if err := messageStore.UpsertSocialGroupMessage(ctx, message); err != nil {
-			return err
-		}
-	}
-	now := time.Now().UTC()
-	inbox := domain.AgentInboxMessage{
-		ID: domain.ID("social-group-" + message.ID), ConversationID: conversation.ID, AgentID: secretary.ID,
-		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
-		Content: renderSocialGroupAgentMessage(group, message), ContentBlocks: socialGroupSecretaryContent(group, message),
-		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: socialGroupSecretaryInboxMode(delivery), ContextOnly: true,
-		AvailableAt: now, CreatedAt: now,
-		Metadata: map[string]any{
-			"group_id": group.ID, "group_name": group.Name, "message_id": message.ID,
-			"channel": "social_group", "source_message_id": message.ID,
-			"sender_kind": message.SenderKind, "sender_id": message.SenderID,
-			"sender_owner_user_id": message.SenderOwnerUserID, "sender_name": message.SenderName,
-			"sender_appearance": socialGroupSenderAppearance(group, message),
-			"display_content":   message.Content, "source_created_at": message.CreatedAt,
-			"attachments": socialGroupDisplayAttachments(message.Attachments), "reply_target_id": "social-group:" + group.ID,
-		},
-	}
 	if !delivery.Wake {
-		// 静听状态只把群消息留在 Inbox，供秘书下次自然运行时读取，不创建轮次也不唤醒运行时。
-		err := s.store.EnqueueAgentInboxMessage(ctx, inbox)
-		if errors.Is(err, store.ErrAlreadyExists) {
-			return nil
-		}
-		return err
-	}
-	trigger := inbox.ToMessage()
-	trigger.ContextOnly = false
-	trigger.Notice = &domain.ConversationNotice{
-		Channel: "social_group", SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
-		Title: "收到群聊消息", Summary: message.Content, Status: "received",
-		Attachments: socialGroupDisplayAttachments(message.Attachments),
+		return nil
 	}
 	source := domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", ChannelName: group.Name,
 		SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
 		SenderAppearance: socialGroupSenderAppearance(group, message),
 	}
-	_, err = s.gateway.DeliverGroupTriggerOrEnqueue(ctx, conversation, secretary.ID, trigger, inbox, source, runtime.ToolPermissionFullAccess)
+	_, err = s.gateway.NotifyMailboxMessage(ctx, conversation, secretary.ID, domain.ID(message.ID), socialGroupSecretaryUrgency(delivery), domain.AgentInboxSourceSocialGroupMessage, runtime.ToolPermissionFullAccess, source)
 	return err
 }
 
 func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string, delivery localSecretaryDelivery) {
-	if !delivery.Receive {
+	if !delivery.Receive || !delivery.Wake {
 		return
 	}
 	key := accountUserID + ":" + messageID

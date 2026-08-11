@@ -159,12 +159,12 @@ func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 	}
 }
 
-func TestSocialGroupSecretaryInboxModeHonorsWakeDecision(t *testing.T) {
-	if got := socialGroupSecretaryInboxMode(localSecretaryDelivery{Receive: true, Wake: false}); got != domain.AgentInboxModeInject {
-		t.Fatalf("静听状态的群消息模式 = %q，期望只注入 Inbox", got)
+func TestSocialGroupSecretaryUrgencyHonorsCloudDeliveryMode(t *testing.T) {
+	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "inject"}); got != domain.MessageUrgencyInject {
+		t.Fatalf("inject 投递模式 = %q", got)
 	}
-	if got := socialGroupSecretaryInboxMode(localSecretaryDelivery{Receive: true, Wake: true}); got != domain.AgentInboxModeQueued {
-		t.Fatalf("允许唤醒时的群消息模式 = %q，期望触发运行时", got)
+	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "queued"}); got != domain.MessageUrgencyQueued {
+		t.Fatalf("queued 投递模式 = %q", got)
 	}
 }
 
