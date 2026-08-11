@@ -1,4 +1,21 @@
-import type { Conversation } from '../types/events';
+import type { Conversation, TeamTask } from '../types/events';
+
+export type TeamTaskBoardAccessScope = 'auto' | 'company';
+
+export function teamTaskBoardUsesCompanyAccess(
+  conversation: Pick<Conversation, 'kind'> | null,
+  accessScope: TeamTaskBoardAccessScope = 'auto',
+) {
+  return accessScope === 'company' || conversation?.kind === 'company';
+}
+
+export function teamTaskBoardCanAccept(
+  task: Pick<TeamTask, 'status' | 'origin'> | null,
+  companyAccess: boolean,
+) {
+  if (!task || task.status !== 'review') return false;
+  return companyAccess ? task.origin === 'chairman' : task.origin === 'team';
+}
 
 export type TeamTaskProjectGroup = {
   key: string;

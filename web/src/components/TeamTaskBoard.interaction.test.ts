@@ -1,9 +1,10 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { groupTaskBoardTeamsByProject, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers.ts';
+import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUsesCompanyAccess, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers.ts';
 
 const boardSource = readFileSync(new URL('./TeamTaskBoard.tsx', import.meta.url), 'utf8');
 const boardStyles = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
 function team(id: string, name: string, workspacePath: string) {
   return {
@@ -27,6 +28,20 @@ const conversations = [
   team('team-c', '开发团队', 'C:\\workspace\\beta'),
   team('team-d', '运营团队', ''),
 ];
+
+if (!teamTaskBoardUsesCompanyAccess({ kind: 'team' }, 'company')
+  || teamTaskBoardUsesCompanyAccess({ kind: 'team' })
+  || !teamTaskBoardUsesCompanyAccess({ kind: 'company' })) {
+  throw new Error('右侧团队看板应能保持团队展示，同时显式使用公司操作作用域');
+}
+
+if (!teamTaskBoardCanAccept({ status: 'review', origin: 'chairman' }, true)
+  || teamTaskBoardCanAccept({ status: 'review', origin: 'chairman' }, false)
+  || !teamTaskBoardCanAccept({ status: 'review', origin: 'team' }, false)
+  || teamTaskBoardCanAccept({ status: 'review', origin: 'team' }, true)
+  || teamTaskBoardCanAccept({ status: 'completed', origin: 'chairman' }, true)) {
+  throw new Error('验收按钮必须同时遵守任务来源、待验收状态和公司/团队权限边界');
+}
 
 const groups = groupTaskBoardTeamsByProject(conversations);
 if (groups.length !== 3 || groups[0].name !== 'alpha' || groups[0].teams.length !== 2 || groups[1].name !== 'beta') {
@@ -73,4 +88,11 @@ if (!boardSource.includes("variant?: 'modal' | 'embedded'")
   || !boardStyles.includes('.team-task-board-backdrop.embedded')
   || !boardStyles.includes('min-width: 1090px')) {
   throw new Error('团队看板应支持嵌入公司通讯右侧工作区，并允许五列内容横向滚动查看');
+}
+
+if (!boardSource.includes('listTeamTasks(scopeConversationId, scopedTeamId ? { teamId: scopedTeamId } : {})')
+  || !appSource.includes('accessScope="company"')
+  || !boardSource.includes('✓ 验收通过')
+  || !boardStyles.includes('.team-task-board-header button.accept')) {
+  throw new Error('右侧团队看板必须按当前团队过滤公司任务，并在顶部提供验收通过按钮');
 }

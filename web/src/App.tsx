@@ -3439,6 +3439,7 @@ function App() {
           <TeamTaskBoard
             open
             variant="embedded"
+            accessScope="company"
             conversation={activeConversation}
             conversations={conversations}
           />

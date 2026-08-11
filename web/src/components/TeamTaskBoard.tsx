@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Dra
 import { actOnTeamTask, createTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
 import type { Conversation, Employee, TeamTask, TeamTaskPriority, TeamTaskStatus } from '../types/events';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
-import { groupTaskBoardTeamsByProject, teamTaskProjectKey, teamTaskProjectName, teamTaskTeamLabel, teamTaskTeamName } from './TeamTaskBoard.helpers';
+import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUsesCompanyAccess, teamTaskProjectKey, teamTaskProjectName, teamTaskTeamLabel, teamTaskTeamName, type TeamTaskBoardAccessScope } from './TeamTaskBoard.helpers';
 
 type Props = {
   open: boolean;
@@ -10,6 +10,7 @@ type Props = {
   conversations: Conversation[];
   onClose?: () => void;
   variant?: 'modal' | 'embedded';
+  accessScope?: TeamTaskBoardAccessScope;
 };
 
 const BOARD_STATUSES: TeamTaskStatus[] = ['unclaimed', 'in_progress', 'review', 'blocked', 'completed'];
@@ -57,8 +58,9 @@ function employeeAvatar(employee?: Employee) {
   return employee.customAppearanceImage || officeCharacterPortraitPath(employee.appearance || 'style-01');
 }
 
-export function TeamTaskBoard({ open, conversation, conversations, onClose, variant = 'modal' }: Props) {
+export function TeamTaskBoard({ open, conversation, conversations, onClose, variant = 'modal', accessScope = 'auto' }: Props) {
   const companyMode = conversation?.kind === 'company';
+  const companyAccess = teamTaskBoardUsesCompanyAccess(conversation, accessScope);
   const teamConversations = useMemo(() => {
     const byTeam = new Map<string, Conversation>();
     for (const item of conversations) {
@@ -84,13 +86,18 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
   const selectedTaskTeam = selectedTask ? teamConversations.find((team) => team.teamId === selectedTask.teamId) : null;
   const focusedCompanyTeam = teamConversations.find((team) => team.teamId === focusedCompanyTeamId) || null;
-  const scopeConversationId = companyMode ? undefined : conversation?.id;
+  const scopeConversationId = companyAccess ? undefined : conversation?.id;
+  const scopedTeamId = companyAccess && !companyMode ? conversation?.teamId : undefined;
+  const canAcceptSelectedTask = teamTaskBoardCanAccept(selectedTask, companyAccess);
 
   const refresh = useCallback(async () => {
     if (!open || !conversation) return;
     setLoading(true);
     try {
-      const [nextTasks, nextEmployees] = await Promise.all([listTeamTasks(scopeConversationId), listEmployees()]);
+      const [nextTasks, nextEmployees] = await Promise.all([
+        listTeamTasks(scopeConversationId, scopedTeamId ? { teamId: scopedTeamId } : {}),
+        listEmployees(),
+      ]);
       setTasks(nextTasks);
       setEmployees(nextEmployees.filter((employee) => employee.status === 'active'));
     } catch (caught) {
@@ -98,7 +105,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     } finally {
       setLoading(false);
     }
-  }, [conversation, open, scopeConversationId]);
+  }, [conversation, open, scopeConversationId, scopedTeamId]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,7 +128,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
 
   if (!open || !conversation) return null;
 
-  const selectedTeamId = companyMode ? draft.teamId : (conversation.teamId || '');
+  const selectedTeamId = companyAccess ? (draft.teamId || conversation.teamId || '') : (conversation.teamId || '');
   const assignableEmployees = employees.filter((employee) => employee.teamId === (action?.task.teamId || selectedTeamId));
   const boardTitle = focusedCompanyTeam
     ? `${teamTaskTeamName(focusedCompanyTeam)} · 团队看板`
@@ -167,7 +174,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     setSaving(true);
     try {
       const created = await createTeamTask({
-        teamId: companyMode ? draft.teamId : undefined,
+        teamId: companyAccess ? (draft.teamId || conversation?.teamId) : undefined,
         title: draft.title.trim(),
         detail: draft.detail.trim(),
         acceptanceCriteria: draft.acceptanceCriteria.trim(),
@@ -178,7 +185,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
       setTasks((current) => [created, ...current.filter((task) => task.id !== created.id)]);
       setCreateOpen(false);
       setSelectedTaskId(created.id);
-      setDraft(emptyDraft(companyMode ? draft.teamId : (conversation?.teamId || '')));
+      setDraft(emptyDraft(companyAccess ? (draft.teamId || conversation?.teamId || '') : (conversation?.teamId || '')));
     } catch (caught) {
       setError(userFacingBoardError(caught));
     } finally {
@@ -220,8 +227,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     }
     if (status === 'completed') {
       if (task.status !== 'review') return setError('只有待验收任务可以进入已完成。');
-      if (task.origin === 'chairman' && !companyMode) return setError('董事长下发的任务只能在公司作战地图验收。');
-      if (task.origin === 'team' && companyMode) return setError('团队内部任务必须由团队负责人验收。');
+      if (task.origin === 'chairman' && !companyAccess) return setError('董事长下发的任务只能由董事长验收。');
+      if (task.origin === 'team' && companyAccess) return setError('团队内部任务必须由团队负责人验收。');
       void runAction(task, 'accept');
       return;
     }
@@ -357,6 +364,13 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
             {focusedCompanyTeam && <button type="button" className="board-back" onClick={closeCompanyTeamBoard}>← 公司总览</button>}
             <time>{boardDateText()}</time>
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
+            <button
+              type="button"
+              className="accept"
+              disabled={!canAcceptSelectedTask || saving}
+              onClick={() => selectedTask && void runAction(selectedTask, 'accept')}
+              title={canAcceptSelectedTask ? '验收当前选中的任务' : '请先选择一张有权验收的待验收任务'}
+            >✓ 验收通过</button>
             <button type="button" className="primary" onClick={openCreateDialog}>＋ 下发任务</button>
             {companyMode && tasks.some((task) => task.needsChairmanDecision) && <button type="button" className="decision">需要董事长决策 {tasks.filter((task) => task.needsChairmanDecision).length}</button>}
             {variant === 'modal' && <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>}
@@ -374,11 +388,11 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
           {selectedTask.resultSummary && <div className="team-task-inspector-result"><strong>结果摘要</strong>{selectedTask.resultSummary}{selectedTask.verificationEvidence?.map((item) => <code key={item}>{item}</code>)}</div>}
           {selectedTask.dispatchStatus === 'failed' && <div className="team-task-inspector-alert"><strong>派发失败</strong>{selectedTask.dispatchMessage}</div>}
           <div className="team-task-inspector-actions">
-            {selectedTask.status === 'unclaimed' && selectedTask.assigneeEmployeeId && !companyMode && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'claim')}>确认开始处理</button>}
+            {selectedTask.status === 'unclaimed' && selectedTask.assigneeEmployeeId && !companyAccess && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'claim')}>确认开始处理</button>}
             {selectedTask.status === 'in_progress' && <button type="button" className="accept" onClick={() => openAction(selectedTask, 'submit')}>提交待验收</button>}
             {selectedTask.status !== 'completed' && selectedTask.status !== 'archived' && <button type="button" onClick={() => openAction(selectedTask, 'assign')}>指派 Agent</button>}
             {selectedTask.dispatchStatus === 'failed' && <button type="button" onClick={() => runAction(selectedTask, 'retry_dispatch')}>重新派发</button>}
-            {selectedTask.status === 'review' && ((companyMode && selectedTask.origin === 'chairman') || (!companyMode && selectedTask.origin === 'team')) && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
+            {canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
             {(selectedTask.status === 'review' || selectedTask.status === 'blocked' || selectedTask.status === 'completed') && <button type="button" onClick={() => openAction(selectedTask, 'reopen')}>带反馈重开</button>}
             {selectedTask.status === 'completed' && <button type="button" onClick={() => runAction(selectedTask, 'archive')}>归档</button>}
           </div>
