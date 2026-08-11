@@ -250,7 +250,7 @@ func TestJSONFileStorePersistsAndDrainsAgentInbox(t *testing.T) {
 		Role:           domain.RoleUser,
 		Content:        "第一条",
 		Source:         domain.AgentInboxSourceEmployeeMessage,
-		Mode:           domain.AgentInboxModeTrigger,
+		Mode:           domain.AgentInboxModeQueued,
 		AvailableAt:    now.Add(-time.Minute),
 		CreatedAt:      now.Add(-2 * time.Minute),
 		Metadata:       map[string]any{"scope": "team"},
@@ -270,10 +270,7 @@ func TestJSONFileStorePersistsAndDrainsAgentInbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload store error = %v", err)
 	}
-	drained, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
-	if err != nil {
-		t.Fatalf("DrainAgentInboxMessages() error = %v", err)
-	}
+	drained := claimAndAckAgentInboxMessages(t, reloaded, ctx, conversation.ID, "agent-1", domain.AgentInboxModeQueued, now)
 	if len(drained) != 2 || drained[0].ID != "inbox-1" || drained[1].ID != "inbox-2" {
 		t.Fatalf("drained = %#v", drained)
 	}
@@ -284,10 +281,7 @@ func TestJSONFileStorePersistsAndDrainsAgentInbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload after drain error = %v", err)
 	}
-	remaining, err := again.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
-	if err != nil {
-		t.Fatalf("DrainAgentInboxMessages(again) error = %v", err)
-	}
+	remaining := claimAndAckAgentInboxMessages(t, again, ctx, conversation.ID, "agent-1", domain.AgentInboxModeQueued, now)
 	if len(remaining) != 0 {
 		t.Fatalf("inbox should be deleted after drain, got %#v", remaining)
 	}

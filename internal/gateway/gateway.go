@@ -69,35 +69,72 @@ func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation
 		s.inboxWakeMu.Unlock()
 	}()
 	for {
-		pending, err := s.Inbox.HasPending(context.Background(), conversation.ID, agentID)
+		mode := domain.AgentInboxModeQueued
+		pending, err := s.Inbox.HasPending(context.Background(), conversation.ID, agentID, mode)
 		if err != nil {
 			time.Sleep(time.Second)
 			continue
 		}
 		if !pending {
-			return
+			mode = domain.AgentInboxModeInject
+			pending, err = s.Inbox.HasPending(context.Background(), conversation.ID, agentID, mode)
+			if err != nil {
+				time.Sleep(time.Second)
+				continue
+			}
+			if !pending {
+				return
+			}
 		}
 		if _, active, err := s.activeRunIDWithError(context.Background(), conversation.ID, agentID); err != nil || active {
 			time.Sleep(250 * time.Millisecond)
 			continue
 		}
-		now := time.Now().UTC()
-		trigger := domain.Message{
-			ID: domain.NewID("msg"), ConversationID: conversation.ID, AgentID: agentID,
-			Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> Inbox 收到新消息，请结合已注入的上下文继续处理。"}},
-			ContextOnly: true, CreatedAt: now,
+		batch, err := s.Inbox.Claim(context.Background(), conversation.ID, agentID, mode)
+		if err != nil {
+			time.Sleep(time.Second)
+			continue
 		}
+		if len(batch.Entries) == 0 {
+			continue
+		}
+		trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
 		_, err = s.deliverToAgentWithOptions(context.Background(), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{
 			rejectActiveAgent: true,
 			source: domain.ConversationTurnSource{
 				Kind: domain.ConversationTurnSourceExternal, Channel: "inbox", SourceMessageID: trigger.ID,
 			},
 		})
-		if err != nil && !errors.Is(err, ErrAgentBusy) {
+		if err != nil {
+			_ = s.Inbox.Release(context.Background(), batch.ClaimID)
+			if errors.Is(err, ErrAgentBusy) {
+				time.Sleep(250 * time.Millisecond)
+				continue
+			}
+			time.Sleep(time.Second)
+			continue
+		}
+		if err := s.Inbox.Ack(context.Background(), batch.ClaimID); err != nil {
 			time.Sleep(time.Second)
 			continue
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func inboxBatchTrigger(conversationID domain.ID, agentID string, batch domain.AgentInboxBatch) domain.Message {
+	blocks := make([]domain.ContentBlock, 0, len(batch.Entries))
+	for _, entry := range batch.Entries {
+		content := entry.ContentBlocks
+		if len(content) == 0 {
+			content = []domain.ContentBlock{{Type: domain.ContentText, Text: entry.Content}}
+		}
+		blocks = append(blocks, content...)
+	}
+	now := time.Now().UTC()
+	return domain.Message{
+		ID: domain.NewID("msg"), ConversationID: conversationID, AgentID: agentID,
+		Role: domain.RoleUser, Content: blocks, ContextOnly: true, CreatedAt: now,
 	}
 }
 
@@ -288,7 +325,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。
-func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
 	}
@@ -323,14 +360,20 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 	}}
 	noticeContent := message.Content[0].Text
 	message.Notice = noticeFromMessage(message)
+	if err := s.Store.CreateMailboxMessage(ctx, domain.MailboxMessage{
+		ID: message.ID, SourceMessageID: message.ID, ConversationID: conversation.ID, Scope: domain.MailboxScopeEmployee,
+		Sender: mailboxSender(sender), Content: []domain.ContentBlock{{Type: domain.ContentText, Text: content}}, Metadata: cloneMetadata(metadata), CreatedAt: message.CreatedAt,
+	}, []string{target.ID}); err != nil {
+		return "", "", err
+	}
 	if err := s.publishAgentMessageDelivered(ctx, conversation.ID, sourceRunID, sender, target, message.ID, content, noticeContent, metadata); err != nil {
 		return "", "", err
 	}
 	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sender.displayName(), target, content)
-	runID, err := s.deliverToAgentWithOptions(ctx, conversation, target.ID, message, "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+	runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, message.ID, urgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceAgent, Channel: "direct", SourceMessageID: message.ID,
 		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
-	}})
+	})
 	if err != nil {
 		return "", "", err
 	}
@@ -338,7 +381,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 }
 
 // DeliverGroupMessage 将一个 Agent 的消息投递到当前会话群聊，并通知除发送者外的所有参与者。
-func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, urgency domain.MessageUrgency, recipients []domain.MessageRecipient, toolPermissionMode string) (domain.ID, []domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", nil, fmt.Errorf("missing conversation gateway")
 	}
@@ -376,21 +419,31 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	if len(targets) == 0 {
 		return "", nil, fmt.Errorf("group has no recipients")
 	}
+	notifyTargets, err := resolveLocalGroupRecipients(targets, recipients)
+	if err != nil {
+		return "", nil, err
+	}
+	receiptAgentIDs := make([]string, 0, len(targets))
+	for _, target := range targets {
+		receiptAgentIDs = append(receiptAgentIDs, target.ID)
+	}
+	if err := s.Store.CreateMailboxMessage(ctx, domain.MailboxMessage{
+		ID: groupMessageID, SourceMessageID: groupMessageID, ConversationID: conversation.ID, GroupID: domain.ID(conversation.GroupID), Scope: domain.MailboxScopeGroup,
+		Sender: mailboxSender(sender), Content: []domain.ContentBlock{{Type: domain.ContentText, Text: content}}, Metadata: cloneMetadata(metadata), CreatedAt: time.Now().UTC(),
+	}, receiptAgentIDs); err != nil {
+		return "", nil, err
+	}
 	if err := s.publishGroupMessageDelivered(ctx, conversation.ID, sourceRunID, sender, targets, groupMessageID, messages, content, metadata); err != nil {
 		return "", nil, err
 	}
 	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sender.displayName(), content)
-	startedRunIDs := make([]domain.ID, 0, len(targets))
-	for _, target := range targets {
-		runID, err := s.deliverToAgentWithOptions(ctx, conversation, target.ID, messages[target.ID], "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+	startedRunIDs := make([]domain.ID, 0, len(notifyTargets))
+	for _, target := range notifyTargets {
+		runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, groupMessageID, urgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
 			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
 			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 			SenderAppearance: sender.Appearance,
-		}, groupInbox: groupInboxMessage(messages[target.ID], domain.ConversationTurnSource{
-			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
-			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
-			SenderAppearance: sender.Appearance,
-		}, content)})
+		})
 		if err != nil {
 			return "", startedRunIDs, err
 		}
@@ -402,7 +455,7 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 }
 
 // DeliverCompanyMessageToEmployee 按员工工号和姓名投递公司消息，并执行跨团队权限检查。
-func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	content = strings.TrimSpace(content)
 	targetEmployeeName = strings.TrimSpace(targetEmployeeName)
 	if targetEmployeeID == "" {
@@ -451,10 +504,10 @@ func (s *Service) DeliverCompanyMessageToEmployee(ctx context.Context, sourceCon
 	companyMetadata["source_employee_id"] = string(sourceEmployee.ID)
 	companyMetadata["target_employee_id"] = string(targetEmployee.ID)
 	companyMetadata["target_employee_name"] = targetEmployee.Name
-	return s.deliverCompanyMessage(ctx, sourceConversation, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, toolPermissionMode)
+	return s.deliverCompanyMessage(ctx, sourceConversation, sourceRunID, fromAgent, targetConversation, targetParticipant, content, companyMetadata, urgency, toolPermissionMode)
 }
 
-func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation domain.Conversation, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation domain.Conversation, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetConversation domain.Conversation, target domain.ConversationAgent, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", "", fmt.Errorf("missing conversation gateway")
 	}
@@ -484,10 +537,16 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 	}}
 	noticeContent := message.Content[0].Text
 	message.Notice = noticeFromMessage(message)
-	startedRunID, err := s.deliverToAgentWithOptions(ctx, targetConversation, target.ID, message, "", toolPermissionMode, deliveryOptions{source: domain.ConversationTurnSource{
+	if err := s.Store.CreateMailboxMessage(ctx, domain.MailboxMessage{
+		ID: message.ID, SourceMessageID: message.ID, ConversationID: targetConversation.ID, Scope: domain.MailboxScopeCompany,
+		Sender: mailboxSender(sender), Content: []domain.ContentBlock{{Type: domain.ContentText, Text: content}}, Metadata: cloneMetadata(companyMetadata), CreatedAt: message.CreatedAt,
+	}, []string{target.ID}); err != nil {
+		return "", "", err
+	}
+	startedRunID, err := s.enqueueMailboxNotification(ctx, targetConversation, target.ID, message.ID, urgency, domain.AgentInboxSourceCompanyMessage, toolPermissionMode, domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceAgent, Channel: "company", SourceMessageID: message.ID,
 		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
-	}})
+	})
 	if err != nil {
 		return "", "", err
 	}
@@ -612,6 +671,94 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	return s.startNextTurnLocked(ctx, conversation, agentID)
 }
 
+func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
+	if s.Inbox == nil {
+		return "", fmt.Errorf("missing agent inbox")
+	}
+	mode := domain.AgentInboxModeQueued
+	if urgency == domain.MessageUrgencyInject {
+		mode = domain.AgentInboxModeInject
+	}
+	hint, _ := json.Marshal(map[string]any{
+		"type": "mailbox_hint", "delivery_mode": mode, "message_ids": []domain.ID{messageID},
+	})
+	now := time.Now().UTC()
+	entry := domain.AgentInboxMessage{
+		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: agentID,
+		Role: domain.RoleUser, Content: string(hint), Source: source, Mode: mode, ContextOnly: true,
+		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"source_message_id": messageID},
+	}
+	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil {
+		return "", err
+	}
+	if _, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID); err != nil {
+		return "", err
+	} else if active {
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		return "", nil
+	}
+	batch, err := s.Inbox.Claim(ctx, conversation.ID, agentID, mode)
+	if err != nil {
+		return "", err
+	}
+	if len(batch.Entries) == 0 {
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		return "", nil
+	}
+	trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
+	runID, err := s.deliverToAgentWithOptions(ctx, conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{rejectActiveAgent: true, source: turnSource})
+	if err != nil {
+		_ = s.Inbox.Release(context.Background(), batch.ClaimID)
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		if errors.Is(err, ErrAgentBusy) {
+			return "", nil
+		}
+		return "", err
+	}
+	if err := s.Inbox.Ack(ctx, batch.ClaimID); err != nil {
+		return "", err
+	}
+	return runID, nil
+}
+
+func mailboxSender(sender messageSenderInfo) domain.MailboxSender {
+	return domain.MailboxSender{
+		Kind: "agent", AgentID: sender.AgentID, EmployeeID: domain.ID(sender.EmployeeID), Name: sender.displayName(),
+	}
+}
+
+func resolveLocalGroupRecipients(targets []domain.ConversationAgent, recipients []domain.MessageRecipient) ([]domain.ConversationAgent, error) {
+	if len(recipients) == 0 {
+		return nil, nil
+	}
+	if len(recipients) == 1 && recipients[0].Kind == domain.MessageRecipientAll {
+		return append([]domain.ConversationAgent(nil), targets...), nil
+	}
+	byEmployee := make(map[domain.ID]domain.ConversationAgent, len(targets))
+	for _, target := range targets {
+		if target.EmployeeID != "" {
+			byEmployee[domain.ID(target.EmployeeID)] = target
+		}
+	}
+	seen := make(map[string]struct{})
+	selected := make([]domain.ConversationAgent, 0, len(recipients))
+	for _, recipient := range recipients {
+		if recipient.Kind != domain.MessageRecipientEmployee {
+			return nil, fmt.Errorf("本地公司群只支持 employee 或 all 收件人")
+		}
+		target, ok := byEmployee[recipient.EmployeeID]
+		if !ok {
+			return nil, fmt.Errorf("收件人不在当前群聊")
+		}
+		if _, ok := seen[target.ID]; ok {
+			continue
+		}
+		seen[target.ID] = struct{}{}
+		selected = append(selected, target)
+	}
+	return selected, nil
+}
+
 func groupInboxMessage(message domain.Message, source domain.ConversationTurnSource, displayContent string) *domain.AgentInboxMessage {
 	createdAt := message.CreatedAt
 	if createdAt.IsZero() {
@@ -631,7 +778,7 @@ func groupInboxMessage(message domain.Message, source domain.ConversationTurnSou
 	return &domain.AgentInboxMessage{
 		ID: message.ID, ConversationID: message.ConversationID, AgentID: message.AgentID,
 		Role: message.Role, Content: messageDisplayText(message), ContentBlocks: message.Content,
-		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeTrigger, ContextOnly: true,
+		Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeQueued, ContextOnly: true,
 		AvailableAt: createdAt, CreatedAt: createdAt, Metadata: metadata,
 	}
 }

@@ -91,9 +91,9 @@ type localSecretaryDelivery struct {
 
 func socialGroupSecretaryInboxMode(delivery localSecretaryDelivery) domain.AgentInboxMode {
 	if delivery.Wake {
-		return domain.AgentInboxModeTrigger
+		return domain.AgentInboxModeQueued
 	}
-	return domain.AgentInboxModeInjectOnly
+	return domain.AgentInboxModeInject
 }
 
 func socialGroupMessageDirection(senderKind, senderUserID, accountUserID string) domain.FriendMessageDirection {
@@ -372,7 +372,7 @@ func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation dom
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: fmt.Sprintf("<system message> 你已加入在线好友群“%s”（群号：%s）。当前成员名册如下：\n%s\n在线群昵称与公司内称呼可能不同，请按此名册识别消息发送者。", group.Name, group.ID, strings.Join(lines, "\n")),
-		Source:  domain.AgentInboxSourceSocialGroupMembers, Mode: domain.AgentInboxModeInjectOnly,
+		Source:  domain.AgentInboxSourceSocialGroupMembers, Mode: domain.AgentInboxModeInject,
 		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "group_name": group.Name},
 	})
 }
@@ -533,7 +533,7 @@ func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Conte
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: renderDownloadedSocialAttachmentNotice(attachment), Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeInjectOnly, AvailableAt: now, CreatedAt: now,
+		Mode: domain.AgentInboxModeInject, AvailableAt: now, CreatedAt: now,
 		Metadata: map[string]any{"group_id": attachment.TargetID, "message_id": attachment.MessageID, "attachment_id": attachment.ID},
 	})
 }

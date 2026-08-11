@@ -13,8 +13,10 @@ import (
 // AgentInbox 暂存投递给运行中 Agent 的消息，runtime 会在安全点消费。
 type AgentInbox interface {
 	AddInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
-	HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error)
-	Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error)
+	HasPending(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (bool, error)
+	Claim(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (domain.AgentInboxBatch, error)
+	Ack(ctx context.Context, claimID domain.ID) error
+	Release(ctx context.Context, claimID domain.ID) error
 }
 
 // MemoryAgentInbox 按会话和 Agent 保存运行中的追加消息。
@@ -32,14 +34,10 @@ func NewMemoryAgentInbox() *MemoryAgentInbox {
 
 // Add 把一条消息追加到对应 Agent 的缓冲区。
 func (p *MemoryAgentInbox) Add(ctx context.Context, message domain.Message) error {
-	mode := domain.AgentInboxModeTrigger
-	if message.ContextOnly {
-		mode = domain.AgentInboxModeInjectOnly
-	}
 	return p.AddInboxMessage(ctx, domain.AgentInboxMessage{
 		ID: message.ID, ConversationID: message.ConversationID, AgentID: message.AgentID,
 		Role: message.Role, Content: messageText(message), Source: domain.AgentInboxSourceEmployeeMessage,
-		Mode: mode, AvailableAt: message.CreatedAt, CreatedAt: message.CreatedAt,
+		Mode: domain.AgentInboxModeInject, AvailableAt: message.CreatedAt, CreatedAt: message.CreatedAt,
 	})
 }
 
@@ -55,26 +53,82 @@ func (p *MemoryAgentInbox) AddInboxMessage(ctx context.Context, message domain.A
 }
 
 // HasPending 判断某个 Agent 当前是否有待处理消息。
-func (p *MemoryAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error) {
+func (p *MemoryAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return len(p.messages[p.key(conversationID, agentID)]) > 0, nil
+	for _, message := range p.messages[p.key(conversationID, agentID)] {
+		if message.Mode == mode && message.ClaimID == "" && !message.AvailableAt.After(time.Now().UTC()) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
-// Drain 取出并清空某个 Agent 的全部待处理消息。
-func (p *MemoryAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error) {
+// Claim 领取指定逻辑队列的全部待处理消息。
+func (p *MemoryAgentInbox) Claim(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (domain.AgentInboxBatch, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := p.key(conversationID, agentID)
-	messages := append([]domain.AgentInboxMessage(nil), p.messages[key]...)
-	delete(p.messages, key)
-	return messages, nil
+	claimID := domain.NewID("inbox-claim")
+	now := time.Now().UTC()
+	entries := make([]domain.AgentInboxMessage, 0)
+	for index := range p.messages[key] {
+		message := &p.messages[key][index]
+		if message.Mode != mode || message.ClaimID != "" || message.AvailableAt.After(now) {
+			continue
+		}
+		message.ClaimID, message.ClaimedAt = claimID, now
+		entries = append(entries, *message)
+	}
+	if len(entries) == 0 {
+		return domain.AgentInboxBatch{Mode: mode}, nil
+	}
+	return domain.AgentInboxBatch{ClaimID: claimID, Mode: mode, Entries: entries}, nil
+}
+
+func (p *MemoryAgentInbox) Ack(ctx context.Context, claimID domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for key, messages := range p.messages {
+		kept := messages[:0]
+		for _, message := range messages {
+			if message.ClaimID != claimID {
+				kept = append(kept, message)
+			}
+		}
+		if len(kept) == 0 {
+			delete(p.messages, key)
+		} else {
+			p.messages[key] = kept
+		}
+	}
+	return nil
+}
+
+func (p *MemoryAgentInbox) Release(ctx context.Context, claimID domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for key := range p.messages {
+		for index := range p.messages[key] {
+			if p.messages[key][index].ClaimID == claimID {
+				p.messages[key][index].ClaimID = ""
+				p.messages[key][index].ClaimedAt = time.Time{}
+			}
+		}
+	}
+	return nil
 }
 
 func (p *MemoryAgentInbox) key(conversationID domain.ID, agentID string) domain.ID {
@@ -103,7 +157,7 @@ func (p *StoreAgentInbox) Add(ctx context.Context, message domain.Message) error
 		Role:           message.Role,
 		Content:        messageText(message),
 		Source:         domain.AgentInboxSourceEmployeeMessage,
-		Mode:           domain.AgentInboxModeInjectOnly,
+		Mode:           domain.AgentInboxModeInject,
 		AvailableAt:    message.CreatedAt,
 		CreatedAt:      message.CreatedAt,
 	})
@@ -118,19 +172,33 @@ func (p *StoreAgentInbox) AddInboxMessage(ctx context.Context, message domain.Ag
 }
 
 // HasPending 判断某个 Agent 当前是否有待处理消息。
-func (p *StoreAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string) (bool, error) {
+func (p *StoreAgentInbox) HasPending(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (bool, error) {
 	if p == nil || p.store == nil {
 		return false, ErrMissingDependency
 	}
-	return p.store.HasAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
+	return p.store.HasAgentInboxMessages(ctx, conversationID, agentID, mode, time.Now().UTC())
 }
 
-// Drain 从持久化 inbox 取出并删除某个 Agent 的待处理消息。
-func (p *StoreAgentInbox) Drain(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.AgentInboxMessage, error) {
+// Claim 从持久化 inbox 领取一个逻辑队列的待处理消息。
+func (p *StoreAgentInbox) Claim(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode) (domain.AgentInboxBatch, error) {
 	if p == nil || p.store == nil {
-		return nil, ErrMissingDependency
+		return domain.AgentInboxBatch{}, ErrMissingDependency
 	}
-	return p.store.DrainAgentInboxMessages(ctx, conversationID, agentID, time.Now().UTC())
+	return p.store.ClaimAgentInboxMessages(ctx, conversationID, agentID, mode, time.Now().UTC())
+}
+
+func (p *StoreAgentInbox) Ack(ctx context.Context, claimID domain.ID) error {
+	if p == nil || p.store == nil {
+		return ErrMissingDependency
+	}
+	return p.store.AckAgentInboxClaim(ctx, claimID)
+}
+
+func (p *StoreAgentInbox) Release(ctx context.Context, claimID domain.ID) error {
+	if p == nil || p.store == nil {
+		return ErrMissingDependency
+	}
+	return p.store.ReleaseAgentInboxClaim(ctx, claimID)
 }
 
 func messageText(message domain.Message) string {

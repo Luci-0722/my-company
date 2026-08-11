@@ -1022,7 +1022,7 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 		Role:           domain.RoleSystem,
 		Content:        "<system message> 马上插入运行",
 		Source:         domain.AgentInboxSourceSocialGroupMessage,
-		Mode:           domain.AgentInboxModeInjectOnly,
+		Mode:           domain.AgentInboxModeInject,
 		CreatedAt:      time.Now().UTC(),
 		Metadata:       map[string]any{"group_name": "开发团队", "senderName": "叶鑫"},
 	}); err != nil {
@@ -1134,7 +1134,7 @@ func TestContextInjectedPayloadPreservesInboxBatchAndPresentation(t *testing.T) 
 	entry := domain.AgentInboxMessage{
 		ID: "inbox-social-1", Role: domain.RoleSystem,
 		Content: "模型内部包装", Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeInjectOnly, CreatedAt: createdAt,
+		Mode: domain.AgentInboxModeInject, CreatedAt: createdAt,
 		Metadata: map[string]any{
 			"source_message_id": "social-message-1", "source_created_at": createdAt,
 			"group_name": "测试群", "sender_name": "好友", "sender_kind": "human",
@@ -1232,7 +1232,7 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 		Role:           domain.RoleSystem,
 		Content:        "公司通知：今天 18:00 前同步进展",
 		Source:         domain.AgentInboxSourceCompanyMessage,
-		Mode:           domain.AgentInboxModeInjectOnly,
+		Mode:           domain.AgentInboxModeInject,
 		AvailableAt:    now,
 		CreatedAt:      now,
 	}); err != nil {
@@ -1269,7 +1269,7 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 	if len(requestMessages) == 0 || requestMessages[len(requestMessages)-1].Content[0].Text != "公司通知：今天 18:00 前同步进展" {
 		t.Fatalf("request messages = %#v", requestMessages)
 	}
-	hasPending, err := store.HasAgentInboxMessages(ctx, conversation.ID, "main", time.Now().UTC())
+	hasPending, err := store.HasAgentInboxMessages(ctx, conversation.ID, "main", domain.AgentInboxModeInject, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1297,7 +1297,7 @@ func TestRunDrainsInboxBeforePublishingSingleFinalResponse(t *testing.T) {
 			if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
 				ID: "inbox-during-final", ConversationID: conversation.ID, AgentID: "main",
 				Role: domain.RoleUser, Content: "运行中到达的群消息", Source: domain.AgentInboxSourceSocialGroupMessage,
-				Mode: domain.AgentInboxModeTrigger, ContextOnly: true, AvailableAt: now, CreatedAt: now,
+				Mode: domain.AgentInboxModeInject, ContextOnly: true, AvailableAt: now, CreatedAt: now,
 			}); err != nil {
 				t.Fatalf("AddInboxMessage() error = %v", err)
 			}

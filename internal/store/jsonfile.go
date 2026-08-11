@@ -547,47 +547,89 @@ func (s *JSONFileStore) EnqueueAgentInboxMessage(ctx context.Context, message do
 	return s.saveConversationLocked(message.ConversationID)
 }
 
-// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
-func (s *JSONFileStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+// HasAgentInboxMessages 判断指定逻辑队列是否存在可领取消息。
+func (s *JSONFileStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if _, ok := s.state.Conversations[conversationID]; !ok {
 		return false, ErrNotFound
 	}
-	for _, message := range s.state.AgentInbox {
-		if message.ConversationID == conversationID && message.AgentID == agentID && !message.AvailableAt.After(now) {
+	for id, message := range s.state.AgentInbox {
+		message = recoverStaleAgentInboxClaim(message, now)
+		s.state.AgentInbox[id] = message
+		if message.ClaimID == "" && message.ConversationID == conversationID && message.AgentID == agentID && message.Mode == mode && !message.AvailableAt.After(now) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
-func (s *JSONFileStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+// ClaimAgentInboxMessages 领取指定逻辑队列的全部可用消息。
+func (s *JSONFileStore) ClaimAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (domain.AgentInboxBatch, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.state.Conversations[conversationID]; !ok {
-		return nil, ErrNotFound
+		return domain.AgentInboxBatch{}, ErrNotFound
 	}
+	claimID := domain.NewID("inbox-claim")
 	messages := make([]domain.AgentInboxMessage, 0)
 	for id, message := range s.state.AgentInbox {
-		if message.ConversationID != conversationID || message.AgentID != agentID || message.AvailableAt.After(now) {
+		message = recoverStaleAgentInboxClaim(message, now)
+		if message.ClaimID != "" || message.ConversationID != conversationID || message.AgentID != agentID || message.Mode != mode || message.AvailableAt.After(now) {
+			s.state.AgentInbox[id] = message
 			continue
 		}
+		message.ClaimID, message.ClaimedAt = claimID, now
 		messages = append(messages, message)
-		delete(s.state.AgentInbox, id)
+		s.state.AgentInbox[id] = message
 	}
 	if len(messages) == 0 {
-		return nil, nil
+		return domain.AgentInboxBatch{Mode: mode}, nil
 	}
 	sortAgentInboxMessages(messages)
-	return messages, s.saveConversationLocked(conversationID)
+	return domain.AgentInboxBatch{ClaimID: claimID, Mode: mode, Entries: messages}, s.saveConversationLocked(conversationID)
+}
+
+func (s *JSONFileStore) AckAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	return s.updateAgentInboxClaim(ctx, claimID, true)
+}
+
+func (s *JSONFileStore) ReleaseAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	return s.updateAgentInboxClaim(ctx, claimID, false)
+}
+
+func (s *JSONFileStore) updateAgentInboxClaim(ctx context.Context, claimID domain.ID, remove bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	conversations := make(map[domain.ID]struct{})
+	for id, message := range s.state.AgentInbox {
+		if message.ClaimID != claimID {
+			continue
+		}
+		conversations[message.ConversationID] = struct{}{}
+		if remove {
+			delete(s.state.AgentInbox, id)
+		} else {
+			message.ClaimID = ""
+			message.ClaimedAt = time.Time{}
+			s.state.AgentInbox[id] = message
+		}
+	}
+	for conversationID := range conversations {
+		if err := s.saveConversationLocked(conversationID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateRun 持久化一个新 run。
@@ -1745,6 +1787,17 @@ func normalizeAgentInboxMessage(message domain.AgentInboxMessage) domain.AgentIn
 	if message.AvailableAt.IsZero() {
 		message.AvailableAt = message.CreatedAt
 	}
+	return message
+}
+
+const agentInboxClaimTimeout = 5 * time.Minute
+
+func recoverStaleAgentInboxClaim(message domain.AgentInboxMessage, now time.Time) domain.AgentInboxMessage {
+	if message.ClaimID == "" || message.ClaimedAt.IsZero() || message.ClaimedAt.Add(agentInboxClaimTimeout).After(now) {
+		return message
+	}
+	message.ClaimID = ""
+	message.ClaimedAt = time.Time{}
 	return message
 }
 

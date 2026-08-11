@@ -595,6 +595,60 @@ func TestSendMessageToGroupUsesGroupGateway(t *testing.T) {
 	}
 }
 
+func TestSendMessageDefaultsToQueuedAndPassesStructuredGroupRecipients(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{
+		{ID: "main", EmployeeID: "emp-main", Type: "main", Name: "Main", JoinedAt: now},
+		{ID: "general-1", EmployeeID: "emp-general", Type: "general", Name: "工程师", JoinedAt: now},
+	})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	var urgency domain.MessageUrgency
+	var recipients []domain.MessageRecipient
+	gateway := fakeAgentMessageGateway{urgencySink: &urgency, recipientsSink: &recipients}
+	exec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "main", Name: "Main"}, RunID: "run-1", Store: mem}
+	_, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-send", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "请工程师查看",
+		"recipients": []any{map[string]any{"kind": "employee", "employee_id": "emp-general"}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if urgency != domain.MessageUrgencyQueued || len(recipients) != 1 || recipients[0].EmployeeID != "emp-general" {
+		t.Fatalf("urgency=%s recipients=%#v", urgency, recipients)
+	}
+}
+
+func TestSendMessagePassesInjectUrgencyAndRejectsMixedAllRecipients(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", Type: "main", Name: "Main", JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	var urgency domain.MessageUrgency
+	exec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "main", Name: "Main"}, RunID: "run-1", Store: mem}
+	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{urgencySink: &urgency}}).Execute(ctx, withCall(exec, "call-inject", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "紧急补充", "urgency": "inject", "recipients": []any{map[string]any{"kind": "all"}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if urgency != domain.MessageUrgencyInject {
+		t.Fatalf("urgency = %s", urgency)
+	}
+	_, err = (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-invalid", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "错误收件人", "recipients": []any{map[string]any{"kind": "all"}, map[string]any{"kind": "employee", "employee_id": "emp-1"}},
+	}))
+	if err == nil || !strings.Contains(err.Error(), "all 不能") {
+		t.Fatalf("expected mixed all error, got %v", err)
+	}
+}
+
 func TestSendMessageRequiresTargetID(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -877,23 +931,37 @@ type fakeAgentMessageGateway struct {
 	deliver        func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
 	deliverGroup   func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
 	deliverCompany func(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	urgencySink    *domain.MessageUrgency
+	recipientsSink *[]domain.MessageRecipient
 }
 
-func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (g fakeAgentMessageGateway) DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error) {
+	if g.urgencySink != nil {
+		*g.urgencySink = urgency
+	}
 	if g.deliver == nil {
 		return "", "", nil
 	}
 	return g.deliver(ctx, conversationID, sourceRunID, fromAgent, targetAgentID, content, metadata, toolPermissionMode)
 }
 
-func (g fakeAgentMessageGateway) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+func (g fakeAgentMessageGateway) DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, urgency domain.MessageUrgency, recipients []domain.MessageRecipient, toolPermissionMode string) (domain.ID, []domain.ID, error) {
+	if g.urgencySink != nil {
+		*g.urgencySink = urgency
+	}
+	if g.recipientsSink != nil {
+		*g.recipientsSink = append([]domain.MessageRecipient(nil), recipients...)
+	}
 	if g.deliverGroup == nil {
 		return "", nil, nil
 	}
 	return g.deliverGroup(ctx, conversationID, sourceRunID, fromAgent, content, metadata, toolPermissionMode)
 }
 
-func (g fakeAgentMessageGateway) DeliverCompanyMessageToEmployee(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error) {
+func (g fakeAgentMessageGateway) DeliverCompanyMessageToEmployee(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error) {
+	if g.urgencySink != nil {
+		*g.urgencySink = urgency
+	}
 	if g.deliverCompany == nil {
 		return "", "", nil
 	}

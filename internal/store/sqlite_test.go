@@ -524,7 +524,7 @@ func TestSQLiteStorePersistsAndDrainsAgentInbox(t *testing.T) {
 		Role:           domain.RoleUser,
 		Content:        "立即可用",
 		Source:         domain.AgentInboxSourceCompanyMessage,
-		Mode:           domain.AgentInboxModeTrigger,
+		Mode:           domain.AgentInboxModeQueued,
 		AvailableAt:    now,
 		CreatedAt:      now.Add(-time.Minute),
 		Metadata:       map[string]any{"scope": "company"},
@@ -552,27 +552,18 @@ func TestSQLiteStorePersistsAndDrainsAgentInbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reloaded.Close()
-	drained, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
-	if err != nil {
-		t.Fatalf("DrainAgentInboxMessages() error = %v", err)
-	}
+	drained := claimAndAckAgentInboxMessages(t, reloaded, ctx, conversation.ID, "agent-1", domain.AgentInboxModeQueued, now)
 	if len(drained) != 1 || drained[0].ID != "ready" {
 		t.Fatalf("drained = %#v, want only ready", drained)
 	}
 	if got := drained[0].Metadata["scope"]; got != "company" {
 		t.Fatalf("metadata scope = %#v", got)
 	}
-	again, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now)
-	if err != nil {
-		t.Fatalf("DrainAgentInboxMessages(again) error = %v", err)
-	}
+	again := claimAndAckAgentInboxMessages(t, reloaded, ctx, conversation.ID, "agent-1", domain.AgentInboxModeQueued, now)
 	if len(again) != 0 {
 		t.Fatalf("ready message should be deleted, got %#v", again)
 	}
-	later, err := reloaded.DrainAgentInboxMessages(ctx, conversation.ID, "agent-1", now.Add(2*time.Hour))
-	if err != nil {
-		t.Fatalf("DrainAgentInboxMessages(later) error = %v", err)
-	}
+	later := claimAndAckAgentInboxMessages(t, reloaded, ctx, conversation.ID, "agent-1", domain.AgentInboxModeQueued, now.Add(2*time.Hour))
 	if len(later) != 1 || later[0].ID != "future" {
 		t.Fatalf("later = %#v, want future", later)
 	}

@@ -56,10 +56,14 @@ type Store interface {
 
 	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error
-	// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
-	HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error)
-	// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
-	DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error)
+	// HasAgentInboxMessages 判断指定逻辑队列是否存在可领取消息。
+	HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (bool, error)
+	// ClaimAgentInboxMessages 领取指定逻辑队列的全部可用消息。
+	ClaimAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (domain.AgentInboxBatch, error)
+	// AckAgentInboxClaim 在消息成功进入运行上下文或新轮次后删除领取批次。
+	AckAgentInboxClaim(ctx context.Context, claimID domain.ID) error
+	// ReleaseAgentInboxClaim 在消费失败时把领取批次放回原队列。
+	ReleaseAgentInboxClaim(ctx context.Context, claimID domain.ID) error
 
 	// CreateMailboxMessage 原子保存一条消息正文以及所有目标 Agent 的 receipt。
 	CreateMailboxMessage(ctx context.Context, message domain.MailboxMessage, recipientAgentIDs []string) error

@@ -177,11 +177,38 @@ type AgentContextCompaction struct {
 type AgentInboxMode string
 
 const (
-	// AgentInboxModeInjectOnly 表示只注入当前上下文，不主动唤醒运行时。
-	AgentInboxModeInjectOnly AgentInboxMode = "inject_only"
-	// AgentInboxModeTrigger 表示消息入队后需要触发目标员工运行时。
-	AgentInboxModeTrigger AgentInboxMode = "trigger"
+	// AgentInboxModeQueued 表示不影响当前运行，等目标空闲后启动新轮次。
+	AgentInboxModeQueued AgentInboxMode = "queued"
+	// AgentInboxModeInject 表示在当前运行的安全点注入；目标空闲时启动新轮次。
+	AgentInboxModeInject AgentInboxMode = "inject"
 )
+
+// MessageUrgency 表示 send_message 对目标运行时的打断程度。
+type MessageUrgency string
+
+const (
+	MessageUrgencyQueued MessageUrgency = "queued"
+	MessageUrgencyInject MessageUrgency = "inject"
+)
+
+// MessageRecipientKind 标识群消息的运行时通知对象。
+type MessageRecipientKind string
+
+const (
+	MessageRecipientEmployee  MessageRecipientKind = "employee"
+	MessageRecipientHuman     MessageRecipientKind = "human"
+	MessageRecipientSecretary MessageRecipientKind = "secretary"
+	MessageRecipientAll       MessageRecipientKind = "all"
+)
+
+// MessageRecipient 是 send_message 的结构化通知目标。
+type MessageRecipient struct {
+	Kind        MessageRecipientKind `json:"kind"`
+	EmployeeID  ID                   `json:"employee_id,omitempty"`
+	UserID      string               `json:"user_id,omitempty"`
+	OwnerUserID string               `json:"owner_user_id,omitempty"`
+	SecretaryID string               `json:"secretary_id,omitempty"`
+}
 
 // AgentInboxSource 标识 inbox 消息来源，便于后续做公司通知、记忆变更和定时任务治理。
 type AgentInboxSource string
@@ -229,6 +256,17 @@ type AgentInboxMessage struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Metadata 保存来源链路的结构化扩展信息。
 	Metadata map[string]any `json:"metadata,omitempty"`
+	// ClaimID 标识当前领取批次；为空表示仍在队列中。
+	ClaimID ID `json:"claimId,omitempty"`
+	// ClaimedAt 记录领取时间，超时后允许重新领取。
+	ClaimedAt time.Time `json:"claimedAt,omitempty"`
+}
+
+// AgentInboxBatch 是运行时从单个逻辑队列领取的一批消息。
+type AgentInboxBatch struct {
+	ClaimID ID                  `json:"claimId,omitempty"`
+	Mode    AgentInboxMode      `json:"mode"`
+	Entries []AgentInboxMessage `json:"entries"`
 }
 
 // MailboxScope 标识协作消息的业务来源。
@@ -301,7 +339,7 @@ func (m AgentInboxMessage) ToMessage() Message {
 		AgentID:        m.AgentID,
 		Role:           m.Role,
 		Content:        content,
-		ContextOnly:    m.ContextOnly || m.Mode == AgentInboxModeInjectOnly,
+		ContextOnly:    true,
 		CreatedAt:      m.CreatedAt,
 	}
 }

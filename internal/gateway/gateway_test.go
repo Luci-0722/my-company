@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -450,7 +451,7 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: rt}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "探索目录", map[string]any{"need_reply": true}, "")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "探索目录", map[string]any{"need_reply": true}, domain.MessageUrgencyQueued, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,16 +466,17 @@ func TestDeliverAgentMessageStartsIdleAgent(t *testing.T) {
 		t.Fatalf("messages = %#v", messages)
 	}
 	var notice map[string]any
-	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "agent_message_notice" {
+	if got := messages[0].Content[0].Text; json.Unmarshal([]byte(got), &notice) != nil || notice["type"] != "mailbox_hint" {
 		t.Fatalf("message content = %q", got)
 	}
-	if notice["content"] != "探索目录" || notice["read_tool"] != nil || notice["instruction"] != nil {
-		t.Fatalf("message should contain content directly: %#v", notice)
+	if notice["delivery_mode"] != "queued" || fmt.Sprint(notice["message_ids"]) == "" || notice["content"] != nil {
+		t.Fatalf("运行时提示只能包含消息 ID：%#v", notice)
 	}
-	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != true {
-		t.Fatalf("notice metadata = %#v", notice["metadata"])
-	} else if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-main", "普通文本") {
-		t.Fatalf("notice instruction = %#v", metadata["instruction"])
+	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)
+	if mail.Content[0].Text != "探索目录" || mail.Metadata["need_reply"] != true {
+		t.Fatalf("mailbox message = %#v", mail)
+	} else if instruction, ok := mail.Metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-main", "普通文本") {
+		t.Fatalf("mailbox instruction = %#v", mail.Metadata["instruction"])
 	}
 	events := bus.Events()
 	deliveredEvent, ok := findGatewayEvent(events, domain.EventAgentMessageDelivered)
@@ -557,7 +559,7 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
 
-	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, "")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, domain.MessageUrgencyQueued, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,11 +570,15 @@ func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 2 || messages[1].Notice == nil || messages[1].Notice.Summary != "继续探索" {
-		t.Fatalf("running agent message should persist as a notice turn, messages=%#v", messages)
+	if len(messages) != 1 {
+		t.Fatalf("queued 消息不能写入当前运行的消息流：%#v", messages)
 	}
-	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1"); len(queued) != 0 {
-		t.Fatalf("agent trigger must not enter inbox: %#v", queued)
+	if queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, "general-1"); len(queued) != 1 || queued[0].Metadata["source_message_id"] != messageID || strings.Contains(queued[0].Content, "继续探索") {
+		t.Fatalf("queued 队列只能保存 Mailbox 提示：%#v", queued)
+	}
+	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)
+	if mail.Content[0].Text != "继续探索" {
+		t.Fatalf("mailbox message = %#v", mail)
 	}
 }
 
@@ -588,7 +594,7 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 		started <- input
 	}
 
-	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, "")
+	_, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "general-1", "继续探索", nil, domain.MessageUrgencyQueued, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +629,7 @@ func TestDeliverAgentMessageWakesInboxAfterRunFinishes(t *testing.T) {
 	if len(messages) != 2 {
 		t.Fatalf("messages = %#v", messages)
 	}
-	hasPending, err := inbox.HasPending(ctx, conversation.ID, "general-1")
+	hasPending, err := inbox.HasPending(ctx, conversation.ID, "general-1", domain.AgentInboxModeQueued)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +680,7 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
-	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-general", domain.AgentConfig{ID: "general-1", Name: "通用工程师"}, "main", "已收到", map[string]any{"need_reply": false}, "")
+	messageID, runID, err := service.DeliverAgentMessage(ctx, conversation.ID, "run-general", domain.AgentConfig{ID: "general-1", Name: "通用工程师"}, "main", "已收到", map[string]any{"need_reply": false}, domain.MessageUrgencyQueued, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -695,8 +701,12 @@ func TestDeliverAgentMessageWithoutReplyStillStartsIdleAgent(t *testing.T) {
 	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &notice); err != nil {
 		t.Fatalf("message content is not json: %q", messages[0].Content[0].Text)
 	}
-	if metadata, ok := notice["metadata"].(map[string]any); !ok || metadata["need_reply"] != false {
-		t.Fatalf("notice metadata = %#v", notice["metadata"])
+	if notice["type"] != "mailbox_hint" || notice["content"] != nil {
+		t.Fatalf("notice = %#v", notice)
+	}
+	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "main", messageID)
+	if mail.Metadata["need_reply"] != false || mail.Content[0].Text != "已收到" {
+		t.Fatalf("mailbox message = %#v", mail)
 	}
 }
 
@@ -788,7 +798,7 @@ func TestDeliverUserGroupMessageMergesIntoRunningParticipantsInbox(t *testing.T)
 	}
 	for _, agentID := range []string{"main", "general-1"} {
 		queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, agentID)
-		if len(queued) != 1 || queued[0].Mode != domain.AgentInboxModeTrigger || !queued[0].ContextOnly {
+		if len(queued) != 1 || queued[0].Mode != domain.AgentInboxModeQueued || !queued[0].ContextOnly {
 			t.Fatalf("%s inbox = %#v", agentID, queued)
 		}
 		if queued[0].Metadata["display_content"] != "运行中补充群消息" || queued[0].Metadata["source_message_id"] != result.Message.ID {
@@ -810,7 +820,7 @@ func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
 	if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
 		ID: "inbox-race", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser,
 		Content: "最终 Drain 后到达", Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeTrigger, ContextOnly: true, AvailableAt: now, CreatedAt: now,
+		Mode: domain.AgentInboxModeQueued, ContextOnly: true, AvailableAt: now, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -897,7 +907,7 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: rt}
 
-	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "大家看一下方案", map[string]any{"need_reply": true}, "")
+	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "大家看一下方案", map[string]any{"need_reply": true}, domain.MessageUrgencyQueued, []domain.MessageRecipient{{Kind: domain.MessageRecipientAll}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -919,8 +929,12 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 		if err := json.Unmarshal([]byte(message.Content[0].Text), &notice); err != nil {
 			t.Fatalf("message content is not json: %q", message.Content[0].Text)
 		}
-		if notice["scope"] != "group" || notice["group_message_id"] != string(groupMessageID) || notice["content"] != "大家看一下方案" || notice["read_tool"] != nil {
+		if notice["type"] != "mailbox_hint" || notice["delivery_mode"] != "queued" || notice["content"] != nil {
 			t.Fatalf("notice = %#v", notice)
+		}
+		mail := readGatewayMailbox(t, ctx, mem, conversation.ID, message.AgentID, groupMessageID)
+		if mail.ID != groupMessageID || mail.Content[0].Text != "大家看一下方案" {
+			t.Fatalf("mailbox message = %#v", mail)
 		}
 	}
 	events := bus.Events()
@@ -938,6 +952,30 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
+func TestDeliverGroupMessageWithoutRecipientsOnlyWritesMailbox(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) { t.Fatal("未指定 recipients 时不应启动 Run") }
+	messageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "仅保存", nil, domain.MessageUrgencyQueued, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runIDs) != 0 {
+		t.Fatalf("runIDs = %#v", runIDs)
+	}
+	pending, err := inbox.HasPending(ctx, conversation.ID, "general-1", domain.AgentInboxModeQueued)
+	if err != nil || pending {
+		t.Fatalf("pending=%v err=%v", pending, err)
+	}
+	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)
+	if mail.Content[0].Text != "仅保存" {
+		t.Fatalf("mailbox message = %#v", mail)
+	}
+}
+
 func TestDeliverAgentGroupMessageMergesIntoRunningRecipientsInbox(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -952,11 +990,11 @@ func TestDeliverAgentGroupMessageMergesIntoRunningRecipientsInbox(t *testing.T) 
 	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
 	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "plan-1", "run-plan")
 
-	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "运行中补充方案", nil, "")
+	groupMessageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "运行中补充方案", nil, domain.MessageUrgencyQueued, []domain.MessageRecipient{{Kind: domain.MessageRecipientAll}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if groupMessageID == "" || len(runIDs) != 2 {
+	if groupMessageID == "" || len(runIDs) != 0 {
 		t.Fatalf("groupMessageID=%s runIDs=%#v", groupMessageID, runIDs)
 	}
 	runs, err := mem.ListRunsByConversation(ctx, conversation.ID)
@@ -968,7 +1006,7 @@ func TestDeliverAgentGroupMessageMergesIntoRunningRecipientsInbox(t *testing.T) 
 	}
 	for _, agentID := range []string{"general-1", "plan-1"} {
 		queued := drainGatewayInbox(t, ctx, inbox, conversation.ID, agentID)
-		if len(queued) != 1 || queued[0].Metadata["display_content"] != "运行中补充方案" || !queued[0].ContextOnly {
+		if len(queued) != 1 || queued[0].Metadata["source_message_id"] != groupMessageID || strings.Contains(queued[0].Content, "运行中补充方案") || !queued[0].ContextOnly {
 			t.Fatalf("%s inbox = %#v", agentID, queued)
 		}
 	}
@@ -983,7 +1021,7 @@ func TestDeliverCompanyMessageToEmployeeRejectsLeaderToLeader(t *testing.T) {
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Events: bus, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
 
-	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, "")
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "团队负责人", "同步一下接口风险", map[string]any{"need_reply": true}, domain.MessageUrgencyQueued, "")
 	if err == nil {
 		t.Fatal("expected error for leader-to-leader cross-team message, got nil")
 	}
@@ -1007,7 +1045,7 @@ func TestDeliverCompanyMessageToEmployeeIncludesContentDirectly(t *testing.T) {
 	service := &Service{Store: mem, Events: bus, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 	service.StartRun = func(domain.ID, runtime.RunInput) {}
 
-	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-assistant", domain.AgentConfig{ID: "assistant-1", Name: "董事长助理"}, "emp-leader", "团队负责人", "请汇报本周风险", map[string]any{"need_reply": true}, "")
+	messageID, runID, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-assistant", domain.AgentConfig{ID: "assistant-1", Name: "董事长助理"}, "emp-leader", "团队负责人", "请汇报本周风险", map[string]any{"need_reply": true}, domain.MessageUrgencyQueued, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1025,12 +1063,15 @@ func TestDeliverCompanyMessageToEmployeeIncludesContentDirectly(t *testing.T) {
 	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &payload); err != nil {
 		t.Fatalf("company message is not JSON: %q", messages[0].Content[0].Text)
 	}
-	metadata, _ := payload["metadata"].(map[string]any)
-	if payload["content"] != "请汇报本周风险" || payload["from_agent_role"] != "executive_assistant" || metadata["need_reply"] != true {
-		t.Fatalf("company message payload = %#v", payload)
+	if payload["type"] != "mailbox_hint" || payload["content"] != nil {
+		t.Fatalf("company runtime hint = %#v", payload)
 	}
-	if instruction, ok := metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-assistant") {
-		t.Fatalf("reply instruction = %#v", metadata["instruction"])
+	mail := readGatewayMailbox(t, ctx, mem, target.ID, "main-dev", messageID)
+	if mail.Content[0].Text != "请汇报本周风险" || mail.Metadata["need_reply"] != true {
+		t.Fatalf("company mailbox message = %#v", mail)
+	}
+	if instruction, ok := mail.Metadata["instruction"].(string); !ok || !containsAll(instruction, "send_message", "target_id=emp-assistant") {
+		t.Fatalf("reply instruction = %#v", mail.Metadata["instruction"])
 	}
 	deliveredEvent, ok := findGatewayEvent(bus.Events(), domain.EventAgentMessageDelivered)
 	if !ok || deliveredEvent.ConversationID != source.ID || deliveredEvent.RunID != "run-assistant" {
@@ -1067,7 +1108,7 @@ func TestDeliverCompanyMessageToEmployeeBlocksEmployeeCrossTeam(t *testing.T) {
 	seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 
-	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-worker-a", domain.AgentConfig{ID: "worker-a", Name: "一组员工"}, "emp-leader-b", "团队负责人", "我想直接找你", nil, "")
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-worker-a", domain.AgentConfig{ID: "worker-a", Name: "一组员工"}, "emp-leader-b", "团队负责人", "我想直接找你", nil, domain.MessageUrgencyQueued, "")
 	if err == nil {
 		t.Fatal("expected cross-team permission error")
 	}
@@ -1080,7 +1121,7 @@ func TestDeliverCompanyMessageToEmployeeRejectsMismatchedName(t *testing.T) {
 	seedEmployeeRoutedConversation(t, ctx, mem, "conv-b", "dev-b", "开发二组", "main-b", "emp-leader-b", true)
 	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
 
-	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "张三", "同步一下接口风险", nil, "")
+	_, _, err := service.DeliverCompanyMessageToEmployee(ctx, source.ID, "run-main-a", domain.AgentConfig{ID: "main-a", Name: "一组负责人"}, "emp-leader-b", "张三", "同步一下接口风险", nil, domain.MessageUrgencyQueued, "")
 	if err == nil {
 		t.Fatal("expected employee name mismatch error")
 	}
@@ -1232,9 +1273,27 @@ func seedAssistantConversation(t *testing.T, ctx context.Context, mem *store.Mem
 
 func drainGatewayInbox(t *testing.T, ctx context.Context, inbox *runtime.MemoryAgentInbox, conversationID domain.ID, agentID string) []domain.AgentInboxMessage {
 	t.Helper()
-	messages, err := inbox.Drain(ctx, conversationID, agentID)
+	batch, err := inbox.Claim(ctx, conversationID, agentID, domain.AgentInboxModeQueued)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return messages
+	if batch.ClaimID != "" {
+		if err := inbox.Ack(ctx, batch.ClaimID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return batch.Entries
+}
+
+func readGatewayMailbox(t *testing.T, ctx context.Context, st store.Store, conversationID domain.ID, agentID string, messageID domain.ID) domain.MailboxMessage {
+	t.Helper()
+	batch, err := st.ClaimMailboxMessages(ctx, conversationID, agentID, []domain.ID{messageID}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.ReleaseMailboxReadClaim(context.Background(), batch.ClaimID)
+	if len(batch.Messages) != 1 {
+		t.Fatalf("mailbox messages = %#v", batch.Messages)
+	}
+	return batch.Messages[0]
 }

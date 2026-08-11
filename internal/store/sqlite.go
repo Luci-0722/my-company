@@ -1153,75 +1153,186 @@ func (s *SQLiteStore) EnqueueAgentInboxMessage(ctx context.Context, message doma
 	return err
 }
 
-// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
-func (s *SQLiteStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+// HasAgentInboxMessages 判断指定逻辑队列是否存在可领取消息。
+func (s *SQLiteStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	if _, err := s.GetConversation(ctx, conversationID); err != nil {
 		return false, err
 	}
-	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND available_at <= ? ORDER BY created_at, id LIMIT 1`, conversationID, agentID, timeString(now)).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND mode = ? AND available_at <= ? ORDER BY created_at, id`, conversationID, agentID, mode, timeString(now))
 	if err != nil {
 		return false, err
 	}
-	return true, nil
+	defer rows.Close()
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return false, err
+		}
+		var message domain.AgentInboxMessage
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			return false, err
+		}
+		message = recoverStaleAgentInboxClaim(message, now)
+		if message.ClaimID == "" {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
-// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
-func (s *SQLiteStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+// ClaimAgentInboxMessages 领取指定逻辑队列的全部可用消息。
+func (s *SQLiteStore) ClaimAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (domain.AgentInboxBatch, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	if _, err := s.GetConversation(ctx, conversationID); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id, value_json FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND available_at <= ? ORDER BY created_at, id`, conversationID, agentID, timeString(now))
+	rows, err := tx.QueryContext(ctx, `SELECT id, value_json FROM agent_inbox_messages WHERE conversation_id = ? AND agent_id = ? AND mode = ? AND available_at <= ? ORDER BY created_at, id`, conversationID, agentID, mode, timeString(now))
 	if err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
+	claimID := domain.NewID("inbox-claim")
 	messages := make([]domain.AgentInboxMessage, 0)
-	ids := make([]domain.ID, 0)
+	type claimedUpdate struct {
+		id       domain.ID
+		oldValue string
+		newValue string
+	}
+	updates := make([]claimedUpdate, 0)
 	for rows.Next() {
 		var id domain.ID
 		var value string
 		if err := rows.Scan(&id, &value); err != nil {
 			rows.Close()
-			return nil, err
+			return domain.AgentInboxBatch{}, err
 		}
 		var message domain.AgentInboxMessage
 		if err := json.Unmarshal([]byte(value), &message); err != nil {
 			rows.Close()
-			return nil, err
+			return domain.AgentInboxBatch{}, err
+		}
+		message = recoverStaleAgentInboxClaim(message, now)
+		if message.ClaimID != "" {
+			continue
+		}
+		message.ClaimID, message.ClaimedAt = claimID, now
+		newValue, err := marshalJSON(message)
+		if err != nil {
+			rows.Close()
+			return domain.AgentInboxBatch{}, err
 		}
 		messages = append(messages, message)
-		ids = append(ids, id)
+		updates = append(updates, claimedUpdate{id: id, oldValue: value, newValue: newValue})
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	if err := rows.Close(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE id = ?`, id); err != nil {
-			return nil, err
+	for _, update := range updates {
+		result, err := tx.ExecContext(ctx, `UPDATE agent_inbox_messages SET value_json = ? WHERE id = ? AND value_json = ?`, update.newValue, update.id, update.oldValue)
+		if err != nil {
+			return domain.AgentInboxBatch{}, err
+		}
+		if affected, err := result.RowsAffected(); err != nil || affected != 1 {
+			if err != nil {
+				return domain.AgentInboxBatch{}, err
+			}
+			return domain.AgentInboxBatch{}, fmt.Errorf("inbox 消息领取冲突")
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
-	return messages, nil
+	if len(messages) == 0 {
+		return domain.AgentInboxBatch{Mode: mode}, nil
+	}
+	return domain.AgentInboxBatch{ClaimID: claimID, Mode: mode, Entries: messages}, nil
+}
+
+// AckAgentInboxClaim 删除已成功消费的领取批次。
+func (s *SQLiteStore) AckAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	return s.updateAgentInboxClaim(ctx, claimID, true)
+}
+
+// ReleaseAgentInboxClaim 把消费失败的领取批次恢复到原队列。
+func (s *SQLiteStore) ReleaseAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	return s.updateAgentInboxClaim(ctx, claimID, false)
+}
+
+func (s *SQLiteStore) updateAgentInboxClaim(ctx context.Context, claimID domain.ID, remove bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, value_json FROM agent_inbox_messages ORDER BY created_at, id`)
+	if err != nil {
+		return err
+	}
+	type inboxUpdate struct {
+		id       domain.ID
+		oldValue string
+		newValue string
+	}
+	updates := make([]inboxUpdate, 0)
+	for rows.Next() {
+		var id domain.ID
+		var value string
+		if err := rows.Scan(&id, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		var message domain.AgentInboxMessage
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			rows.Close()
+			return err
+		}
+		if message.ClaimID != claimID {
+			continue
+		}
+		oldValue := value
+		if remove {
+			updates = append(updates, inboxUpdate{id: id, oldValue: oldValue})
+			continue
+		}
+		message.ClaimID = ""
+		message.ClaimedAt = time.Time{}
+		value, err = marshalJSON(message)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		updates = append(updates, inboxUpdate{id: id, oldValue: oldValue, newValue: value})
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, update := range updates {
+		if remove {
+			_, err = tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE id = ? AND value_json = ?`, update.id, update.oldValue)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE agent_inbox_messages SET value_json = ? WHERE id = ? AND value_json = ?`, update.newValue, update.id, update.oldValue)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) CreateRun(ctx context.Context, run domain.Run) error {

@@ -79,8 +79,8 @@ func (s *MemoryStore) GetEmployee(ctx context.Context, id domain.ID) (domain.Emp
 	if err := ctx.Err(); err != nil {
 		return domain.Employee{}, err
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	employee, ok := s.employees[id]
 	if !ok {
 		return domain.Employee{}, ErrNotFound
@@ -491,38 +491,79 @@ func (s *MemoryStore) EnqueueAgentInboxMessage(ctx context.Context, message doma
 	return nil
 }
 
-// HasAgentInboxMessages 判断目标员工当前是否有可 drain 的 inbox 消息。
-func (s *MemoryStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) (bool, error) {
+// HasAgentInboxMessages 判断指定逻辑队列是否存在可领取消息。
+func (s *MemoryStore) HasAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, message := range s.agentInbox {
-		if message.ConversationID == conversationID && message.AgentID == agentID && !message.AvailableAt.After(now) {
+	for id, message := range s.agentInbox {
+		message = recoverStaleAgentInboxClaim(message, now)
+		if message.ClaimID == "" && message.ConversationID == conversationID && message.AgentID == agentID && message.Mode == mode && !message.AvailableAt.After(now) {
+			s.agentInbox[id] = message
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
-func (s *MemoryStore) DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error) {
+// ClaimAgentInboxMessages 领取指定逻辑队列的全部可用消息。
+func (s *MemoryStore) ClaimAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, mode domain.AgentInboxMode, now time.Time) (domain.AgentInboxBatch, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return domain.AgentInboxBatch{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	claimID := domain.NewID("inbox-claim")
 	messages := make([]domain.AgentInboxMessage, 0)
 	for id, message := range s.agentInbox {
-		if message.ConversationID != conversationID || message.AgentID != agentID || message.AvailableAt.After(now) {
+		message = recoverStaleAgentInboxClaim(message, now)
+		if message.ClaimID != "" || message.ConversationID != conversationID || message.AgentID != agentID || message.Mode != mode || message.AvailableAt.After(now) {
+			s.agentInbox[id] = message
 			continue
 		}
+		message.ClaimID, message.ClaimedAt = claimID, now
 		messages = append(messages, message)
-		delete(s.agentInbox, id)
+		s.agentInbox[id] = message
 	}
 	sortAgentInboxMessages(messages)
-	return messages, nil
+	if len(messages) == 0 {
+		return domain.AgentInboxBatch{Mode: mode}, nil
+	}
+	return domain.AgentInboxBatch{ClaimID: claimID, Mode: mode, Entries: messages}, nil
+}
+
+// AckAgentInboxClaim 删除已成功消费的领取批次。
+func (s *MemoryStore) AckAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, message := range s.agentInbox {
+		if message.ClaimID == claimID {
+			delete(s.agentInbox, id)
+		}
+	}
+	return nil
+}
+
+// ReleaseAgentInboxClaim 把消费失败的领取批次恢复到原队列。
+func (s *MemoryStore) ReleaseAgentInboxClaim(ctx context.Context, claimID domain.ID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, message := range s.agentInbox {
+		if message.ClaimID == claimID {
+			message.ClaimID = ""
+			message.ClaimedAt = time.Time{}
+			s.agentInbox[id] = message
+		}
+	}
+	return nil
 }
 
 func (s *MemoryStore) CreateRun(ctx context.Context, run domain.Run) error {

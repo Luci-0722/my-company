@@ -98,13 +98,13 @@ type SendMessageTool struct {
 
 // MessageGateway 投递同一会话内的员工间消息。
 type MessageGateway interface {
-	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
-	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, []domain.ID, error)
+	DeliverAgentMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetAgentID string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverGroupMessage(ctx context.Context, conversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, content string, metadata map[string]any, urgency domain.MessageUrgency, recipients []domain.MessageRecipient, toolPermissionMode string) (domain.ID, []domain.ID, error)
 }
 
 // CompanyMessageGateway 按公司员工工号投递消息。
 type CompanyMessageGateway interface {
-	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, toolPermissionMode string) (domain.ID, domain.ID, error)
+	DeliverCompanyMessageToEmployee(ctx context.Context, sourceConversationID domain.ID, sourceRunID domain.ID, fromAgent domain.AgentConfig, targetEmployeeID domain.ID, targetEmployeeName string, content string, metadata map[string]any, urgency domain.MessageUrgency, toolPermissionMode string) (domain.ID, domain.ID, error)
 }
 
 // SocialGroupMessageGateway 把秘书回复发送到在线好友群。
@@ -140,6 +140,15 @@ func (SendMessageTool) Spec() Spec {
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
+				"urgency":    map[string]any{"type": "string", "enum": []string{"queued", "inject"}, "description": "投递紧急程度。默认 queued，不影响目标当前工作；inject 会在安全点注入消息 ID 提示。"},
+				"recipients": map[string]any{
+					"type": "array", "description": "仅群聊可用的运行时通知对象。不传表示只写入 Mailbox，不唤醒任何人。",
+					"items": map[string]any{"type": "object", "properties": map[string]any{
+						"kind":        map[string]any{"type": "string", "enum": []string{"employee", "human", "secretary", "all"}},
+						"employee_id": map[string]any{"type": "string"}, "user_id": map[string]any{"type": "string"},
+						"owner_user_id": map[string]any{"type": "string"}, "secretary_id": map[string]any{"type": "string"},
+					}, "required": []string{"kind"}},
+				},
 			},
 			"required": []string{"target_id", "content"},
 		},
@@ -157,6 +166,14 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		return domain.ToolResult{}, fmt.Errorf("target_id is required")
 	}
 	metadata := agentMessageMetadata(exec.Call.Arguments)
+	urgency, err := messageUrgencyArg(exec.Call.Arguments)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	recipients, recipientsProvided, err := messageRecipientsArg(exec.Call.Arguments)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
 	conversation, err := exec.Store.GetConversation(ctx, exec.Conversation.ID)
 	if err != nil {
 		return domain.ToolResult{}, err
@@ -170,6 +187,9 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 	}
 	ctx = WithSourceToolCallID(ctx, exec.Call.ID)
 	if strings.HasPrefix(targetID, "social-group:") {
+		if recipientsProvided {
+			return domain.ToolResult{}, fmt.Errorf("在线群聊收件人参数暂不可用")
+		}
 		groupID := strings.TrimSpace(strings.TrimPrefix(targetID, "social-group:"))
 		gateway, ok := t.Gateway.(SocialGroupMessageGateway)
 		if !ok || groupID == "" {
@@ -185,7 +205,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		return domain.ToolResult{}, fmt.Errorf("群号不属于当前会话")
 	}
 	if isCurrentGroupTargetID(targetID, conversation) {
-		groupMessageID, startedRunIDs, err := t.Gateway.DeliverGroupMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, exec.ToolPermissionMode)
+		groupMessageID, startedRunIDs, err := t.Gateway.DeliverGroupMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, content, metadata, urgency, recipients, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
@@ -203,6 +223,9 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		}
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 	}
+	if recipientsProvided {
+		return domain.ToolResult{}, fmt.Errorf("recipients 仅支持群聊消息")
+	}
 	targetEmployeeID := domain.ID(targetID)
 	targetAgent, ok := findConversationAgentByEmployeeID(conversation.Participants, targetEmployeeID)
 	if !ok {
@@ -214,7 +237,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
-		messageID, startedRunID, err := companyGateway.DeliverCompanyMessageToEmployee(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetEmployeeID, targetEmployee.Name, content, metadata, exec.ToolPermissionMode)
+		messageID, startedRunID, err := companyGateway.DeliverCompanyMessageToEmployee(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetEmployeeID, targetEmployee.Name, content, metadata, urgency, exec.ToolPermissionMode)
 		if err != nil {
 			return domain.ToolResult{}, err
 		}
@@ -224,7 +247,7 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		}
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
 	}
-	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, exec.ToolPermissionMode)
+	messageID, startedRunID, err := t.Gateway.DeliverAgentMessage(ctx, exec.Conversation.ID, exec.RunID, exec.AgentConfig, targetAgent.ID, content, metadata, urgency, exec.ToolPermissionMode)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -233,6 +256,66 @@ func (t SendMessageTool) Execute(ctx context.Context, exec Execution) (domain.To
 		summary = fmt.Sprintf("%s，run_id=%s", summary, startedRunID)
 	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: summary}, nil
+}
+
+func messageUrgencyArg(values map[string]any) (domain.MessageUrgency, error) {
+	urgency := domain.MessageUrgency(strings.ToLower(strings.TrimSpace(stringArg(values, "urgency"))))
+	if urgency == "" {
+		return domain.MessageUrgencyQueued, nil
+	}
+	if urgency != domain.MessageUrgencyQueued && urgency != domain.MessageUrgencyInject {
+		return "", fmt.Errorf("urgency 必须是 queued 或 inject")
+	}
+	return urgency, nil
+}
+
+func messageRecipientsArg(values map[string]any) ([]domain.MessageRecipient, bool, error) {
+	raw, provided := values["recipients"]
+	if !provided {
+		return nil, false, nil
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, true, fmt.Errorf("recipients 必须是数组")
+	}
+	recipients := make([]domain.MessageRecipient, 0, len(items))
+	all := false
+	for _, item := range items {
+		value, ok := item.(map[string]any)
+		if !ok {
+			return nil, true, fmt.Errorf("recipients 的每一项必须是对象")
+		}
+		recipient := domain.MessageRecipient{
+			Kind:        domain.MessageRecipientKind(strings.ToLower(strings.TrimSpace(stringArg(value, "kind")))),
+			EmployeeID:  domain.ID(strings.TrimSpace(stringArgAny(value, "employee_id", "employeeId"))),
+			UserID:      strings.TrimSpace(stringArgAny(value, "user_id", "userId")),
+			OwnerUserID: strings.TrimSpace(stringArgAny(value, "owner_user_id", "ownerUserId")),
+			SecretaryID: strings.TrimSpace(stringArgAny(value, "secretary_id", "secretaryId")),
+		}
+		switch recipient.Kind {
+		case domain.MessageRecipientEmployee:
+			if recipient.EmployeeID == "" {
+				return nil, true, fmt.Errorf("employee 收件人缺少 employee_id")
+			}
+		case domain.MessageRecipientHuman:
+			if recipient.UserID == "" {
+				return nil, true, fmt.Errorf("human 收件人缺少 user_id")
+			}
+		case domain.MessageRecipientSecretary:
+			if recipient.OwnerUserID == "" || recipient.SecretaryID == "" {
+				return nil, true, fmt.Errorf("secretary 收件人缺少 owner_user_id 或 secretary_id")
+			}
+		case domain.MessageRecipientAll:
+			all = true
+		default:
+			return nil, true, fmt.Errorf("未知 recipients.kind")
+		}
+		recipients = append(recipients, recipient)
+	}
+	if all && len(recipients) != 1 {
+		return nil, true, fmt.Errorf("all 不能与其他收件人同时使用")
+	}
+	return recipients, true, nil
 }
 
 // ListPositionsTool 列出当前员工按权限可查询的岗位。

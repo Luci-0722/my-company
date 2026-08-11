@@ -78,8 +78,8 @@ API：
 
 1. 工具解析发送者身份。
 2. 网关按工号定位目标员工、目标会话和会话内员工。
-3. 给目标员工追加一条包含发送者身份、正文和回复要求的公司消息。
-4. 如果目标员工空闲，则触发目标员工 run；如果正在运行，则进入 inbox。
+3. 把发送者身份、正文和回复要求写入持久化 Mailbox，并为目标 Agent 创建未读 receipt。
+4. 向 Runtime Inbox 写入只含 Mailbox 消息 ID 的提示。`queued` 在目标当前 Run 结束后启动新轮次；`inject` 在当前 Run 的安全点注入提示。
 5. 记录 `agent.message_delivered` 事件，`scope=company`。
 
-公司消息正文直接随目标消息交付；`agent.message_delivered` 事件继续保存完整正文，用于审计和界面展示。
+目标 Agent 通过 `read_messages` 读取 Mailbox 正文；`agent.message_delivered` 事件继续保存完整正文，用于审计和界面展示。

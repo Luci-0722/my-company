@@ -8,7 +8,7 @@ import (
 	"nocode_go/internal/domain"
 )
 
-func TestMemoryStoreDrainsAgentInboxMessagesAndDeletesThem(t *testing.T) {
+func TestMemoryStoreClaimsAndAcknowledgesAgentInboxMessages(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemoryStore()
 	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
@@ -20,7 +20,7 @@ func TestMemoryStoreDrainsAgentInboxMessagesAndDeletesThem(t *testing.T) {
 		Role:           domain.RoleUser,
 		Content:        "第一条",
 		Source:         domain.AgentInboxSourceEmployeeMessage,
-		Mode:           domain.AgentInboxModeTrigger,
+		Mode:           domain.AgentInboxModeQueued,
 		AvailableAt:    now.Add(-time.Minute),
 		CreatedAt:      now.Add(-2 * time.Minute),
 	}
@@ -35,17 +35,11 @@ func TestMemoryStoreDrainsAgentInboxMessagesAndDeletesThem(t *testing.T) {
 		t.Fatalf("enqueue second: %v", err)
 	}
 
-	drained, err := st.DrainAgentInboxMessages(ctx, "conv-1", "agent-1", now)
-	if err != nil {
-		t.Fatalf("drain: %v", err)
-	}
+	drained := claimAndAckAgentInboxMessages(t, st, ctx, "conv-1", "agent-1", domain.AgentInboxModeQueued, now)
 	if len(drained) != 2 || drained[0].ID != "inbox-1" || drained[1].ID != "inbox-2" {
 		t.Fatalf("drained order = %#v", drained)
 	}
-	again, err := st.DrainAgentInboxMessages(ctx, "conv-1", "agent-1", now)
-	if err != nil {
-		t.Fatalf("drain again: %v", err)
-	}
+	again := claimAndAckAgentInboxMessages(t, st, ctx, "conv-1", "agent-1", domain.AgentInboxModeQueued, now)
 	if len(again) != 0 {
 		t.Fatalf("drain should delete messages, got %#v", again)
 	}
@@ -55,19 +49,16 @@ func TestMemoryStoreDrainAgentInboxMessagesSkipsFutureAndOtherAgents(t *testing.
 	ctx := context.Background()
 	st := NewMemoryStore()
 	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
-	ready := domain.AgentInboxMessage{ID: "ready", ConversationID: "conv-1", AgentID: "agent-1", Role: domain.RoleUser, Content: "可用", AvailableAt: now, CreatedAt: now}
-	future := domain.AgentInboxMessage{ID: "future", ConversationID: "conv-1", AgentID: "agent-1", Role: domain.RoleUser, Content: "未来", AvailableAt: now.Add(time.Hour), CreatedAt: now}
-	other := domain.AgentInboxMessage{ID: "other", ConversationID: "conv-1", AgentID: "agent-2", Role: domain.RoleUser, Content: "其他员工", AvailableAt: now, CreatedAt: now}
+	ready := domain.AgentInboxMessage{ID: "ready", ConversationID: "conv-1", AgentID: "agent-1", Role: domain.RoleUser, Content: "可用", Mode: domain.AgentInboxModeQueued, AvailableAt: now, CreatedAt: now}
+	future := domain.AgentInboxMessage{ID: "future", ConversationID: "conv-1", AgentID: "agent-1", Role: domain.RoleUser, Content: "未来", Mode: domain.AgentInboxModeQueued, AvailableAt: now.Add(time.Hour), CreatedAt: now}
+	other := domain.AgentInboxMessage{ID: "other", ConversationID: "conv-1", AgentID: "agent-2", Role: domain.RoleUser, Content: "其他员工", Mode: domain.AgentInboxModeQueued, AvailableAt: now, CreatedAt: now}
 	for _, message := range []domain.AgentInboxMessage{future, other, ready} {
 		if err := st.EnqueueAgentInboxMessage(ctx, message); err != nil {
 			t.Fatalf("enqueue %s: %v", message.ID, err)
 		}
 	}
 
-	drained, err := st.DrainAgentInboxMessages(ctx, "conv-1", "agent-1", now)
-	if err != nil {
-		t.Fatalf("drain: %v", err)
-	}
+	drained := claimAndAckAgentInboxMessages(t, st, ctx, "conv-1", "agent-1", domain.AgentInboxModeQueued, now)
 	if len(drained) != 1 || drained[0].ID != "ready" {
 		t.Fatalf("drained = %#v, want only ready", drained)
 	}

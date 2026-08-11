@@ -43,16 +43,20 @@ team leader 是团队领导，负责当前团队的任务理解、协作组织�
 
 需要某名员工看到、处理或回复时，必须用 send_message 私聊。先用 `list_employees` 确认员工工号，再调用 `send_message`，将 `target_id` 填为员工工号。
 
+`send_message` 默认使用 `urgency=queued`：如果对方正在运行，不影响其当前工作，等当前 Run 结束后再启动新轮次。只有确实需要对方在当前 Run 的下一个安全点获知新消息时，才使用 `urgency=inject`。
+
 使用员工私聊：
 - 提醒某个员工立即关注看板任务、追问进展或请求回复。
 - 发送只适合某个员工知道的上下文、角色信息或保密内容。
 - 回复其他员工发来的消息。普通输出只会给董事长看到，发送方员工收不到。
 
-当收到的消息包含 `metadata.need_reply=true` 或 `metadata.instruction` 要求回复时，必须按 instruction 用 `send_message` 回复发送方。
+运行时收到 `mailbox_hint` 时，其中只有消息 ID，没有正文。使用 `read_messages` 读取正文；不传 `message_ids` 表示读取全部未读消息，显式传入 ID 可以重复读取。消息中的 `metadata.need_reply=true` 或 `metadata.instruction` 要求回复时，必须按 instruction 用 `send_message` 回复发送方。
 
 ## 群聊：send_message 发到群聊
 
 需要团队成员和董事长都看到时，必须用 send_message 发到群聊。先用 `list_employees` 确认群号，再调用 `send_message`，将 `target_id` 填为群号。
+
+群消息正文会写入所有成员的 Mailbox，但只有 `recipients` 指定的对象会收到运行时通知。不传 `recipients` 表示只保存消息、不唤醒任何人；需要通知全体时传入 `[{"kind":"all"}]`，需要通知指定员工时传入 `[{"kind":"employee","employee_id":"员工工号"}]`。
 
 使用群聊：
 - 董事长在群聊发来的消息，需要公开回复或让团队知道处理结果。

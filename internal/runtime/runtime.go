@@ -833,21 +833,30 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 	if r.Inbox == nil {
 		return 0, nil
 	}
-	entries, err := r.Inbox.Drain(ctx, state.Conversation.ID, state.AgentConfig.ID)
+	batch, err := r.Inbox.Claim(ctx, state.Conversation.ID, state.AgentConfig.ID, domain.AgentInboxModeInject)
 	if err != nil {
 		return 0, err
 	}
+	if len(batch.Entries) == 0 {
+		return 0, nil
+	}
+	acknowledged := false
+	defer func() {
+		if !acknowledged {
+			_ = r.Inbox.Release(context.Background(), batch.ClaimID)
+		}
+	}()
 	batchID := domain.NewID("inbox-batch")
-	for index, entry := range entries {
+	for index, entry := range batch.Entries {
 		message := entry.ToMessage()
 		message.RunID = state.Run.ID
 		message.TurnID = state.Run.TurnID
-		if err := r.Store.AddMessage(ctx, message); err != nil {
+		if err := r.Store.AddMessage(ctx, message); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 			return 0, err
 		}
 		state.Messages = append(state.Messages, message)
 		r.addMessageToTokenLedger(ctx, state, message)
-		if err := r.publish(ctx, domain.EventRuntimeContextInjected, state.Run.ID, contextInjectedPayload(entry, batchID, index, len(entries))); err != nil {
+		if err := r.publish(ctx, domain.EventRuntimeContextInjected, state.Run.ID, contextInjectedPayload(entry, batchID, index, len(batch.Entries))); err != nil {
 			return 0, err
 		}
 		if !message.ContextOnly {
@@ -856,7 +865,11 @@ func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentSta
 			}
 		}
 	}
-	return len(entries), nil
+	if err := r.Inbox.Ack(ctx, batch.ClaimID); err != nil {
+		return 0, err
+	}
+	acknowledged = true
+	return len(batch.Entries), nil
 }
 
 func contextInjectedPayload(message domain.AgentInboxMessage, batchID domain.ID, batchIndex, batchSize int) map[string]any {
