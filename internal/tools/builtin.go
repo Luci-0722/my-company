@@ -19,6 +19,7 @@ func Builtins() []Tool {
 		DeleteTeamTool{},
 		RecruitEmployeeTool{},
 		SendMessageTool{},
+		ReadMessagesTool{},
 		ListPositionsTool{},
 		ListEmployeesTool{},
 		ReadEmployeeTool{},

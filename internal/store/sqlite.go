@@ -133,6 +133,25 @@ func (s *SQLiteStore) init() error {
 			available_at TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS mailbox_messages (
+			id TEXT PRIMARY KEY,
+			source_message_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			group_id TEXT NOT NULL,
+			scope TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS mailbox_receipts (
+			message_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			agent_id TEXT NOT NULL,
+			state TEXT NOT NULL,
+			claim_id TEXT NOT NULL,
+			claimed_at TEXT NOT NULL,
+			read_at TEXT NOT NULL,
+			PRIMARY KEY (message_id, agent_id)
+		)`,
 		`CREATE TABLE IF NOT EXISTS runs (
 			id TEXT PRIMARY KEY,
 			conversation_id TEXT NOT NULL,
@@ -262,6 +281,9 @@ func (s *SQLiteStore) init() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_mailbox_messages_conversation_created ON mailbox_messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_mailbox_receipts_agent_state ON mailbox_receipts(conversation_id, agent_id, state, message_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_mailbox_receipts_claim ON mailbox_receipts(claim_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_conversation_turns_page ON conversation_turns(conversation_id, agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_conversation_items_stream ON conversation_items(conversation_id, sequence)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
@@ -739,6 +761,12 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_inbox_messages WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mailbox_receipts WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mailbox_messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE conversation_id = ?`, id); err != nil {

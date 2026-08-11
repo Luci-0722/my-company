@@ -21,23 +21,25 @@ import (
 )
 
 const (
-	conversationFile  = "conversation.json"
-	employeesFile     = "employees.json"
-	permissionsFile   = "permission_records.json"
-	noticesFile       = "message_notices.json"
-	chairmanTodosFile = "chairman_todos.json"
-	teamTasksFile     = "team_tasks.json"
-	reminderTasksFile = "reminder_tasks.json"
-	recordingsFile    = "audio_recordings.json"
-	segmentsFile      = "audio_recording_segments.json"
-	messagesFile      = "messages.json"
-	turnsFile         = "turns.json"
-	itemsFile         = "items.json"
-	agentInboxFile    = "agent_inbox.json"
-	runsFile          = "runs.json"
-	eventsFile        = "events.json"
-	compactionsFile   = "context_compactions.json"
-	selfReviewFile    = "self-review.md"
+	conversationFile    = "conversation.json"
+	employeesFile       = "employees.json"
+	permissionsFile     = "permission_records.json"
+	noticesFile         = "message_notices.json"
+	chairmanTodosFile   = "chairman_todos.json"
+	teamTasksFile       = "team_tasks.json"
+	reminderTasksFile   = "reminder_tasks.json"
+	recordingsFile      = "audio_recordings.json"
+	segmentsFile        = "audio_recording_segments.json"
+	messagesFile        = "messages.json"
+	turnsFile           = "turns.json"
+	itemsFile           = "items.json"
+	agentInboxFile      = "agent_inbox.json"
+	mailboxMessagesFile = "mailbox_messages.json"
+	mailboxReceiptsFile = "mailbox_receipts.json"
+	runsFile            = "runs.json"
+	eventsFile          = "events.json"
+	compactionsFile     = "context_compactions.json"
+	selfReviewFile      = "self-review.md"
 )
 
 // JSONFileStore 将配置写入 YAML，将会话状态按工作区和会话 ID 拆分保存。
@@ -50,23 +52,25 @@ type JSONFileStore struct {
 }
 
 type jsonState struct {
-	Employees      map[domain.ID]domain.Employee
-	Permissions    map[domain.ID]domain.PermissionRecord
-	MessageNotices map[domain.ID]domain.MessageNotice
-	ChairmanTodos  map[domain.ID]domain.ChairmanTodo
-	TeamTasks      map[domain.ID]domain.TeamTask
-	ReminderTasks  map[domain.ID]domain.ReminderTask
-	Recordings     map[domain.ID]domain.AudioRecording
-	Segments       map[domain.ID][]domain.AudioRecordingSegment
-	Conversations  map[domain.ID]domain.Conversation
-	Messages       map[domain.ID][]domain.Message
-	Turns          map[domain.ID]domain.ConversationTurn
-	Items          map[domain.ID][]domain.ConversationItem
-	NextSequence   int64
-	AgentInbox     map[domain.ID]domain.AgentInboxMessage
-	Runs           map[domain.ID]domain.Run
-	Events         map[domain.ID][]domain.Event
-	Compactions    map[string]domain.AgentContextCompaction
+	Employees       map[domain.ID]domain.Employee
+	Permissions     map[domain.ID]domain.PermissionRecord
+	MessageNotices  map[domain.ID]domain.MessageNotice
+	ChairmanTodos   map[domain.ID]domain.ChairmanTodo
+	TeamTasks       map[domain.ID]domain.TeamTask
+	ReminderTasks   map[domain.ID]domain.ReminderTask
+	Recordings      map[domain.ID]domain.AudioRecording
+	Segments        map[domain.ID][]domain.AudioRecordingSegment
+	Conversations   map[domain.ID]domain.Conversation
+	Messages        map[domain.ID][]domain.Message
+	Turns           map[domain.ID]domain.ConversationTurn
+	Items           map[domain.ID][]domain.ConversationItem
+	NextSequence    int64
+	AgentInbox      map[domain.ID]domain.AgentInboxMessage
+	MailboxMessages map[domain.ID]domain.MailboxMessage
+	MailboxReceipts map[string]domain.MailboxReceipt
+	Runs            map[domain.ID]domain.Run
+	Events          map[domain.ID][]domain.Event
+	Compactions     map[string]domain.AgentContextCompaction
 }
 
 // NewJSONFileStore 创建并加载目录型 JSON store。
@@ -273,6 +277,16 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 	for inboxID, message := range s.state.AgentInbox {
 		if message.ConversationID == id {
 			delete(s.state.AgentInbox, inboxID)
+		}
+	}
+	for messageID, message := range s.state.MailboxMessages {
+		if message.ConversationID == id {
+			delete(s.state.MailboxMessages, messageID)
+		}
+	}
+	for key, receipt := range s.state.MailboxReceipts {
+		if receipt.ConversationID == id {
+			delete(s.state.MailboxReceipts, key)
 		}
 	}
 	for runID, run := range s.state.Runs {
@@ -1381,6 +1395,25 @@ func (s *JSONFileStore) loadConversationDir(dir string) error {
 		}
 	}
 
+	var mailboxMessages []domain.MailboxMessage
+	if err := readOptionalJSON(filepath.Join(dir, mailboxMessagesFile), &mailboxMessages); err != nil {
+		return err
+	}
+	for _, message := range mailboxMessages {
+		if message.ID != "" {
+			s.state.MailboxMessages[message.ID] = message
+		}
+	}
+	var mailboxReceipts []domain.MailboxReceipt
+	if err := readOptionalJSON(filepath.Join(dir, mailboxReceiptsFile), &mailboxReceipts); err != nil {
+		return err
+	}
+	for _, receipt := range mailboxReceipts {
+		if receipt.MessageID != "" && receipt.AgentID != "" {
+			s.state.MailboxReceipts[mailboxReceiptKey(receipt.MessageID, receipt.AgentID)] = receipt
+		}
+	}
+
 	var runs []domain.Run
 	if err := readOptionalJSON(filepath.Join(dir, runsFile), &runs); err != nil {
 		return err
@@ -1558,6 +1591,25 @@ func (s *JSONFileStore) saveConversationLocked(conversationID domain.ID) error {
 	if err := writeJSON(filepath.Join(dir, agentInboxFile), inboxMessages); err != nil {
 		return err
 	}
+	mailboxMessages := make([]domain.MailboxMessage, 0)
+	for _, message := range s.state.MailboxMessages {
+		if message.ConversationID == conversationID {
+			mailboxMessages = append(mailboxMessages, message)
+		}
+	}
+	sortMailboxMessages(mailboxMessages)
+	if err := writeJSON(filepath.Join(dir, mailboxMessagesFile), mailboxMessages); err != nil {
+		return err
+	}
+	mailboxReceipts := make([]domain.MailboxReceipt, 0)
+	for _, receipt := range s.state.MailboxReceipts {
+		if receipt.ConversationID == conversationID {
+			mailboxReceipts = append(mailboxReceipts, receipt)
+		}
+	}
+	if err := writeJSON(filepath.Join(dir, mailboxReceiptsFile), mailboxReceipts); err != nil {
+		return err
+	}
 	runs := make([]domain.Run, 0)
 	events := make(map[domain.ID][]domain.Event)
 	for runID, run := range s.state.Runs {
@@ -1662,22 +1714,24 @@ func writeJSON(path string, value any) error {
 
 func newJSONState() jsonState {
 	return jsonState{
-		Employees:      make(map[domain.ID]domain.Employee),
-		Permissions:    make(map[domain.ID]domain.PermissionRecord),
-		MessageNotices: make(map[domain.ID]domain.MessageNotice),
-		ChairmanTodos:  make(map[domain.ID]domain.ChairmanTodo),
-		TeamTasks:      make(map[domain.ID]domain.TeamTask),
-		ReminderTasks:  make(map[domain.ID]domain.ReminderTask),
-		Recordings:     make(map[domain.ID]domain.AudioRecording),
-		Segments:       make(map[domain.ID][]domain.AudioRecordingSegment),
-		Conversations:  make(map[domain.ID]domain.Conversation),
-		Messages:       make(map[domain.ID][]domain.Message),
-		Turns:          make(map[domain.ID]domain.ConversationTurn),
-		Items:          make(map[domain.ID][]domain.ConversationItem),
-		AgentInbox:     make(map[domain.ID]domain.AgentInboxMessage),
-		Runs:           make(map[domain.ID]domain.Run),
-		Events:         make(map[domain.ID][]domain.Event),
-		Compactions:    make(map[string]domain.AgentContextCompaction),
+		Employees:       make(map[domain.ID]domain.Employee),
+		Permissions:     make(map[domain.ID]domain.PermissionRecord),
+		MessageNotices:  make(map[domain.ID]domain.MessageNotice),
+		ChairmanTodos:   make(map[domain.ID]domain.ChairmanTodo),
+		TeamTasks:       make(map[domain.ID]domain.TeamTask),
+		ReminderTasks:   make(map[domain.ID]domain.ReminderTask),
+		Recordings:      make(map[domain.ID]domain.AudioRecording),
+		Segments:        make(map[domain.ID][]domain.AudioRecordingSegment),
+		Conversations:   make(map[domain.ID]domain.Conversation),
+		Messages:        make(map[domain.ID][]domain.Message),
+		Turns:           make(map[domain.ID]domain.ConversationTurn),
+		Items:           make(map[domain.ID][]domain.ConversationItem),
+		AgentInbox:      make(map[domain.ID]domain.AgentInboxMessage),
+		MailboxMessages: make(map[domain.ID]domain.MailboxMessage),
+		MailboxReceipts: make(map[string]domain.MailboxReceipt),
+		Runs:            make(map[domain.ID]domain.Run),
+		Events:          make(map[domain.ID][]domain.Event),
+		Compactions:     make(map[string]domain.AgentContextCompaction),
 	}
 }
 

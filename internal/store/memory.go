@@ -11,49 +11,53 @@ import (
 
 // MemoryStore 是用于开发和测试的内存持久化实现。
 type MemoryStore struct {
-	mu            sync.RWMutex
-	employees     map[domain.ID]domain.Employee
-	conversations map[domain.ID]domain.Conversation
-	messages      map[domain.ID][]domain.Message
-	turns         map[domain.ID]domain.ConversationTurn
-	items         map[domain.ID][]domain.ConversationItem
-	nextSequence  int64
-	compactions   map[string]domain.AgentContextCompaction
-	agentInbox    map[domain.ID]domain.AgentInboxMessage
-	reminderTasks map[domain.ID]domain.ReminderTask
-	recordings    map[domain.ID]domain.AudioRecording
-	segments      map[domain.ID][]domain.AudioRecordingSegment
-	runs          map[domain.ID]domain.Run
-	permissions   map[domain.ID]domain.PermissionRecord
-	notices       map[domain.ID]domain.MessageNotice
-	chairmanTodos map[domain.ID]domain.ChairmanTodo
-	teamTasks     map[domain.ID]domain.TeamTask
-	events        map[domain.ID][]domain.Event
-	selfReviews   map[domain.ID][]string
-	settings      domain.Settings
+	mu              sync.RWMutex
+	employees       map[domain.ID]domain.Employee
+	conversations   map[domain.ID]domain.Conversation
+	messages        map[domain.ID][]domain.Message
+	turns           map[domain.ID]domain.ConversationTurn
+	items           map[domain.ID][]domain.ConversationItem
+	nextSequence    int64
+	compactions     map[string]domain.AgentContextCompaction
+	agentInbox      map[domain.ID]domain.AgentInboxMessage
+	mailboxMessages map[domain.ID]domain.MailboxMessage
+	mailboxReceipts map[string]domain.MailboxReceipt
+	reminderTasks   map[domain.ID]domain.ReminderTask
+	recordings      map[domain.ID]domain.AudioRecording
+	segments        map[domain.ID][]domain.AudioRecordingSegment
+	runs            map[domain.ID]domain.Run
+	permissions     map[domain.ID]domain.PermissionRecord
+	notices         map[domain.ID]domain.MessageNotice
+	chairmanTodos   map[domain.ID]domain.ChairmanTodo
+	teamTasks       map[domain.ID]domain.TeamTask
+	events          map[domain.ID][]domain.Event
+	selfReviews     map[domain.ID][]string
+	settings        domain.Settings
 }
 
 // NewMemoryStore 创建一个空的内存 store。
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		employees:     make(map[domain.ID]domain.Employee),
-		conversations: make(map[domain.ID]domain.Conversation),
-		messages:      make(map[domain.ID][]domain.Message),
-		turns:         make(map[domain.ID]domain.ConversationTurn),
-		items:         make(map[domain.ID][]domain.ConversationItem),
-		compactions:   make(map[string]domain.AgentContextCompaction),
-		agentInbox:    make(map[domain.ID]domain.AgentInboxMessage),
-		reminderTasks: make(map[domain.ID]domain.ReminderTask),
-		recordings:    make(map[domain.ID]domain.AudioRecording),
-		segments:      make(map[domain.ID][]domain.AudioRecordingSegment),
-		runs:          make(map[domain.ID]domain.Run),
-		permissions:   make(map[domain.ID]domain.PermissionRecord),
-		notices:       make(map[domain.ID]domain.MessageNotice),
-		chairmanTodos: make(map[domain.ID]domain.ChairmanTodo),
-		teamTasks:     make(map[domain.ID]domain.TeamTask),
-		events:        make(map[domain.ID][]domain.Event),
-		selfReviews:   make(map[domain.ID][]string),
-		settings:      domain.DefaultSettings(),
+		employees:       make(map[domain.ID]domain.Employee),
+		conversations:   make(map[domain.ID]domain.Conversation),
+		messages:        make(map[domain.ID][]domain.Message),
+		turns:           make(map[domain.ID]domain.ConversationTurn),
+		items:           make(map[domain.ID][]domain.ConversationItem),
+		compactions:     make(map[string]domain.AgentContextCompaction),
+		agentInbox:      make(map[domain.ID]domain.AgentInboxMessage),
+		mailboxMessages: make(map[domain.ID]domain.MailboxMessage),
+		mailboxReceipts: make(map[string]domain.MailboxReceipt),
+		reminderTasks:   make(map[domain.ID]domain.ReminderTask),
+		recordings:      make(map[domain.ID]domain.AudioRecording),
+		segments:        make(map[domain.ID][]domain.AudioRecordingSegment),
+		runs:            make(map[domain.ID]domain.Run),
+		permissions:     make(map[domain.ID]domain.PermissionRecord),
+		notices:         make(map[domain.ID]domain.MessageNotice),
+		chairmanTodos:   make(map[domain.ID]domain.ChairmanTodo),
+		teamTasks:       make(map[domain.ID]domain.TeamTask),
+		events:          make(map[domain.ID][]domain.Event),
+		selfReviews:     make(map[domain.ID][]string),
+		settings:        domain.DefaultSettings(),
 	}
 }
 
@@ -227,6 +231,16 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	for inboxID, message := range s.agentInbox {
 		if message.ConversationID == id {
 			delete(s.agentInbox, inboxID)
+		}
+	}
+	for messageID, message := range s.mailboxMessages {
+		if message.ConversationID == id {
+			delete(s.mailboxMessages, messageID)
+		}
+	}
+	for key, receipt := range s.mailboxReceipts {
+		if receipt.ConversationID == id {
+			delete(s.mailboxReceipts, key)
 		}
 	}
 	for runID, run := range s.runs {

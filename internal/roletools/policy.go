@@ -19,6 +19,7 @@ type Policy struct {
 
 var policies = []Policy{
 	requiredFor("send_message", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
+	requiredFor("read_messages", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
 	requiredFor("list_positions", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
 	requiredFor("list_employees", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
 	requiredFor("read_employee", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),

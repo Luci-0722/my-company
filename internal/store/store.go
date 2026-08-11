@@ -61,6 +61,15 @@ type Store interface {
 	// DrainAgentInboxMessages 取出并删除目标员工当前可用的 inbox 消息。
 	DrainAgentInboxMessages(ctx context.Context, conversationID domain.ID, agentID string, now time.Time) ([]domain.AgentInboxMessage, error)
 
+	// CreateMailboxMessage 原子保存一条消息正文以及所有目标 Agent 的 receipt。
+	CreateMailboxMessage(ctx context.Context, message domain.MailboxMessage, recipientAgentIDs []string) error
+	// ClaimMailboxMessages 读取显式 ID，或在 messageIDs 为空时领取当前 Agent 的全部未读消息。
+	ClaimMailboxMessages(ctx context.Context, conversationID domain.ID, agentID string, messageIDs []domain.ID, now time.Time) (domain.MailboxReadBatch, error)
+	// FinalizeMailboxReadClaim 在工具结果持久化后把领取的 receipt 标记为已读。
+	FinalizeMailboxReadClaim(ctx context.Context, claimID domain.ID, readAt time.Time) error
+	// ReleaseMailboxReadClaim 在工具结果未持久化时把 receipt 恢复为未读。
+	ReleaseMailboxReadClaim(ctx context.Context, claimID domain.ID) error
+
 	// CreateRun 持久化一个新 run。
 	CreateRun(ctx context.Context, run domain.Run) error
 	// GetRun 根据 ID 加载一个 run。

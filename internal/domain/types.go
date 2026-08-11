@@ -231,6 +231,64 @@ type AgentInboxMessage struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
+// MailboxScope 标识协作消息的业务来源。
+type MailboxScope string
+
+const (
+	MailboxScopeEmployee    MailboxScope = "employee"
+	MailboxScopeCompany     MailboxScope = "company"
+	MailboxScopeGroup       MailboxScope = "group"
+	MailboxScopeSocialGroup MailboxScope = "social_group"
+)
+
+// MailboxSender 保存发送方的稳定身份和展示名称。
+type MailboxSender struct {
+	Kind       string `json:"kind"`
+	AgentID    string `json:"agentId,omitempty"`
+	EmployeeID ID     `json:"employeeId,omitempty"`
+	UserID     string `json:"userId,omitempty"`
+	Name       string `json:"name,omitempty"`
+}
+
+// MailboxMessage 保存协作消息正文。群消息正文只保存一份，通过 receipt 固化每个 Agent 的读取权限。
+type MailboxMessage struct {
+	ID              ID             `json:"id"`
+	SourceMessageID ID             `json:"sourceMessageId,omitempty"`
+	ConversationID  ID             `json:"conversationId"`
+	GroupID         ID             `json:"groupId,omitempty"`
+	Scope           MailboxScope   `json:"scope"`
+	Sender          MailboxSender  `json:"sender"`
+	Content         []ContentBlock `json:"content"`
+	Metadata        map[string]any `json:"metadata,omitempty"`
+	CreatedAt       time.Time      `json:"createdAt"`
+}
+
+// MailboxReceiptState 表示某个 Agent 对一条 Mailbox 消息的读取状态。
+type MailboxReceiptState string
+
+const (
+	MailboxReceiptUnread  MailboxReceiptState = "unread"
+	MailboxReceiptClaimed MailboxReceiptState = "claimed"
+	MailboxReceiptRead    MailboxReceiptState = "read"
+)
+
+// MailboxReceipt 既固化读取权限，也支持无参数 read_messages 查询全部未读消息。
+type MailboxReceipt struct {
+	MessageID      ID                  `json:"messageId"`
+	ConversationID ID                  `json:"conversationId"`
+	AgentID        string              `json:"agentId"`
+	State          MailboxReceiptState `json:"state"`
+	ClaimID        ID                  `json:"claimId,omitempty"`
+	ClaimedAt      *time.Time          `json:"claimedAt,omitempty"`
+	ReadAt         *time.Time          `json:"readAt,omitempty"`
+}
+
+// MailboxReadBatch 是 read_messages 领取的一批消息。只有结果持久化后才确认已读。
+type MailboxReadBatch struct {
+	ClaimID  ID               `json:"claimId,omitempty"`
+	Messages []MailboxMessage `json:"messages"`
+}
+
 // ToMessage 将 inbox 消息转换为运行时上下文可消费的普通消息。
 func (m AgentInboxMessage) ToMessage() Message {
 	content := m.ContentBlocks
@@ -683,6 +741,10 @@ type ToolResult struct {
 	Content string `json:"content"`
 	// TransientImageURL 保存只供当前 run 继续模型调用使用的临时图片，不持久化。
 	TransientImageURL string `json:"-"`
+	// TransientContentBlocks 保存只供当前 run 下一次模型调用使用的多模态内容，不持久化。
+	TransientContentBlocks []ContentBlock `json:"-"`
+	// MailboxReadClaimID 关联等待工具结果成功持久化后确认的 Mailbox 阅读批次。
+	MailboxReadClaimID ID `json:"-"`
 	// IsError 标记该结果是否为工具级失败。
 	IsError bool `json:"isError,omitempty"`
 }

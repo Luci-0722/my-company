@@ -1048,6 +1048,8 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 		}
 		persistedResult := result
 		persistedResult.TransientImageURL = ""
+		persistedResult.TransientContentBlocks = nil
+		persistedResult.MailboxReadClaimID = ""
 		message := domain.Message{
 			ID:             domain.NewID("msg"),
 			ConversationID: state.Conversation.ID,
@@ -1060,7 +1062,15 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			CreatedAt:      time.Now().UTC(),
 		}
 		if err := r.Store.AddMessage(durableContext(ctx), message); err != nil {
+			if result.MailboxReadClaimID != "" {
+				_ = r.Store.ReleaseMailboxReadClaim(context.Background(), result.MailboxReadClaimID)
+			}
 			return err
+		}
+		if result.MailboxReadClaimID != "" {
+			if err := r.Store.FinalizeMailboxReadClaim(durableContext(ctx), result.MailboxReadClaimID, time.Now().UTC()); err != nil {
+				return err
+			}
 		}
 		state.Messages = append(state.Messages, message)
 		if transient := transientImageMessage(state, item.Call, result); transient.ID != "" {
@@ -1099,7 +1109,14 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 }
 
 func transientImageMessage(state *domain.AgentState, call domain.ToolCall, result domain.ToolResult) domain.Message {
-	if result.IsError || strings.TrimSpace(result.TransientImageURL) == "" {
+	if result.IsError {
+		return domain.Message{}
+	}
+	blocks := append([]domain.ContentBlock(nil), result.TransientContentBlocks...)
+	if imageURL := strings.TrimSpace(result.TransientImageURL); imageURL != "" {
+		blocks = append(blocks, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: imageURL})
+	}
+	if len(blocks) == 0 {
 		return domain.Message{}
 	}
 	toolName := result.Name
@@ -1111,13 +1128,10 @@ func transientImageMessage(state *domain.AgentState, call domain.ToolCall, resul
 		ConversationID: state.Conversation.ID,
 		AgentID:        state.AgentConfig.ID,
 		Role:           domain.RoleUser,
-		Content: []domain.ContentBlock{
-			{
-				Type: domain.ContentText,
-				Text: fmt.Sprintf("工具 %s 刚采集到一张图片，请基于图片回答用户；如果当前模型不支持图片输入，请说明：当前模型不支持图片输入，无法分析截图内容。", toolName),
-			},
-			{Type: domain.ContentImageURL, ImageURL: result.TransientImageURL},
-		},
+		Content: append([]domain.ContentBlock{{
+			Type: domain.ContentText,
+			Text: fmt.Sprintf("工具 %s 刚返回了需要结合分析的图片，请基于这些图片继续处理；如果当前模型不支持图片输入，请明确说明。", toolName),
+		}}, blocks...),
 		RunID:     state.Run.ID,
 		CreatedAt: time.Now().UTC(),
 	}

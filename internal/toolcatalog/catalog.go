@@ -50,6 +50,7 @@ var toolMetas = []ToolMeta{
 	{Name: "create_team", DisplayName: "创建团队", Description: "使用现有团队模版、团队名称和工作路径创建团队。", GroupID: "team_management"},
 	{Name: "delete_team", DisplayName: "删除团队", Description: "按团队编号永久删除团队历史并停用团队员工。", GroupID: "team_management"},
 	{Name: "send_message", DisplayName: "发送消息", Description: "向团队成员或公司员工发送消息，用于分派任务、同步结果和传话。", GroupID: "team"},
+	{Name: "read_messages", DisplayName: "读取消息", Description: "读取一条或多条 Mailbox 消息；省略消息 ID 时读取全部未读消息。", GroupID: "team"},
 	{Name: "list_positions", DisplayName: "查看岗位", Description: "查看当前团队或公司中可以协作、招聘或传话的岗位。", GroupID: "team"},
 	{Name: "list_employees", DisplayName: "查看员工", Description: "查看员工、负责人和工号，用于确认消息目标和团队状态。", GroupID: "team"},
 	{Name: "read_employee", DisplayName: "查看员工状态", Description: "查看员工当前工作状态、正在处理的事项和最近成果。", GroupID: "team"},
