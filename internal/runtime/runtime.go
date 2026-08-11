@@ -261,7 +261,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if input.TurnID == "" {
 		return state.Run, r.failRun(ctx, state, errors.New("运行缺少会话轮次"))
 	}
-	if _, err := r.drainInboxMessages(ctx, state); err != nil {
+	if _, err := r.drainInitialInboxMessages(ctx, state); err != nil {
 		messages = state.Messages
 		return state.Run, r.failRun(ctx, state, err)
 	}
@@ -830,10 +830,28 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 }
 
 func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
+	return r.drainInboxMode(ctx, state, domain.AgentInboxModeInject)
+}
+
+// drainInitialInboxMessages 在自然启动的轮次开始时同时领取紧急消息和被动排队消息。
+// 运行过程中仍只领取 inject，避免普通群消息改变当前工作。
+func (r *Runtime) drainInitialInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
+	total := 0
+	for _, mode := range []domain.AgentInboxMode{domain.AgentInboxModeInject, domain.AgentInboxModeQueued} {
+		count, err := r.drainInboxMode(ctx, state, mode)
+		if err != nil {
+			return total, err
+		}
+		total += count
+	}
+	return total, nil
+}
+
+func (r *Runtime) drainInboxMode(ctx context.Context, state *domain.AgentState, mode domain.AgentInboxMode) (int, error) {
 	if r.Inbox == nil {
 		return 0, nil
 	}
-	batch, err := r.Inbox.Claim(ctx, state.Conversation.ID, state.AgentConfig.ID, domain.AgentInboxModeInject)
+	batch, err := r.Inbox.Claim(ctx, state.Conversation.ID, state.AgentConfig.ID, mode)
 	if err != nil {
 		return 0, err
 	}

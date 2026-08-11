@@ -824,7 +824,7 @@ func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	service.WakeAgentInbox(conversation, "main", "")
+	service.WakeAgentInbox(conversation, "main", "", domain.AgentInboxModeQueued)
 	completeGatewayTurn(t, ctx, mem, turnID, "run-main")
 
 	select {
@@ -857,6 +857,46 @@ func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
 	case duplicate := <-started:
 		t.Fatalf("同一批 Inbox 不得重复唤醒：%#v", duplicate)
 	case <-time.After(350 * time.Millisecond):
+	}
+	_ = drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
+}
+
+func TestInjectWakeGuardDoesNotWakePassiveQueuedMessages(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	activeTurnID := seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-active")
+	started := make(chan runtime.RunInput, 1)
+	service.StartRun = func(_ domain.ID, input runtime.RunInput) { started <- input }
+	now := time.Now().UTC()
+	for _, entry := range []domain.AgentInboxMessage{
+		{ID: "passive-queued", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "被动消息", Mode: domain.AgentInboxModeQueued, ContextOnly: true, AvailableAt: now, CreatedAt: now},
+		{ID: "urgent-inject", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "紧急消息", Mode: domain.AgentInboxModeInject, ContextOnly: true, AvailableAt: now, CreatedAt: now},
+	} {
+		if err := inbox.AddInboxMessage(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.WakeAgentInbox(conversation, "main", "", domain.AgentInboxModeInject)
+	urgent, err := inbox.Claim(ctx, conversation.ID, "main", domain.AgentInboxModeInject)
+	if err != nil || len(urgent.Entries) != 1 {
+		t.Fatalf("inject batch=%#v err=%v", urgent, err)
+	}
+	if err := inbox.Ack(ctx, urgent.ClaimID); err != nil {
+		t.Fatal(err)
+	}
+	completeGatewayTurn(t, ctx, mem, activeTurnID, "run-active")
+
+	select {
+	case input := <-started:
+		t.Fatalf("inject 已被当前 Run 消费后，不应带醒被动 queued：%#v", input)
+	case <-time.After(450 * time.Millisecond):
+	}
+	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeQueued)
+	if err != nil || !pending {
+		t.Fatalf("passive queued pending=%v err=%v", pending, err)
 	}
 	_ = drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
 }
@@ -958,23 +998,20 @@ func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(domain.ID, runtime.RunInput) {}
+	service.StartRun = func(domain.ID, runtime.RunInput) { t.Fatal("未点名群成员不应主动启动 Run") }
 	messageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "仅保存", nil, domain.MessageUrgencyQueued, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runIDs) != 1 {
+	if len(runIDs) != 0 {
 		t.Fatalf("runIDs = %#v", runIDs)
 	}
-	messages, err := mem.ListMessages(ctx, conversation.ID)
-	if err != nil || len(messages) != 1 {
-		t.Fatalf("messages=%#v err=%v", messages, err)
-	}
-	if messages[0].ContextOnly || messages[0].Notice == nil || messages[0].Notice.Title != "收到群聊消息" {
-		t.Fatalf("群消息唤醒轮次必须显示来源提示：%#v", messages[0])
+	batch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeQueued)
+	if err != nil || len(batch.Entries) != 1 {
+		t.Fatalf("被动 queued inbox=%#v err=%v", batch, err)
 	}
 	var hint map[string]any
-	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &hint); err != nil || hint["delivery_mode"] != "queued" {
+	if err := json.Unmarshal([]byte(batch.Entries[0].Content), &hint); err != nil || hint["delivery_mode"] != "queued" {
 		t.Fatalf("hint=%#v err=%v", hint, err)
 	}
 	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)

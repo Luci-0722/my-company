@@ -1129,6 +1129,67 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	}
 }
 
+func TestRunDrainsPassiveQueuedInboxAtNaturalTurnStart(t *testing.T) {
+	ctx := context.Background()
+	memoryStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, memoryStore)
+	inbox := NewMemoryAgentInbox()
+	if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
+		ID: "inbox-passive-group", ConversationID: conversation.ID, AgentID: "main",
+		Role: domain.RoleUser, Content: `{"type":"mailbox_hint","delivery_mode":"queued","message_ids":["gmsg-passive"]}`,
+		Source: domain.AgentInboxSourceEmployeeMessage, Mode: domain.AgentInboxModeQueued, ContextOnly: true,
+		AvailableAt: time.Now().UTC(), CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := &scriptedClient{streams: [][]llm.Chunk{{
+		{Type: llm.ChunkText, Text: "继续处理当前任务"}, {Type: llm.ChunkDone},
+	}}}
+	runtime := Runtime{
+		LLM: client, Store: memoryStore, Events: bus, EventLog: memoryStore, Inbox: inbox,
+		Limits: Limits{MaxIterations: 2, MaxToolCalls: 2},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(client.requests) != 1 {
+		t.Fatalf("model requests = %d", len(client.requests))
+	}
+	found := false
+	for _, message := range client.requests[0].Messages {
+		if len(message.Content) > 0 && strings.Contains(message.Content[0].Text, "gmsg-passive") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("自然启动时未注入被动 queued 消息：%#v", client.requests[0].Messages)
+	}
+	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeQueued)
+	if err != nil || pending {
+		t.Fatalf("queued pending=%v err=%v", pending, err)
+	}
+	runtimeEvents, err := memoryStore.ListRunEvents(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundQueuedEvent := false
+	for _, event := range runtimeEvents {
+		if event.Type != domain.EventRuntimeContextInjected {
+			continue
+		}
+		payload, _ := event.Payload.(map[string]any)
+		if payload["messageId"] == domain.ID("inbox-passive-group") && payload["mode"] == domain.AgentInboxModeQueued {
+			foundQueuedEvent = true
+		}
+	}
+	if !foundQueuedEvent {
+		t.Fatal("缺少被动 queued 注入事件")
+	}
+}
+
 func TestContextInjectedPayloadPreservesInboxBatchAndPresentation(t *testing.T) {
 	createdAt := time.Date(2026, 8, 5, 9, 30, 0, 0, time.UTC)
 	entry := domain.AgentInboxMessage{

@@ -462,20 +462,17 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 	if !delivery.Receive || delivery.SecretaryID != secretary.ID || !inGroup || (message.SenderKind == "secretary" && message.SenderOwnerUserID == accountUserID && message.SenderID == secretary.ID) {
 		return nil
 	}
-	if !delivery.Wake {
-		return nil
-	}
 	source := domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceExternal, Channel: "social_group", ChannelName: group.Name,
 		SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
 		SenderAppearance: socialGroupSenderAppearance(group, message),
 	}
-	_, err = s.gateway.NotifyMailboxMessage(ctx, conversation, secretary.ID, domain.ID(message.ID), socialGroupSecretaryUrgency(delivery), domain.AgentInboxSourceSocialGroupMessage, runtime.ToolPermissionFullAccess, source)
+	_, err = s.gateway.QueueMailboxMessage(ctx, conversation, secretary.ID, domain.ID(message.ID), socialGroupSecretaryUrgency(delivery), delivery.Wake, domain.AgentInboxSourceSocialGroupMessage, runtime.ToolPermissionFullAccess, source)
 	return err
 }
 
 func (s *Server) queueSocialGroupMessageForSecretary(accountUserID, groupID, messageID string, delivery localSecretaryDelivery) {
-	if !delivery.Receive || !delivery.Wake {
+	if !delivery.Receive {
 		return
 	}
 	key := accountUserID + ":" + messageID

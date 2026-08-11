@@ -142,7 +142,7 @@ func (SendMessageTool) Spec() Spec {
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
 				"urgency":    map[string]any{"type": "string", "enum": []string{"queued", "inject"}, "description": "投递紧急程度。默认 queued，不影响目标当前工作；inject 会在安全点注入消息 ID 提示。"},
 				"recipients": map[string]any{
-					"type": "array", "description": "仅群聊可用的重点通知对象。所有群成员都会以 queued 方式收到消息；这里指定的对象会按 urgency 优先处理。",
+					"type": "array", "description": "仅群聊可用的重点通知对象。未指定成员只会被动排队，等下次自然运行时读取；这里指定的对象会按 urgency 主动处理。",
 					"items": map[string]any{"type": "object", "properties": map[string]any{
 						"kind":        map[string]any{"type": "string", "enum": []string{"employee", "human", "secretary", "all"}},
 						"employee_id": map[string]any{"type": "string"}, "user_id": map[string]any{"type": "string"},

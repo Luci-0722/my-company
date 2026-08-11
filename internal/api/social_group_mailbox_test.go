@@ -57,6 +57,9 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 			_ = server.store.ReleaseMailboxReadClaim(ctx, batch.ClaimID)
 			ackObserved = true
 			w.WriteHeader(http.StatusNoContent)
+		case "/v1/social-groups/group-1":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"group":{"id":"group-1","name":"测试群","members":[{"profile":{"user_id":"user-1","display_name":"本公司董事长"}},{"profile":{"user_id":"user-2","display_name":"好友"}}],"secretaries":[{"owner_user_id":"user-1","secretary_id":"assistant","display_name":"苏晚","name":"苏晚","receive_messages":true,"wake_mode":"mention"}]}}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -70,7 +73,7 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 	event := []byte(`{"type":"social_group.message_incoming","data":{
 		"id":"message-1","group_id":"group-1","group_name":"测试群","content":"离线群消息",
 		"sender":{"kind":"human","user_id":"user-2","display_name":"好友"},
-		"secretary_delivery":{"secretary_id":"assistant","receive":false,"wake":false},
+		"secretary_delivery":{"secretary_id":"assistant","receive":true,"wake":false,"delivery_mode":"queued"},
 		"attachments":[],"created_at":"2026-08-11T10:00:00Z"
 	}}`)
 	if err := server.handleRemoteFriendEvent(event); err != nil {
@@ -85,5 +88,26 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 	}
 	if batch.Messages[0].Scope != domain.MailboxScopeSocialGroup || batch.Messages[0].Sender.UserID != "user-2" || !strings.Contains(batch.Messages[0].Metadata["instruction"].(string), "social-group:group-1") {
 		t.Fatalf("mailbox message = %#v", batch.Messages[0])
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		pending, err := server.inbox.HasPending(ctx, conversation.ID, "assistant", domain.AgentInboxModeQueued)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pending {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("未被点名的在线群消息没有进入被动 queued Inbox")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	runs, err := server.store.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 0 {
+		t.Fatalf("未被点名的在线群消息不应启动 Run：%#v", runs)
 	}
 }

@@ -43,17 +43,17 @@ func (s *Service) DeliverSocialGroupMessage(ctx context.Context, groupID, secret
 	return s.SocialGroupSender(ctx, groupID, secretaryID, content, urgency, recipients)
 }
 
-// NotifyMailboxMessage 向目标运行时投递只含 Mailbox 消息 ID 的提示。
-func (s *Service) NotifyMailboxMessage(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
-	return s.enqueueMailboxNotification(ctx, conversation, agentID, messageID, urgency, source, toolPermissionMode, turnSource)
+// QueueMailboxMessage 向目标运行时投递只含 Mailbox 消息 ID 的提示；wake 决定是否主动创建轮次。
+func (s *Service) QueueMailboxMessage(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, wake bool, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
+	return s.enqueueMailboxNotification(ctx, conversation, agentID, messageID, urgency, wake, source, toolPermissionMode, turnSource)
 }
 
-// WakeAgentInbox 确保触发型 Inbox 在当前运行结束后仍能准确启动一次新轮次。
-func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, toolPermissionMode string) {
+// WakeAgentInbox 确保指定模式的主动通知在当前运行结束后仍能准确启动一次新轮次。
+func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, toolPermissionMode string, mode domain.AgentInboxMode) {
 	if s == nil || s.Inbox == nil || s.Store == nil || strings.TrimSpace(agentID) == "" {
 		return
 	}
-	key := string(conversation.ID) + ":" + agentID
+	key := string(conversation.ID) + ":" + agentID + ":" + string(mode)
 	s.inboxWakeMu.Lock()
 	if s.inboxWakeups == nil {
 		s.inboxWakeups = make(map[string]struct{})
@@ -64,32 +64,23 @@ func (s *Service) WakeAgentInbox(conversation domain.Conversation, agentID, tool
 	}
 	s.inboxWakeups[key] = struct{}{}
 	s.inboxWakeMu.Unlock()
-	go s.runInboxWakeGuard(key, conversation, agentID, toolPermissionMode)
+	go s.runInboxWakeGuard(key, conversation, agentID, toolPermissionMode, mode)
 }
 
-func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation, agentID, toolPermissionMode string) {
+func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation, agentID, toolPermissionMode string, mode domain.AgentInboxMode) {
 	defer func() {
 		s.inboxWakeMu.Lock()
 		delete(s.inboxWakeups, key)
 		s.inboxWakeMu.Unlock()
 	}()
 	for {
-		mode := domain.AgentInboxModeQueued
 		pending, err := s.Inbox.HasPending(context.Background(), conversation.ID, agentID, mode)
 		if err != nil {
 			time.Sleep(time.Second)
 			continue
 		}
 		if !pending {
-			mode = domain.AgentInboxModeInject
-			pending, err = s.Inbox.HasPending(context.Background(), conversation.ID, agentID, mode)
-			if err != nil {
-				time.Sleep(time.Second)
-				continue
-			}
-			if !pending {
-				return
-			}
+			return
 		}
 		if _, active, err := s.activeRunIDWithError(context.Background(), conversation.ID, agentID); err != nil || active {
 			time.Sleep(250 * time.Millisecond)
@@ -435,7 +426,7 @@ func (s *Service) DeliverAgentMessage(ctx context.Context, conversationID domain
 		return "", "", err
 	}
 	s.createAgentMessageNotice(ctx, conversation, sourceRunID, message.ID, sender.displayName(), target, content)
-	runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, message.ID, urgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
+	runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, message.ID, urgency, true, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceAgent, Channel: "direct", SourceMessageID: message.ID,
 		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 	})
@@ -509,10 +500,11 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	startedRunIDs := make([]domain.ID, 0, len(targets))
 	for _, target := range targets {
 		targetUrgency := domain.MessageUrgencyQueued
-		if _, selected := priorityTargetIDs[target.ID]; selected {
+		_, selected := priorityTargetIDs[target.ID]
+		if selected {
 			targetUrgency = urgency
 		}
-		runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, groupMessageID, targetUrgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
+		runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, groupMessageID, targetUrgency, selected, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
 			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
 			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 			SenderAppearance: sender.Appearance,
@@ -616,7 +608,7 @@ func (s *Service) deliverCompanyMessage(ctx context.Context, sourceConversation 
 	}, []string{target.ID}); err != nil {
 		return "", "", err
 	}
-	startedRunID, err := s.enqueueMailboxNotification(ctx, targetConversation, target.ID, message.ID, urgency, domain.AgentInboxSourceCompanyMessage, toolPermissionMode, domain.ConversationTurnSource{
+	startedRunID, err := s.enqueueMailboxNotification(ctx, targetConversation, target.ID, message.ID, urgency, true, domain.AgentInboxSourceCompanyMessage, toolPermissionMode, domain.ConversationTurnSource{
 		Kind: domain.ConversationTurnSourceAgent, Channel: "company", SourceMessageID: message.ID,
 		ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 	})
@@ -697,7 +689,7 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 			if err := s.Inbox.AddInboxMessage(ctx, inbox); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 				return "", err
 			}
-			s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+			s.WakeAgentInbox(conversation, agentID, toolPermissionMode, domain.AgentInboxModeQueued)
 			return activeRunID, nil
 		}
 	}
@@ -744,7 +736,7 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	return s.startNextTurnLocked(ctx, conversation, agentID)
 }
 
-func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
+func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation domain.Conversation, agentID string, messageID domain.ID, urgency domain.MessageUrgency, wake bool, source domain.AgentInboxSource, toolPermissionMode string, turnSource domain.ConversationTurnSource) (domain.ID, error) {
 	if s.Inbox == nil {
 		return "", fmt.Errorf("missing agent inbox")
 	}
@@ -770,10 +762,13 @@ func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation d
 	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil {
 		return "", err
 	}
+	if !wake {
+		return "", nil
+	}
 	if _, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID); err != nil {
 		return "", err
 	} else if active {
-		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode, mode)
 		return "", nil
 	}
 	batch, err := s.Inbox.Claim(ctx, conversation.ID, agentID, mode)
@@ -781,14 +776,14 @@ func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation d
 		return "", err
 	}
 	if len(batch.Entries) == 0 {
-		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode, mode)
 		return "", nil
 	}
 	trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
 	runID, err := s.deliverToAgentWithOptions(ctx, conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{rejectActiveAgent: true, source: turnSource})
 	if err != nil {
 		_ = s.Inbox.Release(context.Background(), batch.ClaimID)
-		s.WakeAgentInbox(conversation, agentID, toolPermissionMode)
+		s.WakeAgentInbox(conversation, agentID, toolPermissionMode, mode)
 		if errors.Is(err, ErrAgentBusy) {
 			return "", nil
 		}
