@@ -1518,12 +1518,6 @@ to {
   color: #ffffff;
   box-shadow: 2px 3px 0 #143f82;
 }
-.team-task-board-header button.accept {
-  border-color: #4f704a;
-  background: #e4eddd;
-  color: #315b35;
-  box-shadow: 2px 3px 0 rgb(62 91 57 / 28%);
-}
 .team-task-board-header button:disabled {
   opacity: .48;
   box-shadow: none;
@@ -1833,6 +1827,19 @@ to {
 .team-task-card-state.completed { border-color: #65a26a; color: #387b40; }
 .team-task-card-state.decision { border-color: #d56d62; background: #fff0ed; color: #b4433b; }
 .team-task-dispatch-failed { color: #a43f37; font-size: 9px; font-style: normal; font-weight: 950; }
+.team-task-card-accept {
+  width: 100%;
+  min-height: 28px;
+  border: 1px solid #4f704a;
+  border-radius: 2px;
+  background: #e4eddd;
+  color: #315b35;
+  cursor: pointer;
+  font: 900 10px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.team-task-card-accept:hover,
+.team-task-card-accept:focus-visible { border-color: #315b35; background: #d6e5cf; outline: 0; }
+.team-task-card-accept:disabled { opacity: .5; cursor: not-allowed; }
 
 .team-task-inspector {
   position: absolute;

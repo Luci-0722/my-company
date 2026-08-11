@@ -92,7 +92,8 @@ if (!boardSource.includes("variant?: 'modal' | 'embedded'")
 
 if (!boardSource.includes('listTeamTasks(scopeConversationId, scopedTeamId ? { teamId: scopedTeamId } : {})')
   || !appSource.includes('accessScope="company"')
-  || !boardSource.includes('✓ 验收通过')
-  || !boardStyles.includes('.team-task-board-header button.accept')) {
-  throw new Error('右侧团队看板必须按当前团队过滤公司任务，并在顶部提供验收通过按钮');
+  || !boardSource.includes('className="team-task-card-accept"')
+  || !boardSource.includes('aria-label={`验收通过：${task.title}`}')
+  || !boardStyles.includes('.team-task-card-accept')) {
+  throw new Error('右侧团队看板必须按当前团队过滤公司任务，并在待验收任务卡片内提供验收通过按钮');
 }

@@ -268,6 +268,16 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         {task.status === 'completed' && <span className="team-task-card-state completed">已通过验收</span>}
         {task.needsChairmanDecision && <span className="team-task-card-state decision">需要董事长决策</span>}
         {task.dispatchStatus === 'failed' && <em className="team-task-dispatch-failed">派发失败</em>}
+        {teamTaskBoardCanAccept(task, companyAccess) && <button
+          type="button"
+          className="team-task-card-accept"
+          draggable={false}
+          disabled={saving}
+          aria-label={`验收通过：${task.title}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDragStart={(event) => { event.preventDefault(); event.stopPropagation(); }}
+          onClick={(event) => { event.stopPropagation(); void runAction(task, 'accept'); }}
+        >✓ 验收通过</button>}
       </article>
     );
   }
@@ -364,13 +374,6 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
             {focusedCompanyTeam && <button type="button" className="board-back" onClick={closeCompanyTeamBoard}>← 公司总览</button>}
             <time>{boardDateText()}</time>
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
-            <button
-              type="button"
-              className="accept"
-              disabled={!canAcceptSelectedTask || saving}
-              onClick={() => selectedTask && void runAction(selectedTask, 'accept')}
-              title={canAcceptSelectedTask ? '验收当前选中的任务' : '请先选择一张有权验收的待验收任务'}
-            >✓ 验收通过</button>
             <button type="button" className="primary" onClick={openCreateDialog}>＋ 下发任务</button>
             {companyMode && tasks.some((task) => task.needsChairmanDecision) && <button type="button" className="decision">需要董事长决策 {tasks.filter((task) => task.needsChairmanDecision).length}</button>}
             {variant === 'modal' && <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>}
