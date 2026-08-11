@@ -76,11 +76,9 @@ if (!employeeManagementPanelSource.includes('employee-team-context-pane')
   throw new Error('公司通讯应提供可拖动、可收起和可重新展开的团队右侧栏');
 }
 
-if (!employeeManagementPanelSource.includes('team-status.png')
-  || !employeeManagementPanelSource.includes('team-files.png')
-  || !employeeManagementPanelSource.includes('team-terminal.png')
+if (!employeeManagementPanelSource.includes('TEAM_CONTEXT_TOOL_ITEMS')
   || !employeeManagementPanelSource.includes('toggleTeamContextTab')) {
-  throw new Error('团队窄栏应直接提供状态、文件和终端三个带独立图标的入口');
+  throw new Error('团队窄栏应通过统一工具定义提供看板、状态、Git、文件和终端入口');
 }
 
 if (!employeeManagementPanelSource.includes('teamContextAvailable && teamContextPanel')) {

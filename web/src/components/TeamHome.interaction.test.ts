@@ -32,9 +32,10 @@ if (!teamHomeSource.includes('activeTab: TeamContextTab')
   throw new Error('公司通讯团队工作区必须由外部工具栏控制状态、Git、文件和终端内容');
 }
 
-if (TEAM_CONTEXT_TOOL_ITEMS.map((item) => item.id).join(',') !== 'overview,changes,files,terminal'
+if (TEAM_CONTEXT_TOOL_ITEMS.map((item) => item.id).join(',') !== 'board,overview,changes,files,terminal'
+  || !TEAM_CONTEXT_TOOL_ITEMS.some((item) => item.id === 'board' && item.label === '看板' && item.icon.endsWith('/team-task-board.png'))
   || !TEAM_CONTEXT_TOOL_ITEMS.some((item) => item.id === 'changes' && item.label === 'Git' && item.icon.endsWith('/team-git.png'))) {
-  throw new Error('团队工具栏应在状态和文件之间提供带独立像素图标的 Git 入口');
+  throw new Error('团队工具栏应提供看板、状态、Git、文件和终端入口，并使用各自的像素图标');
 }
 
 if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSource.includes('team-context-member-list')) {

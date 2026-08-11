@@ -1950,7 +1950,7 @@ export function EmployeeManagementPanel({
               <div className="employee-team-context-empty">
                 <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
                 <strong>选择一个团队</strong>
-                <span>团队状态、Git 变更、项目文件和终端会显示在这里。</span>
+                <span>团队看板、状态、Git 变更、项目文件和终端会显示在这里。</span>
               </div>
             )}
           </aside>

@@ -59,6 +59,7 @@ import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
 import { TeamContextPanel, TeamHome, type TeamContextTab } from './components/TeamHome';
+import { TeamTaskBoard } from './components/TeamTaskBoard';
 import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
@@ -3434,7 +3435,14 @@ function App() {
       teamContextActiveTab={companyTeamContextTab}
       onTeamContextActiveTabChange={setCompanyTeamContextTab}
       teamContextPanel={activeConversation && activeConversation.kind !== 'company' ? (
-        <TeamContextPanel
+        companyTeamContextTab === 'board' ? (
+          <TeamTaskBoard
+            open
+            variant="embedded"
+            conversation={activeConversation}
+            conversations={conversations}
+          />
+        ) : <TeamContextPanel
           conversation={activeConversation}
           items={items}
           runningRunByAgent={runningRunByAgent}

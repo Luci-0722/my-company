@@ -1341,6 +1341,20 @@ to {
   padding: 24px;
 }
 
+.team-task-board-backdrop.embedded {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  backdrop-filter: none;
+  padding: 0;
+}
+
 .team-task-board-shell {
   position: relative;
   display: grid;
@@ -1354,6 +1368,19 @@ to {
   box-shadow: 0 20px 48px rgb(12 15 20 / 42%), inset 0 0 0 3px #9ca3a0, inset 0 0 0 6px #2a3134;
   color: #352b27;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-shell {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-shell::before,
+.team-task-board-backdrop.embedded .team-task-board-shell::after {
+  display: none;
 }
 
 .team-task-board-shell::before,
@@ -1382,6 +1409,42 @@ to {
   background: #f8f3e9;
   color: #2f2925;
   padding: 16px 42px 14px 34px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 0;
+  padding: 10px 12px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-title img {
+  width: 36px;
+  height: 36px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-title h2 {
+  font-size: 16px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-title p {
+  margin-top: 2px;
+  font-size: 10px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-header-actions {
+  flex: 1 1 auto;
+  gap: 6px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-header-actions time {
+  display: none;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-header button {
+  min-height: 30px;
+  font-size: 10px;
+  padding-inline: 9px;
 }
 
 .team-task-board-title,
@@ -1494,6 +1557,25 @@ to {
     #f8f4ec;
   background-size: 24px 24px;
   padding: 12px 18px 18px;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-canvas {
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+
+.team-task-board-backdrop.embedded .team-task-columns {
+  grid-template-columns: repeat(5, minmax(210px, 1fr));
+  min-width: 1090px;
+}
+
+.team-task-board-backdrop.embedded .team-task-column {
+  min-height: 100%;
+}
+
+.team-task-board-backdrop.embedded .team-task-board-legend {
+  min-width: max-content;
+  padding-inline: 12px;
 }
 
 .company-task-matrix-wrap {
@@ -1753,6 +1835,12 @@ to {
   background: #f7efd9;
   box-shadow: -12px 0 28px rgb(48 37 27 / 25%);
   padding: 24px;
+}
+
+.team-task-board-backdrop.embedded .team-task-inspector {
+  top: 88px;
+  width: min(340px, calc(100% - 24px));
+  padding: 18px;
 }
 .team-task-inspector-close {
   position: absolute;

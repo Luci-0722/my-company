@@ -8,7 +8,8 @@ type Props = {
   open: boolean;
   conversation: Conversation | null;
   conversations: Conversation[];
-  onClose: () => void;
+  onClose?: () => void;
+  variant?: 'modal' | 'embedded';
 };
 
 const BOARD_STATUSES: TeamTaskStatus[] = ['unclaimed', 'in_progress', 'review', 'blocked', 'completed'];
@@ -56,7 +57,7 @@ function employeeAvatar(employee?: Employee) {
   return employee.customAppearanceImage || officeCharacterPortraitPath(employee.appearance || 'style-01');
 }
 
-export function TeamTaskBoard({ open, conversation, conversations, onClose }: Props) {
+export function TeamTaskBoard({ open, conversation, conversations, onClose, variant = 'modal' }: Props) {
   const companyMode = conversation?.kind === 'company';
   const teamConversations = useMemo(() => {
     const byTeam = new Map<string, Conversation>();
@@ -345,7 +346,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose }: Pr
   }
 
   return (
-    <div className="team-task-board-backdrop">
+    <div className={`team-task-board-backdrop ${variant}`}>
       <section className={`team-task-board-shell ${companyMode ? 'company-mode' : 'team-mode'}`} aria-label={companyMode ? '公司作战地图' : '团队任务看板'}>
         <header className="team-task-board-header">
           <div className="team-task-board-title">
@@ -358,7 +359,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose }: Pr
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
             <button type="button" className="primary" onClick={openCreateDialog}>＋ 下发任务</button>
             {companyMode && tasks.some((task) => task.needsChairmanDecision) && <button type="button" className="decision">需要董事长决策 {tasks.filter((task) => task.needsChairmanDecision).length}</button>}
-            <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>
+            {variant === 'modal' && <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>}
           </div>
         </header>
         <div className="team-task-board-canvas">{companyMode && !focusedCompanyTeam ? renderCompanyMatrix() : renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)}</div>
