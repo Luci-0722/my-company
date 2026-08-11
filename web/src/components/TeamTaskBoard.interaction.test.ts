@@ -62,3 +62,8 @@ if (!boardSource.includes('cellTasks.map((task) => renderCard(task, true))')
   || !boardStyles.includes('overflow-y: auto')) {
   throw new Error('状态格必须直接展示全部任务卡并支持格内滚动，不能再折叠成 +N');
 }
+
+if (!boardStyles.includes('place-items: center')
+  || /\.team-task-board-shell\s*\{[^}]*transform:\s*translateY\(/s.test(boardStyles)) {
+  throw new Error('作战地图外壳必须保持视口居中，不能添加纵向偏移');
+}

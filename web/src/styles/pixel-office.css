@@ -1372,10 +1372,6 @@ to {
 .team-task-board-shell::before { top: 9px; left: 9px; }
 .team-task-board-shell::after { top: 9px; right: 9px; }
 
-@media (min-height: 900px) {
-  .team-task-board-shell { transform: translateY(62px); }
-}
-
 .team-task-board-header {
   display: flex;
   align-items: center;
