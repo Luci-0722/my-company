@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -317,7 +318,26 @@ func (m *Manager) LogoutAccount(ctx context.Context) error {
 func (m *Manager) refreshAccount(ctx context.Context, credential accountCredential) (accountCredential, error) {
 	body, _ := json.Marshal(map[string]string{"refresh_token": credential.RefreshToken})
 	response, err := m.doSocialHTTP(ctx, credential.ServerURL, http.MethodPost, "/v1/auth/refresh", "", body)
-	if err != nil || response.Status < 200 || response.Status >= 300 {
+	if err != nil {
+		return accountCredential{}, ErrRemoteRejected
+	}
+	if response.Status == http.StatusUnauthorized {
+		latest, loadErr := m.loadAccountCredential()
+		if loadErr == nil && subtle.ConstantTimeCompare([]byte(latest.RefreshToken), []byte(credential.RefreshToken)) == 0 {
+			// 另一个 Manager 可能已经完成 Token 轮换，直接改用最新凭据。
+			return latest, nil
+		}
+		if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
+			return accountCredential{}, fmt.Errorf("%w: %v", ErrCredentialStorage, loadErr)
+		}
+		if loadErr == nil {
+			if removeErr := os.Remove(m.accountCredentialPath()); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				return accountCredential{}, fmt.Errorf("%w: %v", ErrCredentialStorage, removeErr)
+			}
+		}
+		return accountCredential{}, ErrAccountSessionExpired
+	}
+	if response.Status < 200 || response.Status >= 300 {
 		return accountCredential{}, ErrRemoteRejected
 	}
 	var envelope struct {

@@ -210,6 +210,66 @@ func TestStreamSocialEventsRefreshesExpiredAccessToken(t *testing.T) {
 	}
 }
 
+func TestExpiredRefreshClearsLocalAccount(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"code":"unauthorized"}}`))
+	}))
+	defer remote.Close()
+
+	directory := t.TempDir()
+	manager := NewManager(filepath.Join(directory, "cloud-node.json"), remote.URL)
+	if err := manager.saveAccountCredential(accountCredential{
+		Version: 1, ServerURL: remote.URL, AccessToken: "access-old", RefreshToken: "refresh-old",
+		User: map[string]any{"id": "user-1"}, Profile: map[string]any{"display_name": "测试"}, UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := manager.DoSocialRequest(context.Background(), http.MethodGet, "/v1/friends", nil)
+	if !errors.Is(err, ErrAccountSessionExpired) {
+		t.Fatalf("DoSocialRequest() error = %v, want ErrAccountSessionExpired", err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "cloud-account.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("过期会话的本地凭据未清理: %v", err)
+	}
+	status, err := manager.AccountStatus()
+	if err != nil || status.LoggedIn {
+		t.Fatalf("AccountStatus() = %#v, %v, want logged out", status, err)
+	}
+}
+
+func TestRefreshRateLimitKeepsLocalAccount(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/auth/refresh" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":"rate_limited"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer remote.Close()
+
+	directory := t.TempDir()
+	manager := NewManager(filepath.Join(directory, "cloud-node.json"), remote.URL)
+	if err := manager.saveAccountCredential(accountCredential{
+		Version: 1, ServerURL: remote.URL, AccessToken: "access-old", RefreshToken: "refresh-old",
+		User: map[string]any{"id": "user-1"}, Profile: map[string]any{"display_name": "测试"}, UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := manager.DoSocialRequest(context.Background(), http.MethodGet, "/v1/friends", nil)
+	if !errors.Is(err, ErrRemoteRejected) || errors.Is(err, ErrAccountSessionExpired) {
+		t.Fatalf("DoSocialRequest() error = %v, want ErrRemoteRejected", err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "cloud-account.json")); err != nil {
+		t.Fatalf("限流时不应清理本地凭据: %v", err)
+	}
+}
+
 func containsTokenMaterial(body []byte) bool {
 	text := string(body)
 	return strings.Contains(text, "access-old") || strings.Contains(text, "refresh-old")

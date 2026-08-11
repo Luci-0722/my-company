@@ -31,14 +31,15 @@ const (
 )
 
 var (
-	ErrInvalidServerURL   = errors.New("云端 Server 地址无效")
-	ErrInvalidCompanyName = errors.New("公司名称无效")
-	ErrAlreadyConnected   = errors.New("当前节点已经连接云端")
-	ErrNoPendingBinding   = errors.New("当前没有等待确认的绑定")
-	ErrBindingExpired     = errors.New("节点绑定已经过期")
-	ErrRemoteUnavailable  = errors.New("暂时无法连接云端 Server")
-	ErrRemoteRejected     = errors.New("云端 Server 拒绝了节点绑定")
-	ErrCredentialStorage  = errors.New("节点凭据保存失败")
+	ErrInvalidServerURL      = errors.New("云端 Server 地址无效")
+	ErrInvalidCompanyName    = errors.New("公司名称无效")
+	ErrAlreadyConnected      = errors.New("当前节点已经连接云端")
+	ErrNoPendingBinding      = errors.New("当前没有等待确认的绑定")
+	ErrBindingExpired        = errors.New("节点绑定已经过期")
+	ErrRemoteUnavailable     = errors.New("暂时无法连接云端 Server")
+	ErrRemoteRejected        = errors.New("云端 Server 拒绝了节点绑定")
+	ErrCredentialStorage     = errors.New("节点凭据保存失败")
+	ErrAccountSessionExpired = errors.New("在线登录已过期")
 )
 
 // CompanyReference 是节点绑定到的云端公司。

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -197,6 +198,10 @@ func readSocialBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 
 func (s *Server) writeSocialProxyResponse(w http.ResponseWriter, response cloudnode.SocialResponse, err error) {
 	if err != nil {
+		if errors.Is(err, cloudnode.ErrAccountSessionExpired) {
+			writeError(w, http.StatusUnauthorized, fmt.Errorf("在线登录已过期，请重新登录"))
+			return
+		}
 		writeError(w, http.StatusBadGateway, fmt.Errorf("在线好友服务暂时不可用"))
 		return
 	}

@@ -141,6 +141,16 @@ export type BusinessCirclePostDetail = { post: BusinessCirclePost; comments: Bus
 
 type Envelope<T> = { data: T };
 
+export class SocialRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'SocialRequestError';
+    this.status = status;
+  }
+}
+
 export function normalizeSocialGroup(group: SocialGroupWire): SocialGroup {
   return {
     ...group,
@@ -163,7 +173,7 @@ async function socialRequest<T>(path: string, options?: RequestInit): Promise<T>
     } catch {
       if (text && !text.includes('<html')) message = text;
     }
-    throw new Error(message.replace(/^Error:\s*/i, ''));
+    throw new SocialRequestError(message.replace(/^Error:\s*/i, ''), response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
