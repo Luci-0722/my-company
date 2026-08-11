@@ -106,9 +106,9 @@ func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation
 		trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
 		_, err = s.deliverToAgentWithOptions(context.Background(), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{
 			rejectActiveAgent: true,
-			source: domain.ConversationTurnSource{
+			source: inboxBatchTurnSource(batch, domain.ConversationTurnSource{
 				Kind: domain.ConversationTurnSourceExternal, Channel: "inbox", SourceMessageID: trigger.ID,
-			},
+			}),
 		})
 		if err != nil {
 			_ = s.Inbox.Release(context.Background(), batch.ClaimID)
@@ -139,7 +139,67 @@ func inboxBatchTrigger(conversationID domain.ID, agentID string, batch domain.Ag
 	now := time.Now().UTC()
 	return domain.Message{
 		ID: domain.NewID("msg"), ConversationID: conversationID, AgentID: agentID,
-		Role: domain.RoleUser, Content: blocks, ContextOnly: true, CreatedAt: now,
+		Role: domain.RoleUser, Content: blocks, Notice: inboxBatchNotice(batch), CreatedAt: now,
+	}
+}
+
+func inboxBatchNotice(batch domain.AgentInboxBatch) *domain.ConversationNotice {
+	count := len(batch.Entries)
+	if count == 0 {
+		return nil
+	}
+	first := batch.Entries[0]
+	channel := inboxMetadataString(first.Metadata, "channel")
+	title := "收到新消息"
+	switch channel {
+	case "group", "social_group":
+		title = "收到群聊消息"
+	case "direct":
+		title = "收到员工消息"
+	case "company":
+		title = "收到跨公司消息"
+	}
+	return &domain.ConversationNotice{
+		Channel: channel, SourceMessageID: domain.ID(inboxMetadataString(first.Metadata, "source_message_id")),
+		SenderAgentID: inboxMetadataString(first.Metadata, "sender_id"), SenderName: inboxMetadataString(first.Metadata, "sender_name"),
+		Title: title, Summary: fmt.Sprintf("收到 %d 条新消息，正在处理。", count),
+	}
+}
+
+func inboxBatchTurnSource(batch domain.AgentInboxBatch, fallback domain.ConversationTurnSource) domain.ConversationTurnSource {
+	if len(batch.Entries) == 0 {
+		return fallback
+	}
+	metadata := batch.Entries[0].Metadata
+	source := domain.ConversationTurnSource{
+		Kind:    domain.ConversationTurnSourceKind(inboxMetadataString(metadata, "source_kind")),
+		Channel: inboxMetadataString(metadata, "channel"), ChannelName: inboxMetadataString(metadata, "channel_name"),
+		SourceMessageID: domain.ID(inboxMetadataString(metadata, "source_message_id")), ParentTurnID: domain.ID(inboxMetadataString(metadata, "parent_turn_id")),
+		SenderAgentID: inboxMetadataString(metadata, "sender_id"), SenderName: inboxMetadataString(metadata, "sender_name"),
+		SenderAppearance: inboxMetadataString(metadata, "sender_appearance"),
+	}
+	if source.Kind == "" {
+		source.Kind = fallback.Kind
+	}
+	if source.Channel == "" {
+		source.Channel = fallback.Channel
+	}
+	if source.SourceMessageID == "" {
+		source.SourceMessageID = fallback.SourceMessageID
+	}
+	return source
+}
+
+func inboxMetadataString(metadata map[string]any, key string) string {
+	switch value := metadata[key].(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case domain.ID:
+		return strings.TrimSpace(string(value))
+	case domain.ConversationTurnSourceKind:
+		return strings.TrimSpace(string(value))
+	default:
+		return ""
 	}
 }
 
@@ -696,10 +756,16 @@ func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation d
 		"type": "mailbox_hint", "delivery_mode": mode, "message_ids": []domain.ID{messageID},
 	})
 	now := time.Now().UTC()
+	metadata := map[string]any{
+		"source_message_id": messageID, "source_kind": turnSource.Kind,
+		"channel": turnSource.Channel, "channel_name": turnSource.ChannelName,
+		"parent_turn_id": turnSource.ParentTurnID, "sender_id": turnSource.SenderAgentID,
+		"sender_name": turnSource.SenderName, "sender_appearance": turnSource.SenderAppearance,
+	}
 	entry := domain.AgentInboxMessage{
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: agentID,
 		Role: domain.RoleUser, Content: string(hint), Source: source, Mode: mode, ContextOnly: true,
-		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"source_message_id": messageID},
+		AvailableAt: now, CreatedAt: now, Metadata: metadata,
 	}
 	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil {
 		return "", err

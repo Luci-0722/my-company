@@ -840,14 +840,14 @@ func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		foundHidden := false
+		foundVisibleNotice := false
 		for _, message := range messages {
-			if message.TurnID == turn.ID && message.ContextOnly {
-				foundHidden = true
+			if message.TurnID == turn.ID && !message.ContextOnly && message.Notice != nil && message.Notice.Title == "收到新消息" {
+				foundVisibleNotice = true
 			}
 		}
-		if !foundHidden {
-			t.Fatalf("隐藏唤醒输入不得进入可见时间线：turn=%#v messages=%#v", turn, messages)
+		if !foundVisibleNotice {
+			t.Fatalf("Mailbox 唤醒轮次必须显示不含正文的来源提示：turn=%#v messages=%#v", turn, messages)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Inbox 唤醒守卫没有在当前 Run 完成后创建新轮次")
@@ -969,6 +969,9 @@ func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
 	messages, err := mem.ListMessages(ctx, conversation.ID)
 	if err != nil || len(messages) != 1 {
 		t.Fatalf("messages=%#v err=%v", messages, err)
+	}
+	if messages[0].ContextOnly || messages[0].Notice == nil || messages[0].Notice.Title != "收到群聊消息" {
+		t.Fatalf("群消息唤醒轮次必须显示来源提示：%#v", messages[0])
 	}
 	var hint map[string]any
 	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &hint); err != nil || hint["delivery_mode"] != "queued" {
