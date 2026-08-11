@@ -424,9 +424,13 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 	if len(targets) == 0 {
 		return "", nil, fmt.Errorf("group has no recipients")
 	}
-	notifyTargets, err := resolveLocalGroupRecipients(targets, recipients)
+	priorityTargets, err := resolveLocalGroupRecipients(targets, recipients)
 	if err != nil {
 		return "", nil, err
+	}
+	priorityTargetIDs := make(map[string]struct{}, len(priorityTargets))
+	for _, target := range priorityTargets {
+		priorityTargetIDs[target.ID] = struct{}{}
 	}
 	receiptAgentIDs := make([]string, 0, len(targets))
 	for _, target := range targets {
@@ -442,9 +446,13 @@ func (s *Service) DeliverGroupMessage(ctx context.Context, conversationID domain
 		return "", nil, err
 	}
 	s.createGroupMessageNotice(ctx, conversation, sourceRunID, groupMessageID, sender.displayName(), content)
-	startedRunIDs := make([]domain.ID, 0, len(notifyTargets))
-	for _, target := range notifyTargets {
-		runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, groupMessageID, urgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
+	startedRunIDs := make([]domain.ID, 0, len(targets))
+	for _, target := range targets {
+		targetUrgency := domain.MessageUrgencyQueued
+		if _, selected := priorityTargetIDs[target.ID]; selected {
+			targetUrgency = urgency
+		}
+		runID, err := s.enqueueMailboxNotification(ctx, conversation, target.ID, groupMessageID, targetUrgency, domain.AgentInboxSourceEmployeeMessage, toolPermissionMode, domain.ConversationTurnSource{
 			Kind: domain.ConversationTurnSourceAgent, Channel: "group", ChannelName: conversation.Title, SourceMessageID: groupMessageID,
 			ParentTurnID: s.turnIDForRun(ctx, sourceRunID), SenderAgentID: sender.AgentID, SenderName: sender.displayName(),
 			SenderAppearance: sender.Appearance,

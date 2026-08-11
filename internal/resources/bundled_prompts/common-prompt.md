@@ -56,7 +56,7 @@ team leader 是团队领导，负责当前团队的任务理解、协作组织�
 
 需要团队成员和董事长都看到时，必须用 send_message 发到群聊。先用 `list_employees` 确认群号，再调用 `send_message`，将 `target_id` 填为群号。
 
-群消息正文会写入所有成员的 Mailbox，但只有 `recipients` 指定的对象会收到运行时通知。不传 `recipients` 表示只保存消息、不唤醒任何人；需要通知全体时传入 `[{"kind":"all"}]`，需要通知指定员工时传入 `[{"kind":"employee","employee_id":"员工工号"}]`。
+群消息正文会写入所有成员的 Mailbox，所有成员也会收到默认的 `queued` 运行时提示。`recipients` 是重点通知对象：被指定的人按 `urgency` 优先处理，未指定的人仍按 `queued` 处理；需要重点通知全体时传入 `[{"kind":"all"}]`，需要重点通知指定员工时传入 `[{"kind":"employee","employee_id":"员工工号"}]`。
 
 使用群聊：
 - 董事长在群聊发来的消息，需要公开回复或让团队知道处理结果。

@@ -39,12 +39,12 @@ Runtime Inbox 使用 `claim -> 上下文或轮次持久化 -> ack`。消费失�
 
 `urgency` 可选，值为 `queued` 或 `inject`，默认 `queued`。
 
-员工私聊和公司消息隐式通知目标员工。群消息的 `recipients` 只决定谁收到运行时通知，不改变谁拥有 Mailbox receipt：
+员工私聊和公司消息隐式通知目标员工。群消息会为所有成员创建 Mailbox receipt 和 `queued` Runtime Inbox 提示；`recipients` 只决定谁按照发送方指定的 `urgency` 优先处理：
 
-- 不传：只保存到群成员 Mailbox，不唤醒任何人。
-- `{"kind":"employee","employee_id":"..."}`：通知指定员工。
-- `{"kind":"human","user_id":"..."}`：通知指定在线用户。
-- `{"kind":"secretary","owner_user_id":"...","secretary_id":"..."}`：通知指定在线秘书。
-- `{"kind":"all"}`：通知全部；不能和其他收件人同时使用。
+- 不传：所有群成员按 `queued` 处理。
+- `{"kind":"employee","employee_id":"..."}`：指定员工按 `urgency` 优先处理，其余成员仍为 `queued`。
+- `{"kind":"human","user_id":"..."}`：指定在线用户为重点通知对象。
+- `{"kind":"secretary","owner_user_id":"...","secretary_id":"..."}`：指定在线秘书为重点通知对象。
+- `{"kind":"all"}`：全部成员按 `urgency` 处理；不能和其他收件人同时使用。
 
 在线群消息由云端按 `(message_id, recipient_user_id)` 持久化离线投递，客户端完成本地 UI 与 Mailbox 落库后再 ACK。

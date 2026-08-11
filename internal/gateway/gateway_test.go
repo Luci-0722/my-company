@@ -952,27 +952,66 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
-func TestDeliverGroupMessageWithoutRecipientsOnlyWritesMailbox(t *testing.T) {
+func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
 	inbox := runtime.NewMemoryAgentInbox()
 	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
-	service.StartRun = func(domain.ID, runtime.RunInput) { t.Fatal("未指定 recipients 时不应启动 Run") }
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
 	messageID, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "仅保存", nil, domain.MessageUrgencyQueued, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runIDs) != 0 {
+	if len(runIDs) != 1 {
 		t.Fatalf("runIDs = %#v", runIDs)
 	}
-	pending, err := inbox.HasPending(ctx, conversation.ID, "general-1", domain.AgentInboxModeQueued)
-	if err != nil || pending {
-		t.Fatalf("pending=%v err=%v", pending, err)
+	messages, err := mem.ListMessages(ctx, conversation.ID)
+	if err != nil || len(messages) != 1 {
+		t.Fatalf("messages=%#v err=%v", messages, err)
+	}
+	var hint map[string]any
+	if err := json.Unmarshal([]byte(messages[0].Content[0].Text), &hint); err != nil || hint["delivery_mode"] != "queued" {
+		t.Fatalf("hint=%#v err=%v", hint, err)
 	}
 	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)
 	if mail.Content[0].Text != "仅保存" {
 		t.Fatalf("mailbox message = %#v", mail)
+	}
+}
+
+func TestDeliverGroupMessageOnlyInjectsPriorityRecipients(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	conversation.Participants[1].EmployeeID = "emp-general"
+	conversation.Participants = append(conversation.Participants, domain.ConversationAgent{ID: "plan-1", Type: "plan", Name: "Planner", EmployeeID: "emp-plan", JoinedAt: time.Now().UTC()})
+	if err := mem.UpdateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "plan-1", "run-plan")
+
+	_, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "紧急提醒傅舟", nil, domain.MessageUrgencyInject, []domain.MessageRecipient{{Kind: domain.MessageRecipientEmployee, EmployeeID: "emp-general"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runIDs) != 0 {
+		t.Fatalf("运行中的群成员不应立即创建新 Run：%#v", runIDs)
+	}
+	priorityBatch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeInject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	priority := priorityBatch.Entries
+	if len(priority) != 1 || priority[0].Mode != domain.AgentInboxModeInject {
+		t.Fatalf("重点通知对象 inbox = %#v", priority)
+	}
+	ordinary := drainGatewayInbox(t, ctx, inbox, conversation.ID, "plan-1")
+	if len(ordinary) != 1 || ordinary[0].Mode != domain.AgentInboxModeQueued {
+		t.Fatalf("普通群成员 inbox = %#v", ordinary)
 	}
 }
 
