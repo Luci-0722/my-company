@@ -14,7 +14,7 @@ func TestAgentInboxMessageToMessagePreservesMultimodalBlocks(t *testing.T) {
 			{Type: ContentText, Text: "第一条群消息"},
 			{Type: ContentImageURL, ImageURL: "data:image/png;base64,AAAA"},
 		},
-		Mode: AgentInboxModeInject, CreatedAt: createdAt,
+		Mode: AgentInboxModeSteer, CreatedAt: createdAt,
 	}
 	message := inbox.ToMessage()
 	if !message.ContextOnly || len(message.Content) != 2 {
@@ -26,7 +26,7 @@ func TestAgentInboxMessageToMessagePreservesMultimodalBlocks(t *testing.T) {
 }
 
 func TestAgentInboxMessageToMessageFallsBackToText(t *testing.T) {
-	inbox := AgentInboxMessage{Content: "普通文本", Mode: AgentInboxModeInject}
+	inbox := AgentInboxMessage{Content: "普通文本", Mode: AgentInboxModeSteer}
 	message := inbox.ToMessage()
 	if len(message.Content) != 1 || message.Content[0].Type != ContentText || message.Content[0].Text != "普通文本" {
 		t.Fatalf("旧有文本 Inbox 转换错误：%+v", message.Content)

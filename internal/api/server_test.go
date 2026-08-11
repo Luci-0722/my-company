@@ -435,7 +435,7 @@ func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	if len(messages) != 1 || messages[0].AgentID != "agent-b" || messages[0].Content[0].Text != "插入当前运行" || messages[0].TurnID == "" {
 		t.Fatalf("messages = %#v", messages)
 	}
-	otherBatch, err := server.store.ClaimAgentInboxMessages(ctx, conversation.ID, "agent-a", domain.AgentInboxModeInject, time.Now().UTC())
+	otherBatch, err := server.store.ClaimAgentInboxMessages(ctx, conversation.ID, "agent-a", domain.AgentInboxModeSteer, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4303,7 +4303,7 @@ func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *t
 	if !strings.Contains(response.Body.String(), `"gender":"female"`) {
 		t.Fatalf("response should include gender: %s", response.Body.String())
 	}
-	drainedBatch, err := server.store.ClaimAgentInboxMessages(context.Background(), "conv-gender", "agent-gender", domain.AgentInboxModeInject, time.Now().UTC())
+	drainedBatch, err := server.store.ClaimAgentInboxMessages(context.Background(), "conv-gender", "agent-gender", domain.AgentInboxModeSteer, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("drain gender inbox: %v", err)
 	}
@@ -4311,7 +4311,7 @@ func TestUpdateEmployeeGenderUpdatesEmployeeParticipantAndDefaultAppearance(t *t
 	if len(drained) != 1 {
 		t.Fatalf("gender change inbox = %#v", drained)
 	}
-	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeInject {
+	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeSteer {
 		t.Fatalf("gender change inbox metadata = %#v", drained[0])
 	}
 	if !strings.Contains(drained[0].Content, "你的性别已经更改为“女”") {
@@ -4375,7 +4375,7 @@ func TestUpdateEmployeeNameUpdatesParticipantAndEnqueuesMemory(t *testing.T) {
 	if updatedConversation.Participants[0].Name != "新名字" {
 		t.Fatalf("participant name = %q, want 新名字", updatedConversation.Participants[0].Name)
 	}
-	drainedBatch, err := server.store.ClaimAgentInboxMessages(context.Background(), "conv-rename", "agent-rename", domain.AgentInboxModeInject, time.Now().UTC())
+	drainedBatch, err := server.store.ClaimAgentInboxMessages(context.Background(), "conv-rename", "agent-rename", domain.AgentInboxModeSteer, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("drain name inbox: %v", err)
 	}
@@ -4383,7 +4383,7 @@ func TestUpdateEmployeeNameUpdatesParticipantAndEnqueuesMemory(t *testing.T) {
 	if len(drained) != 1 {
 		t.Fatalf("name change inbox = %#v", drained)
 	}
-	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeInject {
+	if drained[0].Role != domain.RoleSystem || drained[0].Source != domain.AgentInboxSourceProfileChange || drained[0].Mode != domain.AgentInboxModeSteer {
 		t.Fatalf("name change inbox metadata = %#v", drained[0])
 	}
 	if !strings.Contains(drained[0].Content, "你的姓名已经更改为“新名字”") {

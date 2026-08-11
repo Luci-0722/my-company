@@ -37,7 +37,7 @@ func (p *MemoryAgentInbox) Add(ctx context.Context, message domain.Message) erro
 	return p.AddInboxMessage(ctx, domain.AgentInboxMessage{
 		ID: message.ID, ConversationID: message.ConversationID, AgentID: message.AgentID,
 		Role: message.Role, Content: messageText(message), Source: domain.AgentInboxSourceEmployeeMessage,
-		Mode: domain.AgentInboxModeInject, AvailableAt: message.CreatedAt, CreatedAt: message.CreatedAt,
+		Mode: domain.AgentInboxModeSteer, AvailableAt: message.CreatedAt, CreatedAt: message.CreatedAt,
 	})
 }
 
@@ -157,7 +157,7 @@ func (p *StoreAgentInbox) Add(ctx context.Context, message domain.Message) error
 		Role:           message.Role,
 		Content:        messageText(message),
 		Source:         domain.AgentInboxSourceEmployeeMessage,
-		Mode:           domain.AgentInboxModeInject,
+		Mode:           domain.AgentInboxModeSteer,
 		AvailableAt:    message.CreatedAt,
 		CreatedAt:      message.CreatedAt,
 	})

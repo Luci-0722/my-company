@@ -160,8 +160,11 @@ func TestOwnSocialGroupSecretaryPreservesOfflineState(t *testing.T) {
 }
 
 func TestSocialGroupSecretaryUrgencyHonorsCloudDeliveryMode(t *testing.T) {
-	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "inject"}); got != domain.MessageUrgencyInject {
-		t.Fatalf("inject 投递模式 = %q", got)
+	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "steer"}); got != domain.MessageUrgencySteer {
+		t.Fatalf("steer 投递模式 = %q", got)
+	}
+	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "silent"}); got != domain.MessageUrgencySilent {
+		t.Fatalf("silent 投递模式 = %q", got)
 	}
 	if got := socialGroupSecretaryUrgency(localSecretaryDelivery{DeliveryMode: "queued"}); got != domain.MessageUrgencyQueued {
 		t.Fatalf("queued 投递模式 = %q", got)

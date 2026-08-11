@@ -622,7 +622,7 @@ func TestSendMessageDefaultsToQueuedAndPassesStructuredGroupRecipients(t *testin
 	}
 }
 
-func TestSendMessagePassesInjectUrgencyAndRejectsMixedAllRecipients(t *testing.T) {
+func TestSendMessagePassesSteerUrgencyAndRejectsMixedAllRecipients(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	now := time.Now().UTC()
@@ -632,14 +632,29 @@ func TestSendMessagePassesInjectUrgencyAndRejectsMixedAllRecipients(t *testing.T
 	}
 	var urgency domain.MessageUrgency
 	exec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "main", Name: "Main"}, RunID: "run-1", Store: mem}
-	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{urgencySink: &urgency}}).Execute(ctx, withCall(exec, "call-inject", SendMessageToolName, map[string]any{
-		"target_id": conversation.GroupID, "content": "紧急补充", "urgency": "inject", "recipients": []any{map[string]any{"kind": "all"}},
+	_, err := (SendMessageTool{Gateway: fakeAgentMessageGateway{urgencySink: &urgency}}).Execute(ctx, withCall(exec, "call-steer", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "紧急补充", "urgency": "steer", "recipients": []any{map[string]any{"kind": "all"}},
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if urgency != domain.MessageUrgencyInject {
+	if urgency != domain.MessageUrgencySteer {
 		t.Fatalf("urgency = %s", urgency)
+	}
+	_, err = (SendMessageTool{Gateway: fakeAgentMessageGateway{urgencySink: &urgency}}).Execute(ctx, withCall(exec, "call-silent", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "静默同步", "urgency": "silent", "recipients": []any{map[string]any{"kind": "all"}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if urgency != domain.MessageUrgencySilent {
+		t.Fatalf("silent urgency = %s", urgency)
+	}
+	_, err = (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-old-inject", SendMessageToolName, map[string]any{
+		"target_id": conversation.GroupID, "content": "旧模式", "urgency": "inject", "recipients": []any{map[string]any{"kind": "all"}},
+	}))
+	if err == nil || !strings.Contains(err.Error(), "queued、steer 或 silent") {
+		t.Fatalf("expected old inject urgency error, got %v", err)
 	}
 	_, err = (SendMessageTool{Gateway: fakeAgentMessageGateway{}}).Execute(ctx, withCall(exec, "call-invalid", SendMessageToolName, map[string]any{
 		"target_id": conversation.GroupID, "content": "错误收件人", "recipients": []any{map[string]any{"kind": "all"}, map[string]any{"kind": "employee", "employee_id": "emp-1"}},
@@ -670,13 +685,13 @@ func TestSendMessagePassesOnlineSecretaryRecipient(t *testing.T) {
 	}
 	exec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "secretary-1", Name: "秘书"}, RunID: "run-1", Store: mem}
 	result, err := (SendMessageTool{Gateway: gateway}).Execute(ctx, withCall(exec, "call-social", SendMessageToolName, map[string]any{
-		"target_id": "social-group:group-1", "content": "请查看", "urgency": "inject",
+		"target_id": "social-group:group-1", "content": "请查看", "urgency": "steer",
 		"recipients": []any{map[string]any{"kind": "secretary", "owner_user_id": "user-2", "secretary_id": "secretary-2"}},
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if urgency != domain.MessageUrgencyInject || len(recipients) != 1 || recipients[0].SecretaryID != "secretary-2" || !strings.Contains(result.Content, "message-1") {
+	if urgency != domain.MessageUrgencySteer || len(recipients) != 1 || recipients[0].SecretaryID != "secretary-2" || !strings.Contains(result.Content, "message-1") {
 		t.Fatalf("urgency=%s recipients=%#v result=%q", urgency, recipients, result.Content)
 	}
 }

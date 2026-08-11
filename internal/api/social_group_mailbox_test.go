@@ -73,7 +73,7 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 	event := []byte(`{"type":"social_group.message_incoming","data":{
 		"id":"message-1","group_id":"group-1","group_name":"测试群","content":"离线群消息",
 		"sender":{"kind":"human","user_id":"user-2","display_name":"好友"},
-		"secretary_delivery":{"secretary_id":"assistant","receive":true,"wake":false,"delivery_mode":"queued"},
+		"secretary_delivery":{"secretary_id":"assistant","receive":true,"delivery_mode":"silent"},
 		"attachments":[],"created_at":"2026-08-11T10:00:00Z"
 	}}`)
 	if err := server.handleRemoteFriendEvent(event); err != nil {
@@ -91,7 +91,7 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		pending, err := server.inbox.HasPending(ctx, conversation.ID, "assistant", domain.AgentInboxModeQueued)
+		pending, err := server.inbox.HasPending(ctx, conversation.ID, "assistant", domain.AgentInboxModeSilent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestIncomingSocialGroupMessagePersistsUIAndMailboxBeforeCloudAck(t *testing
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("未被点名的在线群消息没有进入被动 queued Inbox")
+			t.Fatal("未被点名的在线群消息没有进入 silent Inbox")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

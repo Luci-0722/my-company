@@ -6,7 +6,7 @@
 
 - `MailboxMessage` 保存消息正文。群消息正文只保存一份。
 - `MailboxReceipt` 固化每个 Agent 的读取权限和 `unread / claimed / read` 状态。
-- `AgentInboxMessage` 只负责调度运行时，分为 `queued` 和 `inject` 两个逻辑 FIFO 队列。
+- `AgentInboxMessage` 只负责调度运行时，分为 `queued`、`steer` 和 `silent` 三个逻辑 FIFO 队列。
 
 员工私聊、公司消息和 Agent 群消息的 Runtime Inbox 提示只包含 Mailbox 消息 ID，不包含正文。目标 Agent 必须使用 `read_messages` 读取正文。
 
@@ -20,7 +20,7 @@
 
 阅读不会删除 Mailbox 正文。正文只随会话、群或工作区的显式删除而清理。
 
-## 双队列
+## 三种投递模式
 
 `queued` 是默认投递方式：
 
@@ -28,21 +28,26 @@
 - 目标空闲：领取队列并创建一个只含消息 ID 提示的隐藏轮次。
 - 当前 Run 结束后，唤醒守卫按 FIFO 顺序创建后续轮次。
 
-`inject` 用于确实需要当前工作获知的新信息：
+`steer` 用于确实需要当前工作获知的新信息：
 
 - 目标正在运行：Runtime 在模型调用之间的安全点领取并注入提示。
 - 目标空闲：与 `queued` 一样创建隐藏轮次。
+
+`silent` 用于只保存上下文、不单独调度：
+
+- 消息进入持久化 Runtime Inbox，但不会主动创建轮次。
+- 目标下一次运行开始时领取并带入消息 ID 提示。
 
 Runtime Inbox 使用 `claim -> 上下文或轮次持久化 -> ack`。消费失败时 `release`，不会像旧的 drain 方式一样先删除再写入。
 
 ## send_message
 
-`urgency` 可选，值为 `queued` 或 `inject`，默认 `queued`。
+`urgency` 可选，值为 `queued`、`steer` 或 `silent`，默认 `queued`。
 
 员工私聊和公司消息隐式通知目标员工。群消息会为所有成员创建 Mailbox receipt 和 Runtime Inbox 提示；`recipients` 决定谁需要主动唤醒：
 
-- 不传：所有群成员被动 `queued`，不创建新轮次；下次自然运行时注入消息 ID。
-- `{"kind":"employee","employee_id":"..."}`：指定员工按 `urgency` 主动处理，其余成员被动 `queued`。
+- 不传：所有群成员使用 `silent`，不创建新轮次；下次运行时带入消息 ID。
+- `{"kind":"employee","employee_id":"..."}`：指定员工按 `urgency` 处理，其余成员使用 `silent`。
 - `{"kind":"human","user_id":"..."}`：指定在线用户为重点通知对象。
 - `{"kind":"secretary","owner_user_id":"...","secretary_id":"..."}`：指定在线秘书为重点通知对象。
 - `{"kind":"all"}`：全部成员按 `urgency` 主动处理；不能和其他收件人同时使用。

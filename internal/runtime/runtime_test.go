@@ -1022,7 +1022,7 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 		Role:           domain.RoleSystem,
 		Content:        "<system message> 马上插入运行",
 		Source:         domain.AgentInboxSourceSocialGroupMessage,
-		Mode:           domain.AgentInboxModeInject,
+		Mode:           domain.AgentInboxModeSteer,
 		CreatedAt:      time.Now().UTC(),
 		Metadata:       map[string]any{"group_name": "开发团队", "senderName": "叶鑫"},
 	}); err != nil {
@@ -1129,7 +1129,7 @@ func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	}
 }
 
-func TestRunDrainsPassiveQueuedInboxAtNaturalTurnStart(t *testing.T) {
+func TestRunDrainsSilentInboxAtNaturalTurnStart(t *testing.T) {
 	ctx := context.Background()
 	memoryStore := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -1137,8 +1137,8 @@ func TestRunDrainsPassiveQueuedInboxAtNaturalTurnStart(t *testing.T) {
 	inbox := NewMemoryAgentInbox()
 	if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
 		ID: "inbox-passive-group", ConversationID: conversation.ID, AgentID: "main",
-		Role: domain.RoleUser, Content: `{"type":"mailbox_hint","delivery_mode":"queued","message_ids":["gmsg-passive"]}`,
-		Source: domain.AgentInboxSourceEmployeeMessage, Mode: domain.AgentInboxModeQueued, ContextOnly: true,
+		Role: domain.RoleUser, Content: `{"type":"mailbox_hint","delivery_mode":"silent","message_ids":["gmsg-silent"]}`,
+		Source: domain.AgentInboxSourceEmployeeMessage, Mode: domain.AgentInboxModeSilent, ContextOnly: true,
 		AvailableAt: time.Now().UTC(), CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -1160,33 +1160,33 @@ func TestRunDrainsPassiveQueuedInboxAtNaturalTurnStart(t *testing.T) {
 	}
 	found := false
 	for _, message := range client.requests[0].Messages {
-		if len(message.Content) > 0 && strings.Contains(message.Content[0].Text, "gmsg-passive") {
+		if len(message.Content) > 0 && strings.Contains(message.Content[0].Text, "gmsg-silent") {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("自然启动时未注入被动 queued 消息：%#v", client.requests[0].Messages)
+		t.Fatalf("自然启动时未带入 silent 消息：%#v", client.requests[0].Messages)
 	}
-	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeQueued)
+	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeSilent)
 	if err != nil || pending {
-		t.Fatalf("queued pending=%v err=%v", pending, err)
+		t.Fatalf("silent pending=%v err=%v", pending, err)
 	}
 	runtimeEvents, err := memoryStore.ListRunEvents(ctx, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundQueuedEvent := false
+	foundSilentEvent := false
 	for _, event := range runtimeEvents {
 		if event.Type != domain.EventRuntimeContextInjected {
 			continue
 		}
 		payload, _ := event.Payload.(map[string]any)
-		if payload["messageId"] == domain.ID("inbox-passive-group") && payload["mode"] == domain.AgentInboxModeQueued {
-			foundQueuedEvent = true
+		if payload["messageId"] == domain.ID("inbox-passive-group") && payload["mode"] == domain.AgentInboxModeSilent {
+			foundSilentEvent = true
 		}
 	}
-	if !foundQueuedEvent {
-		t.Fatal("缺少被动 queued 注入事件")
+	if !foundSilentEvent {
+		t.Fatal("缺少 silent 上下文事件")
 	}
 }
 
@@ -1195,7 +1195,7 @@ func TestContextInjectedPayloadPreservesInboxBatchAndPresentation(t *testing.T) 
 	entry := domain.AgentInboxMessage{
 		ID: "inbox-social-1", Role: domain.RoleSystem,
 		Content: "模型内部包装", Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeInject, CreatedAt: createdAt,
+		Mode: domain.AgentInboxModeSteer, CreatedAt: createdAt,
 		Metadata: map[string]any{
 			"source_message_id": "social-message-1", "source_created_at": createdAt,
 			"group_name": "测试群", "sender_name": "好友", "sender_kind": "human",
@@ -1293,7 +1293,7 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 		Role:           domain.RoleSystem,
 		Content:        "公司通知：今天 18:00 前同步进展",
 		Source:         domain.AgentInboxSourceCompanyMessage,
-		Mode:           domain.AgentInboxModeInject,
+		Mode:           domain.AgentInboxModeSteer,
 		AvailableAt:    now,
 		CreatedAt:      now,
 	}); err != nil {
@@ -1330,7 +1330,7 @@ func TestRunDrainsStoreInboxBeforeWakeModelTurn(t *testing.T) {
 	if len(requestMessages) == 0 || requestMessages[len(requestMessages)-1].Content[0].Text != "公司通知：今天 18:00 前同步进展" {
 		t.Fatalf("request messages = %#v", requestMessages)
 	}
-	hasPending, err := store.HasAgentInboxMessages(ctx, conversation.ID, "main", domain.AgentInboxModeInject, time.Now().UTC())
+	hasPending, err := store.HasAgentInboxMessages(ctx, conversation.ID, "main", domain.AgentInboxModeSteer, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1358,7 +1358,7 @@ func TestRunDrainsInboxBeforePublishingSingleFinalResponse(t *testing.T) {
 			if err := inbox.AddInboxMessage(ctx, domain.AgentInboxMessage{
 				ID: "inbox-during-final", ConversationID: conversation.ID, AgentID: "main",
 				Role: domain.RoleUser, Content: "运行中到达的群消息", Source: domain.AgentInboxSourceSocialGroupMessage,
-				Mode: domain.AgentInboxModeInject, ContextOnly: true, AvailableAt: now, CreatedAt: now,
+				Mode: domain.AgentInboxModeSteer, ContextOnly: true, AvailableAt: now, CreatedAt: now,
 			}); err != nil {
 				t.Fatalf("AddInboxMessage() error = %v", err)
 			}

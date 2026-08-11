@@ -26,11 +26,11 @@ func TestAgentInboxClaimReleaseMakesMessageAvailableAgain(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemoryStore()
 	now := time.Now().UTC()
-	message := domain.AgentInboxMessage{ID: "inbox-release", ConversationID: "conv-1", AgentID: "agent-1", Mode: domain.AgentInboxModeInject, Content: "提示", CreatedAt: now}
+	message := domain.AgentInboxMessage{ID: "inbox-release", ConversationID: "conv-1", AgentID: "agent-1", Mode: domain.AgentInboxModeSteer, Content: "提示", CreatedAt: now}
 	if err := st.EnqueueAgentInboxMessage(ctx, message); err != nil {
 		t.Fatal(err)
 	}
-	first, err := st.ClaimAgentInboxMessages(ctx, "conv-1", "agent-1", domain.AgentInboxModeInject, now)
+	first, err := st.ClaimAgentInboxMessages(ctx, "conv-1", "agent-1", domain.AgentInboxModeSteer, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestAgentInboxClaimReleaseMakesMessageAvailableAgain(t *testing.T) {
 	if err := st.ReleaseAgentInboxClaim(ctx, first.ClaimID); err != nil {
 		t.Fatal(err)
 	}
-	second, err := st.ClaimAgentInboxMessages(ctx, "conv-1", "agent-1", domain.AgentInboxModeInject, now)
+	second, err := st.ClaimAgentInboxMessages(ctx, "conv-1", "agent-1", domain.AgentInboxModeSteer, now)
 	if err != nil {
 		t.Fatal(err)
 	}

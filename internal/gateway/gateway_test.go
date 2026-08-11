@@ -861,7 +861,7 @@ func TestWakeAgentInboxStartsOneHiddenTurnAfterActiveRunFinishes(t *testing.T) {
 	_ = drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
 }
 
-func TestInjectWakeGuardDoesNotWakePassiveQueuedMessages(t *testing.T) {
+func TestSteerWakeGuardDoesNotWakeSilentMessages(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -872,17 +872,17 @@ func TestInjectWakeGuardDoesNotWakePassiveQueuedMessages(t *testing.T) {
 	service.StartRun = func(_ domain.ID, input runtime.RunInput) { started <- input }
 	now := time.Now().UTC()
 	for _, entry := range []domain.AgentInboxMessage{
-		{ID: "passive-queued", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "被动消息", Mode: domain.AgentInboxModeQueued, ContextOnly: true, AvailableAt: now, CreatedAt: now},
-		{ID: "urgent-inject", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "紧急消息", Mode: domain.AgentInboxModeInject, ContextOnly: true, AvailableAt: now, CreatedAt: now},
+		{ID: "silent-message", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "静默消息", Mode: domain.AgentInboxModeSilent, ContextOnly: true, AvailableAt: now, CreatedAt: now},
+		{ID: "urgent-steer", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: "紧急消息", Mode: domain.AgentInboxModeSteer, ContextOnly: true, AvailableAt: now, CreatedAt: now},
 	} {
 		if err := inbox.AddInboxMessage(ctx, entry); err != nil {
 			t.Fatal(err)
 		}
 	}
-	service.WakeAgentInbox(conversation, "main", "", domain.AgentInboxModeInject)
-	urgent, err := inbox.Claim(ctx, conversation.ID, "main", domain.AgentInboxModeInject)
+	service.WakeAgentInbox(conversation, "main", "", domain.AgentInboxModeSteer)
+	urgent, err := inbox.Claim(ctx, conversation.ID, "main", domain.AgentInboxModeSteer)
 	if err != nil || len(urgent.Entries) != 1 {
-		t.Fatalf("inject batch=%#v err=%v", urgent, err)
+		t.Fatalf("steer batch=%#v err=%v", urgent, err)
 	}
 	if err := inbox.Ack(ctx, urgent.ClaimID); err != nil {
 		t.Fatal(err)
@@ -891,12 +891,12 @@ func TestInjectWakeGuardDoesNotWakePassiveQueuedMessages(t *testing.T) {
 
 	select {
 	case input := <-started:
-		t.Fatalf("inject 已被当前 Run 消费后，不应带醒被动 queued：%#v", input)
+		t.Fatalf("steer 已被当前 Run 消费后，不应带醒 silent：%#v", input)
 	case <-time.After(450 * time.Millisecond):
 	}
-	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeQueued)
+	pending, err := inbox.HasPending(ctx, conversation.ID, "main", domain.AgentInboxModeSilent)
 	if err != nil || !pending {
-		t.Fatalf("passive queued pending=%v err=%v", pending, err)
+		t.Fatalf("silent pending=%v err=%v", pending, err)
 	}
 	_ = drainGatewayInbox(t, ctx, inbox, conversation.ID, "main")
 }
@@ -992,7 +992,7 @@ func TestDeliverGroupMessageBroadcastsToOtherParticipants(t *testing.T) {
 	}
 }
 
-func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
+func TestDeliverGroupMessageWithoutRecipientsSilentlyDeliversToEveryMember(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -1006,12 +1006,12 @@ func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
 	if len(runIDs) != 0 {
 		t.Fatalf("runIDs = %#v", runIDs)
 	}
-	batch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeQueued)
+	batch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeSilent)
 	if err != nil || len(batch.Entries) != 1 {
-		t.Fatalf("被动 queued inbox=%#v err=%v", batch, err)
+		t.Fatalf("silent inbox=%#v err=%v", batch, err)
 	}
 	var hint map[string]any
-	if err := json.Unmarshal([]byte(batch.Entries[0].Content), &hint); err != nil || hint["delivery_mode"] != "queued" {
+	if err := json.Unmarshal([]byte(batch.Entries[0].Content), &hint); err != nil || hint["delivery_mode"] != "silent" {
 		t.Fatalf("hint=%#v err=%v", hint, err)
 	}
 	mail := readGatewayMailbox(t, ctx, mem, conversation.ID, "general-1", messageID)
@@ -1020,7 +1020,7 @@ func TestDeliverGroupMessageWithoutRecipientsQueuesEveryMember(t *testing.T) {
 	}
 }
 
-func TestDeliverGroupMessageOnlyInjectsPriorityRecipients(t *testing.T) {
+func TestDeliverGroupMessageOnlySteersPriorityRecipients(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
 	conversation := seedGatewayConversation(t, ctx, mem)
@@ -1034,23 +1034,27 @@ func TestDeliverGroupMessageOnlyInjectsPriorityRecipients(t *testing.T) {
 	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "general-1", "run-general")
 	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "plan-1", "run-plan")
 
-	_, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "紧急提醒傅舟", nil, domain.MessageUrgencyInject, []domain.MessageRecipient{{Kind: domain.MessageRecipientEmployee, EmployeeID: "emp-general"}}, "")
+	_, runIDs, err := service.DeliverGroupMessage(ctx, conversation.ID, "run-main", domain.AgentConfig{ID: "main", Name: "Main"}, "紧急提醒傅舟", nil, domain.MessageUrgencySteer, []domain.MessageRecipient{{Kind: domain.MessageRecipientEmployee, EmployeeID: "emp-general"}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runIDs) != 0 {
 		t.Fatalf("运行中的群成员不应立即创建新 Run：%#v", runIDs)
 	}
-	priorityBatch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeInject)
+	priorityBatch, err := inbox.Claim(ctx, conversation.ID, "general-1", domain.AgentInboxModeSteer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	priority := priorityBatch.Entries
-	if len(priority) != 1 || priority[0].Mode != domain.AgentInboxModeInject {
+	if len(priority) != 1 || priority[0].Mode != domain.AgentInboxModeSteer {
 		t.Fatalf("重点通知对象 inbox = %#v", priority)
 	}
-	ordinary := drainGatewayInbox(t, ctx, inbox, conversation.ID, "plan-1")
-	if len(ordinary) != 1 || ordinary[0].Mode != domain.AgentInboxModeQueued {
+	ordinaryBatch, err := inbox.Claim(ctx, conversation.ID, "plan-1", domain.AgentInboxModeSilent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordinary := ordinaryBatch.Entries
+	if len(ordinary) != 1 || ordinary[0].Mode != domain.AgentInboxModeSilent {
 		t.Fatalf("普通群成员 inbox = %#v", ordinary)
 	}
 }

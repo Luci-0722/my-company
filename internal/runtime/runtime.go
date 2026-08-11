@@ -830,14 +830,14 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 }
 
 func (r *Runtime) drainInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
-	return r.drainInboxMode(ctx, state, domain.AgentInboxModeInject)
+	return r.drainInboxMode(ctx, state, domain.AgentInboxModeSteer)
 }
 
-// drainInitialInboxMessages 在自然启动的轮次开始时同时领取紧急消息和被动排队消息。
-// 运行过程中仍只领取 inject，避免普通群消息改变当前工作。
+// drainInitialInboxMessages 在新轮次开始时领取所有可用消息。
+// 运行过程中仍只领取 steer，queued 留给后续轮次，silent 不主动唤醒。
 func (r *Runtime) drainInitialInboxMessages(ctx context.Context, state *domain.AgentState) (int, error) {
 	total := 0
-	for _, mode := range []domain.AgentInboxMode{domain.AgentInboxModeInject, domain.AgentInboxModeQueued} {
+	for _, mode := range []domain.AgentInboxMode{domain.AgentInboxModeSteer, domain.AgentInboxModeQueued, domain.AgentInboxModeSilent} {
 		count, err := r.drainInboxMode(ctx, state, mode)
 		if err != nil {
 			return total, err

@@ -179,8 +179,10 @@ type AgentInboxMode string
 const (
 	// AgentInboxModeQueued 表示不影响当前运行，等目标空闲后启动新轮次。
 	AgentInboxModeQueued AgentInboxMode = "queued"
-	// AgentInboxModeInject 表示在当前运行的安全点注入；目标空闲时启动新轮次。
-	AgentInboxModeInject AgentInboxMode = "inject"
+	// AgentInboxModeSteer 表示在当前运行的安全点引导；目标空闲时启动新轮次。
+	AgentInboxModeSteer AgentInboxMode = "steer"
+	// AgentInboxModeSilent 表示不主动唤醒目标，在下一次运行开始时带入上下文。
+	AgentInboxModeSilent AgentInboxMode = "silent"
 )
 
 // MessageUrgency 表示 send_message 对目标运行时的打断程度。
@@ -188,7 +190,8 @@ type MessageUrgency string
 
 const (
 	MessageUrgencyQueued MessageUrgency = "queued"
-	MessageUrgencyInject MessageUrgency = "inject"
+	MessageUrgencySteer  MessageUrgency = "steer"
+	MessageUrgencySilent MessageUrgency = "silent"
 )
 
 // MessageRecipientKind 标识群消息的运行时通知对象。

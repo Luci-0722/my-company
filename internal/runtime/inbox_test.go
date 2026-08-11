@@ -17,7 +17,7 @@ func TestMemoryAgentInboxClaimAndAckReturnsAccumulatedMessagesInOrder(t *testing
 		message := domain.AgentInboxMessage{
 			ID: domain.ID(fmt.Sprintf("group-message-%d", index+1)), ConversationID: "conversation-1", AgentID: "secretary-1",
 			Role: domain.RoleSystem, Content: fmt.Sprintf("第 %d 条群消息", index+1),
-			Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeInject,
+			Source: domain.AgentInboxSourceSocialGroupMessage, Mode: domain.AgentInboxModeSteer,
 			CreatedAt: createdAt.Add(time.Duration(index) * time.Second),
 		}
 		if err := inbox.AddInboxMessage(ctx, message); err != nil {
@@ -25,7 +25,7 @@ func TestMemoryAgentInboxClaimAndAckReturnsAccumulatedMessagesInOrder(t *testing
 		}
 	}
 
-	batch, err := inbox.Claim(ctx, "conversation-1", "secretary-1", domain.AgentInboxModeInject)
+	batch, err := inbox.Claim(ctx, "conversation-1", "secretary-1", domain.AgentInboxModeSteer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,14 +35,14 @@ func TestMemoryAgentInboxClaimAndAckReturnsAccumulatedMessagesInOrder(t *testing
 	}
 	for index, message := range drained {
 		want := fmt.Sprintf("第 %d 条群消息", index+1)
-		if message.Content != want || message.Mode != domain.AgentInboxModeInject {
+		if message.Content != want || message.Mode != domain.AgentInboxModeSteer {
 			t.Fatalf("第 %d 条消息的顺序、边界或模式错误：%+v", index+1, message)
 		}
 	}
 	if err := inbox.Ack(ctx, batch.ClaimID); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := inbox.HasPending(ctx, "conversation-1", "secretary-1", domain.AgentInboxModeInject)
+	pending, err := inbox.HasPending(ctx, "conversation-1", "secretary-1", domain.AgentInboxModeSteer)
 	if err != nil || pending {
 		t.Fatalf("一次 drain 后不应残留消息：pending=%v err=%v", pending, err)
 	}
@@ -54,18 +54,18 @@ func TestMemoryAgentInboxSeparatesQueuedAndInjectQueues(t *testing.T) {
 	now := time.Now().UTC()
 	for _, message := range []domain.AgentInboxMessage{
 		{ID: "queued-1", ConversationID: "conversation-1", AgentID: "agent-1", Mode: domain.AgentInboxModeQueued, Content: "稍后处理", CreatedAt: now},
-		{ID: "inject-1", ConversationID: "conversation-1", AgentID: "agent-1", Mode: domain.AgentInboxModeInject, Content: "安全点处理", CreatedAt: now},
+		{ID: "steer-1", ConversationID: "conversation-1", AgentID: "agent-1", Mode: domain.AgentInboxModeSteer, Content: "安全点处理", CreatedAt: now},
 	} {
 		if err := inbox.AddInboxMessage(ctx, message); err != nil {
 			t.Fatal(err)
 		}
 	}
-	batch, err := inbox.Claim(ctx, "conversation-1", "agent-1", domain.AgentInboxModeInject)
+	batch, err := inbox.Claim(ctx, "conversation-1", "agent-1", domain.AgentInboxModeSteer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(batch.Entries) != 1 || batch.Entries[0].ID != "inject-1" {
-		t.Fatalf("inject batch = %#v", batch)
+	if len(batch.Entries) != 1 || batch.Entries[0].ID != "steer-1" {
+		t.Fatalf("steer batch = %#v", batch)
 	}
 	if err := inbox.Ack(ctx, batch.ClaimID); err != nil {
 		t.Fatal(err)

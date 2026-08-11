@@ -262,7 +262,7 @@ func (s *Server) enqueueEmployeeNameChangeNotice(ctx context.Context, employee d
 		Role:           domain.RoleSystem,
 		Content:        fmt.Sprintf("<system message> 你的姓名已经更改为“%s”。", name),
 		Source:         domain.AgentInboxSourceProfileChange,
-		Mode:           domain.AgentInboxModeInject,
+		Mode:           domain.AgentInboxModeSteer,
 		AvailableAt:    now,
 		CreatedAt:      now,
 		Metadata: map[string]any{
@@ -285,7 +285,7 @@ func (s *Server) enqueueEmployeeGenderChangeNotice(ctx context.Context, employee
 		Role:           domain.RoleSystem,
 		Content:        fmt.Sprintf("<system message> 你的性别已经更改为“%s”。", label),
 		Source:         domain.AgentInboxSourceProfileChange,
-		Mode:           domain.AgentInboxModeInject,
+		Mode:           domain.AgentInboxModeSteer,
 		AvailableAt:    now,
 		CreatedAt:      now,
 		Metadata: map[string]any{

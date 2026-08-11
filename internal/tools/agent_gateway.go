@@ -140,9 +140,9 @@ func (SendMessageTool) Spec() Spec {
 				},
 				"content":    map[string]any{"type": "string", "description": "要发送的消息正文。"},
 				"need_reply": map[string]any{"type": "boolean", "description": "是否需要目标回复。该值会作为消息元信息传递给对方。"},
-				"urgency":    map[string]any{"type": "string", "enum": []string{"queued", "inject"}, "description": "投递紧急程度。默认 queued，不影响目标当前工作；inject 会在安全点注入消息 ID 提示。"},
+				"urgency":    map[string]any{"type": "string", "enum": []string{"queued", "steer", "silent"}, "description": "投递模式。queued 会排队启动新轮次；steer 会在当前运行的安全点引导；silent 只入箱，等待下一次运行时带入。默认 queued。"},
 				"recipients": map[string]any{
-					"type": "array", "description": "仅群聊可用的重点通知对象。未指定成员只会被动排队，等下次自然运行时读取；这里指定的对象会按 urgency 主动处理。",
+					"type": "array", "description": "仅群聊可用的重点通知对象。未指定成员使用 silent，等下次运行时读取；这里指定的对象按 urgency 处理。",
 					"items": map[string]any{"type": "object", "properties": map[string]any{
 						"kind":        map[string]any{"type": "string", "enum": []string{"employee", "human", "secretary", "all"}},
 						"employee_id": map[string]any{"type": "string"}, "user_id": map[string]any{"type": "string"},
@@ -265,8 +265,8 @@ func messageUrgencyArg(values map[string]any) (domain.MessageUrgency, error) {
 	if urgency == "" {
 		return domain.MessageUrgencyQueued, nil
 	}
-	if urgency != domain.MessageUrgencyQueued && urgency != domain.MessageUrgencyInject {
-		return "", fmt.Errorf("urgency 必须是 queued 或 inject")
+	if urgency != domain.MessageUrgencyQueued && urgency != domain.MessageUrgencySteer && urgency != domain.MessageUrgencySilent {
+		return "", fmt.Errorf("urgency 必须是 queued、steer 或 silent")
 	}
 	return urgency, nil
 }

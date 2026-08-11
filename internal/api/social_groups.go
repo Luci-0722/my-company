@@ -93,13 +93,15 @@ type localSocialGroupRecipient struct {
 type localSecretaryDelivery struct {
 	SecretaryID  string `json:"secretary_id"`
 	Receive      bool   `json:"receive"`
-	Wake         bool   `json:"wake"`
 	DeliveryMode string `json:"delivery_mode"`
 }
 
 func socialGroupSecretaryUrgency(delivery localSecretaryDelivery) domain.MessageUrgency {
-	if delivery.DeliveryMode == string(domain.MessageUrgencyInject) {
-		return domain.MessageUrgencyInject
+	switch delivery.DeliveryMode {
+	case string(domain.MessageUrgencySteer):
+		return domain.MessageUrgencySteer
+	case string(domain.MessageUrgencySilent):
+		return domain.MessageUrgencySilent
 	}
 	return domain.MessageUrgencyQueued
 }
@@ -437,7 +439,7 @@ func (s *Server) enqueueSocialGroupMembers(ctx context.Context, conversation dom
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: fmt.Sprintf("<system message> 你已加入在线好友群“%s”（群号：%s）。当前成员名册如下：\n%s\n在线群昵称与公司内称呼可能不同，请按此名册识别消息发送者。", group.Name, group.ID, strings.Join(lines, "\n")),
-		Source:  domain.AgentInboxSourceSocialGroupMembers, Mode: domain.AgentInboxModeInject,
+		Source:  domain.AgentInboxSourceSocialGroupMembers, Mode: domain.AgentInboxModeSteer,
 		AvailableAt: now, CreatedAt: now, Metadata: map[string]any{"group_id": group.ID, "group_name": group.Name},
 	})
 }
@@ -467,7 +469,7 @@ func (s *Server) deliverSocialGroupMessageToSecretary(ctx context.Context, group
 		SourceMessageID: domain.ID(message.ID), SenderName: message.SenderName,
 		SenderAppearance: socialGroupSenderAppearance(group, message),
 	}
-	_, err = s.gateway.QueueMailboxMessage(ctx, conversation, secretary.ID, domain.ID(message.ID), socialGroupSecretaryUrgency(delivery), delivery.Wake, domain.AgentInboxSourceSocialGroupMessage, runtime.ToolPermissionFullAccess, source)
+	_, err = s.gateway.QueueMailboxMessage(ctx, conversation, secretary.ID, domain.ID(message.ID), socialGroupSecretaryUrgency(delivery), domain.AgentInboxSourceSocialGroupMessage, runtime.ToolPermissionFullAccess, source)
 	return err
 }
 
@@ -560,7 +562,7 @@ func (s *Server) enqueueDownloadedSocialAttachmentForSecretary(ctx context.Conte
 		ID: domain.NewID("inbox"), ConversationID: conversation.ID, AgentID: secretary.ID,
 		EmployeeID: domain.ID(secretary.EmployeeID), Role: domain.RoleSystem,
 		Content: renderDownloadedSocialAttachmentNotice(attachment), Source: domain.AgentInboxSourceSocialGroupMessage,
-		Mode: domain.AgentInboxModeInject, AvailableAt: now, CreatedAt: now,
+		Mode: domain.AgentInboxModeSteer, AvailableAt: now, CreatedAt: now,
 		Metadata: map[string]any{"group_id": attachment.TargetID, "message_id": attachment.MessageID, "attachment_id": attachment.ID},
 	})
 }
