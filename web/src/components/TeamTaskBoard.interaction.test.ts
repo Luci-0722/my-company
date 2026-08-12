@@ -101,6 +101,15 @@ if (boardSource.includes('team-task-card-accept') || boardStyles.includes('.team
   throw new Error('任务卡片不能重复显示验收通过按钮');
 }
 
+if (!boardSource.includes('aria-label="任务详情侧栏"')
+  || !boardSource.includes('team-task-agent-plans')
+  || !boardSource.includes('team-task-card-progress')
+  || !boardSource.includes('getTeamTask(selectedTaskId, scopeConversationId)')
+  || !boardStyles.includes('right: 0')
+  || !boardStyles.includes('.team-task-agent-plan')) {
+  throw new Error('点击任务卡后必须在右侧详情栏展示总进度和按 Agent 分组的 Todo 计划');
+}
+
 const acceptActionIndex = boardSource.indexOf('{canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, \'accept\')}>验收通过</button>}');
 const assignActionIndex = boardSource.indexOf('{selectedTask.status !== \'completed\' && selectedTask.status !== \'archived\' && <button type="button" onClick={() => openAction(selectedTask, \'assign\')}>指派 Agent</button>}');
 const reopenActionIndex = boardSource.indexOf('{(selectedTask.status === \'review\' || selectedTask.status === \'blocked\' || selectedTask.status === \'completed\') && <button type="button" onClick={() => openAction(selectedTask, \'reopen\')}>带反馈重开</button>}');

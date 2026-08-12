@@ -76,7 +76,7 @@ export type ChairmanTodo = {
   updatedAt: string;
 };
 
-export type TeamTaskStatus = 'unclaimed' | 'in_progress' | 'review' | 'blocked' | 'completed' | 'archived';
+export type TeamTaskStatus = 'unclaimed' | 'in_progress' | 'review' | 'blocked' | 'completed' | 'cancelled' | 'archived';
 export type TeamTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type TeamTaskOrigin = 'chairman' | 'team';
 export type TeamTaskDispatchStatus = 'pending' | 'started' | 'failed';
@@ -104,10 +104,44 @@ export type TeamTask = {
   lastDispatchedAt?: string;
   submittedAt?: string;
   completedAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
   archivedAt?: string;
+  progress?: TeamTaskProgress;
   revision: number;
   createdAt: string;
   updatedAt: string;
+};
+
+export type TeamTaskProgress = {
+  completed: number;
+  total: number;
+  percent: number;
+};
+
+export type TeamTaskPlanTodoStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export type TeamTaskPlanTodo = {
+  id: string;
+  content: string;
+  status: TeamTaskPlanTodoStatus;
+  note?: string;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TeamTaskAgentPlan = {
+  taskId: string;
+  employeeId: string;
+  revision: number;
+  todos: TeamTaskPlanTodo[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TeamTaskDetail = TeamTask & {
+  plans: TeamTaskAgentPlan[];
 };
 
 export type ReminderScheduleType = 'interval' | 'cron';

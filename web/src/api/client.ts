@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PermissionRecord, PermissionSummary, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PermissionRecord, PermissionSummary, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -192,6 +192,11 @@ export async function listTeamTasks(conversationId?: string, params: { status?: 
   return Array.isArray(payload.tasks) ? payload.tasks : [];
 }
 
+export async function getTeamTask(id: string, conversationId?: string): Promise<TeamTaskDetail> {
+  const payload = await request<{ task: TeamTaskDetail }>(`${teamTaskBasePath(conversationId)}/${encodeURIComponent(id)}`);
+  return { ...payload.task, plans: Array.isArray(payload.task.plans) ? payload.task.plans : [] };
+}
+
 export async function createTeamTask(input: TeamTaskCreateInput, conversationId?: string): Promise<TeamTask> {
   const payload = await request<{ task: TeamTask }>(teamTaskBasePath(conversationId), { method: 'POST', body: JSON.stringify(input) });
   return payload.task;
@@ -202,7 +207,7 @@ export async function updateTeamTask(id: string, input: Partial<TeamTaskCreateIn
   return payload.task;
 }
 
-export async function actOnTeamTask(id: string, action: 'claim' | 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'archive' | 'retry_dispatch', input: TeamTaskActionInput, conversationId?: string): Promise<TeamTask> {
+export async function actOnTeamTask(id: string, action: 'claim' | 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'cancel' | 'archive' | 'retry_dispatch', input: TeamTaskActionInput, conversationId?: string): Promise<TeamTask> {
   const payload = await request<{ task: TeamTask }>(`${teamTaskBasePath(conversationId)}/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(input) });
   return payload.task;
 }

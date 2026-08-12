@@ -123,6 +123,11 @@ func (TeamTaskPlanUpdateTool) Execute(ctx context.Context, exec Execution) (doma
 	if err != nil {
 		return teamTaskResult(exec, err.Error(), true), nil
 	}
+	if exec.TeamTaskChanged != nil {
+		if task, readErr := (teamtask.Service{Store: exec.Store}).Get(ctx, scope, plan.TaskID); readErr == nil {
+			exec.TeamTaskChanged(ctx, task)
+		}
+	}
 	data, _ := json.Marshal(struct {
 		Plan     domain.TeamTaskAgentPlan `json:"plan"`
 		Progress domain.TeamTaskProgress  `json:"progress"`

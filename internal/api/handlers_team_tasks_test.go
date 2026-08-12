@@ -160,6 +160,21 @@ func TestTeamTaskBoardUICanStartAndSubmitAssignedTask(t *testing.T) {
 	}, 0); err != nil {
 		t.Fatal(err)
 	}
+	detailResponse := performJSON(t, handler, http.MethodGet, "/api/conversations/conv-board-ui/team-tasks/"+string(claimed.Task.ID), nil)
+	if detailResponse.Code != http.StatusOK {
+		t.Fatalf("detail status=%d body=%s", detailResponse.Code, detailResponse.Body.String())
+	}
+	var detail struct {
+		Task struct {
+			domain.TeamTask
+			Progress domain.TeamTaskProgress    `json:"progress"`
+			Plans    []domain.TeamTaskAgentPlan `json:"plans"`
+		} `json:"task"`
+	}
+	decodeBody(t, detailResponse, &detail)
+	if detail.Task.Progress.Percent != 100 || len(detail.Task.Plans) != 1 || detail.Task.Plans[0].EmployeeID != "emp-ui" {
+		t.Fatalf("detail task=%#v", detail.Task)
+	}
 
 	submittedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-board-ui/team-tasks/"+string(claimed.Task.ID)+"/submit", map[string]any{
 		"expectedRevision":     claimed.Task.Revision,

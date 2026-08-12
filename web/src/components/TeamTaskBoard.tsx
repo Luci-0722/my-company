@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
-import { actOnTeamTask, createTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
-import type { Conversation, Employee, TeamTask, TeamTaskPriority, TeamTaskStatus } from '../types/events';
+import { actOnTeamTask, createTeamTask, getTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
+import type { Conversation, Employee, TeamTask, TeamTaskDetail, TeamTaskPlanTodoStatus, TeamTaskPriority, TeamTaskStatus } from '../types/events';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUsesCompanyAccess, teamTaskProjectKey, teamTaskProjectName, teamTaskTeamLabel, teamTaskTeamName, type TeamTaskBoardAccessScope } from './TeamTaskBoard.helpers';
 
@@ -20,7 +20,14 @@ const STATUS_LABELS: Record<TeamTaskStatus, string> = {
   review: '待验收',
   blocked: '受阻',
   completed: '已完成',
+  cancelled: '已取消',
   archived: '已归档',
+};
+const TODO_STATUS_LABELS: Record<TeamTaskPlanTodoStatus, string> = {
+  pending: '待处理',
+  in_progress: '进行中',
+  completed: '已完成',
+  cancelled: '已取消',
 };
 const PRIORITY_LABELS: Record<TeamTaskPriority, string> = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
 const PRIORITY_WEIGHT: Record<TeamTaskPriority, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
@@ -76,6 +83,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [selectedTaskDetail, setSelectedTaskDetail] = useState<TeamTaskDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [focusedCompanyTeamId, setFocusedCompanyTeamId] = useState('');
   const [companyProjectFilter, setCompanyProjectFilter] = useState('all');
   const [companyTeamFilter, setCompanyTeamFilter] = useState('all');
@@ -84,6 +93,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
   const [action, setAction] = useState<{ kind: 'assign' | 'submit' | 'block' | 'reopen'; task: TeamTask } | null>(null);
   const [actionDraft, setActionDraft] = useState({ assigneeEmployeeId: '', resultSummary: '', evidence: '', blocker: '', feedback: '' });
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
+  const selectedTaskRevision = selectedTask?.revision;
+  const selectedProgress = selectedTaskDetail?.progress || selectedTask?.progress;
   const selectedTaskTeam = selectedTask ? teamConversations.find((team) => team.teamId === selectedTask.teamId) : null;
   const focusedCompanyTeam = teamConversations.find((team) => team.teamId === focusedCompanyTeamId) || null;
   const scopeConversationId = companyAccess ? undefined : conversation?.id;
@@ -116,6 +127,26 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     source.onerror = () => { /* EventSource 会自动重连，列表仍可手动刷新。 */ };
     return () => source.close();
   }, [open, refresh]);
+
+  useEffect(() => {
+    if (!open || !selectedTaskId) {
+      setSelectedTaskDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    getTeamTask(selectedTaskId, scopeConversationId)
+      .then((detail) => {
+        if (!cancelled) setSelectedTaskDetail(detail);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(userFacingBoardError(caught));
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [open, scopeConversationId, selectedTaskId, selectedTaskRevision]);
 
   useEffect(() => {
     if (!open || !conversation) return;
@@ -242,6 +273,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     const taskMembers = [task.assigneeEmployeeId, ...(task.collaboratorEmployeeIds || [])]
       .map((id) => employees.find((employee) => employee.id === id))
       .filter((employee): employee is Employee => Boolean(employee));
+    const progress = task.progress || { completed: 0, total: 0, percent: 0 };
     return (
       <article
         key={task.id}
@@ -256,6 +288,10 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         </div>
         <strong>{task.title}</strong>
         <p>{task.acceptanceCriteria}</p>
+        <div className={`team-task-card-progress${progress.total === 0 ? ' unplanned' : ''}`}>
+          <span><b>{progress.total === 0 ? '未规划' : `${progress.percent}%`}</b>{progress.total > 0 && <small>{progress.completed}/{progress.total}</small>}</span>
+          <span className="team-task-card-progress-track"><i style={{ width: `${progress.percent}%` }} /></span>
+        </div>
         <footer>
           <span className="team-task-card-members">
             {taskMembers.slice(0, compact ? 3 : 4).map((employee) => <span className="team-task-card-avatar" key={employee.id} title={`${employee.name} · ${employee.title}`}><img src={employeeAvatar(employee)} alt={employee.name} /></span>)}
@@ -371,12 +407,37 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         </header>
         <div className="team-task-board-canvas">{companyMode && !focusedCompanyTeam ? renderCompanyMatrix() : renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)}</div>
         <footer className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入<i className="completed" />结果与证据已提交</footer>
-        {selectedTask && <aside className="team-task-inspector">
+        {selectedTask && <aside className="team-task-inspector" aria-label="任务详情侧栏">
           <button type="button" className="team-task-inspector-close" onClick={() => setSelectedTaskId('')} aria-label="关闭任务详情">×</button>
           <span>{STATUS_LABELS[selectedTask.status]} · revision {selectedTask.revision}</span>
           <h3>{selectedTask.title}</h3>
+          <section className="team-task-inspector-progress" aria-label="任务总进度">
+            <header><strong>任务总进度</strong><b>{selectedProgress?.total ? `${selectedProgress.percent}%` : '未规划'}</b></header>
+            <span className="team-task-inspector-progress-track"><i style={{ width: `${selectedProgress?.percent || 0}%` }} /></span>
+            <small>{selectedProgress?.total ? `${selectedProgress.completed} / ${selectedProgress.total} 个 Todo 已完成` : '参与 Agent 还没有创建 Todo 计划'}</small>
+          </section>
           <dl><dt>主责团队</dt><dd>{selectedTaskTeam ? teamTaskTeamLabel(selectedTaskTeam) : selectedTask.teamId}</dd><dt>负责人</dt><dd>{employeeName(employees, selectedTask.assigneeEmployeeId)}</dd><dt>验收标准</dt><dd>{selectedTask.acceptanceCriteria}</dd></dl>
           {selectedTask.detail && <p>{selectedTask.detail}</p>}
+          <section className="team-task-agent-plans" aria-label="Agent 执行计划">
+            <header><strong>Agent 执行计划</strong><span>{selectedTaskDetail?.plans.length || 0} 人</span></header>
+            {detailLoading && <p className="team-task-plan-empty">正在读取计划…</p>}
+            {!detailLoading && selectedTaskDetail?.plans.map((plan) => {
+              const employee = employees.find((item) => item.id === plan.employeeId);
+              const activeTodos = plan.todos.filter((todo) => todo.status !== 'cancelled');
+              const completedTodos = activeTodos.filter((todo) => todo.status === 'completed').length;
+              return <article className="team-task-agent-plan" key={plan.employeeId}>
+                <header>
+                  {employee && <span className="team-task-plan-avatar"><img src={employeeAvatar(employee)} alt="" /></span>}
+                  <span><strong>{employee?.name || plan.employeeId}</strong><small>{employee?.title || '任务协作者'} · plan rev.{plan.revision}</small></span>
+                  <b>{activeTodos.length ? `${completedTodos}/${activeTodos.length}` : '无有效项'}</b>
+                </header>
+                <ul>{[...plan.todos].sort((left, right) => left.order - right.order).map((todo) => <li className={`status-${todo.status}`} key={todo.id}>
+                  <span>{TODO_STATUS_LABELS[todo.status]}</span><p>{todo.content}</p>{todo.note && <small>{todo.note}</small>}
+                </li>)}</ul>
+              </article>;
+            })}
+            {!detailLoading && !selectedTaskDetail?.plans.length && <p className="team-task-plan-empty">暂无 Agent 计划</p>}
+          </section>
           {selectedTask.blocker && <div className="team-task-inspector-alert"><strong>阻塞原因</strong>{selectedTask.blocker}</div>}
           {selectedTask.resultSummary && <div className="team-task-inspector-result"><strong>结果摘要</strong>{selectedTask.resultSummary}{selectedTask.verificationEvidence?.map((item) => <code key={item}>{item}</code>)}</div>}
           {selectedTask.dispatchStatus === 'failed' && <div className="team-task-inspector-alert"><strong>派发失败</strong>{selectedTask.dispatchMessage}</div>}

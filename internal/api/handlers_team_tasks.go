@@ -42,6 +42,13 @@ type teamTaskActionRequest struct {
 	VerificationEvidence []string  `json:"verificationEvidence"`
 	Blocker              string    `json:"blocker"`
 	Feedback             string    `json:"feedback"`
+	CancelReason         string    `json:"reason"`
+}
+
+type teamTaskPayload struct {
+	domain.TeamTask
+	Progress domain.TeamTaskProgress    `json:"progress"`
+	Plans    []domain.TeamTaskAgentPlan `json:"plans,omitempty"`
 }
 
 func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +60,12 @@ func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) 
 			s.writeTeamTaskError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": tasks})
+		payloads, err := s.teamTaskPayloads(r.Context(), service, tasks)
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": payloads})
 		return
 	}
 	var request teamTaskCreateRequest
@@ -67,7 +79,7 @@ func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	task = s.afterTeamTaskMutation(r.Context(), task, true)
-	writeJSON(w, http.StatusCreated, map[string]any{"task": task})
+	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
 func (s *Server) handleCompanyTeamTask(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +102,12 @@ func (s *Server) handleConversationTeamTasks(w http.ResponseWriter, r *http.Requ
 			s.writeTeamTaskError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": tasks})
+		payloads, err := s.teamTaskPayloads(r.Context(), service, tasks)
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": payloads})
 		return
 	}
 	var request teamTaskCreateRequest
@@ -104,7 +121,7 @@ func (s *Server) handleConversationTeamTasks(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	task = s.afterTeamTaskMutation(r.Context(), task, true)
-	writeJSON(w, http.StatusCreated, map[string]any{"task": task})
+	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
 func (s *Server) handleConversationTeamTask(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +135,15 @@ func (s *Server) handleConversationTeamTask(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, scope teamtask.Scope, taskID domain.ID) {
 	service := teamtask.Service{Store: s.store}
+	if r.Method == http.MethodGet {
+		task, err := service.Get(r.Context(), scope, taskID)
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+		s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, true)
+		return
+	}
 	if r.Method == http.MethodPatch {
 		var request teamTaskUpdateRequest
 		if err := readJSON(r, &request); err != nil {
@@ -133,7 +159,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		task = s.afterTeamTaskMutation(r.Context(), task, false)
-		writeJSON(w, http.StatusOK, map[string]any{"task": task})
+		s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
 		return
 	}
 	action := strings.TrimSpace(r.PathValue("action"))
@@ -151,7 +177,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 	task, err := service.Action(r.Context(), scope, taskID, teamtask.ActionInput{
 		Action: action, ExpectedRevision: request.ExpectedRevision, AssigneeEmployeeID: request.AssigneeEmployeeID,
 		ResultSummary: request.ResultSummary, VerificationEvidence: request.VerificationEvidence,
-		Blocker: request.Blocker, Feedback: request.Feedback,
+		Blocker: request.Blocker, Feedback: request.Feedback, CancelReason: request.CancelReason,
 	})
 	if err != nil {
 		s.writeTeamTaskError(w, err)
@@ -159,7 +185,36 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 	}
 	dispatch := action == "assign" || action == "retry_dispatch"
 	task = s.afterTeamTaskMutation(r.Context(), task, dispatch)
-	writeJSON(w, http.StatusOK, map[string]any{"task": task})
+	s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
+}
+
+func (s *Server) teamTaskPayloads(ctx context.Context, service teamtask.Service, tasks []domain.TeamTask) ([]teamTaskPayload, error) {
+	payloads := make([]teamTaskPayload, 0, len(tasks))
+	for _, task := range tasks {
+		progress, err := service.Progress(ctx, task)
+		if err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, teamTaskPayload{TeamTask: task, Progress: progress})
+	}
+	return payloads, nil
+}
+
+func (s *Server) writeTeamTaskPayload(w http.ResponseWriter, ctx context.Context, status int, service teamtask.Service, task domain.TeamTask, includePlans bool) {
+	progress, err := service.Progress(ctx, task)
+	if err != nil {
+		s.writeTeamTaskError(w, err)
+		return
+	}
+	payload := teamTaskPayload{TeamTask: task, Progress: progress}
+	if includePlans {
+		payload.Plans, err = service.Plans(ctx, task)
+		if err != nil {
+			s.writeTeamTaskError(w, err)
+			return
+		}
+	}
+	writeJSON(w, status, map[string]any{"task": payload})
 }
 
 func (request teamTaskCreateRequest) createInput(conversationID domain.ID) teamtask.CreateInput {
@@ -194,7 +249,7 @@ func (s *Server) writeTeamTaskError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, teamtask.ErrRevisionConflict), errors.Is(err, store.ErrConflict):
+	case errors.Is(err, teamtask.ErrRevisionConflict), errors.Is(err, teamtask.ErrPlanRevisionConflict), errors.Is(err, store.ErrConflict):
 		status = http.StatusConflict
 	case errors.Is(err, teamtask.ErrTeamScope):
 		status = http.StatusForbidden
