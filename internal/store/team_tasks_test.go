@@ -17,6 +17,9 @@ func TestTeamTaskStoresPersistFilterAndRejectStaleRevision(t *testing.T) {
 		ListTeamTasks(context.Context, domain.TeamTaskFilter) ([]domain.TeamTask, error)
 		UpdateTeamTask(context.Context, domain.TeamTask, int64) error
 		DeleteTeamTasksByConversation(context.Context, domain.ID) error
+		GetTeamTaskAgentPlan(context.Context, domain.ID, domain.ID) (domain.TeamTaskAgentPlan, error)
+		ListTeamTaskAgentPlans(context.Context, domain.ID) ([]domain.TeamTaskAgentPlan, error)
+		SaveTeamTaskAgentPlan(context.Context, domain.TeamTaskAgentPlan, int64) error
 	}
 	factories := map[string]func(*testing.T) taskStore{
 		"memory": func(t *testing.T) taskStore { return NewMemoryStore() },
@@ -60,11 +63,25 @@ func TestTeamTaskStoresPersistFilterAndRejectStaleRevision(t *testing.T) {
 			if err := store.UpdateTeamTask(ctx, active, 1); !errors.Is(err, ErrConflict) {
 				t.Fatalf("stale update error=%v", err)
 			}
+			plan := domain.TeamTaskAgentPlan{TaskID: active.ID, EmployeeID: "employee-1", Revision: 1, Todos: []domain.TeamTaskPlanTodo{{ID: "todo-1", Content: "验证", Status: domain.TeamTaskPlanTodoCompleted, CreatedAt: now, UpdatedAt: now}}, CreatedAt: now, UpdatedAt: now}
+			if err := store.SaveTeamTaskAgentPlan(ctx, plan, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SaveTeamTaskAgentPlan(ctx, plan, 0); !errors.Is(err, ErrConflict) {
+				t.Fatalf("stale plan error=%v", err)
+			}
+			plans, err := store.ListTeamTaskAgentPlans(ctx, active.ID)
+			if err != nil || len(plans) != 1 || plans[0].Revision != 1 {
+				t.Fatalf("plans=%#v err=%v", plans, err)
+			}
 			if err := store.DeleteTeamTasksByConversation(ctx, active.ConversationID); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := store.GetTeamTask(ctx, active.ID); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("deleted task error=%v", err)
+			}
+			if _, err := store.GetTeamTaskAgentPlan(ctx, active.ID, "employee-1"); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("deleted plan error=%v", err)
 			}
 		})
 	}

@@ -58,6 +58,14 @@ func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing
 	if result, _ := (TeamTaskReadTool{}).Execute(ctx, workerExec); result.IsError || !strings.Contains(result.Content, `"revision":2`) {
 		t.Fatalf("read result = %#v", result)
 	}
+	workerExec.Call = domain.ToolCall{ID: "plan", Name: "team_task_plan_update", Arguments: map[string]any{
+		"task_id": string(task.ID), "expected_plan_revision": 0, "todos": []any{
+			map[string]any{"content": "实现并验证看板", "status": "completed"},
+		},
+	}}
+	if result, _ := (TeamTaskPlanUpdateTool{}).Execute(ctx, workerExec); result.IsError || !strings.Contains(result.Content, `"percent":100`) {
+		t.Fatalf("plan result = %#v", result)
+	}
 	workerExec.Call = domain.ToolCall{ID: "submit", Name: "team_task_submit", Arguments: map[string]any{
 		"id": string(task.ID), "expected_revision": int(claimed.Revision), "result_summary": "已实现", "verification_evidence": []any{"go test ./... 通过"},
 	}}
@@ -72,5 +80,31 @@ func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing
 	completed, _ := memory.GetTeamTask(ctx, task.ID)
 	if completed.Status != domain.TeamTaskStatusCompleted {
 		t.Fatalf("status = %s", completed.Status)
+	}
+}
+
+func TestTeamTaskAtomicToolsHaveFixedSchemas(t *testing.T) {
+	registry := NewStaticRegistry(Builtins()...)
+	for _, removed := range []string{"todo_read", "todo_write", "team_task_work_action", "team_task_manage_action", "company_team_task_action"} {
+		if _, ok := registry.Get(removed); ok {
+			t.Fatalf("已删除工具 %q 不应继续注册", removed)
+		}
+	}
+	for _, name := range []string{
+		"team_task_plan_update", "team_task_claim", "team_task_submit", "team_task_block", "team_task_assign",
+		"team_task_collaborators_update", "team_task_accept", "team_task_reopen", "team_task_cancel", "team_task_archive", "team_task_retry_dispatch",
+	} {
+		tool, ok := registry.Get(name)
+		if !ok {
+			t.Fatalf("缺少原子工具 %q", name)
+		}
+		schema := tool.Spec().Parameters
+		if schema["additionalProperties"] != false {
+			t.Fatalf("工具 %q 必须拒绝未声明参数: %#v", name, schema)
+		}
+		properties, _ := schema["properties"].(map[string]any)
+		if _, exists := properties["action"]; exists {
+			t.Fatalf("原子工具 %q 不应暴露 action 参数", name)
+		}
 	}
 }

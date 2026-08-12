@@ -80,6 +80,11 @@ func (s *MemoryStore) DeleteTeamTasksByConversation(ctx context.Context, convers
 	for id, task := range s.teamTasks {
 		if task.ConversationID == conversationID {
 			delete(s.teamTasks, id)
+			for key, plan := range s.teamTaskPlans {
+				if plan.TaskID == id {
+					delete(s.teamTaskPlans, key)
+				}
+			}
 		}
 	}
 	return nil

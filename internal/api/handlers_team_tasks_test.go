@@ -152,6 +152,14 @@ func TestTeamTaskBoardUICanStartAndSubmitAssignedTask(t *testing.T) {
 	if claimed.Task.Status != domain.TeamTaskStatusInProgress {
 		t.Fatalf("claim task status=%s", claimed.Task.Status)
 	}
+	now := time.Now().UTC()
+	if err := memory.SaveTeamTaskAgentPlan(ctx, domain.TeamTaskAgentPlan{
+		TaskID: claimed.Task.ID, EmployeeID: "emp-ui", Revision: 1,
+		Todos:     []domain.TeamTaskPlanTodo{{ID: "todo-ui", Content: "完成交付", Status: domain.TeamTaskPlanTodoCompleted, CreatedAt: now, UpdatedAt: now}},
+		CreatedAt: now, UpdatedAt: now,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
 
 	submittedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-board-ui/team-tasks/"+string(claimed.Task.ID)+"/submit", map[string]any{
 		"expectedRevision":     claimed.Task.Revision,

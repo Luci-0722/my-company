@@ -11,6 +11,7 @@ const (
 	TeamTaskStatusReview     TeamTaskStatus = "review"
 	TeamTaskStatusBlocked    TeamTaskStatus = "blocked"
 	TeamTaskStatusCompleted  TeamTaskStatus = "completed"
+	TeamTaskStatusCancelled  TeamTaskStatus = "cancelled"
 	TeamTaskStatusArchived   TeamTaskStatus = "archived"
 )
 
@@ -67,10 +68,50 @@ type TeamTask struct {
 	LastDispatchedAt        *time.Time             `json:"lastDispatchedAt,omitempty"`
 	SubmittedAt             *time.Time             `json:"submittedAt,omitempty"`
 	CompletedAt             *time.Time             `json:"completedAt,omitempty"`
+	CancelledAt             *time.Time             `json:"cancelledAt,omitempty"`
+	CancelReason            string                 `json:"cancelReason,omitempty"`
 	ArchivedAt              *time.Time             `json:"archivedAt,omitempty"`
 	Revision                int64                  `json:"revision"`
 	CreatedAt               time.Time              `json:"createdAt"`
 	UpdatedAt               time.Time              `json:"updatedAt"`
+}
+
+// TeamTaskPlanTodoStatus 表示 Agent 计划中一个待办项的状态。
+type TeamTaskPlanTodoStatus string
+
+const (
+	TeamTaskPlanTodoPending    TeamTaskPlanTodoStatus = "pending"
+	TeamTaskPlanTodoInProgress TeamTaskPlanTodoStatus = "in_progress"
+	TeamTaskPlanTodoCompleted  TeamTaskPlanTodoStatus = "completed"
+	TeamTaskPlanTodoCancelled  TeamTaskPlanTodoStatus = "cancelled"
+)
+
+// TeamTaskPlanTodo 是 Agent 为完成一张任务卡维护的执行项。
+type TeamTaskPlanTodo struct {
+	ID        ID                     `json:"id"`
+	Content   string                 `json:"content"`
+	Status    TeamTaskPlanTodoStatus `json:"status"`
+	Note      string                 `json:"note,omitempty"`
+	Order     int                    `json:"order"`
+	CreatedAt time.Time              `json:"createdAt"`
+	UpdatedAt time.Time              `json:"updatedAt"`
+}
+
+// TeamTaskAgentPlan 是一名 Agent 在一张正式任务卡下的持久化计划。
+type TeamTaskAgentPlan struct {
+	TaskID     ID                 `json:"taskId"`
+	EmployeeID ID                 `json:"employeeId"`
+	Revision   int64              `json:"revision"`
+	Todos      []TeamTaskPlanTodo `json:"todos"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	UpdatedAt  time.Time          `json:"updatedAt"`
+}
+
+// TeamTaskProgress 是由所有当前参与者计划实时计算出的任务进度。
+type TeamTaskProgress struct {
+	Completed int `json:"completed"`
+	Total     int `json:"total"`
+	Percent   int `json:"percent"`
 }
 
 // TeamTaskFilter 描述团队任务查询条件。

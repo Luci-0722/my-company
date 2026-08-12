@@ -202,6 +202,14 @@ func (s *SQLiteStore) init() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS team_task_agent_plans (
+			task_id TEXT NOT NULL,
+			employee_id TEXT NOT NULL,
+			value_json TEXT NOT NULL,
+			revision INTEGER NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY(task_id, employee_id)
+		)`,
 		`CREATE TABLE IF NOT EXISTS reminder_tasks (
 			id TEXT PRIMARY KEY,
 			value_json TEXT NOT NULL,
@@ -297,6 +305,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_team_tasks_team_status ON team_tasks(team_id, status, priority, updated_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_team_tasks_conversation ON team_tasks(conversation_id, status, updated_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_team_tasks_assignee ON team_tasks(assignee_employee_id, status, updated_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_team_task_agent_plans_task ON team_task_agent_plans(task_id, updated_at, employee_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_due ON reminder_tasks(status, next_remind_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_reminder_tasks_target ON reminder_tasks(conversation_id, target_agent_id, target_employee_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_audio_recordings_status_started ON audio_recordings(status, started_at, id)`,
@@ -776,6 +785,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM message_notices WHERE conversation_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM team_task_agent_plans WHERE task_id IN (SELECT id FROM team_tasks WHERE conversation_id = ?)`, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM team_tasks WHERE conversation_id = ?`, id); err != nil {

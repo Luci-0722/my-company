@@ -38,6 +38,12 @@ func TestServiceBoardWorkflowAndRevisionConflict(t *testing.T) {
 	if _, err := service.Action(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "002"}, created.ID, ActionInput{Action: "block", ExpectedRevision: created.Revision, Blocker: "等待预算"}); !errors.Is(err, ErrRevisionConflict) {
 		t.Fatalf("stale action error=%v", err)
 	}
+	if _, err := service.Action(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "002"}, created.ID, ActionInput{Action: "submit", ExpectedRevision: claimed.Revision, ResultSummary: "已完成发布", VerificationEvidence: []string{"go test ./..."}}); err == nil {
+		t.Fatal("没有 Agent Todo 计划时不应提交验收")
+	}
+	if _, _, err := service.UpdatePlan(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "002"}, created.ID, 0, []PlanTodoInput{{Content: "完成构建和测试", Status: domain.TeamTaskPlanTodoCompleted}}); err != nil {
+		t.Fatal(err)
+	}
 	submitted, err := service.Action(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "002"}, created.ID, ActionInput{Action: "submit", ExpectedRevision: claimed.Revision, ResultSummary: "已完成发布", VerificationEvidence: []string{"go test ./..."}})
 	if err != nil || submitted.Status != domain.TeamTaskStatusReview {
 		t.Fatalf("submitted=%#v err=%v", submitted, err)

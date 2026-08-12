@@ -39,7 +39,8 @@ func (s *SQLiteStore) ListTeamTasks(ctx context.Context, filter domain.TeamTaskF
 	clauses := make([]string, 0, 5)
 	args := make([]any, 0, 5)
 	if !filter.IncludeArchived {
-		clauses, args = append(clauses, `status <> ?`), append(args, domain.TeamTaskStatusArchived)
+		clauses = append(clauses, `status NOT IN (?, ?)`)
+		args = append(args, domain.TeamTaskStatusArchived, domain.TeamTaskStatusCancelled)
 	}
 	if filter.TeamID != "" {
 		clauses, args = append(clauses, `team_id = ?`), append(args, filter.TeamID)
@@ -107,6 +108,16 @@ func (s *SQLiteStore) UpdateTeamTask(ctx context.Context, task domain.TeamTask, 
 
 // DeleteTeamTasksByConversation 删除团队会话下的全部任务。
 func (s *SQLiteStore) DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM team_tasks WHERE conversation_id = ?`, conversationID)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM team_task_agent_plans WHERE task_id IN (SELECT id FROM team_tasks WHERE conversation_id = ?)`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM team_tasks WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

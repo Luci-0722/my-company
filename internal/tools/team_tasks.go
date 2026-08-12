@@ -23,6 +23,20 @@ type TeamTaskAcceptTool struct{}
 type TeamTaskReopenTool struct{}
 type TeamTaskArchiveTool struct{}
 type TeamTaskRetryDispatchTool struct{}
+type TeamTaskPlanUpdateTool struct{}
+type TeamTaskCollaboratorsUpdateTool struct{}
+type TeamTaskCancelTool struct{}
+
+type teamTaskSummary struct {
+	Task     domain.TeamTask         `json:"task"`
+	Progress domain.TeamTaskProgress `json:"progress"`
+}
+
+type teamTaskDetail struct {
+	Task     domain.TeamTask            `json:"task"`
+	Plans    []domain.TeamTaskAgentPlan `json:"plans"`
+	Progress domain.TeamTaskProgress    `json:"progress"`
+}
 
 func (TeamTaskListTool) Spec() Spec {
 	return Spec{Name: "team_task_list", Description: "读取当前团队看板任务；董事长秘书可读取全公司任务。", PermissionMode: PermissionReadonly, Parameters: objectSchema(map[string]any{
@@ -44,7 +58,16 @@ func (TeamTaskListTool) Execute(ctx context.Context, exec Execution) (domain.Too
 	if err != nil {
 		return teamTaskResult(exec, err.Error(), true), nil
 	}
-	data, _ := json.Marshal(tasks)
+	service := teamtask.Service{Store: exec.Store}
+	summaries := make([]teamTaskSummary, 0, len(tasks))
+	for _, task := range tasks {
+		progress, progressErr := service.Progress(ctx, task)
+		if progressErr != nil {
+			return teamTaskResult(exec, progressErr.Error(), true), nil
+		}
+		summaries = append(summaries, teamTaskSummary{Task: task, Progress: progress})
+	}
+	data, _ := json.Marshal(summaries)
 	return teamTaskResult(exec, string(data), false), nil
 }
 
@@ -61,7 +84,49 @@ func (TeamTaskReadTool) Execute(ctx context.Context, exec Execution) (domain.Too
 	if err != nil {
 		return teamTaskResult(exec, err.Error(), true), nil
 	}
-	data, _ := json.Marshal(task)
+	service := teamtask.Service{Store: exec.Store}
+	plans, err := service.Plans(ctx, task)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	progress, err := service.Progress(ctx, task)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	data, _ := json.Marshal(teamTaskDetail{Task: task, Plans: plans, Progress: progress})
+	return teamTaskResult(exec, string(data), false), nil
+}
+
+func (TeamTaskPlanUpdateTool) Spec() Spec {
+	return Spec{Name: "team_task_plan_update", Description: "用完整快照创建或更新当前 Agent 在任务下的 Todo 计划；计划本身拥有独立 revision。", PermissionMode: PermissionNone, Parameters: objectSchema(map[string]any{
+		"task_id":                map[string]any{"type": "string"},
+		"expected_plan_revision": map[string]any{"type": "integer", "minimum": 0},
+		"todos": map[string]any{"type": "array", "items": objectSchema(map[string]any{
+			"id":      map[string]any{"type": "string", "description": "已有 Todo 必填；新增 Todo 不传，由系统生成。"},
+			"content": map[string]any{"type": "string"},
+			"status":  map[string]any{"type": "string", "enum": []string{"pending", "in_progress", "completed", "cancelled"}},
+			"note":    map[string]any{"type": "string", "description": "取消时必填原因。"},
+		}, []string{"content", "status"})},
+	}, []string{"task_id", "expected_plan_revision", "todos"})}
+}
+
+func (TeamTaskPlanUpdateTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	_, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil || scope.Company {
+		return teamTaskResult(exec, "只有团队任务参与者可以维护自己的计划", true), nil
+	}
+	inputs, err := parseTeamTaskPlanTodos(exec.Call.Arguments["todos"])
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	plan, progress, err := (teamtask.Service{Store: exec.Store}).UpdatePlan(ctx, scope, domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "task_id"))), int64(integerArg(exec.Call.Arguments, "expected_plan_revision")), inputs)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	data, _ := json.Marshal(struct {
+		Plan     domain.TeamTaskAgentPlan `json:"plan"`
+		Progress domain.TeamTaskProgress  `json:"progress"`
+	}{Plan: plan, Progress: progress})
 	return teamTaskResult(exec, string(data), false), nil
 }
 
@@ -162,6 +227,42 @@ func (TeamTaskRetryDispatchTool) Execute(ctx context.Context, exec Execution) (d
 	return executeManagerTeamTaskAction(ctx, exec, "retry_dispatch", true)
 }
 
+func (TeamTaskCollaboratorsUpdateTool) Spec() Spec {
+	return Spec{Name: "team_task_collaborators_update", Description: "团队负责人更新任务协作者名单；每名协作者可维护自己的 Agent 计划。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"collaborator_employee_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+	}, []string{"collaborator_employee_ids"})}
+}
+
+func (TeamTaskCollaboratorsUpdateTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	_, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil || !scope.CanManage || scope.Company {
+		return teamTaskResult(exec, "只有团队负责人可以更新任务协作者", true), nil
+	}
+	rawIDs := stringSliceArg(exec.Call.Arguments["collaborator_employee_ids"])
+	ids := make([]domain.ID, 0, len(rawIDs))
+	for _, id := range rawIDs {
+		ids = append(ids, domain.ID(strings.TrimSpace(id)))
+	}
+	task, err := (teamtask.Service{Store: exec.Store}).Update(ctx, scope, domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "id"))), int64(integerArg(exec.Call.Arguments, "expected_revision")), teamtask.UpdateInput{CollaboratorEmployeeIDs: &ids})
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	if exec.TeamTaskChanged != nil {
+		exec.TeamTaskChanged(ctx, task)
+	}
+	return teamTaskResult(exec, fmt.Sprintf("协作者已更新：%s（revision: %d）", task.Title, task.Revision), false), nil
+}
+
+func (TeamTaskCancelTool) Spec() Spec {
+	return Spec{Name: "team_task_cancel", Description: "取消一张尚未完成的正式任务卡并记录原因。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"reason": map[string]any{"type": "string"},
+	}, []string{"reason"})}
+}
+
+func (TeamTaskCancelTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "cancel", true)
+}
+
 func executeMemberTeamTaskAction(ctx context.Context, exec Execution, action string) (domain.ToolResult, error) {
 	_, scope, err := teamTaskActorScope(ctx, exec)
 	if err != nil {
@@ -231,6 +332,7 @@ func executeTeamTaskAction(ctx context.Context, exec Execution, scope teamtask.S
 		AssigneeEmployeeID: domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "assignee_employee_id", "assigneeEmployeeId"))),
 		ResultSummary:      stringArgAny(exec.Call.Arguments, "result_summary", "resultSummary"), VerificationEvidence: stringSliceArg(exec.Call.Arguments["verification_evidence"]),
 		Blocker: stringArgAny(exec.Call.Arguments, "blocker"), Feedback: stringArgAny(exec.Call.Arguments, "feedback"),
+		CancelReason: stringArgAny(exec.Call.Arguments, "reason"),
 	})
 	if err != nil {
 		return teamTaskResult(exec, err.Error(), true), nil
@@ -247,6 +349,27 @@ func executeTeamTaskAction(ctx context.Context, exec Execution, scope teamtask.S
 		}
 	}
 	return teamTaskResult(exec, fmt.Sprintf("看板已更新：%s（%s, revision: %d）", task.Title, task.Status, task.Revision), false), nil
+}
+
+func parseTeamTaskPlanTodos(raw any) ([]teamtask.PlanTodoInput, error) {
+	rawTodos, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("todos 必须是数组")
+	}
+	inputs := make([]teamtask.PlanTodoInput, 0, len(rawTodos))
+	for _, rawTodo := range rawTodos {
+		item, ok := rawTodo.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("todos 中的每一项都必须是对象")
+		}
+		inputs = append(inputs, teamtask.PlanTodoInput{
+			ID:      domain.ID(strings.TrimSpace(stringArgAny(item, "id"))),
+			Content: stringArgAny(item, "content"),
+			Status:  domain.TeamTaskPlanTodoStatus(strings.TrimSpace(stringArgAny(item, "status"))),
+			Note:    stringArgAny(item, "note"),
+		})
+	}
+	return inputs, nil
 }
 
 func teamTaskActorScope(ctx context.Context, exec Execution) (domain.Employee, teamtask.Scope, error) {

@@ -3,7 +3,7 @@ package store
 import "nocode_go/internal/domain"
 
 func teamTaskMatchesFilter(task domain.TeamTask, filter domain.TeamTaskFilter) bool {
-	if !filter.IncludeArchived && task.Status == domain.TeamTaskStatusArchived {
+	if !filter.IncludeArchived && (task.Status == domain.TeamTaskStatusArchived || task.Status == domain.TeamTaskStatusCancelled) {
 		return false
 	}
 	if filter.TeamID != "" && task.TeamID != filter.TeamID {

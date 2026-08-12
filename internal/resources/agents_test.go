@@ -133,7 +133,7 @@ func TestBuiltInAgentConfigsUseBoardToolsByRole(t *testing.T) {
 				t.Fatalf("普通团队岗位 %q 不应包含 %s: %#v", config.ID, tool, config.Toolbox.Tools)
 			}
 		}
-		if !containsString(config.Toolbox.Tools, "team_task_list") || !containsString(config.Toolbox.Tools, "team_task_claim") || !containsString(config.Toolbox.Tools, "team_task_submit") || !containsString(config.Toolbox.Tools, "team_task_block") {
+		if !containsString(config.Toolbox.Tools, "team_task_list") || !containsString(config.Toolbox.Tools, "team_task_plan_update") || !containsString(config.Toolbox.Tools, "team_task_claim") || !containsString(config.Toolbox.Tools, "team_task_submit") || !containsString(config.Toolbox.Tools, "team_task_block") {
 			t.Fatalf("团队岗位 %q 缺少看板协作工具: %#v", config.ID, config.Toolbox.Tools)
 		}
 		if config.ID == "001" && !containsString(config.Toolbox.Tools, "team_task_accept") {

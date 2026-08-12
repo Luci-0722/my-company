@@ -65,6 +65,7 @@ type ActionInput struct {
 	VerificationEvidence []string
 	Blocker              string
 	Feedback             string
+	CancelReason         string
 }
 
 // List 返回调用范围内的任务。
@@ -229,8 +230,8 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		if input.AssigneeEmployeeID == "" {
 			return domain.TeamTask{}, errors.New("请选择负责人")
 		}
-		if task.Status == domain.TeamTaskStatusCompleted || task.Status == domain.TeamTaskStatusArchived {
-			return domain.TeamTask{}, errors.New("已完成或已归档任务不能重新指派，请先重开")
+		if task.Status == domain.TeamTaskStatusCompleted || task.Status == domain.TeamTaskStatusCancelled || task.Status == domain.TeamTaskStatusArchived {
+			return domain.TeamTask{}, errors.New("已完成、已取消或已归档任务不能重新指派")
 		}
 		if err := s.validateTaskMembers(ctx, domain.Conversation{ID: task.ConversationID, TeamID: task.TeamID}, input.AssigneeEmployeeID, task.CollaboratorEmployeeIDs); err != nil {
 			return domain.TeamTask{}, err
@@ -243,6 +244,16 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		}
 		if !taskActorParticipates(task, scope.ActorEmployeeID) && !scope.Company {
 			return domain.TeamTask{}, errors.New("只有负责人或协作者可以提交任务")
+		}
+		progress, err := s.Progress(ctx, task)
+		if err != nil {
+			return domain.TeamTask{}, err
+		}
+		if progress.Total == 0 {
+			return domain.TeamTask{}, errors.New("提交验收前必须先创建至少一个 Todo")
+		}
+		if progress.Completed != progress.Total {
+			return domain.TeamTask{}, fmt.Errorf("还有 %d 个 Todo 未完成，不能提交验收", progress.Total-progress.Completed)
 		}
 		task.ResultSummary = strings.TrimSpace(input.ResultSummary)
 		task.VerificationEvidence = normalizeStrings(input.VerificationEvidence)
@@ -289,6 +300,18 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 			return domain.TeamTask{}, errors.New("只能归档已完成任务")
 		}
 		task.Status, task.ArchivedAt = domain.TeamTaskStatusArchived, &now
+	case "cancel":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以取消任务")
+		}
+		if task.Status == domain.TeamTaskStatusCompleted || task.Status == domain.TeamTaskStatusCancelled || task.Status == domain.TeamTaskStatusArchived {
+			return domain.TeamTask{}, errors.New("已完成、已取消或已归档任务不能取消")
+		}
+		task.CancelReason = strings.TrimSpace(input.CancelReason)
+		if task.CancelReason == "" {
+			return domain.TeamTask{}, errors.New("取消任务时必须填写原因")
+		}
+		task.Status, task.CancelledAt = domain.TeamTaskStatusCancelled, &now
 	case "retry_dispatch":
 		if !scope.Company && !scope.CanManage {
 			return domain.TeamTask{}, errors.New("只有团队负责人可以重新派发任务")

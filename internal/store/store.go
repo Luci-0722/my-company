@@ -118,6 +118,12 @@ type Store interface {
 	UpdateTeamTask(ctx context.Context, task domain.TeamTask, expectedRevision int64) error
 	// DeleteTeamTasksByConversation 删除指定团队会话的全部任务。
 	DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error
+	// GetTeamTaskAgentPlan 读取一名员工在任务下的计划。
+	GetTeamTaskAgentPlan(ctx context.Context, taskID domain.ID, employeeID domain.ID) (domain.TeamTaskAgentPlan, error)
+	// ListTeamTaskAgentPlans 读取任务下所有员工计划。
+	ListTeamTaskAgentPlans(ctx context.Context, taskID domain.ID) ([]domain.TeamTaskAgentPlan, error)
+	// SaveTeamTaskAgentPlan 按计划自身的期望版本创建或更新计划。
+	SaveTeamTaskAgentPlan(ctx context.Context, plan domain.TeamTaskAgentPlan, expectedRevision int64) error
 
 	// CreateReminderTask 持久化一条提醒调度任务。
 	CreateReminderTask(ctx context.Context, task domain.ReminderTask) error

@@ -27,6 +27,7 @@ const (
 	noticesFile         = "message_notices.json"
 	chairmanTodosFile   = "chairman_todos.json"
 	teamTasksFile       = "team_tasks.json"
+	teamTaskPlansFile   = "team_task_agent_plans.json"
 	reminderTasksFile   = "reminder_tasks.json"
 	recordingsFile      = "audio_recordings.json"
 	segmentsFile        = "audio_recording_segments.json"
@@ -57,6 +58,7 @@ type jsonState struct {
 	MessageNotices  map[domain.ID]domain.MessageNotice
 	ChairmanTodos   map[domain.ID]domain.ChairmanTodo
 	TeamTasks       map[domain.ID]domain.TeamTask
+	TeamTaskPlans   map[string]domain.TeamTaskAgentPlan
 	ReminderTasks   map[domain.ID]domain.ReminderTask
 	Recordings      map[domain.ID]domain.AudioRecording
 	Segments        map[domain.ID][]domain.AudioRecordingSegment
@@ -309,6 +311,11 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 	for taskID, task := range s.state.TeamTasks {
 		if task.ConversationID == id {
 			delete(s.state.TeamTasks, taskID)
+			for key, plan := range s.state.TeamTaskPlans {
+				if plan.TaskID == taskID {
+					delete(s.state.TeamTaskPlans, key)
+				}
+			}
 		}
 	}
 	if s.path == "" {
@@ -318,6 +325,9 @@ func (s *JSONFileStore) DeleteConversation(ctx context.Context, id domain.ID) er
 		return err
 	}
 	if err := s.saveTeamTasksLocked(); err != nil {
+		return err
+	}
+	if err := s.saveTeamTaskAgentPlansLocked(); err != nil {
 		return err
 	}
 	return os.RemoveAll(s.conversationDir(conversation))
@@ -1178,6 +1188,9 @@ func (s *JSONFileStore) load() error {
 	if err := s.loadTeamTasks(); err != nil {
 		return err
 	}
+	if err := s.loadTeamTaskAgentPlans(); err != nil {
+		return err
+	}
 	if err := s.loadReminderTasks(); err != nil {
 		return err
 	}
@@ -1761,6 +1774,7 @@ func newJSONState() jsonState {
 		MessageNotices:  make(map[domain.ID]domain.MessageNotice),
 		ChairmanTodos:   make(map[domain.ID]domain.ChairmanTodo),
 		TeamTasks:       make(map[domain.ID]domain.TeamTask),
+		TeamTaskPlans:   make(map[string]domain.TeamTaskAgentPlan),
 		ReminderTasks:   make(map[domain.ID]domain.ReminderTask),
 		Recordings:      make(map[domain.ID]domain.AudioRecording),
 		Segments:        make(map[domain.ID][]domain.AudioRecordingSegment),

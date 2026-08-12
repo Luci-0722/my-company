@@ -30,6 +30,7 @@ type MemoryStore struct {
 	notices         map[domain.ID]domain.MessageNotice
 	chairmanTodos   map[domain.ID]domain.ChairmanTodo
 	teamTasks       map[domain.ID]domain.TeamTask
+	teamTaskPlans   map[string]domain.TeamTaskAgentPlan
 	events          map[domain.ID][]domain.Event
 	selfReviews     map[domain.ID][]string
 	settings        domain.Settings
@@ -55,6 +56,7 @@ func NewMemoryStore() *MemoryStore {
 		notices:         make(map[domain.ID]domain.MessageNotice),
 		chairmanTodos:   make(map[domain.ID]domain.ChairmanTodo),
 		teamTasks:       make(map[domain.ID]domain.TeamTask),
+		teamTaskPlans:   make(map[string]domain.TeamTaskAgentPlan),
 		events:          make(map[domain.ID][]domain.Event),
 		selfReviews:     make(map[domain.ID][]string),
 		settings:        domain.DefaultSettings(),
@@ -257,6 +259,11 @@ func (s *MemoryStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 	for taskID, task := range s.teamTasks {
 		if task.ConversationID == id {
 			delete(s.teamTasks, taskID)
+			for key, plan := range s.teamTaskPlans {
+				if plan.TaskID == taskID {
+					delete(s.teamTaskPlans, key)
+				}
+			}
 		}
 	}
 	return nil

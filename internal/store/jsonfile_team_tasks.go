@@ -81,9 +81,17 @@ func (s *JSONFileStore) DeleteTeamTasksByConversation(ctx context.Context, conve
 	for id, task := range s.state.TeamTasks {
 		if task.ConversationID == conversationID {
 			delete(s.state.TeamTasks, id)
+			for key, plan := range s.state.TeamTaskPlans {
+				if plan.TaskID == id {
+					delete(s.state.TeamTaskPlans, key)
+				}
+			}
 		}
 	}
-	return s.saveTeamTasksLocked()
+	if err := s.saveTeamTasksLocked(); err != nil {
+		return err
+	}
+	return s.saveTeamTaskAgentPlansLocked()
 }
 
 func (s *JSONFileStore) loadTeamTasks() error {
