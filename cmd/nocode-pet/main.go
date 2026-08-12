@@ -45,9 +45,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(petApp),
 		},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
-		},
+		Mac: petMacOptions(),
 	})
 
 	position := initialWindowState(app)
@@ -63,6 +61,14 @@ func main() {
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// petMacOptions 让桌宠作为主程序的辅助窗口运行，不在 Dock 中显示独立应用图标。
+func petMacOptions() application.MacOptions {
+	return application.MacOptions{
+		ActivationPolicy: application.ActivationPolicyAccessory,
+		ApplicationShouldTerminateAfterLastWindowClosed: true,
 	}
 }
 

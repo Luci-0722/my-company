@@ -40,6 +40,16 @@ func TestPetWindowOptionsUseTransparentPlatformBackdrops(t *testing.T) {
 	}
 }
 
+func TestPetMacOptionsHideIndependentDockIcon(t *testing.T) {
+	options := petMacOptions()
+	if options.ActivationPolicy != application.ActivationPolicyAccessory {
+		t.Fatalf("macOS 桌宠应作为辅助应用运行并隐藏独立 Dock 图标，got %v", options.ActivationPolicy)
+	}
+	if !options.ApplicationShouldTerminateAfterLastWindowClosed {
+		t.Fatal("关闭最后一个桌宠窗口后应退出桌宠进程")
+	}
+}
+
 func TestPetAssetHandlerServesHTMLFromRoot(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	response := httptest.NewRecorder()
