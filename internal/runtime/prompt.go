@@ -42,7 +42,7 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 
 func renderTeamBoardProtocol(toolbox domain.AgentToolboxConfig) string {
 	hasBoard := false
-	for _, name := range []string{"team_task_list", "team_task_read", "team_task_work_action", "team_task_manage_create", "company_team_task_create"} {
+	for _, name := range []string{"team_task_list", "team_task_read", "team_task_claim", "team_task_manage_create", "company_team_task_create"} {
 		if agentAllowsCapability(toolbox, name) {
 			hasBoard = true
 			break

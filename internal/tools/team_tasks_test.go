@@ -42,14 +42,14 @@ func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing
 	task := tasks[0]
 
 	workerExec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "worker"}, Store: memory}
-	workerExec.Call = domain.ToolCall{ID: "claim", Name: "team_task_work_action", Arguments: map[string]any{"id": string(task.ID), "action": "claim", "expected_revision": int(task.Revision)}}
-	if result, _ := (TeamTaskWorkActionTool{}).Execute(ctx, workerExec); result.IsError {
+	workerExec.Call = domain.ToolCall{ID: "claim", Name: "team_task_claim", Arguments: map[string]any{"id": string(task.ID), "expected_revision": int(task.Revision)}}
+	if result, _ := (TeamTaskClaimTool{}).Execute(ctx, workerExec); result.IsError {
 		t.Fatalf("claim result = %#v", result)
 	}
 	claimed, _ := memory.GetTeamTask(ctx, task.ID)
 
-	workerExec.Call = domain.ToolCall{ID: "stale", Name: "team_task_work_action", Arguments: map[string]any{"id": string(task.ID), "action": "block", "expected_revision": int(task.Revision), "blocker": "缺少权限"}}
-	stale, _ := (TeamTaskWorkActionTool{}).Execute(ctx, workerExec)
+	workerExec.Call = domain.ToolCall{ID: "stale", Name: "team_task_block", Arguments: map[string]any{"id": string(task.ID), "expected_revision": int(task.Revision), "blocker": "缺少权限"}}
+	stale, _ := (TeamTaskBlockTool{}).Execute(ctx, workerExec)
 	if !stale.IsError || !strings.Contains(stale.Content, "请刷新后重试") {
 		t.Fatalf("stale result = %#v", stale)
 	}
@@ -58,15 +58,15 @@ func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing
 	if result, _ := (TeamTaskReadTool{}).Execute(ctx, workerExec); result.IsError || !strings.Contains(result.Content, `"revision":2`) {
 		t.Fatalf("read result = %#v", result)
 	}
-	workerExec.Call = domain.ToolCall{ID: "submit", Name: "team_task_work_action", Arguments: map[string]any{
-		"id": string(task.ID), "action": "submit", "expected_revision": int(claimed.Revision), "result_summary": "已实现", "verification_evidence": []any{"go test ./... 通过"},
+	workerExec.Call = domain.ToolCall{ID: "submit", Name: "team_task_submit", Arguments: map[string]any{
+		"id": string(task.ID), "expected_revision": int(claimed.Revision), "result_summary": "已实现", "verification_evidence": []any{"go test ./... 通过"},
 	}}
-	if result, _ := (TeamTaskWorkActionTool{}).Execute(ctx, workerExec); result.IsError {
+	if result, _ := (TeamTaskSubmitTool{}).Execute(ctx, workerExec); result.IsError {
 		t.Fatalf("submit result = %#v", result)
 	}
 	submitted, _ := memory.GetTeamTask(ctx, task.ID)
-	leaderExec.Call = domain.ToolCall{ID: "accept", Name: "team_task_manage_action", Arguments: map[string]any{"id": string(task.ID), "action": "accept", "expected_revision": int(submitted.Revision)}}
-	if result, _ := (TeamTaskManageActionTool{}).Execute(ctx, leaderExec); result.IsError {
+	leaderExec.Call = domain.ToolCall{ID: "accept", Name: "team_task_accept", Arguments: map[string]any{"id": string(task.ID), "expected_revision": int(submitted.Revision)}}
+	if result, _ := (TeamTaskAcceptTool{}).Execute(ctx, leaderExec); result.IsError {
 		t.Fatalf("accept result = %#v", result)
 	}
 	completed, _ := memory.GetTeamTask(ctx, task.ID)

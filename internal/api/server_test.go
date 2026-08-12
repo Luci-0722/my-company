@@ -1441,7 +1441,7 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 		byName[item.Name] = item
 	}
 	reminder := byName["register_reminder"]
-	if reminder.DisplayName != "注册提醒" || reminder.GroupName != "提醒与任务" || !reminder.SystemManaged {
+	if reminder.DisplayName != "注册提醒" || reminder.GroupName != "定时提醒" || !reminder.SystemManaged {
 		t.Fatalf("register_reminder metadata = %#v", reminder)
 	}
 	if got := fmt.Sprint(reminder.RequiredRoles); got != "[employee team_leader executive_assistant]" || fmt.Sprint(reminder.AllowedRoles) != "[employee team_leader executive_assistant]" {
@@ -4482,7 +4482,7 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
 		"toolbox_override": map[string]any{
 			"toolGroups":    []string{"local_perception", "workspace_read", "local_perception"},
-			"tools":         []string{"read", "send_message", "team_task_manage_action", "company_team_task_create", "read"},
+			"tools":         []string{"read", "send_message", "team_task_accept", "company_team_task_create", "read"},
 			"disabledTools": []string{"write", "send_message", ""},
 			"skills":        []string{"find-skills", ""},
 			"mcpServers":    []string{"github", "gmail"},
@@ -4515,13 +4515,13 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 		} `json:"employee"`
 	}
 	decodeBody(t, response, &updated)
-	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_work_action") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "register_reminder") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "archive_reminder") {
+	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_claim") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "register_reminder") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "archive_reminder") {
 		t.Fatalf("effective toolbox should restore employee tools: %#v", updated.Employee.EffectiveToolbox)
 	}
-	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_manage_action") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
+	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_accept") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
 		t.Fatalf("effective toolbox should reject elevated tools: %#v", updated.Employee.EffectiveToolbox)
 	}
-	if !sliceHas(updated.Employee.LockedToolNames, "send_message") || !sliceHas(updated.Employee.LockedToolNames, "team_task_work_action") || !sliceHas(updated.Employee.LockedToolNames, "register_reminder") || !sliceHas(updated.Employee.LockedToolNames, "archive_reminder") {
+	if !sliceHas(updated.Employee.LockedToolNames, "send_message") || !sliceHas(updated.Employee.LockedToolNames, "team_task_claim") || !sliceHas(updated.Employee.LockedToolNames, "register_reminder") || !sliceHas(updated.Employee.LockedToolNames, "archive_reminder") {
 		t.Fatalf("locked tools = %#v", updated.Employee.LockedToolNames)
 	}
 	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {

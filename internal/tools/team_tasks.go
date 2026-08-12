@@ -13,11 +13,16 @@ import (
 
 type TeamTaskListTool struct{}
 type TeamTaskReadTool struct{}
-type TeamTaskWorkActionTool struct{}
 type TeamTaskManageCreateTool struct{}
-type TeamTaskManageActionTool struct{}
 type CompanyTeamTaskCreateTool struct{}
-type CompanyTeamTaskActionTool struct{}
+type TeamTaskClaimTool struct{}
+type TeamTaskSubmitTool struct{}
+type TeamTaskBlockTool struct{}
+type TeamTaskAssignTool struct{}
+type TeamTaskAcceptTool struct{}
+type TeamTaskReopenTool struct{}
+type TeamTaskArchiveTool struct{}
+type TeamTaskRetryDispatchTool struct{}
 
 func (TeamTaskListTool) Spec() Spec {
 	return Spec{Name: "team_task_list", Description: "读取当前团队看板任务；董事长秘书可读取全公司任务。", PermissionMode: PermissionReadonly, Parameters: objectSchema(map[string]any{
@@ -60,23 +65,33 @@ func (TeamTaskReadTool) Execute(ctx context.Context, exec Execution) (domain.Too
 	return teamTaskResult(exec, string(data), false), nil
 }
 
-func (TeamTaskWorkActionTool) Spec() Spec {
-	return Spec{Name: "team_task_work_action", Description: "执行成员看板动作。必须传入最新 revision；可认领、提交待验收或记录受阻。", PermissionMode: PermissionNone, Parameters: teamTaskActionSchema([]string{"claim", "submit", "block"})}
+func (TeamTaskClaimTool) Spec() Spec {
+	return Spec{Name: "team_task_claim", Description: "认领一张未开始的看板任务卡。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
 }
 
-func (TeamTaskWorkActionTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	_, scope, err := teamTaskActorScope(ctx, exec)
-	if err != nil {
-		return teamTaskResult(exec, err.Error(), true), nil
-	}
-	if scope.Company {
-		return teamTaskResult(exec, "董事长秘书不能代替团队成员认领或提交任务", true), nil
-	}
-	action := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "action"))
-	if action != "claim" && action != "submit" && action != "block" {
-		return teamTaskResult(exec, "成员工具只支持 claim、submit 或 block", true), nil
-	}
-	return executeTeamTaskAction(ctx, exec, scope, action)
+func (TeamTaskClaimTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeMemberTeamTaskAction(ctx, exec, "claim")
+}
+
+func (TeamTaskSubmitTool) Spec() Spec {
+	return Spec{Name: "team_task_submit", Description: "提交已完成的看板任务，等待负责人验收。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"result_summary":        map[string]any{"type": "string"},
+		"verification_evidence": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+	}, []string{"result_summary", "verification_evidence"})}
+}
+
+func (TeamTaskSubmitTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeMemberTeamTaskAction(ctx, exec, "submit")
+}
+
+func (TeamTaskBlockTool) Spec() Spec {
+	return Spec{Name: "team_task_block", Description: "记录阻塞原因并把任务标记为受阻。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"blocker": map[string]any{"type": "string"},
+	}, []string{"blocker"})}
+}
+
+func (TeamTaskBlockTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeMemberTeamTaskAction(ctx, exec, "block")
 }
 
 func (TeamTaskManageCreateTool) Spec() Spec {
@@ -91,20 +106,14 @@ func (TeamTaskManageCreateTool) Execute(ctx context.Context, exec Execution) (do
 	return executeTeamTaskCreate(ctx, exec, scope, "")
 }
 
-func (TeamTaskManageActionTool) Spec() Spec {
-	return Spec{Name: "team_task_manage_action", Description: "团队负责人执行指派、验收、带反馈重开、归档或重新派发。", PermissionMode: PermissionNone, Parameters: teamTaskActionSchema([]string{"assign", "accept", "reopen", "archive", "retry_dispatch"})}
+func (TeamTaskAssignTool) Spec() Spec {
+	return Spec{Name: "team_task_assign", Description: "把任务指派给团队内指定员工。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"assignee_employee_id": map[string]any{"type": "string"},
+	}, []string{"assignee_employee_id"})}
 }
 
-func (TeamTaskManageActionTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	_, scope, err := teamTaskActorScope(ctx, exec)
-	if err != nil || !scope.CanManage || scope.Company {
-		return teamTaskResult(exec, "只有团队负责人可以执行该操作", true), nil
-	}
-	action := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "action"))
-	if action != "assign" && action != "accept" && action != "reopen" && action != "archive" && action != "retry_dispatch" {
-		return teamTaskResult(exec, "不支持的负责人动作", true), nil
-	}
-	return executeTeamTaskAction(ctx, exec, scope, action)
+func (TeamTaskAssignTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "assign", true)
 }
 
 func (CompanyTeamTaskCreateTool) Spec() Spec {
@@ -119,18 +128,64 @@ func (CompanyTeamTaskCreateTool) Execute(ctx context.Context, exec Execution) (d
 	return executeTeamTaskCreate(ctx, exec, scope, strings.TrimSpace(stringArgAny(exec.Call.Arguments, "team_id", "teamId")))
 }
 
-func (CompanyTeamTaskActionTool) Spec() Spec {
-	return Spec{Name: "company_team_task_action", Description: "董事长秘书可指派、重开、归档或重新派发公司任务，不能验收。", PermissionMode: PermissionNone, Parameters: teamTaskActionSchema([]string{"assign", "reopen", "archive", "retry_dispatch"})}
+func (TeamTaskAcceptTool) Spec() Spec {
+	return Spec{Name: "team_task_accept", Description: "验收处于待验收状态的团队任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
 }
 
-func (CompanyTeamTaskActionTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	actor, scope, err := teamTaskActorScope(ctx, exec)
-	if err != nil || actor.Role != domain.EmployeeRoleExecutiveAssistant {
-		return teamTaskResult(exec, "只有董事长秘书可以管理公司看板派发", true), nil
+func (TeamTaskAcceptTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "accept", false)
+}
+
+func (TeamTaskReopenTool) Spec() Spec {
+	return Spec{Name: "team_task_reopen", Description: "带反馈重开待验收、已完成或受阻任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"feedback": map[string]any{"type": "string"},
+	}, []string{"feedback"})}
+}
+
+func (TeamTaskReopenTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "reopen", true)
+}
+
+func (TeamTaskArchiveTool) Spec() Spec {
+	return Spec{Name: "team_task_archive", Description: "归档已完成的看板任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
+}
+
+func (TeamTaskArchiveTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "archive", true)
+}
+
+func (TeamTaskRetryDispatchTool) Spec() Spec {
+	return Spec{Name: "team_task_retry_dispatch", Description: "重试失败的任务通知与唤醒，不会重新创建或重新执行任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
+}
+
+func (TeamTaskRetryDispatchTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "retry_dispatch", true)
+}
+
+func executeMemberTeamTaskAction(ctx context.Context, exec Execution, action string) (domain.ToolResult, error) {
+	_, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
 	}
-	action := strings.TrimSpace(stringArgAny(exec.Call.Arguments, "action"))
-	if action != "assign" && action != "reopen" && action != "archive" && action != "retry_dispatch" {
-		return teamTaskResult(exec, "秘书不得验收任务", true), nil
+	if scope.Company {
+		return teamTaskResult(exec, "董事长秘书不能代替团队成员操作任务", true), nil
+	}
+	return executeTeamTaskAction(ctx, exec, scope, action)
+}
+
+func executeManagerTeamTaskAction(ctx context.Context, exec Execution, action string, allowCompany bool) (domain.ToolResult, error) {
+	actor, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	if scope.Company {
+		if !allowCompany || actor.Role != domain.EmployeeRoleExecutiveAssistant {
+			return teamTaskResult(exec, "董事长秘书不能执行该操作", true), nil
+		}
+		return executeTeamTaskAction(ctx, exec, scope, action)
+	}
+	if !scope.CanManage {
+		return teamTaskResult(exec, "只有团队负责人可以执行该操作", true), nil
 	}
 	return executeTeamTaskAction(ctx, exec, scope, action)
 }
@@ -210,14 +265,14 @@ func teamTaskActorScope(ctx context.Context, exec Execution) (domain.Employee, t
 	return domain.Employee{}, teamtask.Scope{}, fmt.Errorf("无法识别当前 Agent 的员工档案")
 }
 
-func teamTaskActionSchema(actions []string) map[string]any {
-	return objectSchema(map[string]any{
-		"id": map[string]any{"type": "string"}, "action": map[string]any{"type": "string", "enum": actions},
-		"expected_revision":    map[string]any{"type": "integer", "minimum": 1},
-		"assignee_employee_id": map[string]any{"type": "string"}, "result_summary": map[string]any{"type": "string"},
-		"verification_evidence": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-		"blocker":               map[string]any{"type": "string"}, "feedback": map[string]any{"type": "string"},
-	}, []string{"id", "action", "expected_revision"})
+func teamTaskRevisionSchema(properties map[string]any, required []string) map[string]any {
+	if properties == nil {
+		properties = map[string]any{}
+	}
+	properties["id"] = map[string]any{"type": "string"}
+	properties["expected_revision"] = map[string]any{"type": "integer", "minimum": 1}
+	required = append([]string{"id", "expected_revision"}, required...)
+	return objectSchema(properties, required)
 }
 
 func teamTaskCreateSchema(company bool) map[string]any {

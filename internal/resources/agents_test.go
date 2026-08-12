@@ -121,7 +121,7 @@ func TestBuiltInAgentConfigsUseBoardToolsByRole(t *testing.T) {
 	configs := BuiltInAgentConfigs()
 	for _, config := range configs {
 		if config.ID == "005" {
-			for _, tool := range []string{"chairman_todo_list", "company_team_task_create", "company_team_task_action"} {
+			for _, tool := range []string{"chairman_todo_list", "company_team_task_create"} {
 				if !containsString(config.Toolbox.Tools, tool) {
 					t.Fatalf("秘书 %q 应包含 %s: %#v", config.ID, tool, config.Toolbox.Tools)
 				}
@@ -133,10 +133,10 @@ func TestBuiltInAgentConfigsUseBoardToolsByRole(t *testing.T) {
 				t.Fatalf("普通团队岗位 %q 不应包含 %s: %#v", config.ID, tool, config.Toolbox.Tools)
 			}
 		}
-		if !containsString(config.Toolbox.Tools, "team_task_list") || !containsString(config.Toolbox.Tools, "team_task_work_action") {
+		if !containsString(config.Toolbox.Tools, "team_task_list") || !containsString(config.Toolbox.Tools, "team_task_claim") || !containsString(config.Toolbox.Tools, "team_task_submit") || !containsString(config.Toolbox.Tools, "team_task_block") {
 			t.Fatalf("团队岗位 %q 缺少看板协作工具: %#v", config.ID, config.Toolbox.Tools)
 		}
-		if config.ID == "001" && !containsString(config.Toolbox.Tools, "team_task_manage_action") {
+		if config.ID == "001" && !containsString(config.Toolbox.Tools, "team_task_accept") {
 			t.Fatalf("负责人缺少看板管理工具: %#v", config.Toolbox.Tools)
 		}
 	}
@@ -185,7 +185,7 @@ func TestReadOnlyBuiltInAgentDoesNotReceiveWriteTools(t *testing.T) {
 	if designer.ID == "" {
 		t.Fatal("designer config not found")
 	}
-	for _, tool := range []string{"write", "edit", "todo_write"} {
+	for _, tool := range []string{"write", "edit"} {
 		if containsString(designer.Toolbox.Tools, tool) {
 			t.Fatalf("designer should not receive write tool %q: %#v", tool, designer.Toolbox.Tools)
 		}

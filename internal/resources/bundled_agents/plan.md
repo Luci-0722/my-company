@@ -12,7 +12,6 @@ toolGroups:
   - skill
 disabledTools:
   - recruit_employee
-  - todo_write
 skills:
   - agent-browser
   - find-skills

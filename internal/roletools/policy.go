@@ -25,10 +25,16 @@ var policies = []Policy{
 	requiredFor("read_employee", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
 	requiredFor("team_task_list", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
 	requiredFor("team_task_read", domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant),
-	requiredAndAllowedFor("team_task_work_action", []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_claim", []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_submit", []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_block", []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader}),
 	requiredAndAllowedFor("recruit_employee", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
 	requiredAndAllowedFor("team_task_manage_create", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
-	requiredAndAllowedFor("team_task_manage_action", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_assign", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
+	requiredAndAllowedFor("team_task_accept", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_reopen", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
+	requiredAndAllowedFor("team_task_archive", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
+	requiredAndAllowedFor("team_task_retry_dispatch", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("list_team_templates", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("list_teams", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("create_team", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
@@ -44,7 +50,6 @@ var policies = []Policy{
 	requiredAndAllowedFor("chairman_todo_update", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("chairman_todo_archive", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("company_team_task_create", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
-	requiredAndAllowedFor("company_team_task_action", []domain.EmployeeRole{domain.EmployeeRoleExecutiveAssistant}),
 }
 
 func requiredFor(name string, roles ...domain.EmployeeRole) Policy {

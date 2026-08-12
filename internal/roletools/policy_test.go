@@ -15,16 +15,16 @@ func TestPolicyCatalogIsValid(t *testing.T) {
 func TestEffectiveToolboxAppliesEmployeePolicy(t *testing.T) {
 	toolbox := domain.AgentToolboxConfig{
 		Tools:         []string{"read", "recruit_employee", "company_team_task_create"},
-		DisabledTools: []string{"send_message", "team_task_work_action"},
+		DisabledTools: []string{"send_message", "team_task_claim"},
 		Skills:        []string{"frontend-design"},
 		MCPServers:    []string{"github"},
 	}
 	effective := EffectiveToolbox(toolbox, domain.EmployeeRoleEmployee)
 	assertContains(t, effective.Tools,
-		"read", "send_message", "team_task_list", "team_task_read", "team_task_work_action",
+		"read", "send_message", "team_task_list", "team_task_read", "team_task_claim", "team_task_submit", "team_task_block",
 		"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder",
 	)
-	assertExcludes(t, effective.Tools, "recruit_employee", "company_team_task_create", "team_task_manage_action")
+	assertExcludes(t, effective.Tools, "recruit_employee", "company_team_task_create", "team_task_assign", "team_task_accept")
 	assertContains(t, effective.Skills, "frontend-design")
 	assertContains(t, effective.MCPServers, "github")
 }
@@ -34,7 +34,7 @@ func TestEffectiveToolboxAppliesLeaderPolicyThroughWildcard(t *testing.T) {
 	assertContains(t, effective.Tools, "*")
 	assertContains(t, effective.DisabledTools, "company_team_task_create", "chairman_todo_create", "create_team")
 	assertExcludes(t, effective.DisabledTools,
-		"send_message", "team_task_work_action", "recruit_employee", "team_task_manage_create", "team_task_manage_action",
+		"send_message", "team_task_claim", "team_task_submit", "team_task_block", "recruit_employee", "team_task_manage_create", "team_task_assign", "team_task_accept",
 		"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder",
 		"read", "edit", "bash",
 	)
@@ -46,7 +46,7 @@ func TestEffectiveToolboxWildcardCannotDisableRequiredTool(t *testing.T) {
 		DisabledTools: []string{"send_message", "register_reminder", "archive_reminder", "read"},
 	}, domain.EmployeeRoleEmployee)
 	assertExcludes(t, effective.DisabledTools, "send_message", "register_reminder", "archive_reminder")
-	assertContains(t, effective.DisabledTools, "read", "recruit_employee", "company_team_task_action")
+	assertContains(t, effective.DisabledTools, "read", "recruit_employee", "team_task_accept")
 }
 
 func TestReminderToolsAreRequiredForEveryEmployeeRole(t *testing.T) {
@@ -63,16 +63,16 @@ func TestReminderToolsAreRequiredForEveryEmployeeRole(t *testing.T) {
 
 func TestEffectiveToolboxAppliesAssistantPolicy(t *testing.T) {
 	effective := EffectiveToolbox(domain.AgentToolboxConfig{
-		Tools:         []string{"read", "recruit_employee", "team_task_work_action", "team_task_manage_action"},
+		Tools:         []string{"read", "recruit_employee", "team_task_claim", "team_task_accept"},
 		DisabledTools: []string{"send_message", "register_reminder", "chairman_todo_list"},
 	}, domain.EmployeeRoleExecutiveAssistant)
 	assertContains(t, effective.Tools,
 		"read", "send_message", "team_task_list", "team_task_read",
 		"list_team_templates", "create_team", "delete_team",
 		"register_reminder", "list_reminders", "chairman_todo_list",
-		"company_team_task_create", "company_team_task_action",
+		"company_team_task_create", "team_task_assign", "team_task_reopen", "team_task_archive", "team_task_retry_dispatch",
 	)
-	assertExcludes(t, effective.Tools, "recruit_employee", "team_task_work_action", "team_task_manage_create", "team_task_manage_action")
+	assertExcludes(t, effective.Tools, "recruit_employee", "team_task_claim", "team_task_submit", "team_task_block", "team_task_manage_create", "team_task_accept")
 }
 
 func TestConfigurableKeepsWorkToolsEditable(t *testing.T) {
@@ -91,8 +91,8 @@ func TestConfigurableKeepsWorkToolsEditable(t *testing.T) {
 			t.Fatalf("%s should be locked for every employee role", name)
 		}
 	}
-	if Configurable(domain.EmployeeRoleEmployee, "team_task_manage_action") {
-		t.Fatal("employee should not configure leader-only team_task_manage_action")
+	if Configurable(domain.EmployeeRoleEmployee, "team_task_accept") {
+		t.Fatal("employee should not configure leader-only team_task_accept")
 	}
 }
 
@@ -104,7 +104,7 @@ func TestEditableToolboxRemovesSystemToolsAndKeepsExtensions(t *testing.T) {
 		MCPServers: []string{"github"},
 	}, domain.EmployeeRoleEmployee)
 	assertContains(t, editable.Tools, "read", "glob", "grep", "bash", "edit")
-	assertExcludes(t, editable.Tools, "send_message", "recruit_employee", "team_task_list", "team_task_work_action", "company_team_task_create")
+	assertExcludes(t, editable.Tools, "send_message", "recruit_employee", "team_task_list", "team_task_claim", "company_team_task_create")
 	assertContains(t, editable.Skills, "frontend-design")
 	assertContains(t, editable.MCPServers, "github")
 }

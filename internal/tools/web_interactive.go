@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"nocode_go/internal/domain"
@@ -100,81 +99,6 @@ func (WebFetchTool) Execute(ctx context.Context, exec Execution) (domain.ToolRes
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: trimToolOutput(text, 64*1024)}, nil
 }
 
-type todoItem struct {
-	Content string `json:"content"`
-	Status  string `json:"status"`
-}
-
-var todoState = struct {
-	sync.Mutex
-	byRun map[domain.ID][]todoItem
-}{byRun: map[domain.ID][]todoItem{}}
-
-// TodoWriteTool 更新当前 run 的待办事项。
-type TodoWriteTool struct{}
-
-// Spec 返回工具规格。
-func (TodoWriteTool) Spec() Spec {
-	return Spec{
-		Name:           "todo_write",
-		Description:    "更新当前会话的待办事项。",
-		PermissionMode: PermissionNone,
-		Parameters: objectSchema(map[string]any{
-			"todos": map[string]any{
-				"type":        "array",
-				"description": "待办事项列表。",
-				"items": objectSchema(map[string]any{
-					"content": map[string]any{"type": "string", "description": "待办事项内容。"},
-					"status":  map[string]any{"type": "string", "description": "pending、in_progress 或 completed。"},
-				}, []string{"content"}),
-			},
-		}, []string{"todos"}),
-	}
-}
-
-// Execute 执行工具。
-func (TodoWriteTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	items := parseTodoItems(exec.Call.Arguments["todos"])
-	todoState.Lock()
-	todoState.byRun[exec.RunID] = items
-	todoState.Unlock()
-	if len(items) == 0 {
-		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "待办列表已清空。"}, nil
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: renderTodos("待办列表已更新：", items)}, nil
-}
-
-// TodoReadTool 读取当前 run 的待办事项。
-type TodoReadTool struct{}
-
-// Spec 返回工具规格。
-func (TodoReadTool) Spec() Spec {
-	return Spec{
-		Name:           "todo_read",
-		Description:    "读取当前会话的待办事项。",
-		PermissionMode: PermissionReadonly,
-		Parameters:     objectSchema(map[string]any{}, nil),
-	}
-}
-
-// Execute 执行工具。
-func (TodoReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	if err := ctx.Err(); err != nil {
-		return domain.ToolResult{}, err
-	}
-	todoState.Lock()
-	items := append([]todoItem(nil), todoState.byRun[exec.RunID]...)
-	todoState.Unlock()
-	content := "当前没有待办事项。"
-	if len(items) > 0 {
-		content = renderTodos("", items)
-	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
-}
-
 func renderSearchResults(results []websearch.Result) string {
 	if len(results) == 0 {
 		return "没有找到匹配的网页结果。"
@@ -216,43 +140,4 @@ func stripHTML(text string) string {
 	text = strings.ReplaceAll(text, "\u00a0", " ")
 	text = regexp.MustCompile(`\s+`).ReplaceAllString(text, " ")
 	return strings.TrimSpace(text)
-}
-
-func parseTodoItems(raw any) []todoItem {
-	rawItems, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	items := make([]todoItem, 0, len(rawItems))
-	for _, rawItem := range rawItems {
-		itemMap, ok := rawItem.(map[string]any)
-		if !ok {
-			continue
-		}
-		content := strings.TrimSpace(stringArg(itemMap, "content"))
-		if content == "" {
-			continue
-		}
-		status := stringArg(itemMap, "status")
-		if status != "in_progress" && status != "completed" {
-			status = "pending"
-		}
-		items = append(items, todoItem{Content: content, Status: status})
-	}
-	return items
-}
-
-func renderTodos(prefix string, items []todoItem) string {
-	lines := []string{}
-	if prefix != "" {
-		lines = append(lines, prefix)
-	}
-	for _, item := range items {
-		mark := map[string]string{"pending": "□", "in_progress": "◐", "completed": "■"}[item.Status]
-		if mark == "" {
-			mark = "□"
-		}
-		lines = append(lines, fmt.Sprintf("- %s %s", mark, item.Content))
-	}
-	return strings.Join(lines, "\n")
 }

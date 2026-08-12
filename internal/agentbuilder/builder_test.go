@@ -170,7 +170,7 @@ func TestResolveUsesFrozenEmployeeConfigAfterTemplateChanges(t *testing.T) {
 	if config.ModelName != "model/original" || !toolboxEnables(config.Toolbox, "read") || toolboxEnables(config.Toolbox, "write") {
 		t.Fatalf("config should remain frozen: %#v", config)
 	}
-	assertToolboxEnables(t, config.Toolbox, "send_message", "team_task_work_action")
+	assertToolboxEnables(t, config.Toolbox, "send_message", "team_task_claim", "team_task_submit", "team_task_block")
 }
 
 func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
@@ -206,7 +206,7 @@ func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "create_team", "company_team_task_create")
-	assertToolboxDisables(t, config.Toolbox, "recruit_employee", "team_task_work_action", "team_task_manage_action")
+	assertToolboxDisables(t, config.Toolbox, "recruit_employee", "team_task_claim", "team_task_accept")
 	if strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
 		t.Fatalf("system prompt should not inject role capabilities: %q", config.SystemPrompt)
 	}
@@ -240,7 +240,7 @@ func TestResolveRestoresTeamLeaderRecruitTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertToolboxEnables(t, config.Toolbox, "recruit_employee", "team_task_manage_create", "team_task_manage_action")
+	assertToolboxEnables(t, config.Toolbox, "recruit_employee", "team_task_manage_create", "team_task_assign", "team_task_accept", "team_task_reopen", "team_task_archive", "team_task_retry_dispatch")
 	assertToolboxDisables(t, config.Toolbox, "company_team_task_create", "chairman_todo_list")
 }
 
@@ -306,7 +306,7 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 
-	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "team_task_work_action")
+	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "team_task_claim", "team_task_submit", "team_task_block")
 	assertToolboxDisables(t, config.Toolbox, "write", "recruit_employee", "company_team_task_create")
 	if got := strings.Join(config.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q, want employee override", got)

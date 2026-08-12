@@ -71,44 +71,9 @@ func TestWebFetchToolUsesConfiguredProxy(t *testing.T) {
 	}
 }
 
-func TestTodoToolsShareRunState(t *testing.T) {
-	runID := domain.ID("run-todos")
-	writeResult, err := TodoWriteTool{}.Execute(context.Background(), Execution{
-		RunID: runID,
-		Call: domain.ToolCall{
-			ID:   "call-todo-write",
-			Name: "todo_write",
-			Arguments: map[string]any{
-				"todos": []any{
-					map[string]any{"content": "梳理工具", "status": "completed"},
-					map[string]any{"content": "验证前端", "status": "in_progress"},
-					map[string]any{"content": "   "},
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(writeResult.Content, "■ 梳理工具") || !strings.Contains(writeResult.Content, "◐ 验证前端") {
-		t.Fatalf("unexpected todo write content: %q", writeResult.Content)
-	}
-
-	readResult, err := TodoReadTool{}.Execute(context.Background(), Execution{
-		RunID: runID,
-		Call:  domain.ToolCall{ID: "call-todo-read", Name: "todo_read", Arguments: map[string]any{}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(readResult.Content, "■ 梳理工具") || !strings.Contains(readResult.Content, "◐ 验证前端") {
-		t.Fatalf("unexpected todo read content: %q", readResult.Content)
-	}
-}
-
-func TestBuiltinsIncludeWebAndTodoTools(t *testing.T) {
+func TestBuiltinsIncludeWebTools(t *testing.T) {
 	registry := NewStaticRegistry(Builtins()...)
-	for _, name := range []string{"web_search", "web_fetch", "todo_read", "todo_write"} {
+	for _, name := range []string{"web_search", "web_fetch"} {
 		if _, ok := registry.Get(name); !ok {
 			t.Fatalf("expected builtin tool %q", name)
 		}
