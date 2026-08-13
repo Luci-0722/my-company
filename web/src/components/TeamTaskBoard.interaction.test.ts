@@ -84,6 +84,11 @@ if (!boardStyles.includes('place-items: center')
   throw new Error('作战地图外壳必须保持视口居中，不能添加纵向偏移');
 }
 
+if (!/\.team-task-board-backdrop\.modal\s*\{[^}]*padding:\s*0/s.test(boardStyles)
+  || !/\.team-task-board-backdrop\.modal \.team-task-board-shell\s*\{[^}]*width:\s*100vw[^}]*height:\s*100dvh[^}]*border:\s*0/s.test(boardStyles)) {
+  throw new Error('弹窗版团队看板必须铺满整个浏览器视口，不能保留外层留白或边框');
+}
+
 if (!boardSource.includes("variant?: 'modal' | 'embedded'")
   || !boardSource.includes('team-task-board-backdrop ${variant}')
   || !boardStyles.includes('.team-task-board-backdrop.embedded')
