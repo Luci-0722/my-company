@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUsesCompanyAccess, teamTaskProjectName, teamTaskTeamLabel } from './TeamTaskBoard.helpers.ts';
+import { buildTeamTaskFlowLayout, unresolvedTaskDependencyIDs } from './TeamTaskFlow.helpers.ts';
 
 const boardSource = readFileSync(new URL('./TeamTaskBoard.tsx', import.meta.url), 'utf8');
 const boardStyles = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
@@ -115,10 +116,34 @@ if (!boardSource.includes('aria-label="任务详情侧栏"')
   throw new Error('点击任务卡后必须在右侧详情栏展示总进度和按 Agent 分组的 Todo 计划');
 }
 
+const flowTasks = [
+  { id: 'root', title: '根任务', status: 'in_progress', createdAt: '2026-08-13T00:00:00Z' },
+  { id: 'upstream', parentTaskId: 'root', title: '上游实现', status: 'in_progress', createdAt: '2026-08-13T00:01:00Z' },
+  { id: 'downstream', parentTaskId: 'root', dependencyTaskIds: ['upstream'], title: '下游集成', status: 'unclaimed', createdAt: '2026-08-13T00:02:00Z' },
+];
+const flow = buildTeamTaskFlowLayout(flowTasks);
+const flowNodes = new Map(flow.nodes.map((node) => [node.task.id, node]));
+if (flowNodes.get('root')?.level !== 0 || flowNodes.get('upstream')?.level !== 1 || flowNodes.get('downstream')?.level !== 2
+  || flow.edges.some((edge) => edge.toTaskId === 'downstream' && edge.fromTaskId !== 'upstream')) {
+  throw new Error(`任务流应按根任务、上游、下游依赖从左到右排布，实际 ${JSON.stringify(flow)}`);
+}
+if (unresolvedTaskDependencyIDs(flowTasks[2], flowTasks).join(',') !== 'upstream') {
+  throw new Error('上游未验收时，下游卡片必须显示等待依赖');
+}
+if (!boardSource.includes("const [teamView, setTeamView] = useState<'flow' | 'board'>('flow')")
+  || !boardSource.includes('aria-label="任务依赖流"')
+  || !boardSource.includes('上游验收后，系统自动解锁并唤醒下游负责人')
+  || !boardSource.includes('dependencyTaskIds: draft.dependencyTaskIds')
+  || !boardStyles.includes('.team-task-flow-line.completed')) {
+  throw new Error('团队看板必须提供任务流视图、依赖连线、创建依赖入口和自动接力说明');
+}
+
 const acceptActionIndex = boardSource.indexOf('{canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, \'accept\')}>验收通过</button>}');
 const assignActionIndex = boardSource.indexOf('{selectedTask.status !== \'completed\' && selectedTask.status !== \'archived\' && <button type="button" onClick={() => openAction(selectedTask, \'assign\')}>指派 Agent</button>}');
-const reopenActionIndex = boardSource.indexOf('{(selectedTask.status === \'review\' || selectedTask.status === \'blocked\' || selectedTask.status === \'completed\') && <button type="button" onClick={() => openAction(selectedTask, \'reopen\')}>带反馈重开</button>}');
-if (acceptActionIndex < 0 || assignActionIndex < 0 || reopenActionIndex < 0
-  || !(acceptActionIndex < assignActionIndex && assignActionIndex < reopenActionIndex)) {
-  throw new Error('任务详情操作必须按“验收通过、指派 Agent、带反馈重开”的顺序显示');
+const rejectActionIndex = boardSource.indexOf('{selectedTask.status === \'review\' && <button type="button" onClick={() => openAction(selectedTask, \'reject\')}>驳回修改</button>}');
+const resumeActionIndex = boardSource.indexOf('{selectedTask.status === \'blocked\' && <button type="button" onClick={() => openAction(selectedTask, \'resume\')}>恢复任务</button>}');
+if (acceptActionIndex < 0 || assignActionIndex < 0 || rejectActionIndex < 0 || resumeActionIndex < 0
+  || !(acceptActionIndex < assignActionIndex && assignActionIndex < rejectActionIndex && rejectActionIndex < resumeActionIndex)
+  || boardSource.includes("openAction(selectedTask, 'reopen')")) {
+  throw new Error('任务详情必须区分“驳回修改”和“恢复任务”，已完成任务不能被泛化重开');
 }

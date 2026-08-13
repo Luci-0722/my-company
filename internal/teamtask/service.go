@@ -16,6 +16,10 @@ var (
 	ErrRevisionConflict = errors.New("任务已被其他成员更新，请刷新后重试")
 	// ErrTeamScope 表示调用者尝试访问其他团队的任务。
 	ErrTeamScope = errors.New("不能访问其他团队的任务")
+	// ErrDependenciesPending 表示任务仍在等待上游卡片验收完成。
+	ErrDependenciesPending = errors.New("任务依赖尚未完成")
+	// ErrAssigneeBusy 表示负责人已有一张正式任务卡在执行。
+	ErrAssigneeBusy = errors.New("负责人已有进行中的任务")
 )
 
 // Service 统一管理团队任务校验、状态流转和并发版本。
@@ -37,6 +41,7 @@ type CreateInput struct {
 	TeamID                  string
 	ConversationID          domain.ID
 	ParentTaskID            domain.ID
+	DependencyTaskIDs       []domain.ID
 	Title                   string
 	Detail                  string
 	AcceptanceCriteria      string
@@ -136,14 +141,18 @@ func (s Service) Create(ctx context.Context, scope Scope, input CreateInput) (do
 		if err != nil {
 			return domain.TeamTask{}, fmt.Errorf("读取父任务失败: %w", err)
 		}
-		if !scope.Company && parent.TeamID != conversation.TeamID {
+		if parent.TeamID != conversation.TeamID || parent.ConversationID != conversation.ID {
 			return domain.TeamTask{}, ErrTeamScope
 		}
+	}
+	dependencies, err := s.validateDependencies(ctx, conversation, input.ParentTaskID, input.DependencyTaskIDs)
+	if err != nil {
+		return domain.TeamTask{}, err
 	}
 	now := s.now()
 	task := domain.TeamTask{
 		ID: domain.NewID("task"), TeamID: conversation.TeamID, ConversationID: conversation.ID,
-		ParentTaskID: input.ParentTaskID, Title: title, Detail: strings.TrimSpace(input.Detail), AcceptanceCriteria: acceptance,
+		ParentTaskID: input.ParentTaskID, DependencyTaskIDs: dependencies, Title: title, Detail: strings.TrimSpace(input.Detail), AcceptanceCriteria: acceptance,
 		Status: domain.TeamTaskStatusUnclaimed, Priority: priority, AssigneeEmployeeID: input.AssigneeEmployeeID,
 		CollaboratorEmployeeIDs: normalizeIDs(input.CollaboratorEmployeeIDs), DueAt: cloneTime(input.DueAt),
 		Origin: domain.TeamTaskOriginTeam, CreatedByEmployeeID: scope.ActorEmployeeID, UpdatedByEmployeeID: scope.ActorEmployeeID,
@@ -219,6 +228,11 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		if task.AssigneeEmployeeID != "" && task.AssigneeEmployeeID != scope.ActorEmployeeID {
 			return domain.TeamTask{}, errors.New("任务已经指派给其他员工")
 		}
+		if pending, err := s.PendingDependencies(ctx, task); err != nil {
+			return domain.TeamTask{}, err
+		} else if len(pending) > 0 {
+			return domain.TeamTask{}, fmt.Errorf("%w：%s", ErrDependenciesPending, strings.Join(taskTitles(pending), "、"))
+		}
 		if err := s.validateTaskMembers(ctx, domain.Conversation{ID: task.ConversationID, TeamID: task.TeamID}, scope.ActorEmployeeID, nil); err != nil {
 			return domain.TeamTask{}, err
 		}
@@ -272,16 +286,31 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 			return domain.TeamTask{}, errors.New("团队内部任务只能由团队负责人验收")
 		}
 		task.Status, task.CompletedAt = domain.TeamTaskStatusCompleted, &now
-	case "reopen":
+	case "reject":
 		if !scope.Company && !scope.CanManage {
-			return domain.TeamTask{}, errors.New("只有团队负责人可以重开任务")
+			return domain.TeamTask{}, errors.New("只有团队负责人可以驳回验收")
 		}
-		if task.Status != domain.TeamTaskStatusReview && task.Status != domain.TeamTaskStatusBlocked && task.Status != domain.TeamTaskStatusCompleted {
-			return domain.TeamTask{}, errors.New("只能重开待验收、受阻或已完成任务")
+		if task.Status != domain.TeamTaskStatusReview {
+			return domain.TeamTask{}, errors.New("只能驳回待验收任务")
 		}
-		task.Status, task.CompletedAt, task.ArchivedAt, task.SubmittedAt = domain.TeamTaskStatusInProgress, nil, nil, nil
+		feedback := strings.TrimSpace(input.Feedback)
+		if feedback == "" {
+			return domain.TeamTask{}, errors.New("驳回验收时必须填写修改意见")
+		}
+		task.Status, task.CompletedAt, task.SubmittedAt = domain.TeamTaskStatusInProgress, nil, nil
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
+		task.Blocker = "验收反馈：" + feedback
+	case "resume":
+		if !scope.Company && !scope.CanManage {
+			return domain.TeamTask{}, errors.New("只有团队负责人可以恢复受阻任务")
+		}
+		if task.Status != domain.TeamTaskStatusBlocked {
+			return domain.TeamTask{}, errors.New("只能恢复受阻任务")
+		}
+		task.Status, task.NeedsChairmanDecision = domain.TeamTaskStatusInProgress, false
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
 		if feedback := strings.TrimSpace(input.Feedback); feedback != "" {
-			task.Blocker = "验收反馈：" + feedback
+			task.Blocker = "恢复说明：" + feedback
 		}
 	case "block":
 		if task.Status != domain.TeamTaskStatusUnclaimed && task.Status != domain.TeamTaskStatusInProgress {
@@ -321,6 +350,55 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		return domain.TeamTask{}, errors.New("不支持的任务动作")
 	}
 	return s.save(ctx, task, input.ExpectedRevision, scope.ActorEmployeeID)
+}
+
+// PendingDependencies 返回仍未通过验收的上游任务。
+func (s Service) PendingDependencies(ctx context.Context, task domain.TeamTask) ([]domain.TeamTask, error) {
+	pending := make([]domain.TeamTask, 0, len(task.DependencyTaskIDs))
+	for _, dependencyID := range task.DependencyTaskIDs {
+		dependency, err := s.Store.GetTeamTask(ctx, dependencyID)
+		if err != nil {
+			return nil, fmt.Errorf("读取任务依赖失败: %w", err)
+		}
+		if dependency.Status != domain.TeamTaskStatusCompleted && dependency.Status != domain.TeamTaskStatusArchived {
+			pending = append(pending, dependency)
+		}
+	}
+	return pending, nil
+}
+
+func (s Service) validateDependencies(ctx context.Context, conversation domain.Conversation, parentTaskID domain.ID, values []domain.ID) ([]domain.ID, error) {
+	dependencies := normalizeIDs(values)
+	if len(dependencies) == 0 {
+		return nil, nil
+	}
+	if parentTaskID == "" {
+		return nil, errors.New("只有同一根任务下的子任务可以设置依赖")
+	}
+	for _, dependencyID := range dependencies {
+		dependency, err := s.Store.GetTeamTask(ctx, dependencyID)
+		if err != nil {
+			return nil, fmt.Errorf("读取任务依赖失败: %w", err)
+		}
+		if dependency.TeamID != conversation.TeamID || dependency.ConversationID != conversation.ID {
+			return nil, ErrTeamScope
+		}
+		if dependency.ParentTaskID != parentTaskID {
+			return nil, errors.New("任务依赖必须来自同一根任务流")
+		}
+		if dependency.Status == domain.TeamTaskStatusCancelled {
+			return nil, fmt.Errorf("已取消任务不能作为依赖：%s", dependency.Title)
+		}
+	}
+	return dependencies, nil
+}
+
+func taskTitles(tasks []domain.TeamTask) []string {
+	titles := make([]string, 0, len(tasks))
+	for _, task := range tasks {
+		titles = append(titles, task.Title)
+	}
+	return titles
 }
 
 // MarkDispatchResult 记录任务派发结果。

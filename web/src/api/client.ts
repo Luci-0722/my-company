@@ -158,6 +158,7 @@ export async function archiveChairmanTodo(id: string): Promise<ChairmanTodo> {
 export type TeamTaskCreateInput = {
   teamId?: string;
   parentTaskId?: string;
+  dependencyTaskIds?: string[];
   title: string;
   detail?: string;
   acceptanceCriteria: string;
@@ -207,7 +208,7 @@ export async function updateTeamTask(id: string, input: Partial<TeamTaskCreateIn
   return payload.task;
 }
 
-export async function actOnTeamTask(id: string, action: 'claim' | 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'cancel' | 'archive' | 'retry_dispatch', input: TeamTaskActionInput, conversationId?: string): Promise<TeamTask> {
+export async function actOnTeamTask(id: string, action: 'claim' | 'assign' | 'submit' | 'accept' | 'reject' | 'resume' | 'block' | 'cancel' | 'archive' | 'retry_dispatch', input: TeamTaskActionInput, conversationId?: string): Promise<TeamTask> {
   const payload = await request<{ task: TeamTask }>(`${teamTaskBasePath(conversationId)}/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(input) });
   return payload.task;
 }

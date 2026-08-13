@@ -3,6 +3,7 @@ import { actOnTeamTask, createTeamTask, getTeamTask, listEmployees, listTeamTask
 import type { Conversation, Employee, TeamTask, TeamTaskDetail, TeamTaskPlanTodoStatus, TeamTaskPriority, TeamTaskStatus } from '../types/events';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { groupTaskBoardTeamsByProject, teamTaskBoardCanAccept, teamTaskBoardUsesCompanyAccess, teamTaskProjectKey, teamTaskProjectName, teamTaskTeamLabel, teamTaskTeamName, type TeamTaskBoardAccessScope } from './TeamTaskBoard.helpers';
+import { buildTeamTaskFlowLayout, TASK_FLOW_NODE_HEIGHT, TASK_FLOW_NODE_WIDTH, unresolvedTaskDependencyIDs } from './TeamTaskFlow.helpers';
 
 type Props = {
   open: boolean;
@@ -33,7 +34,7 @@ const PRIORITY_LABELS: Record<TeamTaskPriority, string> = { low: '低', normal: 
 const PRIORITY_WEIGHT: Record<TeamTaskPriority, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
 
 function emptyDraft(teamId = '') {
-  return { teamId, title: '', detail: '', acceptanceCriteria: '', priority: 'normal' as TeamTaskPriority, assigneeEmployeeId: '', dueAt: '' };
+  return { teamId, parentTaskId: '', dependencyTaskIds: [] as string[], title: '', detail: '', acceptanceCriteria: '', priority: 'normal' as TeamTaskPriority, assigneeEmployeeId: '', dueAt: '' };
 }
 
 function userFacingBoardError(caught: unknown) {
@@ -88,9 +89,10 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
   const [focusedCompanyTeamId, setFocusedCompanyTeamId] = useState('');
   const [companyProjectFilter, setCompanyProjectFilter] = useState('all');
   const [companyTeamFilter, setCompanyTeamFilter] = useState('all');
+  const [teamView, setTeamView] = useState<'flow' | 'board'>('flow');
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState(() => emptyDraft());
-  const [action, setAction] = useState<{ kind: 'assign' | 'submit' | 'block' | 'reopen'; task: TeamTask } | null>(null);
+  const [action, setAction] = useState<{ kind: 'assign' | 'submit' | 'block' | 'reject' | 'resume'; task: TeamTask } | null>(null);
   const [actionDraft, setActionDraft] = useState({ assigneeEmployeeId: '', resultSummary: '', evidence: '', blocker: '', feedback: '' });
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
   const selectedTaskRevision = selectedTask?.revision;
@@ -161,6 +163,11 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
 
   const selectedTeamId = companyAccess ? (draft.teamId || conversation.teamId || '') : (conversation.teamId || '');
   const assignableEmployees = employees.filter((employee) => employee.teamId === (action?.task.teamId || selectedTeamId));
+  const creationTeamTasks = tasks.filter((task) => task.teamId === selectedTeamId && task.status !== 'archived' && task.status !== 'cancelled');
+  const creationRoots = creationTeamTasks.filter((task) => !task.parentTaskId);
+  const dependencyCandidates = draft.parentTaskId
+    ? creationTeamTasks.filter((task) => task.parentTaskId === draft.parentTaskId)
+    : [];
   const boardTitle = focusedCompanyTeam
     ? `${teamTaskTeamName(focusedCompanyTeam)} · 团队看板`
     : companyMode
@@ -206,6 +213,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     try {
       const created = await createTeamTask({
         teamId: companyAccess ? (draft.teamId || conversation?.teamId) : undefined,
+        parentTaskId: draft.parentTaskId || undefined,
+        dependencyTaskIds: draft.dependencyTaskIds,
         title: draft.title.trim(),
         detail: draft.detail.trim(),
         acceptanceCriteria: draft.acceptanceCriteria.trim(),
@@ -224,7 +233,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     }
   }
 
-  async function runAction(task: TeamTask, kind: 'claim' | 'assign' | 'submit' | 'accept' | 'reopen' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
+  async function runAction(task: TeamTask, kind: 'claim' | 'assign' | 'submit' | 'accept' | 'reject' | 'resume' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
     setSaving(true);
     try {
       const updated = await actOnTeamTask(task.id, kind, { expectedRevision: task.revision, ...input }, scopeConversationId);
@@ -239,7 +248,7 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     }
   }
 
-  function openAction(task: TeamTask, kind: 'assign' | 'submit' | 'block' | 'reopen') {
+  function openAction(task: TeamTask, kind: 'assign' | 'submit' | 'block' | 'reject' | 'resume') {
     setAction({ task, kind });
     setActionDraft({ assigneeEmployeeId: task.assigneeEmployeeId || '', resultSummary: task.resultSummary || '', evidence: task.verificationEvidence?.join('\n') || '', blocker: task.blocker || '', feedback: '' });
   }
@@ -264,7 +273,9 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
       return;
     }
     if (status === 'in_progress') {
-      if (task.status === 'review' || task.status === 'blocked' || task.status === 'completed') return openAction(task, 'reopen');
+      if (task.status === 'review') return openAction(task, 'reject');
+      if (task.status === 'blocked') return openAction(task, 'resume');
+      if (task.status === 'completed') return setError('已完成任务不可重开；需要修改时请新建后续任务卡。');
       setError('任务需要先由负责人指派，再由 Agent 认领进入处理中。');
     }
   }
@@ -274,10 +285,17 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
       .map((id) => employees.find((employee) => employee.id === id))
       .filter((employee): employee is Employee => Boolean(employee));
     const progress = task.progress || { completed: 0, total: 0, percent: 0 };
+    const unresolvedDependencies = unresolvedTaskDependencyIDs(task, tasks);
+    const capacityBlockingTask = task.dispatchStatus === 'pending' && task.assigneeEmployeeId
+      ? tasks.find((item) => item.id !== task.id
+        && item.assigneeEmployeeId === task.assigneeEmployeeId
+        && item.dispatchStatus === 'started'
+        && (item.status === 'unclaimed' || item.status === 'in_progress'))
+      : undefined;
     return (
       <article
         key={task.id}
-        className={`team-task-card priority-${task.priority}${selectedTaskId === task.id ? ' selected' : ''}`}
+        className={`team-task-card priority-${task.priority}${selectedTaskId === task.id ? ' selected' : ''}${unresolvedDependencies.length ? ' waiting-dependency' : ''}`}
         draggable={task.status !== 'archived'}
         onDragStart={(event) => event.dataTransfer.setData('text/team-task-id', task.id)}
         onClick={() => setSelectedTaskId(task.id)}
@@ -302,6 +320,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         </footer>
         {task.status === 'review' && <span className="team-task-card-state review">结果与证据已提交</span>}
         {task.status === 'completed' && <span className="team-task-card-state completed">已通过验收</span>}
+        {unresolvedDependencies.length > 0 && <span className="team-task-card-state dependency">等待 {unresolvedDependencies.length} 张上游卡片</span>}
+        {!unresolvedDependencies.length && capacityBlockingTask && <span className="team-task-card-state dependency">等待负责人完成当前卡片</span>}
         {task.needsChairmanDecision && <span className="team-task-card-state decision">需要董事长决策</span>}
         {task.dispatchStatus === 'failed' && <em className="team-task-dispatch-failed">派发失败</em>}
       </article>
@@ -379,13 +399,48 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     })}</div>;
   }
 
+  function renderTeamFlow(teamId?: string) {
+    const flowTasks = teamId ? tasks.filter((task) => task.teamId === teamId) : tasks;
+    const layout = buildTeamTaskFlowLayout(flowTasks);
+    const nodeById = new Map(layout.nodes.map((node) => [node.task.id, node]));
+    if (!layout.nodes.length) return <div className="team-task-flow-empty">下发第一张根任务后，任务流会从这里开始。</div>;
+    return <div className="team-task-flow-viewport" aria-label="任务依赖流">
+      <div className="team-task-flow" style={{ width: layout.width, height: layout.height }}>
+        <svg className="team-task-flow-lines" width={layout.width} height={layout.height} aria-hidden="true">
+          <defs><marker id="task-flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" /></marker></defs>
+          {layout.edges.map((edge) => {
+            const source = nodeById.get(edge.fromTaskId);
+            const target = nodeById.get(edge.toTaskId);
+            if (!source || !target) return null;
+            const startX = source.x + TASK_FLOW_NODE_WIDTH;
+            const startY = source.y + TASK_FLOW_NODE_HEIGHT / 2;
+            const endX = target.x;
+            const endY = target.y + TASK_FLOW_NODE_HEIGHT / 2;
+            const bend = Math.max(34, (endX - startX) / 2);
+            const done = source.task.status === 'completed' || source.task.status === 'archived';
+            return <path
+              key={`${edge.kind}-${edge.fromTaskId}-${edge.toTaskId}`}
+              className={`team-task-flow-line ${edge.kind}${done ? ' completed' : ''}`}
+              d={`M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`}
+              markerEnd="url(#task-flow-arrow)"
+            />;
+          })}
+        </svg>
+        {layout.nodes.map((node) => <div className="team-task-flow-node" key={node.task.id} style={{ left: node.x, top: node.y, width: TASK_FLOW_NODE_WIDTH, minHeight: TASK_FLOW_NODE_HEIGHT }}>
+          {renderCard(node.task)}
+        </div>)}
+      </div>
+    </div>;
+  }
+
   function submitAction(event: FormEvent) {
     event.preventDefault();
     if (!action) return;
     if (action.kind === 'assign') void runAction(action.task, 'assign', { assigneeEmployeeId: actionDraft.assigneeEmployeeId });
     if (action.kind === 'submit') void runAction(action.task, 'submit', { resultSummary: actionDraft.resultSummary, verificationEvidence: actionDraft.evidence.split('\n').map((line) => line.trim()).filter(Boolean) });
     if (action.kind === 'block') void runAction(action.task, 'block', { blocker: actionDraft.blocker });
-    if (action.kind === 'reopen') void runAction(action.task, 'reopen', { feedback: actionDraft.feedback });
+    if (action.kind === 'reject') void runAction(action.task, 'reject', { feedback: actionDraft.feedback });
+    if (action.kind === 'resume') void runAction(action.task, 'resume', { feedback: actionDraft.feedback });
   }
 
   return (
@@ -398,6 +453,10 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
           </div>
           <div className="team-task-board-header-actions">
             {focusedCompanyTeam && <button type="button" className="board-back" onClick={closeCompanyTeamBoard}>← 公司总览</button>}
+            {(!companyMode || focusedCompanyTeam) && <div className="team-task-view-switch" role="group" aria-label="看板展现形式">
+              <button type="button" className={teamView === 'flow' ? 'active' : ''} onClick={() => setTeamView('flow')}>任务流</button>
+              <button type="button" className={teamView === 'board' ? 'active' : ''} onClick={() => setTeamView('board')}>状态看板</button>
+            </div>}
             <time>{boardDateText()}</time>
             <button type="button" onClick={() => refresh()} disabled={loading}>{loading ? '同步中…' : '刷新'}</button>
             <button type="button" className="primary" onClick={openCreateDialog}>＋ 下发任务</button>
@@ -405,8 +464,12 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
             {variant === 'modal' && <button type="button" className="close" onClick={onClose} aria-label="关闭作战地图">×</button>}
           </div>
         </header>
-        <div className="team-task-board-canvas">{companyMode && !focusedCompanyTeam ? renderCompanyMatrix() : renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)}</div>
-        <footer className="team-task-board-legend"><span>拖动任务卡更新关键状态</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入<i className="completed" />结果与证据已提交</footer>
+        <div className="team-task-board-canvas">{companyMode && !focusedCompanyTeam
+          ? renderCompanyMatrix()
+          : teamView === 'flow'
+            ? renderTeamFlow(focusedCompanyTeam?.teamId || conversation.teamId)
+            : renderTeamBoard(focusedCompanyTeam?.teamId || conversation.teamId)}</div>
+        <footer className="team-task-board-legend"><span>{teamView === 'flow' && (!companyMode || focusedCompanyTeam) ? '上游验收后，系统自动解锁并唤醒下游负责人' : '拖动任务卡更新关键状态'}</span><i className="urgent" />紧急<i className="high" />高优先<i className="blocked" />受阻需介入<i className="completed" />已完成</footer>
         {selectedTask && <aside className="team-task-inspector" aria-label="任务详情侧栏">
           <button type="button" className="team-task-inspector-close" onClick={() => setSelectedTaskId('')} aria-label="关闭任务详情">×</button>
           <span>{STATUS_LABELS[selectedTask.status]} · revision {selectedTask.revision}</span>
@@ -417,6 +480,14 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
             <small>{selectedProgress?.total ? `${selectedProgress.completed} / ${selectedProgress.total} 个 Todo 已完成` : '参与 Agent 还没有创建 Todo 计划'}</small>
           </section>
           <dl><dt>主责团队</dt><dd>{selectedTaskTeam ? teamTaskTeamLabel(selectedTaskTeam) : selectedTask.teamId}</dd><dt>负责人</dt><dd>{employeeName(employees, selectedTask.assigneeEmployeeId)}</dd><dt>验收标准</dt><dd>{selectedTask.acceptanceCriteria}</dd></dl>
+          {!!selectedTask.dependencyTaskIds?.length && <section className="team-task-inspector-dependencies" aria-label="任务依赖">
+            <strong>上游依赖</strong>
+            <ul>{selectedTask.dependencyTaskIds.map((id) => {
+              const dependency = tasks.find((task) => task.id === id);
+              const completed = dependency?.status === 'completed' || dependency?.status === 'archived';
+              return <li className={completed ? 'completed' : ''} key={id}><span>{completed ? '已解锁' : '等待'}</span><button type="button" onClick={() => setSelectedTaskId(id)}>{dependency?.title || id}</button></li>;
+            })}</ul>
+          </section>}
           {selectedTask.detail && <p>{selectedTask.detail}</p>}
           <section className="team-task-agent-plans" aria-label="Agent 执行计划">
             <header><strong>Agent 执行计划</strong><span>{selectedTaskDetail?.plans.length || 0} 人</span></header>
@@ -447,7 +518,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
             {canAcceptSelectedTask && <button type="button" className="accept" onClick={() => runAction(selectedTask, 'accept')}>验收通过</button>}
             {selectedTask.status !== 'completed' && selectedTask.status !== 'archived' && <button type="button" onClick={() => openAction(selectedTask, 'assign')}>指派 Agent</button>}
             {selectedTask.dispatchStatus === 'failed' && <button type="button" onClick={() => runAction(selectedTask, 'retry_dispatch')}>重新派发</button>}
-            {(selectedTask.status === 'review' || selectedTask.status === 'blocked' || selectedTask.status === 'completed') && <button type="button" onClick={() => openAction(selectedTask, 'reopen')}>带反馈重开</button>}
+            {selectedTask.status === 'review' && <button type="button" onClick={() => openAction(selectedTask, 'reject')}>驳回修改</button>}
+            {selectedTask.status === 'blocked' && <button type="button" onClick={() => openAction(selectedTask, 'resume')}>恢复任务</button>}
             {selectedTask.status === 'completed' && <button type="button" onClick={() => runAction(selectedTask, 'archive')}>归档</button>}
           </div>
         </aside>}
@@ -455,21 +527,28 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
 
       {createOpen && <div className="team-task-dialog-layer"><form className="team-task-dialog" onSubmit={createTask}>
         <header><div><span>NEW MISSION</span><h3>下发可验收任务</h3></div><button type="button" onClick={() => setCreateOpen(false)}>×</button></header>
-        {companyMode && <label>主责团队<select value={draft.teamId} onChange={(event) => setDraft((current) => ({ ...current, teamId: event.target.value, assigneeEmployeeId: '' }))}>{teamConversations.map((team) => <option value={team.teamId} key={team.id}>{teamTaskTeamLabel(team)} · {team.teamId}</option>)}</select></label>}
+        {companyMode && <label>主责团队<select value={draft.teamId} onChange={(event) => setDraft((current) => ({ ...current, teamId: event.target.value, parentTaskId: '', dependencyTaskIds: [], assigneeEmployeeId: '' }))}>{teamConversations.map((team) => <option value={team.teamId} key={team.id}>{teamTaskTeamLabel(team)} · {team.teamId}</option>)}</select></label>}
+        <label>所属任务流<select value={draft.parentTaskId} onChange={(event) => setDraft((current) => ({ ...current, parentTaskId: event.target.value, dependencyTaskIds: [] }))}><option value="">作为新的根任务</option>{creationRoots.map((task) => <option value={task.id} key={task.id}>{task.title}</option>)}</select></label>
+        {!!draft.parentTaskId && <fieldset className="team-task-dependency-picker">
+          <legend>上游依赖</legend>
+          <p>只有勾选的卡片全部验收完成，系统才会派发并唤醒这张任务。</p>
+          {dependencyCandidates.length ? dependencyCandidates.map((task) => <label key={task.id}><input type="checkbox" checked={draft.dependencyTaskIds.includes(task.id)} onChange={(event) => setDraft((current) => ({ ...current, dependencyTaskIds: event.target.checked ? [...current.dependencyTaskIds, task.id] : current.dependencyTaskIds.filter((id) => id !== task.id) }))} /><span>{task.title}</span><em>{STATUS_LABELS[task.status]}</em></label>) : <span className="team-task-dependency-empty">该任务流还没有可依赖的子任务。</span>}
+        </fieldset>}
         <label>任务标题<input value={draft.title} maxLength={120} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} autoFocus /></label>
         <label>任务说明<textarea value={draft.detail} rows={3} onChange={(event) => setDraft((current) => ({ ...current, detail: event.target.value }))} /></label>
         <label>验收标准<textarea value={draft.acceptanceCriteria} rows={3} onChange={(event) => setDraft((current) => ({ ...current, acceptanceCriteria: event.target.value }))} placeholder="写清楚可检查、可判断的完成条件" /></label>
         <div className="team-task-dialog-grid"><label>优先级<select value={draft.priority} onChange={(event) => setDraft((current) => ({ ...current, priority: event.target.value as TeamTaskPriority }))}><option value="normal">普通</option><option value="high">高</option><option value="urgent">紧急</option><option value="low">低</option></select></label><label>截止日期<input type="date" value={draft.dueAt} onChange={(event) => setDraft((current) => ({ ...current, dueAt: event.target.value }))} /></label></div>
         <label>负责人<select value={draft.assigneeEmployeeId} onChange={(event) => setDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}><option value="">默认指派团队负责人</option>{employees.filter((employee) => employee.teamId === selectedTeamId).map((employee) => <option value={employee.id} key={employee.id}>{employee.name} · {employee.title}</option>)}</select></label>
-        <footer><button type="button" onClick={() => setCreateOpen(false)}>取消</button><button type="submit" className="primary" disabled={saving}>{saving ? '派发中…' : '创建并启动 Agent'}</button></footer>
+        <footer><button type="button" onClick={() => setCreateOpen(false)}>取消</button><button type="submit" className="primary" disabled={saving}>{saving ? '写入任务流…' : draft.dependencyTaskIds.length ? '创建并等待依赖' : '创建并启动 Agent'}</button></footer>
       </form></div>}
 
       {action && <div className="team-task-dialog-layer"><form className="team-task-dialog compact" onSubmit={submitAction}>
-        <header><div><span>{action.task.id}</span><h3>{action.kind === 'assign' ? '指派 Agent' : action.kind === 'submit' ? '提交待验收' : action.kind === 'block' ? '记录阻塞' : '带反馈重开'}</h3></div><button type="button" onClick={() => setAction(null)}>×</button></header>
+        <header><div><span>{action.task.id}</span><h3>{action.kind === 'assign' ? '指派 Agent' : action.kind === 'submit' ? '提交待验收' : action.kind === 'block' ? '记录阻塞' : action.kind === 'reject' ? '驳回修改' : '恢复任务'}</h3></div><button type="button" onClick={() => setAction(null)}>×</button></header>
         {action.kind === 'assign' && <label>负责人<select required value={actionDraft.assigneeEmployeeId} onChange={(event) => setActionDraft((current) => ({ ...current, assigneeEmployeeId: event.target.value }))}><option value="">请选择</option>{assignableEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name} · {employee.title}</option>)}</select></label>}
         {action.kind === 'submit' && <><label>结果摘要<textarea required rows={3} value={actionDraft.resultSummary} onChange={(event) => setActionDraft((current) => ({ ...current, resultSummary: event.target.value }))} /></label><label>验证证据（每行一条）<textarea required rows={5} value={actionDraft.evidence} onChange={(event) => setActionDraft((current) => ({ ...current, evidence: event.target.value }))} placeholder="测试命令与结果 / 文件 / 提交 / 来源" /></label></>}
         {action.kind === 'block' && <label>阻塞原因与所需帮助<textarea required rows={5} value={actionDraft.blocker} onChange={(event) => setActionDraft((current) => ({ ...current, blocker: event.target.value }))} /></label>}
-        {action.kind === 'reopen' && <label>验收反馈<textarea required rows={5} value={actionDraft.feedback} onChange={(event) => setActionDraft((current) => ({ ...current, feedback: event.target.value }))} /></label>}
+        {action.kind === 'reject' && <label>修改意见<textarea required rows={5} value={actionDraft.feedback} onChange={(event) => setActionDraft((current) => ({ ...current, feedback: event.target.value }))} /></label>}
+        {action.kind === 'resume' && <label>恢复说明<textarea rows={4} value={actionDraft.feedback} onChange={(event) => setActionDraft((current) => ({ ...current, feedback: event.target.value }))} placeholder="可选：说明阻塞如何解除" /></label>}
         <footer><button type="button" onClick={() => setAction(null)}>取消</button><button className="primary" type="submit" disabled={saving}>{saving ? '更新中…' : '确认写回看板'}</button></footer>
       </form></div>}
 

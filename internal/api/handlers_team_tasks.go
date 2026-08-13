@@ -16,6 +16,7 @@ import (
 type teamTaskCreateRequest struct {
 	TeamID                  string                  `json:"teamId"`
 	ParentTaskID            domain.ID               `json:"parentTaskId"`
+	DependencyTaskIDs       []domain.ID             `json:"dependencyTaskIds"`
 	Title                   string                  `json:"title"`
 	Detail                  string                  `json:"detail"`
 	AcceptanceCriteria      string                  `json:"acceptanceCriteria"`
@@ -78,7 +79,7 @@ func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) 
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	task = s.afterTeamTaskMutation(r.Context(), task, true)
+	task = s.afterTeamTaskMutation(r.Context(), task, "create")
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
@@ -120,7 +121,7 @@ func (s *Server) handleConversationTeamTasks(w http.ResponseWriter, r *http.Requ
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	task = s.afterTeamTaskMutation(r.Context(), task, true)
+	task = s.afterTeamTaskMutation(r.Context(), task, "create")
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
@@ -158,7 +159,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 			s.writeTeamTaskError(w, err)
 			return
 		}
-		task = s.afterTeamTaskMutation(r.Context(), task, false)
+		task = s.afterTeamTaskMutation(r.Context(), task, "update")
 		s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
 		return
 	}
@@ -183,8 +184,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	dispatch := action == "assign" || action == "retry_dispatch"
-	task = s.afterTeamTaskMutation(r.Context(), task, dispatch)
+	task = s.afterTeamTaskMutation(r.Context(), task, action)
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
 }
 
@@ -219,7 +219,7 @@ func (s *Server) writeTeamTaskPayload(w http.ResponseWriter, ctx context.Context
 
 func (request teamTaskCreateRequest) createInput(conversationID domain.ID) teamtask.CreateInput {
 	return teamtask.CreateInput{
-		TeamID: request.TeamID, ConversationID: conversationID, ParentTaskID: request.ParentTaskID,
+		TeamID: request.TeamID, ConversationID: conversationID, ParentTaskID: request.ParentTaskID, DependencyTaskIDs: request.DependencyTaskIDs,
 		Title: request.Title, Detail: request.Detail, AcceptanceCriteria: request.AcceptanceCriteria,
 		Priority: request.Priority, AssigneeEmployeeID: request.AssigneeEmployeeID,
 		CollaboratorEmployeeIDs: request.CollaboratorEmployeeIDs, DueAt: request.DueAt,
@@ -257,16 +257,40 @@ func (s *Server) writeTeamTaskError(w http.ResponseWriter, err error) {
 	writeError(w, status, err)
 }
 
-func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask, dispatch bool) domain.TeamTask {
+func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask, action string) domain.TeamTask {
 	s.publishTeamTaskChanged(ctx, task)
-	if dispatch {
-		updated, _ := s.dispatchTeamTask(ctx, task)
-		return updated
+	switch action {
+	case "create", "assign", "retry_dispatch", "submit", "accept", "reject", "resume":
+		updated, err := s.dispatchTeamTask(ctx, task)
+		if updated.ID != "" {
+			return updated
+		}
+		_ = err
 	}
 	return task
 }
 
 func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+	switch task.Status {
+	case domain.TeamTaskStatusReview:
+		return task, s.notifyTeamTaskReviewer(ctx, task)
+	case domain.TeamTaskStatusCompleted:
+		return task, s.advanceTeamTaskFlow(ctx, task)
+	case domain.TeamTaskStatusUnclaimed, domain.TeamTaskStatusInProgress:
+		return s.dispatchTeamTaskToAssignee(ctx, task)
+	default:
+		return task, nil
+	}
+}
+
+func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+	pending, err := (teamtask.Service{Store: s.store}).PendingDependencies(ctx, task)
+	if err != nil {
+		return task, err
+	}
+	if len(pending) > 0 {
+		return task, teamtask.ErrDependenciesPending
+	}
 	employees, err := s.store.ListEmployees(ctx)
 	if err != nil {
 		return s.markTeamTaskDispatchFailed(ctx, task, err)
@@ -297,6 +321,11 @@ func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (do
 	if target.ID == "" || target.ConversationID == "" || strings.TrimSpace(target.ParticipantID) == "" {
 		return s.markTeamTaskDispatchFailed(ctx, task, fmt.Errorf("主责团队没有可用的负责人或指定 Agent"))
 	}
+	if busy, err := s.assigneeHasActiveTask(ctx, task); err != nil {
+		return task, err
+	} else if busy {
+		return task, teamtask.ErrAssigneeBusy
+	}
 	text := fmt.Sprintf("看板任务已指派给你：[%s] %s\n验收标准：%s\nrevision=%d。开始前请先调用看板工具读取完整任务卡。", task.ID, task.Title, task.AcceptanceCriteria, task.Revision)
 	if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
 		return s.markTeamTaskDispatchFailed(ctx, task, err)
@@ -310,6 +339,105 @@ func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (do
 	}
 	s.publishTeamTaskChanged(ctx, updated)
 	return updated, nil
+}
+
+func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTask) error {
+	if task.Origin == domain.TeamTaskOriginChairman {
+		return nil
+	}
+	leader, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, "", domain.EmployeeRoleTeamLeader)
+	if !ok || leader.ConversationID == "" || leader.ParticipantID == "" {
+		return fmt.Errorf("主责团队没有可用的负责人")
+	}
+	_, err := s.gateway.DeliverBoardMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID,
+		fmt.Sprintf("任务流进入验收节点：[%s] %s\n负责人已提交结果和证据，请读取任务卡并验收。验收通过后，系统会自动解锁并唤醒下游任务。", task.ID, task.Title))
+	return err
+}
+
+func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamTask) error {
+	tasks, err := s.store.ListTeamTasks(ctx, domain.TeamTaskFilter{ConversationID: completed.ConversationID, IncludeArchived: true})
+	if err != nil {
+		return err
+	}
+	for _, candidate := range tasks {
+		if candidate.Status != domain.TeamTaskStatusUnclaimed || candidate.DispatchStatus != domain.TeamTaskDispatchPending {
+			continue
+		}
+		pending, dependencyErr := (teamtask.Service{Store: s.store}).PendingDependencies(ctx, candidate)
+		if dependencyErr != nil || len(pending) > 0 {
+			continue
+		}
+		if _, dispatchErr := s.dispatchTeamTaskToAssignee(ctx, candidate); dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
+			return dispatchErr
+		}
+	}
+	if completed.ParentTaskID == "" {
+		return nil
+	}
+	children := make([]domain.TeamTask, 0)
+	for _, task := range tasks {
+		if task.ParentTaskID == completed.ParentTaskID && task.Status != domain.TeamTaskStatusCancelled {
+			children = append(children, task)
+		}
+	}
+	if len(children) == 0 {
+		return nil
+	}
+	for _, child := range children {
+		if child.Status != domain.TeamTaskStatusCompleted && child.Status != domain.TeamTaskStatusArchived {
+			return nil
+		}
+	}
+	parent, err := s.store.GetTeamTask(ctx, completed.ParentTaskID)
+	if err != nil || parent.Status == domain.TeamTaskStatusCompleted || parent.Status == domain.TeamTaskStatusArchived || parent.Status == domain.TeamTaskStatusCancelled {
+		return err
+	}
+	owner, ok := s.activeTeamTaskEmployee(ctx, parent.TeamID, parent.AssigneeEmployeeID, "")
+	if !ok || owner.ConversationID == "" || owner.ParticipantID == "" {
+		return nil
+	}
+	_, err = s.gateway.DeliverBoardMessageToAgent(ctx, owner.ConversationID, owner.ParticipantID,
+		fmt.Sprintf("任务流的全部子任务已通过验收：[%s] %s\n请立即读取根任务，完成最终汇总、集成检查并提交验收。", parent.ID, parent.Title))
+	return err
+}
+
+func (s *Server) assigneeHasActiveTask(ctx context.Context, candidate domain.TeamTask) (bool, error) {
+	if candidate.AssigneeEmployeeID == "" {
+		return false, nil
+	}
+	tasks, err := s.store.ListTeamTasks(ctx, domain.TeamTaskFilter{ConversationID: candidate.ConversationID, AssigneeEmployeeID: candidate.AssigneeEmployeeID})
+	if err != nil {
+		return false, err
+	}
+	for _, task := range tasks {
+		if task.ID == candidate.ID || task.DispatchStatus != domain.TeamTaskDispatchStarted {
+			continue
+		}
+		if task.Status == domain.TeamTaskStatusUnclaimed || task.Status == domain.TeamTaskStatusInProgress {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *Server) activeTeamTaskEmployee(ctx context.Context, teamID string, employeeID domain.ID, role domain.EmployeeRole) (domain.Employee, bool) {
+	employees, err := s.store.ListEmployees(ctx)
+	if err != nil {
+		return domain.Employee{}, false
+	}
+	for _, employee := range employees {
+		if employee.Status != domain.EmployeeStatusActive || employee.TeamID != teamID {
+			continue
+		}
+		if employeeID != "" && employee.ID != employeeID {
+			continue
+		}
+		if role != "" && employee.Role != role {
+			continue
+		}
+		return employee, true
+	}
+	return domain.Employee{}, false
 }
 
 func (s *Server) markTeamTaskDispatchFailed(ctx context.Context, task domain.TeamTask, dispatchErr error) (domain.TeamTask, error) {

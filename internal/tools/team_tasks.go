@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ type TeamTaskSubmitTool struct{}
 type TeamTaskBlockTool struct{}
 type TeamTaskAssignTool struct{}
 type TeamTaskAcceptTool struct{}
-type TeamTaskReopenTool struct{}
+type TeamTaskRejectTool struct{}
+type TeamTaskResumeTool struct{}
 type TeamTaskArchiveTool struct{}
 type TeamTaskRetryDispatchTool struct{}
 type TeamTaskPlanUpdateTool struct{}
@@ -206,14 +208,24 @@ func (TeamTaskAcceptTool) Execute(ctx context.Context, exec Execution) (domain.T
 	return executeManagerTeamTaskAction(ctx, exec, "accept", false)
 }
 
-func (TeamTaskReopenTool) Spec() Spec {
-	return Spec{Name: "team_task_reopen", Description: "带反馈重开待验收、已完成或受阻任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+func (TeamTaskRejectTool) Spec() Spec {
+	return Spec{Name: "team_task_reject", Description: "驳回待验收任务并把修改意见派发给负责人。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
 		"feedback": map[string]any{"type": "string"},
 	}, []string{"feedback"})}
 }
 
-func (TeamTaskReopenTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
-	return executeManagerTeamTaskAction(ctx, exec, "reopen", true)
+func (TeamTaskRejectTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "reject", true)
+}
+
+func (TeamTaskResumeTool) Spec() Spec {
+	return Spec{Name: "team_task_resume", Description: "确认阻塞已解除并重新派发任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"feedback": map[string]any{"type": "string", "description": "可选的恢复说明"},
+	}, nil)}
+}
+
+func (TeamTaskResumeTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	return executeManagerTeamTaskAction(ctx, exec, "resume", true)
 }
 
 func (TeamTaskArchiveTool) Spec() Spec {
@@ -303,7 +315,8 @@ func executeTeamTaskCreate(ctx context.Context, exec Execution, scope teamtask.S
 	}
 	task, err := (teamtask.Service{Store: exec.Store}).Create(ctx, scope, teamtask.CreateInput{
 		TeamID: teamID, ParentTaskID: domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "parent_task_id", "parentTaskId"))),
-		Title: stringArgAny(exec.Call.Arguments, "title"), Detail: stringArgAny(exec.Call.Arguments, "detail"),
+		DependencyTaskIDs: stringIDsArg(exec.Call.Arguments["dependency_task_ids"]),
+		Title:             stringArgAny(exec.Call.Arguments, "title"), Detail: stringArgAny(exec.Call.Arguments, "detail"),
 		AcceptanceCriteria: stringArgAny(exec.Call.Arguments, "acceptance_criteria", "acceptanceCriteria"),
 		Priority:           domain.TeamTaskPriority(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "priority"))),
 		AssigneeEmployeeID: domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "assignee_employee_id", "assigneeEmployeeId"))), DueAt: dueAt,
@@ -318,10 +331,10 @@ func executeTeamTaskCreate(ctx context.Context, exec Execution, scope teamtask.S
 	if exec.DispatchTeamTask != nil {
 		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task); updated.ID != "" {
 			task = updated
-			if dispatchErr != nil {
+			if dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
 				return teamTaskResult(exec, fmt.Sprintf("任务已保留，但派发失败：%s（ID: %s, revision: %d）", dispatchErr, task.ID, task.Revision), true), nil
 			}
-			dispatched = true
+			dispatched = dispatchErr == nil && task.DispatchStatus == domain.TeamTaskDispatchStarted
 		}
 	}
 	verb := "已创建"
@@ -345,10 +358,10 @@ func executeTeamTaskAction(ctx context.Context, exec Execution, scope teamtask.S
 	if exec.TeamTaskChanged != nil {
 		exec.TeamTaskChanged(ctx, task)
 	}
-	if (action == "assign" || action == "retry_dispatch") && exec.DispatchTeamTask != nil {
+	if (action == "assign" || action == "retry_dispatch" || action == "submit" || action == "accept" || action == "reject" || action == "resume") && exec.DispatchTeamTask != nil {
 		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task); updated.ID != "" {
 			task = updated
-			if dispatchErr != nil {
+			if dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
 				return teamTaskResult(exec, fmt.Sprintf("任务已更新，但派发失败：%s（revision: %d）", dispatchErr, task.Revision), true), nil
 			}
 		}
@@ -406,6 +419,7 @@ func teamTaskRevisionSchema(properties map[string]any, required []string) map[st
 func teamTaskCreateSchema(company bool) map[string]any {
 	properties := map[string]any{
 		"parent_task_id": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"}, "detail": map[string]any{"type": "string"},
+		"dependency_task_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "同一根任务流中必须先完成的上游任务 ID。依赖创建后不可修改。"},
 		"acceptance_criteria": map[string]any{"type": "string"}, "priority": map[string]any{"type": "string", "enum": []string{"low", "normal", "high", "urgent"}},
 		"assignee_employee_id": map[string]any{"type": "string"}, "due_at": map[string]any{"type": "string", "description": "RFC3339 时间"},
 	}
@@ -415,6 +429,17 @@ func teamTaskCreateSchema(company bool) map[string]any {
 		required = append(required, "team_id")
 	}
 	return objectSchema(properties, required)
+}
+
+func stringIDsArg(raw any) []domain.ID {
+	values := stringSliceArg(raw)
+	ids := make([]domain.ID, 0, len(values))
+	for _, value := range values {
+		if id := domain.ID(strings.TrimSpace(value)); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func teamTaskResult(exec Execution, content string, isError bool) domain.ToolResult {

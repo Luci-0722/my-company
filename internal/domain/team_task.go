@@ -48,6 +48,7 @@ type TeamTask struct {
 	TeamID                  string                 `json:"teamId"`
 	ConversationID          ID                     `json:"conversationId"`
 	ParentTaskID            ID                     `json:"parentTaskId,omitempty"`
+	DependencyTaskIDs       []ID                   `json:"dependencyTaskIds,omitempty"`
 	Title                   string                 `json:"title"`
 	Detail                  string                 `json:"detail,omitempty"`
 	AcceptanceCriteria      string                 `json:"acceptanceCriteria"`

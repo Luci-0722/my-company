@@ -70,7 +70,7 @@ func TestEffectiveToolboxAppliesAssistantPolicy(t *testing.T) {
 		"read", "send_message", "team_task_list", "team_task_read",
 		"list_team_templates", "create_team", "delete_team",
 		"register_reminder", "list_reminders", "chairman_todo_list",
-		"company_team_task_create", "team_task_assign", "team_task_reopen", "team_task_archive", "team_task_retry_dispatch", "team_task_cancel",
+		"company_team_task_create", "team_task_assign", "team_task_reject", "team_task_resume", "team_task_archive", "team_task_retry_dispatch", "team_task_cancel",
 	)
 	assertExcludes(t, effective.Tools, "recruit_employee", "team_task_claim", "team_task_submit", "team_task_block", "team_task_manage_create", "team_task_accept")
 }

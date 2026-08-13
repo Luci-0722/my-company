@@ -192,3 +192,219 @@ func TestTeamTaskBoardUICanStartAndSubmitAssignedTask(t *testing.T) {
 		t.Fatalf("submitted task=%#v", submitted.Task)
 	}
 }
+
+func TestTeamTaskFlowAcceptUnlocksAndDispatchesDownstream(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-auto-flow", TeamID: "T-AUTO", Kind: domain.ConversationKindTeam, Title: "自动接力组",
+		Participants: []domain.ConversationAgent{
+			{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true},
+			{ID: "worker-a-agent", EmployeeID: "worker-a", Role: domain.EmployeeRoleEmployee},
+			{ID: "worker-b-agent", EmployeeID: "worker-b", Role: domain.EmployeeRoleEmployee},
+		},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", Name: "负责人", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker-a", Name: "上游员工", ParticipantID: "worker-a-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+		{ID: "worker-b", Name: "下游员工", ParticipantID: "worker-b-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := memory.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	handler := server.Routes()
+	create := func(body map[string]any) domain.TeamTask {
+		response := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks", body)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("create status=%d body=%s", response.Code, response.Body.String())
+		}
+		var payload struct {
+			Task domain.TeamTask `json:"task"`
+		}
+		decodeBody(t, response, &payload)
+		return payload.Task
+	}
+	root := create(map[string]any{"title": "根任务", "acceptanceCriteria": "全部完成", "assigneeEmployeeId": "leader"})
+	upstream := create(map[string]any{"parentTaskId": root.ID, "title": "场景实现", "acceptanceCriteria": "场景可用", "assigneeEmployeeId": "worker-a"})
+	downstream := create(map[string]any{"parentTaskId": root.ID, "dependencyTaskIds": []domain.ID{upstream.ID}, "title": "集成测试", "acceptanceCriteria": "集成通过", "assigneeEmployeeId": "worker-b"})
+	if downstream.DispatchStatus != domain.TeamTaskDispatchPending {
+		t.Fatalf("downstream dispatch=%s, want pending", downstream.DispatchStatus)
+	}
+	before, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-b-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.Turns) != 0 {
+		t.Fatalf("downstream woke before dependency completed: %#v", before.Turns)
+	}
+	claimedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(upstream.ID)+"/claim", map[string]any{"expectedRevision": upstream.Revision})
+	if claimedResponse.Code != http.StatusOK {
+		t.Fatalf("claim status=%d body=%s", claimedResponse.Code, claimedResponse.Body.String())
+	}
+	var claimed struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, claimedResponse, &claimed)
+	if err := memory.SaveTeamTaskAgentPlan(ctx, domain.TeamTaskAgentPlan{
+		TaskID: upstream.ID, EmployeeID: "worker-a", Revision: 1,
+		Todos:     []domain.TeamTaskPlanTodo{{ID: "todo-upstream", Content: "完成场景", Status: domain.TeamTaskPlanTodoCompleted, CreatedAt: now, UpdatedAt: now}},
+		CreatedAt: now, UpdatedAt: now,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	leaderBefore, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submittedResponse := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(upstream.ID)+"/submit", map[string]any{
+		"expectedRevision": claimed.Task.Revision, "resultSummary": "已实现", "verificationEvidence": []string{"测试通过"},
+	})
+	if submittedResponse.Code != http.StatusOK {
+		t.Fatalf("submit status=%d body=%s", submittedResponse.Code, submittedResponse.Body.String())
+	}
+	var submitted struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, submittedResponse, &submitted)
+	leaderAfter, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leaderAfter.Turns) != len(leaderBefore.Turns)+1 {
+		t.Fatalf("submit did not wake reviewer: before=%d after=%d", len(leaderBefore.Turns), len(leaderAfter.Turns))
+	}
+	accepted := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(upstream.ID)+"/accept", map[string]any{"expectedRevision": submitted.Task.Revision})
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("accept status=%d body=%s", accepted.Code, accepted.Body.String())
+	}
+	after, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-b-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Turns) != 1 || after.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceBoard {
+		t.Fatalf("downstream turns=%#v", after.Turns)
+	}
+	updatedDownstream, err := memory.GetTeamTask(ctx, downstream.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedDownstream.DispatchStatus != domain.TeamTaskDispatchStarted {
+		t.Fatalf("downstream dispatch=%s, want started", updatedDownstream.DispatchStatus)
+	}
+	downstreamClaim := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(downstream.ID)+"/claim", map[string]any{"expectedRevision": updatedDownstream.Revision})
+	if downstreamClaim.Code != http.StatusOK {
+		t.Fatalf("downstream claim status=%d body=%s", downstreamClaim.Code, downstreamClaim.Body.String())
+	}
+	var claimedDownstream struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, downstreamClaim, &claimedDownstream)
+	if err := memory.SaveTeamTaskAgentPlan(ctx, domain.TeamTaskAgentPlan{
+		TaskID: downstream.ID, EmployeeID: "worker-b", Revision: 1,
+		Todos:     []domain.TeamTaskPlanTodo{{ID: "todo-downstream", Content: "完成集成", Status: domain.TeamTaskPlanTodoCompleted, CreatedAt: now, UpdatedAt: now}},
+		CreatedAt: now, UpdatedAt: now,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	downstreamSubmit := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(downstream.ID)+"/submit", map[string]any{
+		"expectedRevision": claimedDownstream.Task.Revision, "resultSummary": "集成通过", "verificationEvidence": []string{"端到端测试通过"},
+	})
+	if downstreamSubmit.Code != http.StatusOK {
+		t.Fatalf("downstream submit status=%d body=%s", downstreamSubmit.Code, downstreamSubmit.Body.String())
+	}
+	var submittedDownstream struct {
+		Task domain.TeamTask `json:"task"`
+	}
+	decodeBody(t, downstreamSubmit, &submittedDownstream)
+	leaderBeforeFinalAccept, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	downstreamAccept := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-auto-flow/team-tasks/"+string(downstream.ID)+"/accept", map[string]any{"expectedRevision": submittedDownstream.Task.Revision})
+	if downstreamAccept.Code != http.StatusOK {
+		t.Fatalf("downstream accept status=%d body=%s", downstreamAccept.Code, downstreamAccept.Body.String())
+	}
+	leaderAfterFinalAccept, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leaderAfterFinalAccept.Turns) != len(leaderBeforeFinalAccept.Turns)+1 {
+		t.Fatalf("all children completed did not wake root owner: before=%d after=%d", len(leaderBeforeFinalAccept.Turns), len(leaderAfterFinalAccept.Turns))
+	}
+}
+
+func TestTeamTaskFlowKeepsOneActiveCardPerEmployee(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-capacity", TeamID: "T-CAPACITY", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true}, {ID: "worker-agent", EmployeeID: "worker", Role: domain.EmployeeRoleEmployee}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker", ParticipantID: "worker-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := memory.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	handler := server.Routes()
+	create := func(title string) domain.TeamTask {
+		response := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-capacity/team-tasks", map[string]any{"title": title, "acceptanceCriteria": "完成", "assigneeEmployeeId": "worker"})
+		if response.Code != http.StatusCreated {
+			t.Fatalf("create status=%d body=%s", response.Code, response.Body.String())
+		}
+		var payload struct {
+			Task domain.TeamTask `json:"task"`
+		}
+		decodeBody(t, response, &payload)
+		return payload.Task
+	}
+	first := create("第一张卡")
+	second := create("第二张卡")
+	if first.DispatchStatus != domain.TeamTaskDispatchStarted || second.DispatchStatus != domain.TeamTaskDispatchPending {
+		t.Fatalf("dispatch first=%s second=%s", first.DispatchStatus, second.DispatchStatus)
+	}
+	turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns.Turns) != 1 {
+		t.Fatalf("worker should receive one active card, turns=%d", len(turns.Turns))
+	}
+	storedFirst, err := memory.GetTeamTask(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storedFirst.Status = domain.TeamTaskStatusReview
+	storedFirst.Revision++
+	if err := memory.UpdateTeamTask(ctx, storedFirst, storedFirst.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	accepted := performJSON(t, handler, http.MethodPost, "/api/conversations/conv-capacity/team-tasks/"+string(first.ID)+"/accept", map[string]any{"expectedRevision": storedFirst.Revision})
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("accept status=%d body=%s", accepted.Code, accepted.Body.String())
+	}
+	turns, err = memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns.Turns) != 2 {
+		t.Fatalf("second card should dispatch after first completed, turns=%d", len(turns.Turns))
+	}
+}

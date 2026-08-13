@@ -86,6 +86,7 @@ export type TeamTask = {
   teamId: string;
   conversationId: string;
   parentTaskId?: string;
+  dependencyTaskIds?: string[];
   title: string;
   detail?: string;
   acceptanceCriteria: string;

@@ -73,3 +73,99 @@ func TestServiceRejectsCrossTeamMember(t *testing.T) {
 		t.Fatal("跨团队负责人应被拒绝")
 	}
 }
+
+func TestServiceDependencyBlocksClaimUntilUpstreamCompleted(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Date(2026, 8, 13, 3, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-flow", TeamID: "T-FLOW", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	if err := st.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker-a", ParticipantID: "worker-a-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+		{ID: "worker-b", ParticipantID: "worker-b-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := st.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := Service{Store: st, Now: func() time.Time { return now }}
+	scope := Scope{TeamID: conversation.TeamID, CanManage: true, ActorEmployeeID: "leader"}
+	root, err := service.Create(ctx, scope, CreateInput{Title: "交付根任务", AcceptanceCriteria: "全部子任务完成", AssigneeEmployeeID: "leader"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream, err := service.Create(ctx, scope, CreateInput{ParentTaskID: root.ID, Title: "上游实现", AcceptanceCriteria: "实现通过", AssigneeEmployeeID: "worker-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	downstream, err := service.Create(ctx, scope, CreateInput{ParentTaskID: root.ID, DependencyTaskIDs: []domain.ID{upstream.ID}, Title: "下游集成", AcceptanceCriteria: "集成通过", AssigneeEmployeeID: "worker-b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.Action(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "worker-b"}, downstream.ID, ActionInput{Action: "claim", ExpectedRevision: downstream.Revision})
+	if !errors.Is(err, ErrDependenciesPending) {
+		t.Fatalf("claim error=%v, want ErrDependenciesPending", err)
+	}
+	upstream.Status = domain.TeamTaskStatusCompleted
+	upstream.Revision++
+	if err := st.UpdateTeamTask(ctx, upstream, upstream.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := service.Action(ctx, Scope{TeamID: conversation.TeamID, ActorEmployeeID: "worker-b"}, downstream.ID, ActionInput{Action: "claim", ExpectedRevision: downstream.Revision})
+	if err != nil || claimed.Status != domain.TeamTaskStatusInProgress {
+		t.Fatalf("claimed=%#v err=%v", claimed, err)
+	}
+}
+
+func TestServiceSeparatesRejectResumeAndKeepsCompletedImmutable(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{ID: "conv-review-actions", TeamID: "T-REVIEW", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	if err := st.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker", ParticipantID: "worker-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := st.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := Service{Store: st, Now: func() time.Time { return now }}
+	scope := Scope{TeamID: conversation.TeamID, CanManage: true, ActorEmployeeID: "leader"}
+	task, err := service.Create(ctx, scope, CreateInput{Title: "交付", AcceptanceCriteria: "通过", AssigneeEmployeeID: "worker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Status = domain.TeamTaskStatusReview
+	task.Revision++
+	if err := st.UpdateTeamTask(ctx, task, task.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	rejected, err := service.Action(ctx, scope, task.ID, ActionInput{Action: "reject", ExpectedRevision: task.Revision, Feedback: "补充端到端证据"})
+	if err != nil || rejected.Status != domain.TeamTaskStatusInProgress || rejected.DispatchStatus != domain.TeamTaskDispatchPending {
+		t.Fatalf("rejected=%#v err=%v", rejected, err)
+	}
+	rejected.Status = domain.TeamTaskStatusBlocked
+	rejected.Revision++
+	if err := st.UpdateTeamTask(ctx, rejected, rejected.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := service.Action(ctx, scope, task.ID, ActionInput{Action: "resume", ExpectedRevision: rejected.Revision, Feedback: "依赖已补齐"})
+	if err != nil || resumed.Status != domain.TeamTaskStatusInProgress || resumed.NeedsChairmanDecision {
+		t.Fatalf("resumed=%#v err=%v", resumed, err)
+	}
+	resumed.Status = domain.TeamTaskStatusCompleted
+	resumed.Revision++
+	if err := st.UpdateTeamTask(ctx, resumed, resumed.Revision-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Action(ctx, scope, task.ID, ActionInput{Action: "reject", ExpectedRevision: resumed.Revision, Feedback: "不能重开"}); err == nil {
+		t.Fatal("已完成任务不应通过驳回重新进入进行中")
+	}
+}

@@ -92,7 +92,7 @@ func TestTeamTaskAtomicToolsHaveFixedSchemas(t *testing.T) {
 	}
 	for _, name := range []string{
 		"team_task_plan_update", "team_task_claim", "team_task_submit", "team_task_block", "team_task_assign",
-		"team_task_collaborators_update", "team_task_accept", "team_task_reopen", "team_task_cancel", "team_task_archive", "team_task_retry_dispatch",
+		"team_task_collaborators_update", "team_task_accept", "team_task_reject", "team_task_resume", "team_task_cancel", "team_task_archive", "team_task_retry_dispatch",
 	} {
 		tool, ok := registry.Get(name)
 		if !ok {
