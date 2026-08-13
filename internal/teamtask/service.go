@@ -275,6 +275,7 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 			return domain.TeamTask{}, errors.New("提交待验收时必须填写结果摘要和验证证据")
 		}
 		task.Status, task.SubmittedAt, task.Blocker, task.NeedsChairmanDecision = domain.TeamTaskStatusReview, &now, "", false
+		task.ReviewerNotifiedAt = nil
 	case "accept":
 		if task.Status != domain.TeamTaskStatusReview {
 			return domain.TeamTask{}, errors.New("只有待验收任务可以通过验收")
@@ -299,6 +300,7 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		}
 		task.Status, task.CompletedAt, task.SubmittedAt = domain.TeamTaskStatusInProgress, nil, nil
 		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
+		task.ReviewerNotifiedAt = nil
 		task.Blocker = "验收反馈：" + feedback
 	case "resume":
 		if !scope.Company && !scope.CanManage {
