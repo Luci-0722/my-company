@@ -128,7 +128,7 @@ if (flowNodes.get('root')?.level !== 0 || flowNodes.get('root')?.y !== 24 || flo
   || flow.edges.some((edge) => edge.toTaskId === 'downstream' && edge.fromTaskId !== 'upstream')) {
   throw new Error(`任务流应按根任务、上游、下游依赖从左到右排布，实际 ${JSON.stringify(flow)}`);
 }
-if (unresolvedTaskDependencyIDs(flowTasks[2], flowTasks).join(',') !== 'upstream') {
+if (unresolvedTaskDependencyIDs(flowTasks.find((task) => task.id === 'downstream'), flowTasks).join(',') !== 'upstream') {
   throw new Error('上游未验收时，下游卡片必须显示等待依赖');
 }
 if (!boardSource.includes("const [teamView, setTeamView] = useState<'flow' | 'board'>('flow')")
