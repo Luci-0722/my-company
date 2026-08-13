@@ -1894,9 +1894,28 @@ to {
 .team-task-card-members em { overflow: hidden; max-width: 78px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .team-task-card-members b { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-left: 5px; border: 1px solid #b6aa99; background: #eee7dc; font-size: 8px; }
 .team-task-card-deadline { overflow: hidden; color: #847766; text-overflow: ellipsis; white-space: nowrap; }
+.team-task-card-action-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .team-task-card-state { width: fit-content; border: 1px solid #9e9485; background: #f2eee7; color: #625a51; font-size: 8px; font-weight: 850; padding: 2px 4px; }
 .team-task-card-state.review { border-color: #6d9bca; color: #3370aa; }
 .team-task-card-state.completed { border-color: #65a26a; color: #387b40; }
+.team-task-card-quick-action {
+  min-height: 22px;
+  border: 1px solid #766652;
+  border-radius: 2px;
+  background: #f5efe4;
+  color: #4e4338;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 3px 7px;
+}
+.team-task-card-quick-action.accept { border-color: #4f865c; background: #e5f0df; color: #2f6c3b; }
+.team-task-card-quick-action.archive { border-color: #88745c; background: #eee4d5; color: #66513b; }
+.team-task-card-quick-action:hover:not(:disabled) { filter: brightness(.96); }
+.team-task-card-quick-action:focus-visible { outline: 2px solid #6f5b43; outline-offset: 2px; }
+.team-task-card-quick-action:disabled { cursor: wait; opacity: .55; }
 .team-task-card-state.dependency { border-color: #927a59; background: #eee6d8; color: #6f583d; }
 .team-task-card-state.decision { border-color: #d56d62; background: #fff0ed; color: #b4433b; }
 .team-task-dispatch-failed { color: #a43f37; font-size: 9px; font-style: normal; font-weight: 950; }

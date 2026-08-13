@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent } from 'react';
 import { actOnTeamTask, createTeamTask, getTeamTask, listEmployees, listTeamTasks, openTeamTaskEvents } from '../api/client';
 import type { Conversation, Employee, TeamTask, TeamTaskDetail, TeamTaskPlanTodoStatus, TeamTaskPriority, TeamTaskStatus } from '../types/events';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
@@ -233,12 +233,21 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     }
   }
 
-  async function runAction(task: TeamTask, kind: 'claim' | 'assign' | 'submit' | 'accept' | 'reject' | 'resume' | 'block' | 'archive' | 'retry_dispatch', input: Record<string, unknown> = {}) {
+  async function runAction(
+    task: TeamTask,
+    kind: 'claim' | 'assign' | 'submit' | 'accept' | 'reject' | 'resume' | 'block' | 'archive' | 'retry_dispatch',
+    input: Record<string, unknown> = {},
+    options: { selectUpdated?: boolean } = {},
+  ) {
     setSaving(true);
     try {
       const updated = await actOnTeamTask(task.id, kind, { expectedRevision: task.revision, ...input }, scopeConversationId);
       setTasks((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setSelectedTaskId(updated.id);
+      if (options.selectUpdated !== false) {
+        setSelectedTaskId(updated.id);
+      } else {
+        setSelectedTaskId((current) => current === updated.id ? '' : current);
+      }
       setAction(null);
     } catch (caught) {
       setError(userFacingBoardError(caught));
@@ -246,6 +255,12 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
     } finally {
       setSaving(false);
     }
+  }
+
+  function runCardAction(event: MouseEvent<HTMLButtonElement>, task: TeamTask, kind: 'accept' | 'archive') {
+    event.preventDefault();
+    event.stopPropagation();
+    void runAction(task, kind, {}, { selectUpdated: false });
   }
 
   function openAction(task: TeamTask, kind: 'assign' | 'submit' | 'block' | 'reject' | 'resume') {
@@ -292,6 +307,8 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
         && item.dispatchStatus === 'started'
         && (item.status === 'unclaimed' || item.status === 'in_progress'))
       : undefined;
+    const canAcceptFromCard = teamTaskBoardCanAccept(task, companyAccess);
+    const quickAction = canAcceptFromCard ? 'accept' : task.status === 'completed' ? 'archive' : null;
     return (
       <article
         key={task.id}
@@ -318,8 +335,18 @@ export function TeamTaskBoard({ open, conversation, conversations, onClose, vari
           </span>
           <span className="team-task-card-deadline">{task.dueAt ? `${dueText(task.dueAt)} 截止` : `rev.${task.revision}`}</span>
         </footer>
-        {task.status === 'review' && <span className="team-task-card-state review">结果与证据已提交</span>}
-        {task.status === 'completed' && <span className="team-task-card-state completed">已通过验收</span>}
+        {(task.status === 'review' || task.status === 'completed') && <div className="team-task-card-action-row">
+          <span className={`team-task-card-state ${task.status}`}>{task.status === 'review' ? '结果与证据已提交' : '已通过验收'}</span>
+          {quickAction && <button
+            type="button"
+            className={`team-task-card-quick-action ${quickAction}`}
+            disabled={saving}
+            draggable={false}
+            title={quickAction === 'accept' ? '直接验收通过' : '归档该任务及全部已结束子任务'}
+            aria-label={`${quickAction === 'accept' ? '验收通过' : '归档'}：${task.title}`}
+            onClick={(event) => runCardAction(event, task, quickAction)}
+          >{quickAction === 'accept' ? '验收通过' : '归档'}</button>}
+        </div>}
         {unresolvedDependencies.length > 0 && <span className="team-task-card-state dependency">等待 {unresolvedDependencies.length} 张上游卡片</span>}
         {!unresolvedDependencies.length && capacityBlockingTask && <span className="team-task-card-state dependency">等待负责人完成当前卡片</span>}
         {task.needsChairmanDecision && <span className="team-task-card-state decision">需要董事长决策</span>}

@@ -103,8 +103,13 @@ if (!boardSource.includes('listTeamTasks(scopeConversationId, scopedTeamId ? { t
   throw new Error('右侧通讯看板和团队办公室全屏看板必须按当前团队过滤任务，并显式使用公司操作作用域');
 }
 
-if (boardSource.includes('team-task-card-accept') || boardStyles.includes('.team-task-card-accept')) {
-  throw new Error('任务卡片不能重复显示验收通过按钮');
+if (!boardSource.includes('team-task-card-quick-action')
+  || !boardSource.includes("runCardAction(event, task, quickAction)")
+  || !boardSource.includes("quickAction === 'accept' ? '验收通过' : '归档'")
+  || !boardSource.includes("{ selectUpdated: false }")
+  || !boardStyles.includes('.team-task-card-quick-action.accept')
+  || !boardStyles.includes('.team-task-card-quick-action.archive')) {
+  throw new Error('待验收和已完成卡片必须直接提供验收通过与归档快捷操作，且不能顺带打开详情');
 }
 
 if (!boardSource.includes('aria-label="任务详情侧栏"')
