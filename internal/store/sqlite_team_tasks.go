@@ -106,6 +106,41 @@ func (s *SQLiteStore) UpdateTeamTask(ctx context.Context, task domain.TeamTask, 
 	return ErrConflict
 }
 
+// UpdateTeamTasks 按各自期望版本在同一事务中更新一组团队任务。
+func (s *SQLiteStore) UpdateTeamTasks(ctx context.Context, updates []TeamTaskUpdate) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, update := range updates {
+		value, marshalErr := marshalJSON(update.Task)
+		if marshalErr != nil {
+			return marshalErr
+		}
+		result, updateErr := tx.ExecContext(ctx, `UPDATE team_tasks SET value_json = ?, team_id = ?, conversation_id = ?, status = ?, priority = ?, assignee_employee_id = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?`,
+			value, update.Task.TeamID, update.Task.ConversationID, update.Task.Status, update.Task.Priority, update.Task.AssigneeEmployeeID, update.Task.Revision, timeString(update.Task.UpdatedAt), update.Task.ID, update.ExpectedRevision)
+		if updateErr != nil {
+			return updateErr
+		}
+		affected, rowsErr := result.RowsAffected()
+		if rowsErr != nil {
+			return rowsErr
+		}
+		if affected == 0 {
+			var revision int64
+			if queryErr := tx.QueryRowContext(ctx, `SELECT revision FROM team_tasks WHERE id = ?`, update.Task.ID).Scan(&revision); queryErr != nil {
+				if queryErr == sql.ErrNoRows {
+					return ErrNotFound
+				}
+				return queryErr
+			}
+			return ErrConflict
+		}
+	}
+	return tx.Commit()
+}
+
 // DeleteTeamTasksByConversation 删除团队会话下的全部任务。
 func (s *SQLiteStore) DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error {
 	tx, err := s.db.BeginTx(ctx, nil)

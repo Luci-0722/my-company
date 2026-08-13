@@ -16,6 +16,7 @@ func TestTeamTaskStoresPersistFilterAndRejectStaleRevision(t *testing.T) {
 		GetTeamTask(context.Context, domain.ID) (domain.TeamTask, error)
 		ListTeamTasks(context.Context, domain.TeamTaskFilter) ([]domain.TeamTask, error)
 		UpdateTeamTask(context.Context, domain.TeamTask, int64) error
+		UpdateTeamTasks(context.Context, []TeamTaskUpdate) error
 		DeleteTeamTasksByConversation(context.Context, domain.ID) error
 		GetTeamTaskAgentPlan(context.Context, domain.ID, domain.ID) (domain.TeamTaskAgentPlan, error)
 		ListTeamTaskAgentPlans(context.Context, domain.ID) ([]domain.TeamTaskAgentPlan, error)
@@ -62,6 +63,20 @@ func TestTeamTaskStoresPersistFilterAndRejectStaleRevision(t *testing.T) {
 			}
 			if err := store.UpdateTeamTask(ctx, active, 1); !errors.Is(err, ErrConflict) {
 				t.Fatalf("stale update error=%v", err)
+			}
+			active.Title, active.Revision = "批量更新后的交付", 3
+			archived.Title, archived.Revision = "批量更新后的旧任务", 2
+			updates := []TeamTaskUpdate{{Task: active, ExpectedRevision: 2}, {Task: archived, ExpectedRevision: 99}}
+			if err := store.UpdateTeamTasks(ctx, updates); !errors.Is(err, ErrConflict) {
+				t.Fatalf("stale batch update error=%v", err)
+			}
+			unchanged, err := store.GetTeamTask(ctx, active.ID)
+			if err != nil || unchanged.Title != "交付" || unchanged.Revision != 2 {
+				t.Fatalf("failed batch should not partially persist: task=%#v err=%v", unchanged, err)
+			}
+			updates[1].ExpectedRevision = 1
+			if err := store.UpdateTeamTasks(ctx, updates); err != nil {
+				t.Fatal(err)
 			}
 			plan := domain.TeamTaskAgentPlan{TaskID: active.ID, EmployeeID: "employee-1", Revision: 1, Todos: []domain.TeamTaskPlanTodo{{ID: "todo-1", Content: "验证", Status: domain.TeamTaskPlanTodoCompleted, CreatedAt: now, UpdatedAt: now}}, CreatedAt: now, UpdatedAt: now}
 			if err := store.SaveTeamTaskAgentPlan(ctx, plan, 0); err != nil {

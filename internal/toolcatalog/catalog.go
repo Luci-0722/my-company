@@ -76,7 +76,7 @@ var toolMetas = []ToolMeta{
 	{Name: "team_task_accept", DisplayName: "验收任务", Description: "验收处于待验收状态的团队任务。", GroupID: "team_board_manage"},
 	{Name: "team_task_reject", DisplayName: "驳回验收", Description: "驳回待验收任务并派发修改意见。", GroupID: "team_board_manage"},
 	{Name: "team_task_resume", DisplayName: "恢复任务", Description: "确认阻塞解除并重新派发任务。", GroupID: "team_board_manage"},
-	{Name: "team_task_archive", DisplayName: "归档任务", Description: "归档已完成的看板任务。", GroupID: "team_board_manage"},
+	{Name: "team_task_archive", DisplayName: "归档任务流", Description: "归档已完成的任务及其全部已结束后代任务。", GroupID: "team_board_manage"},
 	{Name: "team_task_retry_dispatch", DisplayName: "重试派发", Description: "重试失败的任务通知与唤醒，不重新执行任务。", GroupID: "team_board_manage"},
 	{Name: "team_task_collaborators_update", DisplayName: "更新协作者", Description: "更新任务协作者名单。", GroupID: "team_board_manage"},
 	{Name: "team_task_cancel", DisplayName: "取消任务", Description: "取消尚未完成的正式任务卡并记录原因。", GroupID: "team_board_manage"},

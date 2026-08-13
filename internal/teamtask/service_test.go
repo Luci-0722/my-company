@@ -3,6 +3,7 @@ package teamtask
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -168,5 +169,62 @@ func TestServiceSeparatesRejectResumeAndKeepsCompletedImmutable(t *testing.T) {
 	}
 	if _, err := service.Action(ctx, scope, task.ID, ActionInput{Action: "reject", ExpectedRevision: resumed.Revision, Feedback: "不能重开"}); err == nil {
 		t.Fatal("已完成任务不应通过驳回重新进入进行中")
+	}
+}
+
+func TestServiceArchiveRecursivelyArchivesCompletedTaskTree(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Date(2026, 8, 13, 6, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-archive-tree", TeamID: "T-ARCHIVE", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	if err := st.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	tasks := []domain.TeamTask{
+		{ID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "整条任务流", AcceptanceCriteria: "全部完成", Status: domain.TeamTaskStatusCompleted, Revision: 4, CreatedAt: now, UpdatedAt: now},
+		{ID: "child", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "已完成子任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Revision: 3, CreatedAt: now, UpdatedAt: now},
+		{ID: "grandchild", ParentTaskID: "child", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "已取消孙任务", AcceptanceCriteria: "取消", Status: domain.TeamTaskStatusCancelled, Revision: 2, CreatedAt: now, UpdatedAt: now},
+		{ID: "other", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "另一条任务流", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Revision: 1, CreatedAt: now, UpdatedAt: now},
+	}
+	for _, task := range tasks {
+		if err := st.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := Service{Store: st, Now: func() time.Time { return now }}
+	archived, err := service.Action(ctx, Scope{Company: true, ActorEmployeeID: "chairman"}, "root", ActionInput{Action: "archive", ExpectedRevision: 4})
+	if err != nil || archived.Status != domain.TeamTaskStatusArchived || archived.Revision != 5 || archived.ArchivedAt == nil {
+		t.Fatalf("archived=%#v err=%v", archived, err)
+	}
+	for id, revision := range map[domain.ID]int64{"root": 5, "child": 4, "grandchild": 3} {
+		task, readErr := st.GetTeamTask(ctx, id)
+		if readErr != nil || task.Status != domain.TeamTaskStatusArchived || task.Revision != revision || task.ArchivedAt == nil || !task.ArchivedAt.Equal(now) {
+			t.Fatalf("task %s=%#v err=%v", id, task, readErr)
+		}
+	}
+	other, err := st.GetTeamTask(ctx, "other")
+	if err != nil || other.Status != domain.TeamTaskStatusCompleted || other.Revision != 1 {
+		t.Fatalf("unrelated task=%#v err=%v", other, err)
+	}
+}
+
+func TestServiceArchiveRejectsTaskTreeWithActiveDescendant(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Now().UTC()
+	root := domain.TeamTask{ID: "root", TeamID: "T-ARCHIVE", ConversationID: "conv-archive", Title: "根任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Revision: 2, CreatedAt: now, UpdatedAt: now}
+	child := domain.TeamTask{ID: "child", ParentTaskID: root.ID, TeamID: root.TeamID, ConversationID: root.ConversationID, Title: "仍在执行的子任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 3, CreatedAt: now, UpdatedAt: now}
+	for _, task := range []domain.TeamTask{root, child} {
+		if err := st.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := (Service{Store: st, Now: func() time.Time { return now }}).Action(ctx, Scope{Company: true}, root.ID, ActionInput{Action: "archive", ExpectedRevision: root.Revision})
+	if err == nil || !strings.Contains(err.Error(), child.Title) {
+		t.Fatalf("archive error=%v", err)
+	}
+	storedRoot, readErr := st.GetTeamTask(ctx, root.ID)
+	if readErr != nil || storedRoot.Status != domain.TeamTaskStatusCompleted || storedRoot.Revision != root.Revision {
+		t.Fatalf("root should remain unchanged: task=%#v err=%v", storedRoot, readErr)
 	}
 }

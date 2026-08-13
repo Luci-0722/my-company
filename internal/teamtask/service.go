@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -330,7 +331,7 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		if task.Status != domain.TeamTaskStatusCompleted {
 			return domain.TeamTask{}, errors.New("只能归档已完成任务")
 		}
-		task.Status, task.ArchivedAt = domain.TeamTaskStatusArchived, &now
+		return s.archiveTaskTree(ctx, task, input.ExpectedRevision, scope.ActorEmployeeID, now)
 	case "cancel":
 		if !scope.Company && !scope.CanManage {
 			return domain.TeamTask{}, errors.New("只有团队负责人可以取消任务")
@@ -352,6 +353,57 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		return domain.TeamTask{}, errors.New("不支持的任务动作")
 	}
 	return s.save(ctx, task, input.ExpectedRevision, scope.ActorEmployeeID)
+}
+
+// archiveTaskTree 将指定任务及其全部已结束后代原子归档。
+func (s Service) archiveTaskTree(ctx context.Context, root domain.TeamTask, expectedRevision int64, actor domain.ID, now time.Time) (domain.TeamTask, error) {
+	if root.Revision != expectedRevision {
+		return domain.TeamTask{}, ErrRevisionConflict
+	}
+	tasks, err := s.Store.ListTeamTasks(ctx, domain.TeamTaskFilter{ConversationID: root.ConversationID, IncludeArchived: true})
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	children := make(map[domain.ID][]domain.TeamTask)
+	for _, task := range tasks {
+		children[task.ParentTaskID] = append(children[task.ParentTaskID], task)
+	}
+	for parentID := range children {
+		sort.Slice(children[parentID], func(i, j int) bool { return children[parentID][i].ID < children[parentID][j].ID })
+	}
+
+	tree := []domain.TeamTask{root}
+	for index := 0; index < len(tree); index++ {
+		tree = append(tree, children[tree[index].ID]...)
+	}
+	for _, task := range tree[1:] {
+		if task.Status != domain.TeamTaskStatusCompleted && task.Status != domain.TeamTaskStatusCancelled && task.Status != domain.TeamTaskStatusArchived {
+			return domain.TeamTask{}, fmt.Errorf("任务流中仍有未结束任务，不能归档：%s", task.Title)
+		}
+	}
+
+	updates := make([]store.TeamTaskUpdate, 0, len(tree))
+	archivedRoot := root
+	for _, task := range tree {
+		if task.Status == domain.TeamTaskStatusArchived {
+			continue
+		}
+		previousRevision := task.Revision
+		task.Status, task.ArchivedAt = domain.TeamTaskStatusArchived, cloneTime(&now)
+		task.Revision++
+		task.UpdatedAt, task.UpdatedByEmployeeID = now, actor
+		updates = append(updates, store.TeamTaskUpdate{Task: task, ExpectedRevision: previousRevision})
+		if task.ID == root.ID {
+			archivedRoot = task
+		}
+	}
+	if err := s.Store.UpdateTeamTasks(ctx, updates); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return domain.TeamTask{}, ErrRevisionConflict
+		}
+		return domain.TeamTask{}, err
+	}
+	return archivedRoot, nil
 }
 
 // PendingDependencies 返回仍未通过验收的上游任务。

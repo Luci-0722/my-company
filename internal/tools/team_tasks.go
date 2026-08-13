@@ -229,7 +229,7 @@ func (TeamTaskResumeTool) Execute(ctx context.Context, exec Execution) (domain.T
 }
 
 func (TeamTaskArchiveTool) Spec() Spec {
-	return Spec{Name: "team_task_archive", Description: "归档已完成的看板任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
+	return Spec{Name: "team_task_archive", Description: "归档已完成的看板任务，并递归归档其全部已结束后代任务。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(nil, nil)}
 }
 
 func (TeamTaskArchiveTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {

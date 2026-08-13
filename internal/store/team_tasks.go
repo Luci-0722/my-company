@@ -2,6 +2,12 @@ package store
 
 import "nocode_go/internal/domain"
 
+// TeamTaskUpdate 描述批量更新中的一条任务及其期望版本。
+type TeamTaskUpdate struct {
+	Task             domain.TeamTask
+	ExpectedRevision int64
+}
+
 func teamTaskMatchesFilter(task domain.TeamTask, filter domain.TeamTaskFilter) bool {
 	if !filter.IncludeArchived && (task.Status == domain.TeamTaskStatusArchived || task.Status == domain.TeamTaskStatusCancelled) {
 		return false

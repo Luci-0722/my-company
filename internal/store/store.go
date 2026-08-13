@@ -116,6 +116,8 @@ type Store interface {
 	ListTeamTasks(ctx context.Context, filter domain.TeamTaskFilter) ([]domain.TeamTask, error)
 	// UpdateTeamTask 按期望版本原子更新团队任务。
 	UpdateTeamTask(ctx context.Context, task domain.TeamTask, expectedRevision int64) error
+	// UpdateTeamTasks 按各自期望版本原子更新一组团队任务。
+	UpdateTeamTasks(ctx context.Context, updates []TeamTaskUpdate) error
 	// DeleteTeamTasksByConversation 删除指定团队会话的全部任务。
 	DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error
 	// GetTeamTaskAgentPlan 读取一名员工在任务下的计划。

@@ -71,6 +71,36 @@ func (s *JSONFileStore) UpdateTeamTask(ctx context.Context, task domain.TeamTask
 	return s.saveTeamTasksLocked()
 }
 
+// UpdateTeamTasks 按各自期望版本原子更新一组团队任务。
+func (s *JSONFileStore) UpdateTeamTasks(ctx context.Context, updates []TeamTaskUpdate) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous := make(map[domain.ID]domain.TeamTask, len(updates))
+	for _, update := range updates {
+		current, exists := s.state.TeamTasks[update.Task.ID]
+		if !exists {
+			return ErrNotFound
+		}
+		if current.Revision != update.ExpectedRevision {
+			return ErrConflict
+		}
+		previous[update.Task.ID] = current
+	}
+	for _, update := range updates {
+		s.state.TeamTasks[update.Task.ID] = update.Task
+	}
+	if err := s.saveTeamTasksLocked(); err != nil {
+		for id, task := range previous {
+			s.state.TeamTasks[id] = task
+		}
+		return err
+	}
+	return nil
+}
+
 // DeleteTeamTasksByConversation 删除团队会话下的全部任务。
 func (s *JSONFileStore) DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error {
 	if err := ctx.Err(); err != nil {

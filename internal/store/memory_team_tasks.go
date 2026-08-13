@@ -70,6 +70,28 @@ func (s *MemoryStore) UpdateTeamTask(ctx context.Context, task domain.TeamTask, 
 	return nil
 }
 
+// UpdateTeamTasks 按各自期望版本原子更新一组团队任务。
+func (s *MemoryStore) UpdateTeamTasks(ctx context.Context, updates []TeamTaskUpdate) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, update := range updates {
+		current, exists := s.teamTasks[update.Task.ID]
+		if !exists {
+			return ErrNotFound
+		}
+		if current.Revision != update.ExpectedRevision {
+			return ErrConflict
+		}
+	}
+	for _, update := range updates {
+		s.teamTasks[update.Task.ID] = update.Task
+	}
+	return nil
+}
+
 // DeleteTeamTasksByConversation 删除团队会话下的全部任务。
 func (s *MemoryStore) DeleteTeamTasksByConversation(ctx context.Context, conversationID domain.ID) error {
 	if err := ctx.Err(); err != nil {

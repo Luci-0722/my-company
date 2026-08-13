@@ -109,6 +109,38 @@ func TestTeamTaskAPIRejectsStaleRevision(t *testing.T) {
 	}
 }
 
+func TestCompanyTeamTaskAPIRecursivelyArchivesTaskFlow(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	root := domain.TeamTask{ID: "task-archive-root", TeamID: "T-ARCHIVE", ConversationID: "conv-archive", Title: "已完成任务流", AcceptanceCriteria: "全部完成", Status: domain.TeamTaskStatusCompleted, Revision: 3, CreatedAt: now, UpdatedAt: now}
+	child := domain.TeamTask{ID: "task-archive-child", ParentTaskID: root.ID, TeamID: root.TeamID, ConversationID: root.ConversationID, Title: "已完成子任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Revision: 2, CreatedAt: now, UpdatedAt: now}
+	for _, task := range []domain.TeamTask{root, child} {
+		if err := memory.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewServer(memory, events.NewMemoryBus(), nil, permissions.NewInteractiveService())
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/company/team-tasks/"+string(root.ID)+"/archive", map[string]any{"expectedRevision": root.Revision})
+	if response.Code != http.StatusOK {
+		t.Fatalf("archive status=%d body=%s", response.Code, response.Body.String())
+	}
+	for _, id := range []domain.ID{root.ID, child.ID} {
+		task, err := memory.GetTeamTask(ctx, id)
+		if err != nil || task.Status != domain.TeamTaskStatusArchived || task.ArchivedAt == nil {
+			t.Fatalf("archived task %s=%#v err=%v", id, task, err)
+		}
+	}
+	listed := performJSON(t, server.Routes(), http.MethodGet, "/api/company/team-tasks?teamId="+root.TeamID, nil)
+	var payload struct {
+		Tasks []domain.TeamTask `json:"tasks"`
+	}
+	decodeBody(t, listed, &payload)
+	if len(payload.Tasks) != 0 {
+		t.Fatalf("default list should hide archived task flow: %#v", payload.Tasks)
+	}
+}
+
 func TestTeamTaskBoardUICanStartAndSubmitAssignedTask(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
