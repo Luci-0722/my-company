@@ -103,6 +103,8 @@ export type TeamTask = {
   dispatchStatus: TeamTaskDispatchStatus;
   dispatchMessage?: string;
   lastDispatchedAt?: string;
+  reviewerNotifiedAt?: string;
+  flowReadyNotifiedAt?: string;
   submittedAt?: string;
   completedAt?: string;
   cancelledAt?: string;

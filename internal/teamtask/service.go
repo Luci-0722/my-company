@@ -415,6 +415,28 @@ func (s Service) MarkDispatchResult(ctx context.Context, id domain.ID, expectedR
 	return s.save(ctx, task, expectedRevision, "")
 }
 
+// MarkReviewerNotified 记录待验收节点已经成功唤醒负责人。
+func (s Service) MarkReviewerNotified(ctx context.Context, id domain.ID, expectedRevision int64) (domain.TeamTask, error) {
+	task, err := s.Store.GetTeamTask(ctx, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	now := s.now()
+	task.ReviewerNotifiedAt = &now
+	return s.save(ctx, task, expectedRevision, "")
+}
+
+// MarkFlowReadyNotified 记录根任务已收到全部子任务完成的接力通知。
+func (s Service) MarkFlowReadyNotified(ctx context.Context, id domain.ID, expectedRevision int64) (domain.TeamTask, error) {
+	task, err := s.Store.GetTeamTask(ctx, id)
+	if err != nil {
+		return domain.TeamTask{}, err
+	}
+	now := s.now()
+	task.FlowReadyNotifiedAt = &now
+	return s.save(ctx, task, expectedRevision, "")
+}
+
 func (s Service) save(ctx context.Context, task domain.TeamTask, expectedRevision int64, actor domain.ID) (domain.TeamTask, error) {
 	if task.Revision != expectedRevision {
 		return domain.TeamTask{}, ErrRevisionConflict

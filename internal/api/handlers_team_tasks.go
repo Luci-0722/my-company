@@ -273,7 +273,7 @@ func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask
 func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
 	switch task.Status {
 	case domain.TeamTaskStatusReview:
-		return task, s.notifyTeamTaskReviewer(ctx, task)
+		return s.notifyTeamTaskReviewer(ctx, task)
 	case domain.TeamTaskStatusCompleted:
 		return task, s.advanceTeamTaskFlow(ctx, task)
 	case domain.TeamTaskStatusUnclaimed, domain.TeamTaskStatusInProgress:
@@ -341,17 +341,24 @@ func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.Tea
 	return updated, nil
 }
 
-func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTask) error {
-	if task.Origin == domain.TeamTaskOriginChairman {
-		return nil
+func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+	if task.Origin == domain.TeamTaskOriginChairman || task.ReviewerNotifiedAt != nil {
+		return task, nil
 	}
 	leader, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, "", domain.EmployeeRoleTeamLeader)
 	if !ok || leader.ConversationID == "" || leader.ParticipantID == "" {
-		return fmt.Errorf("主责团队没有可用的负责人")
+		return task, fmt.Errorf("主责团队没有可用的负责人")
 	}
 	_, err := s.gateway.DeliverBoardMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID,
 		fmt.Sprintf("任务流进入验收节点：[%s] %s\n负责人已提交结果和证据，请读取任务卡并验收。验收通过后，系统会自动解锁并唤醒下游任务。", task.ID, task.Title))
-	return err
+	if err != nil {
+		return task, err
+	}
+	updated, err := (teamtask.Service{Store: s.store}).MarkReviewerNotified(ctx, task.ID, task.Revision)
+	if err == nil {
+		s.publishTeamTaskChanged(ctx, updated)
+	}
+	return updated, err
 }
 
 func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamTask) error {
@@ -389,7 +396,7 @@ func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamT
 		}
 	}
 	parent, err := s.store.GetTeamTask(ctx, completed.ParentTaskID)
-	if err != nil || parent.Status == domain.TeamTaskStatusCompleted || parent.Status == domain.TeamTaskStatusArchived || parent.Status == domain.TeamTaskStatusCancelled {
+	if err != nil || parent.Status != domain.TeamTaskStatusInProgress || parent.FlowReadyNotifiedAt != nil {
 		return err
 	}
 	owner, ok := s.activeTeamTaskEmployee(ctx, parent.TeamID, parent.AssigneeEmployeeID, "")
@@ -398,7 +405,31 @@ func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamT
 	}
 	_, err = s.gateway.DeliverBoardMessageToAgent(ctx, owner.ConversationID, owner.ParticipantID,
 		fmt.Sprintf("任务流的全部子任务已通过验收：[%s] %s\n请立即读取根任务，完成最终汇总、集成检查并提交验收。", parent.ID, parent.Title))
+	if err != nil {
+		return err
+	}
+	updated, err := (teamtask.Service{Store: s.store}).MarkFlowReadyNotified(ctx, parent.ID, parent.Revision)
+	if err == nil {
+		s.publishTeamTaskChanged(ctx, updated)
+	}
 	return err
+}
+
+func (s *Server) resumeTeamTaskFlows(ctx context.Context) {
+	tasks, err := s.store.ListTeamTasks(ctx, domain.TeamTaskFilter{IncludeArchived: true})
+	if err != nil {
+		return
+	}
+	for _, task := range tasks {
+		switch {
+		case task.Status == domain.TeamTaskStatusReview && task.Origin == domain.TeamTaskOriginTeam && task.ReviewerNotifiedAt == nil:
+			_, _ = s.notifyTeamTaskReviewer(ctx, task)
+		case task.Status == domain.TeamTaskStatusUnclaimed && task.DispatchStatus == domain.TeamTaskDispatchPending:
+			_, _ = s.dispatchTeamTaskToAssignee(ctx, task)
+		case task.Status == domain.TeamTaskStatusCompleted && task.ParentTaskID != "":
+			_ = s.advanceTeamTaskFlow(ctx, task)
+		}
+	}
 }
 
 func (s *Server) assigneeHasActiveTask(ctx context.Context, candidate domain.TeamTask) (bool, error) {

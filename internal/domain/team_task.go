@@ -67,6 +67,8 @@ type TeamTask struct {
 	DispatchStatus          TeamTaskDispatchStatus `json:"dispatchStatus"`
 	DispatchMessage         string                 `json:"dispatchMessage,omitempty"`
 	LastDispatchedAt        *time.Time             `json:"lastDispatchedAt,omitempty"`
+	ReviewerNotifiedAt      *time.Time             `json:"reviewerNotifiedAt,omitempty"`
+	FlowReadyNotifiedAt     *time.Time             `json:"flowReadyNotifiedAt,omitempty"`
 	SubmittedAt             *time.Time             `json:"submittedAt,omitempty"`
 	CompletedAt             *time.Time             `json:"completedAt,omitempty"`
 	CancelledAt             *time.Time             `json:"cancelledAt,omitempty"`
