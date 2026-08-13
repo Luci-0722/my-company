@@ -4,6 +4,7 @@ export const TASK_FLOW_NODE_WIDTH = 258;
 export const TASK_FLOW_NODE_HEIGHT = 166;
 export const TASK_FLOW_COLUMN_GAP = 82;
 export const TASK_FLOW_ROW_GAP = 34;
+export const TASK_FLOW_GROUP_GAP = 72;
 
 export type TeamTaskFlowNode = {
   task: TeamTask;
@@ -55,22 +56,42 @@ export function buildTeamTaskFlowLayout(input: TeamTask[]): TeamTaskFlowLayout {
     return level;
   }
 
-  const columns = new Map<number, TeamTask[]>();
+  const rootID = (task: TeamTask) => {
+    let current = task;
+    const visited = new Set<string>();
+    while (current.parentTaskId && byId.has(current.parentTaskId) && !visited.has(current.id)) {
+      visited.add(current.id);
+      current = byId.get(current.parentTaskId)!;
+    }
+    return current.id;
+  };
+  const groups = new Map<string, TeamTask[]>();
   for (const task of tasks) {
-    const level = resolveLevel(task);
-    columns.set(level, [...(columns.get(level) || []), task]);
+    const id = rootID(task);
+    groups.set(id, [...(groups.get(id) || []), task]);
   }
-  const maxRows = Math.max(1, ...[...columns.values()].map((column) => column.length));
   const nodes: TeamTaskFlowNode[] = [];
-  for (const [level, column] of [...columns.entries()].sort(([left], [right]) => left - right)) {
-    const columnHeight = column.length * TASK_FLOW_NODE_HEIGHT + Math.max(0, column.length - 1) * TASK_FLOW_ROW_GAP;
-    const offset = Math.max(24, 24 + (maxRows * (TASK_FLOW_NODE_HEIGHT + TASK_FLOW_ROW_GAP) - TASK_FLOW_ROW_GAP - columnHeight) / 2);
-    column.forEach((task, index) => nodes.push({
-      task,
-      level,
-      x: 28 + level * (TASK_FLOW_NODE_WIDTH + TASK_FLOW_COLUMN_GAP),
-      y: offset + index * (TASK_FLOW_NODE_HEIGHT + TASK_FLOW_ROW_GAP),
-    }));
+  let groupTop = 0;
+  let maxGroupRows = 1;
+  const orderedGroups = [...groups.values()].sort((left, right) => taskOrder(left[0], right[0]));
+  for (const group of orderedGroups) {
+    const columns = new Map<number, TeamTask[]>();
+    for (const task of group) {
+      const level = resolveLevel(task);
+      columns.set(level, [...(columns.get(level) || []), task]);
+    }
+    const groupRows = Math.max(1, ...[...columns.values()].map((column) => column.length));
+    maxGroupRows = Math.max(maxGroupRows, groupRows);
+    const groupHeight = groupRows * TASK_FLOW_NODE_HEIGHT + Math.max(0, groupRows - 1) * TASK_FLOW_ROW_GAP;
+    for (const [level, column] of [...columns.entries()].sort(([left], [right]) => left - right)) {
+      column.forEach((task, index) => nodes.push({
+        task,
+        level,
+        x: 28 + level * (TASK_FLOW_NODE_WIDTH + TASK_FLOW_COLUMN_GAP),
+        y: 24 + groupTop + index * (TASK_FLOW_NODE_HEIGHT + TASK_FLOW_ROW_GAP),
+      }));
+    }
+    groupTop += groupHeight + TASK_FLOW_GROUP_GAP;
   }
 
   const edges: TeamTaskFlowEdge[] = [];
@@ -87,7 +108,7 @@ export function buildTeamTaskFlowLayout(input: TeamTask[]): TeamTaskFlowLayout {
     nodes,
     edges,
     width: 56 + (maxLevel + 1) * TASK_FLOW_NODE_WIDTH + maxLevel * TASK_FLOW_COLUMN_GAP,
-    height: 48 + maxRows * TASK_FLOW_NODE_HEIGHT + Math.max(0, maxRows - 1) * TASK_FLOW_ROW_GAP,
+    height: Math.max(48 + maxGroupRows * TASK_FLOW_NODE_HEIGHT, 24 + groupTop - TASK_FLOW_GROUP_GAP + 24),
   };
 }
 

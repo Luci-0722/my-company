@@ -119,11 +119,12 @@ if (!boardSource.includes('aria-label="任务详情侧栏"')
 const flowTasks = [
   { id: 'root', title: '根任务', status: 'in_progress', createdAt: '2026-08-13T00:00:00Z' },
   { id: 'upstream', parentTaskId: 'root', title: '上游实现', status: 'in_progress', createdAt: '2026-08-13T00:01:00Z' },
+  { id: 'upstream-parallel', parentTaskId: 'root', title: '并行上游', status: 'in_progress', createdAt: '2026-08-13T00:01:30Z' },
   { id: 'downstream', parentTaskId: 'root', dependencyTaskIds: ['upstream'], title: '下游集成', status: 'unclaimed', createdAt: '2026-08-13T00:02:00Z' },
 ];
 const flow = buildTeamTaskFlowLayout(flowTasks);
 const flowNodes = new Map(flow.nodes.map((node) => [node.task.id, node]));
-if (flowNodes.get('root')?.level !== 0 || flowNodes.get('upstream')?.level !== 1 || flowNodes.get('downstream')?.level !== 2
+if (flowNodes.get('root')?.level !== 0 || flowNodes.get('root')?.y !== 24 || flowNodes.get('upstream')?.level !== 1 || flowNodes.get('downstream')?.level !== 2
   || flow.edges.some((edge) => edge.toTaskId === 'downstream' && edge.fromTaskId !== 'upstream')) {
   throw new Error(`任务流应按根任务、上游、下游依赖从左到右排布，实际 ${JSON.stringify(flow)}`);
 }
