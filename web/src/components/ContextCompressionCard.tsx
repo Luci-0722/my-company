@@ -20,15 +20,18 @@ function statusLabel(status: ContextCompressionItem['status']) {
 export function ContextCompressionCard({ item }: { item: ContextCompressionItem }) {
   const retained = item.keepRecentModelCalls || 10;
   return (
-    <section className="self-review-card context-compression-card" data-status={item.status}>
+    <section aria-live="polite" className="self-review-card context-compression-card" data-status={item.status} role="status">
       <header className="self-review-header context-compression-header">
         <div>
           <div className="self-review-title">上下文压缩</div>
           <div className="context-compression-subtitle">原始聊天记录保持不变</div>
         </div>
-        <span className={`self-review-status ${item.status}`}>{statusLabel(item.status)}</span>
+        <span className={`self-review-status ${item.status}`}>
+          {item.status === 'running' && <span aria-hidden="true" className="context-compression-spinner" />}
+          {statusLabel(item.status)}
+        </span>
       </header>
-      {item.status === 'running' && <p className="context-compression-notice">正在调用模型总结旧上下文…</p>}
+      {item.status === 'running' && <p className="context-compression-notice">正在调用模型整理旧上下文，请稍候…</p>}
       {item.status === 'completed' && item.changed === false && (
         <p className="context-compression-notice">当前没有需要压缩的旧上下文</p>
       )}

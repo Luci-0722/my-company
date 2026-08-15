@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { cacheUsageFromContext, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { cacheUsageFromContext, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -106,9 +106,21 @@ if (cacheUsageFromContext({ ...cacheUsageBase, input: 0, cacheRead: 0 }) !== nul
 if (cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 120 })?.rate !== 100) {
   throw new Error('异常缓存命中率必须限制在 100%');
 }
+if (formatContextPercent(0.33016204833984375) !== '0.3' || formatContextPercent(99.66983795166016) !== '99.7') {
+  throw new Error('背景信息窗口百分比必须限制为一位小数');
+}
+if (formatContextPercent(0.04) !== '<0.1' || formatContextPercent(100.4) !== '100') {
+  throw new Error('背景信息窗口必须友好展示极小值并限制百分比范围');
+}
 for (const value of ['缓存命中率', 'cacheUsageDetails.rate', '缓存命中', 'cacheUsageDetails.tokens']) {
   if (!composerSource.includes(value)) {
     throw new Error(`背景信息窗口缺少缓存统计展示：${value}`);
+  }
+}
+
+for (const value of ["usageKind === 'context_compression'", '压缩后上下文', '压缩前上下文', '覆盖消息']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`压缩完成后的背景信息窗口缺少快照语义：${value}`);
   }
 }
 

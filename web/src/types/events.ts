@@ -818,7 +818,7 @@ export type TokenUsagePayload = {
   tokens_left_percent: number;
 };
 
-export type ContextCompressionPayload = TokenUsagePayload & {
+export type ContextCompressionPayload = {
   agentId?: string;
   changed: boolean;
   summary: string;
@@ -828,4 +828,7 @@ export type ContextCompressionPayload = TokenUsagePayload & {
   summarizedMessageCount: number;
   throughMessageId?: string;
   keepRecentModelCalls: number;
+  context_window: number;
+  tokens_left: number;
+  tokens_left_percent: number;
 };

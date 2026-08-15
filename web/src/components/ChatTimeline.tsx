@@ -4,6 +4,7 @@ import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/
 import { DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { buildTimelineRenderEntries } from './chatTimelineGrouping';
+import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
@@ -347,6 +348,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
               }
               if (entry.kind === 'group-message') {
                 return <TimelineGroupMessage agents={agents} chairmanAppearance={chairmanAppearance} item={entry.item} key={entry.item.id} onPreviewAttachment={setPreviewAttachment} />;
+              }
+              if (entry.kind === 'context-compression') {
+                return <ContextCompressionCard item={entry.item} key={entry.item.id} />;
               }
               const { item } = entry;
               if (item.kind === 'message') {

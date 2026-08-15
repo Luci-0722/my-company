@@ -462,9 +462,12 @@
 }
 
 .self-review-status {
+  display: inline-flex;
   flex-shrink: 0;
   color: var(--success);
   font-size: 12px;
+  align-items: center;
+  gap: 6px;
 }
 
 .self-review-status.running {
@@ -510,6 +513,28 @@
 
 .context-compression-notice.error {
   color: var(--danger);
+}
+
+.context-compression-spinner {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, #8a5a0a 28%, transparent);
+  border-top-color: #8a5a0a;
+  border-radius: 50%;
+  animation: context-compression-spin 760ms linear infinite;
+}
+
+@keyframes context-compression-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-compression-spinner {
+    animation: none;
+  }
 }
 
 .context-compression-metrics {

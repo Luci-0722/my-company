@@ -50,6 +50,43 @@ if (entries.some((entry) => entry.kind === 'message' && entry.item.id === 'empty
   throw new Error('空白或省略号 assistant 消息不得生成气泡');
 }
 
+const runningCompression: TimelineItem = {
+  id: 'compression-running',
+  kind: 'context-compression',
+  summary: '',
+  status: 'running',
+  keepRecentModelCalls: 10,
+  runId: 'run-compression',
+  runStatus: 'running',
+};
+const compressionEntries = buildTimelineRenderEntries([runningCompression]);
+if (compressionEntries.length !== 1 || compressionEntries[0]?.kind !== 'context-compression') {
+  throw new Error('运行中的上下文压缩必须作为独立卡片保留在时间线');
+}
+const runningCompressionMarkup = renderToStaticMarkup(<ChatTimeline items={[runningCompression]} />);
+if (!runningCompressionMarkup.includes('上下文压缩')
+  || !runningCompressionMarkup.includes('正在调用模型整理旧上下文')
+  || !runningCompressionMarkup.includes('context-compression-spinner')) {
+  throw new Error('上下文压缩运行态必须显示卡片和进度动画');
+}
+
+const completedCompressionMarkup = renderToStaticMarkup(<ChatTimeline items={[{
+  ...runningCompression,
+  id: 'compression-completed',
+  status: 'completed',
+  runStatus: 'completed',
+  changed: true,
+  preTokens: 1_084_001,
+  postTokens: 3_462,
+  summarizedMessageCount: 3_845,
+  summary: '保留关键决定和下一步。',
+}]} />);
+if (!completedCompressionMarkup.includes('已完成')
+  || !completedCompressionMarkup.includes('3845 条')
+  || !completedCompressionMarkup.includes('1.1m → 3.5k')) {
+  throw new Error('上下文压缩完成态必须展示压缩结果');
+}
+
 const duplicateThinkingEntries = buildTimelineRenderEntries([
   { id: 'thinking-live', kind: 'message', role: 'assistant', content: '只保留一次。', thinkingContent: '只保留一次。', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
   { id: 'thinking-live-again', kind: 'message', role: 'assistant', content: '只保留一次。', thinkingContent: '只保留一次。', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },

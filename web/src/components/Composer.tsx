@@ -75,6 +75,10 @@ export type ContextUsage = {
   contextWindow: number;
   tokensLeft: number;
   tokensLeftPercent: number;
+  usageKind?: 'model_turn' | 'context_compression';
+  preTokens?: number;
+  postTokens?: number;
+  summarizedMessageCount?: number;
 };
 
 const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -143,6 +147,14 @@ function queueStatusLabel(status: ComposerQueueItem['status']) {
   if (status === 'sent') return '已加入运行中';
   if (status === 'failed') return '发送失败';
   return '排队中';
+}
+
+export function formatContextPercent(value: number) {
+  const percent = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  if (percent > 0 && percent < 0.1) {
+    return '<0.1';
+  }
+  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(percent);
 }
 
 function usageFromContext(contextUsage: ContextUsage) {
@@ -649,38 +661,53 @@ export function Composer({
       >
         <div className="context-usage-popover-title">背景信息窗口</div>
         <div className="context-usage-popover-main">
-          {contextUsageDetails.usedPercent}% 已用，剩余 {contextUsage.tokensLeftPercent}%
+          {formatContextPercent(contextUsageDetails.usedPercent)}% 已用，剩余 {formatContextPercent(contextUsage.tokensLeftPercent)}%
         </div>
         <div className="context-usage-popover-row">
-          <span>已用</span>
+          <span>{contextUsage.usageKind === 'context_compression' ? '压缩后上下文' : '已用'}</span>
           <strong>{formatTokenCount(contextUsageDetails.usedTokens)} token</strong>
         </div>
         <div className="context-usage-popover-row">
           <span>窗口</span>
           <strong>{formatTokenCount(contextUsage.contextWindow)} token</strong>
         </div>
-        <div className="context-usage-popover-row">
-          <span>输入+输出</span>
-          <strong>{formatTokenCount(contextUsageDetails.totalTokens)} token</strong>
-        </div>
-        <div className="context-usage-popover-row">
-          <span>本轮输入</span>
-          <strong>{formatTokenCount(contextUsage.input)} token</strong>
-        </div>
-        <div className="context-usage-popover-row">
-          <span>本轮输出</span>
-          <strong>{formatTokenCount(contextUsage.output)} token</strong>
-        </div>
-        {cacheUsageDetails && (
+        {contextUsage.usageKind === 'context_compression' ? (
           <>
             <div className="context-usage-popover-row">
-              <span>缓存命中率</span>
-              <strong>{cacheUsageDetails.rate}%</strong>
+              <span>压缩前上下文</span>
+              <strong>{formatTokenCount(contextUsage.preTokens || 0)} token</strong>
             </div>
             <div className="context-usage-popover-row">
-              <span>缓存命中</span>
-              <strong>{formatTokenCount(cacheUsageDetails.tokens)} token</strong>
+              <span>覆盖消息</span>
+              <strong>{Math.max(0, contextUsage.summarizedMessageCount || 0).toLocaleString('zh-CN')} 条</strong>
             </div>
+          </>
+        ) : (
+          <>
+            <div className="context-usage-popover-row">
+              <span>输入+输出</span>
+              <strong>{formatTokenCount(contextUsageDetails.totalTokens)} token</strong>
+            </div>
+            <div className="context-usage-popover-row">
+              <span>本轮输入</span>
+              <strong>{formatTokenCount(contextUsage.input)} token</strong>
+            </div>
+            <div className="context-usage-popover-row">
+              <span>本轮输出</span>
+              <strong>{formatTokenCount(contextUsage.output)} token</strong>
+            </div>
+            {cacheUsageDetails && (
+              <>
+                <div className="context-usage-popover-row">
+                  <span>缓存命中率</span>
+                  <strong>{cacheUsageDetails.rate}%</strong>
+                </div>
+                <div className="context-usage-popover-row">
+                  <span>缓存命中</span>
+                  <strong>{formatTokenCount(cacheUsageDetails.tokens)} token</strong>
+                </div>
+              </>
+            )}
           </>
         )}
         <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>
@@ -998,7 +1025,7 @@ export function Composer({
                     strokeDashoffset={contextUsageDetails.dashOffset}
                   />
                 </svg>
-                <span>{contextUsageDetails.usedPercent}%</span>
+                <span>{formatContextPercent(contextUsageDetails.usedPercent)}%</span>
               </div>
               {contextUsagePopover}
             </div>

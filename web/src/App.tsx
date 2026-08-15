@@ -155,20 +155,32 @@ function normalizeContextUsage(payload: unknown): ContextUsage | null {
   if (!raw || typeof raw !== 'object') {
     return null;
   }
-  const value = raw as Partial<TokenUsagePayload & ContextUsage>;
+  const value = raw as Partial<TokenUsagePayload & ContextUsage & {
+    preTokens: number;
+    postTokens: number;
+    summarizedMessageCount: number;
+  }>;
   const hasCacheRead = Object.prototype.hasOwnProperty.call(value, 'cache_read_input_tokens');
   const cacheRead = Number(value.cache_read_input_tokens);
+  const isCompressionUsage = value.usageKind === 'context_compression'
+    || Object.prototype.hasOwnProperty.call(value, 'postTokens');
   return {
-    input: Number(value.input_tokens ?? value.input) || 0,
-    output: Number(value.output_tokens ?? value.output) || 0,
-    ...(hasCacheRead && Number.isFinite(cacheRead) ? { cacheRead: Math.max(0, cacheRead) } : {}),
+    input: isCompressionUsage ? 0 : Number(value.input_tokens ?? value.input) || 0,
+    output: isCompressionUsage ? 0 : Number(value.output_tokens ?? value.output) || 0,
+    ...(!isCompressionUsage && hasCacheRead && Number.isFinite(cacheRead) ? { cacheRead: Math.max(0, cacheRead) } : {}),
     contextWindow: Number(value.context_window ?? value.contextWindow) || 0,
     tokensLeft: Number(value.tokens_left ?? value.tokensLeft) || 0,
     tokensLeftPercent: Number(value.tokens_left_percent ?? value.tokensLeftPercent) || 0,
+    usageKind: isCompressionUsage ? 'context_compression' : 'model_turn',
+    ...(isCompressionUsage ? {
+      preTokens: Math.max(0, Number(value.preTokens) || 0),
+      postTokens: Math.max(0, Number(value.postTokens) || 0),
+      summarizedMessageCount: Math.max(0, Number(value.summarizedMessageCount) || 0),
+    } : {}),
   };
 }
 
-function cachedContextUsagePayload(usage: ContextUsage): TokenUsagePayload {
+function cachedContextUsagePayload(usage: ContextUsage) {
   return {
     input_tokens: usage.input,
     output_tokens: usage.output,
@@ -176,6 +188,12 @@ function cachedContextUsagePayload(usage: ContextUsage): TokenUsagePayload {
     context_window: usage.contextWindow,
     tokens_left: usage.tokensLeft,
     tokens_left_percent: usage.tokensLeftPercent,
+    usageKind: usage.usageKind,
+    ...(usage.usageKind === 'context_compression' ? {
+      preTokens: usage.preTokens,
+      postTokens: usage.postTokens,
+      summarizedMessageCount: usage.summarizedMessageCount,
+    } : {}),
   };
 }
 

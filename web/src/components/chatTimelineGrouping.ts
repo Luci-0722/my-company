@@ -40,6 +40,7 @@ export type TimelineProcessGroup = {
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
   | { kind: 'group-message'; item: Extract<TimelineItem, { kind: 'group-message' }> }
+  | { kind: 'context-compression'; item: Extract<TimelineItem, { kind: 'context-compression' }> }
   | { kind: 'action'; action: TimelineActionGroup }
   | { kind: 'process'; process: TimelineProcessGroup };
 
@@ -64,9 +65,6 @@ function actionKind(item: TimelineActionItem, replacedFileToolCalls: Set<string>
   }
   if (item.kind === 'self-review') {
     return item.status === 'failed' ? 'error' : 'review';
-  }
-  if (item.kind === 'context-compression') {
-    return item.status === 'failed' ? 'error' : null;
   }
   if (item.kind === 'status') {
     if (item.tone === 'delivery') {
@@ -285,6 +283,10 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
   const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
     if (item.kind === 'notice') {
+      return;
+    }
+    if (item.kind === 'context-compression') {
+      entries.push({ kind: 'context-compression', item });
       return;
     }
     if (item.kind === 'process-message' && item.direction === 'injected') {

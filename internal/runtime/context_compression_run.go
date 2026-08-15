@@ -175,8 +175,6 @@ func contextCompressionEventPayload(agentID string, result ContextCompressionRes
 		"summarizedMessageCount": result.SummarizedMessageCount,
 		"throughMessageId":       result.ThroughMessageID,
 		"keepRecentModelCalls":   manualContextCompressionKeepRecentModelCalls,
-		"input_tokens":           result.PostTokens,
-		"output_tokens":          0,
 		"context_window":         contextWindow,
 		"tokens_left":            max(contextWindow-result.PostTokens, 0),
 		"tokens_left_percent":    max(100-percent, 0),
