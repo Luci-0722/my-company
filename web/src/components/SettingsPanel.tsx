@@ -1227,7 +1227,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const next = await fetchModelOptions(providerName, baseUrl, apiKey);
       setModels(next);
       setModelMenuOpen(next.length > 0);
-      if (next.length > 0 && !next.some((item) => item.id === model)) {
+      if (!model.trim() && next.length > 0) {
         setModel(next[0].id);
       }
       setMessage(`已拉取 ${next.length} 个模型`);
@@ -3142,7 +3142,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                           <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
                             {loading ? '拉取中...' : '拉取模型列表'}
                           </button>
-                          <label className="field model-field">
+                          <div className="field model-field">
                             <span>启用模型</span>
                             <div className="model-combobox" ref={modelPickerRef}>
                               <input
@@ -3158,6 +3158,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <button
                                 className="model-combobox-toggle"
                                 type="button"
+                                onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => setModelMenuOpen((current) => models.length > 0 && !current)}
                                 disabled={models.length === 0}
                                 aria-label="展开模型列表"
@@ -3187,7 +3188,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                                 </div>
                               )}
                             </div>
-                          </label>
+                          </div>
                           <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
                             添加模型
                           </button>
