@@ -17,9 +17,11 @@ import (
 	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm/configured"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/mcp"
+	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/reminder"
 	"nocode_go/internal/runtime"
@@ -49,7 +51,14 @@ func main() {
 		"log_format", cfg.LogFormat,
 	)
 	bus := events.NewMemoryBus()
-	model := configured.Client{Store: appStore}
+	codexManager := openaicodex.NewManager(openaicodex.NewKeyringStore(), func(ctx context.Context) *http.Client {
+		current, err := appStore.GetSettings(ctx)
+		if err != nil {
+			return http.DefaultClient
+		}
+		return httpclient.New(current.Proxy, 0)
+	}, releaseVersion)
+	model := configured.Client{Store: appStore, OpenAICodex: codexManager}
 	permissionService := permissions.NewInteractiveService()
 	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
 	settings, _ := appStore.GetSettings(context.Background())
@@ -84,6 +93,7 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	server.SetOpenAICodexManager(codexManager)
 	attachmentCache, err := socialattachment.NewCache(filepath.Join(cfg.StatePath, "social-attachments"))
 	if err != nil {
 		logger.Error("初始化在线附件缓存失败", logging.ErrorAttr(err))

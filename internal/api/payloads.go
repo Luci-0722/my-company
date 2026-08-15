@@ -259,6 +259,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 	for _, provider := range providers {
 		providerPayloads = append(providerPayloads, map[string]any{
 			"name":             provider.Name,
+			"authType":         provider.AuthType,
 			"baseUrl":          provider.BaseURL,
 			"apiKey":           provider.APIKey,
 			"models":           cleanStringList(provider.Models),

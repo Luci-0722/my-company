@@ -14,6 +14,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/gateway"
 	"nocode_go/internal/notices"
+	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/socialattachment"
@@ -42,6 +43,7 @@ type Server struct {
 	socialAttachmentCache *socialattachment.Cache
 	attachmentDownloads   map[string]struct{}
 	secretaryDeliveries   map[string]struct{}
+	openAICodex           *openaicodex.Manager
 	mu                    sync.Mutex
 	runCancels            map[domain.ID]context.CancelFunc
 
@@ -134,6 +136,11 @@ func (s *Server) SetWeixinPoller(poller *channels.Poller) {
 // SetStaticFiles 注入前端构建产物，用于一体化可执行文件。
 func (s *Server) SetStaticFiles(files fs.FS) {
 	s.staticFiles = files
+}
+
+// SetOpenAICodexManager 注入 ChatGPT OAuth 与 Codex Responses 管理器。
+func (s *Server) SetOpenAICodexManager(manager *openaicodex.Manager) {
+	s.openAICodex = manager
 }
 
 // MessageGateway 返回全局共享的消息投递网关。

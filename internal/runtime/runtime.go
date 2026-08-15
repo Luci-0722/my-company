@@ -112,9 +112,10 @@ type RunNoticeSink interface {
 }
 
 type modelTurn struct {
-	Text      string
-	Thinking  string
-	ToolCalls []domain.ToolCall
+	Text             string
+	Thinking         string
+	ToolCalls        []domain.ToolCall
+	ProviderMetadata map[string]string
 }
 
 type toolExecutionResult struct {
@@ -478,6 +479,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	var text strings.Builder
 	var thinking strings.Builder
 	var toolCalls []domain.ToolCall
+	providerMetadata := map[string]string{}
 	for {
 		chunk, err := recvModelChunk(ctx, stream, streamChunkIdleTimeout)
 		if errors.Is(err, io.EOF) {
@@ -491,6 +493,9 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 			if err := r.publish(ctx, domain.EventRuntimeTokenUsage, state.Run.ID, r.tokenUsagePayload(chunk.Usage, state.ContextWindow)); err != nil {
 				return modelTurn{}, err
 			}
+		}
+		for key, value := range chunk.Metadata {
+			providerMetadata[key] = value
 		}
 		switch chunk.Type {
 		case llm.ChunkText:
@@ -530,10 +535,10 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 					}
 				}
 			}
-			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls, ProviderMetadata: providerMetadata}, nil
 		}
 	}
-	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls}, nil
+	return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls, ProviderMetadata: providerMetadata}, nil
 }
 
 func recvModelChunk(ctx context.Context, stream llm.Stream, timeout time.Duration) (llm.Chunk, error) {
@@ -795,6 +800,7 @@ func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *doma
 		Role:             domain.RoleAssistant,
 		Content:          textContent(turn.Text),
 		ReasoningContent: turn.Thinking,
+		ProviderMetadata: turn.ProviderMetadata,
 		RunID:            state.Run.ID,
 		TurnID:           state.Run.TurnID,
 		CreatedAt:        time.Now().UTC(),
@@ -1013,6 +1019,7 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 		Role:             domain.RoleAssistant,
 		Content:          textContent(turn.Text),
 		ReasoningContent: turn.Thinking,
+		ProviderMetadata: turn.ProviderMetadata,
 		ToolCalls:        turn.ToolCalls,
 		RunID:            state.Run.ID,
 		TurnID:           state.Run.TurnID,

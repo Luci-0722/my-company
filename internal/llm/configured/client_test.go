@@ -1,10 +1,36 @@
 package configured
 
 import (
+	"context"
+	"io"
 	"testing"
+	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
+	"nocode_go/internal/store"
 )
+
+type recordingCodexClient struct {
+	request llm.Request
+}
+
+func (c *recordingCodexClient) Stream(_ context.Context, request llm.Request) (llm.Stream, error) {
+	c.request = request
+	return &singleDoneStream{}, nil
+}
+
+type singleDoneStream struct{ done bool }
+
+func (s *singleDoneStream) Recv() (llm.Chunk, error) {
+	if s.done {
+		return llm.Chunk{}, io.EOF
+	}
+	s.done = true
+	return llm.Chunk{Type: llm.ChunkDone}, nil
+}
+
+func (*singleDoneStream) Close() error { return nil }
 
 func TestResolveUsesProviderSpecificConfiguration(t *testing.T) {
 	settings := domain.ModelSettings{
@@ -38,6 +64,36 @@ func TestResolveRejectsBareModelName(t *testing.T) {
 	_, err := Resolve(domain.ModelSettings{DefaultModel: "gpt-5.4"}, "")
 	if err == nil {
 		t.Fatal("expected provider/model validation error")
+	}
+}
+
+func TestClientUsesOpenAICodexWithoutAPIKey(t *testing.T) {
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Model = domain.ModelSettings{
+		ProviderName: "openai-codex",
+		DefaultModel: "openai-codex/gpt-5.4",
+		Model:        "gpt-5.4",
+		Providers: []domain.ProviderSettings{{
+			Name: "openai-codex", AuthType: "chatgpt_oauth", BaseURL: "https://chatgpt.com/backend-api",
+			Models: []string{"gpt-5.4"}, Enabled: true,
+		}},
+	}
+	if err := memory.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	recorder := &recordingCodexClient{}
+	client := Client{Store: memory, OpenAICodex: recorder}
+	stream, err := client.Stream(t.Context(), llm.Request{
+		Model:    "openai-codex/gpt-5.4",
+		Messages: []domain.Message{{CreatedAt: time.Now()}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if recorder.request.Model != "gpt-5.4" {
+		t.Fatalf("model = %q", recorder.request.Model)
 	}
 }
 

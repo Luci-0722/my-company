@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"nocode_go/internal/groups"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/roletools"
 	"nocode_go/internal/teammanager"
@@ -588,6 +590,17 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if req.DefaultModel != nil {
 		defaultModel = strings.TrimSpace(*req.DefaultModel)
 	}
+	if requestUsesOpenAICodex(providerName, defaultModel, req.Providers) {
+		allowed, validateErr := s.openAICodexAllowedModels(r.Context())
+		if validateErr != nil {
+			writeError(w, http.StatusBadRequest, validateErr)
+			return
+		}
+		if validateErr = validateOpenAICodexModels(providerName, model, models, defaultModel, req.Providers, allowed); validateErr != nil {
+			writeError(w, http.StatusBadRequest, validateErr)
+			return
+		}
+	}
 	enableProvider := model != ""
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
 		if req.Temperature != nil {
@@ -608,8 +621,15 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		if req.Providers != nil {
 			baseProviders = cleanProviderSettings(req.Providers)
 		}
+		authType := providerAuthType(baseProviders, providerName)
+		if providerName == openaicodex.ProviderName {
+			authType = openaicodex.AuthType
+			baseURL = "https://chatgpt.com/backend-api"
+			apiKey = ""
+		}
 		settings.Model.Providers = mergeProvider(baseProviders, previousProviderName, domain.ProviderSettings{
 			Name:             providerName,
+			AuthType:         authType,
 			BaseURL:          baseURL,
 			APIKey:           apiKey,
 			Models:           models,
@@ -631,6 +651,83 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	s.runtime.DefaultModel = settings.Model.DefaultModel
 	s.runtime.DefaultReasoningEffort = settings.Model.DefaultReasoningEffort
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
+}
+
+func requestUsesOpenAICodex(providerName, defaultModel string, providers []domain.ProviderSettings) bool {
+	if providerName == openaicodex.ProviderName {
+		return true
+	}
+	defaultProvider, _ := splitDefaultModel(defaultModel)
+	if defaultProvider == openaicodex.ProviderName {
+		return true
+	}
+	for _, provider := range providers {
+		if strings.TrimSpace(provider.Name) == openaicodex.ProviderName {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) openAICodexAllowedModels(ctx context.Context) (map[string]bool, error) {
+	if s.openAICodex == nil {
+		return nil, fmt.Errorf("当前环境无法使用 ChatGPT 订阅模型")
+	}
+	status := s.openAICodex.Status(ctx)
+	if !status.Authenticated {
+		if status.Error != "" {
+			return nil, errors.New(status.Error)
+		}
+		return nil, fmt.Errorf("请先登录 ChatGPT，再保存 Codex 模型")
+	}
+	models, _ := s.openAICodex.Models(ctx)
+	allowed := make(map[string]bool, len(models))
+	for _, item := range models {
+		if id := strings.TrimSpace(item.ID); id != "" {
+			allowed[id] = true
+		}
+	}
+	if len(allowed) == 0 {
+		return nil, fmt.Errorf("当前没有可用的 Codex 模型")
+	}
+	return allowed, nil
+}
+
+func validateOpenAICodexModels(providerName, model string, models []string, defaultModel string, providers []domain.ProviderSettings, allowed map[string]bool) error {
+	validate := func(value string) error {
+		value = strings.TrimSpace(value)
+		if value != "" && !allowed[value] {
+			return fmt.Errorf("Codex 模型 %s 不在当前账号的可用目录中", value)
+		}
+		return nil
+	}
+	if providerName == openaicodex.ProviderName {
+		if err := validate(model); err != nil {
+			return err
+		}
+		for _, item := range models {
+			if err := validate(item); err != nil {
+				return err
+			}
+		}
+	}
+	defaultProvider, defaultName := splitDefaultModel(defaultModel)
+	if defaultProvider == openaicodex.ProviderName {
+		if err := validate(defaultName); err != nil {
+			return err
+		}
+	}
+	for _, provider := range providers {
+		if strings.TrimSpace(provider.Name) != openaicodex.ProviderName {
+			continue
+		}
+		for _, item := range provider.Models {
+			if err := validate(item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Server) handleCompatDeleteModelProvider(w http.ResponseWriter, r *http.Request) {
@@ -740,6 +837,13 @@ func cleanProviderSettings(providers []domain.ProviderSettings) []domain.Provide
 		seen[provider.Name] = true
 		provider.BaseURL = modelcatalog.NormalizeBaseURL(provider.BaseURL)
 		provider.APIKey = strings.TrimSpace(provider.APIKey)
+		provider.AuthType = strings.TrimSpace(provider.AuthType)
+		if provider.Name == openaicodex.ProviderName {
+			provider.AuthType = openaicodex.AuthType
+			provider.BaseURL = "https://chatgpt.com/backend-api"
+			provider.APIKey = ""
+			provider.APIKeyConfigured = false
+		}
 		provider.Models = cleanStringList(provider.Models)
 		provider.APIKeyConfigured = provider.APIKeyConfigured || provider.APIKey != ""
 		out = append(out, provider)
@@ -1163,6 +1267,15 @@ func providerAPIKey(providers []domain.ProviderSettings, providerName string) st
 	for _, provider := range providers {
 		if provider.Name == providerName {
 			return strings.TrimSpace(provider.APIKey)
+		}
+	}
+	return ""
+}
+
+func providerAuthType(providers []domain.ProviderSettings, providerName string) string {
+	for _, provider := range providers {
+		if provider.Name == providerName {
+			return strings.TrimSpace(provider.AuthType)
 		}
 	}
 	return ""

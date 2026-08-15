@@ -14,12 +14,14 @@ import (
 	openai "nocode_go/internal/llm/openai"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/store"
 )
 
 // Client 根据持久化模型设置为每次请求解析真实供应商客户端。
 type Client struct {
-	Store store.Store
+	Store       store.Store
+	OpenAICodex llm.Client
 }
 
 // Stream 按 provider/model 解析配置，并发起真实模型请求。
@@ -35,10 +37,6 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 	if err != nil {
 		return nil, err
 	}
-	resolved.APIKey = resolveAPIKey(resolved)
-	if strings.TrimSpace(resolved.APIKey) == "" {
-		return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
-	}
 	req.Model = resolved.Model
 	start := time.Now()
 	logger := logging.Component("llm").With(
@@ -49,11 +47,23 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 		"tools", len(req.Tools),
 		"reasoning_effort", req.ReasoningEffort,
 	)
-	stream, err := openai.Client{
-		APIKey:     resolved.APIKey,
-		BaseURL:    resolved.BaseURL,
-		HTTPClient: httpclient.New(settings.Proxy, 0),
-	}.Stream(ctx, req)
+	var stream llm.Stream
+	if resolved.ProviderName == openaicodex.ProviderName {
+		if c.OpenAICodex == nil {
+			return nil, fmt.Errorf("openai codex oauth manager is not configured")
+		}
+		stream, err = c.OpenAICodex.Stream(ctx, req)
+	} else {
+		resolved.APIKey = resolveAPIKey(resolved)
+		if strings.TrimSpace(resolved.APIKey) == "" {
+			return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
+		}
+		stream, err = openai.Client{
+			APIKey:     resolved.APIKey,
+			BaseURL:    resolved.BaseURL,
+			HTTPClient: httpclient.New(settings.Proxy, 0),
+		}.Stream(ctx, req)
+	}
 	if err != nil {
 		logger.Error("模型流创建失败", logging.DurationMS(start), logging.ErrorAttr(err))
 		return nil, err
