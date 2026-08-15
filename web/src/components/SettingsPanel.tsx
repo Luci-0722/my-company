@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
-import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
+import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
@@ -33,6 +33,8 @@ const DEFAULT_TTS_INSTRUCTIONS = '用冷静、干练、略带秘书感的语气�
 const DEFAULT_TTS_PLAYBACK_MODE: TextToSpeechSettings['playbackMode'] = 'queue';
 const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'manual';
 const DEFAULT_TTS_VOICE_SEND_MODE: TextToSpeechSettings['voiceSendMode'] = 'queue';
+const OPENAI_CODEX_PROVIDER = 'openai-codex';
+const OPENAI_CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -180,6 +182,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingProvider, setDeletingProvider] = useState('');
+  const [openAICodexStatus, setOpenAICodexStatus] = useState<OpenAICodexStatus>({ available: false, authenticated: false, rateLimits: {} });
+  const [openAICodexLogin, setOpenAICodexLogin] = useState<OpenAICodexLogin | null>(null);
+  const [openAICodexBusy, setOpenAICodexBusy] = useState(false);
+  const [openAICodexError, setOpenAICodexError] = useState('');
   const [proxyHttp, setProxyHttp] = useState('');
   const [proxyHttps, setProxyHttps] = useState('');
   const [proxyNoProxy, setProxyNoProxy] = useState('');
@@ -310,6 +316,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const activeProjectOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === projectOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
   const activeWebSearchProvider = webSearch.providers[webSearch.provider];
   const activeWebSearchProviderMeta = WEB_SEARCH_PROVIDER_META[webSearch.provider];
+  const editingOpenAICodex = providerName === OPENAI_CODEX_PROVIDER;
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
@@ -468,7 +475,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setSelectedProviderName(provider.name);
     setBaseUrl(provider.baseUrl);
     setApiKey(provider.apiKey || '');
-    setShowApiKey(true);
+    setShowApiKey(false);
     setApiKeyConfigured(provider.apiKeyConfigured);
     setModel(provider.enabled ? selectedModel : '');
     setProviderModels(provider.models || []);
@@ -490,10 +497,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function currentProviderDraft(nextDefaultProviderName = defaultProviderName): ProviderSettings {
     return {
       name: providerName.trim(),
-      baseUrl,
-      apiKey,
+      authType: editingOpenAICodex ? 'chatgpt_oauth' : 'api_key',
+      baseUrl: editingOpenAICodex ? OPENAI_CODEX_BASE_URL : baseUrl,
+      apiKey: editingOpenAICodex ? '' : apiKey,
       models: providerModelsForSave(),
-      apiKeyConfigured: apiKeyConfigured || Boolean(apiKey.trim()),
+      apiKeyConfigured: editingOpenAICodex ? false : apiKeyConfigured || Boolean(apiKey.trim()),
       enabled: nextDefaultProviderName === providerName.trim(),
     };
   }
@@ -1003,6 +1011,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         selectProvider(active, settings.model);
       })
       .catch((caught) => setError(String(caught)));
+    const openAICodexStatusLoad = loadOpenAICodexStatus()
+      .then(setOpenAICodexStatus)
+      .catch(() => setOpenAICodexStatus({ available: false, authenticated: false, rateLimits: {} }));
     const transcriptionSettingsLoad = loadTranscriptionSettings()
       .then((settings) => {
         const nextTranscription = transcriptionDraftFromSettings(settings);
@@ -1114,6 +1125,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .catch(() => {});
     void Promise.allSettled([
       modelSettingsLoad,
+      openAICodexStatusLoad,
       transcriptionSettingsLoad,
       textToSpeechSettingsLoad,
       audioRoutingSettingsLoad,
@@ -1219,7 +1231,142 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     };
   }, [cloudNodeBinding?.pollInterval, cloudNodeBinding?.status, open]);
 
+  useEffect(() => {
+    if (!openAICodexLogin || openAICodexLogin.state !== 'pending') {
+      return;
+    }
+    let stopped = false;
+    let polling = false;
+    const timer = window.setInterval(() => {
+      if (polling) return;
+      polling = true;
+      pollOpenAICodexLogin(openAICodexLogin.id)
+        .then(async (login) => {
+          if (stopped) return;
+          if (login.state === 'completed') {
+            const status = await loadOpenAICodexStatus();
+            if (stopped) return;
+            setOpenAICodexStatus(status);
+            await refreshOpenAICodexModels(true);
+            if (stopped) return;
+            setOpenAICodexLogin(login);
+            setMessage('ChatGPT 登录完成，请保存模型配置。');
+          } else if (login.state === 'failed') {
+            setOpenAICodexLogin(login);
+            setOpenAICodexError(login.error || 'ChatGPT 登录没有完成，请重试。');
+          } else {
+            setOpenAICodexLogin(login);
+          }
+        })
+        .catch((caught) => {
+          if (!stopped) {
+            setOpenAICodexError(userFacingError(caught, '暂时无法检查 ChatGPT 登录状态。'));
+          }
+        })
+        .finally(() => {
+          polling = false;
+        });
+    }, 1000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [openAICodexLogin?.id, openAICodexLogin?.state]);
+
+  function applyOpenAICodexModels(items: OpenAICodexModel[]) {
+    const modelIDs = items.map((item) => item.id).filter(Boolean);
+    const options = items.map((item) => ({ id: item.id, display_name: item.displayName || item.id }));
+    setProviderModels(modelIDs);
+    setModels(options);
+    setProviders((current) => current.map((provider) => provider.name === OPENAI_CODEX_PROVIDER
+      ? { ...provider, authType: 'chatgpt_oauth', baseUrl: OPENAI_CODEX_BASE_URL, apiKey: '', apiKeyConfigured: false, models: modelIDs }
+      : provider));
+    if (!modelIDs.includes(model)) {
+      setModel(modelIDs[0] || '');
+    }
+    if (defaultProviderName === OPENAI_CODEX_PROVIDER && !modelIDs.includes(splitModelName(defaultModel).modelName)) {
+      setDefaultModel(modelIDs[0] ? `${OPENAI_CODEX_PROVIDER}/${modelIDs[0]}` : '');
+    }
+  }
+
+  async function refreshOpenAICodexModels(silent = false) {
+    setLoading(true);
+    try {
+      const result = await loadOpenAICodexModels();
+      applyOpenAICodexModels(result.models);
+      if (!silent) {
+        setMessage(result.warning || `已获取 ${result.models.length} 个 Codex 模型`);
+      }
+    } catch (caught) {
+      setOpenAICodexError(userFacingError(caught, 'Codex 模型列表暂时无法读取。'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function addOpenAICodexProvider() {
+    const existing = providers.find((provider) => provider.name === OPENAI_CODEX_PROVIDER);
+    if (existing) {
+      const selectedModel = selectedProviderName === OPENAI_CODEX_PROVIDER && existing.enabled ? model : existing.models[0] || '';
+      selectProvider(existing, selectedModel);
+      return;
+    }
+    const next: ProviderSettings = {
+      name: OPENAI_CODEX_PROVIDER,
+      authType: 'chatgpt_oauth',
+      baseUrl: OPENAI_CODEX_BASE_URL,
+      apiKey: '',
+      models: [],
+      apiKeyConfigured: false,
+      enabled: providers.length === 0,
+    };
+    setProviders((current) => [...current, next]);
+    if (providers.length === 0) {
+      setDefaultProviderName(OPENAI_CODEX_PROVIDER);
+    }
+    selectProvider(next);
+    setMessage('已添加实验性 ChatGPT / Codex Provider');
+    setError('');
+  }
+
+  async function beginOpenAICodexLogin(method: OpenAICodexLogin['method']) {
+    addOpenAICodexProvider();
+    setOpenAICodexBusy(true);
+    setOpenAICodexError('');
+    try {
+      const login = await startOpenAICodexLogin(method);
+      setOpenAICodexLogin(login);
+      const target = login.authorizationUrl || login.verificationUrl;
+      if (target) {
+        window.open(target, '_blank', 'noopener,noreferrer');
+      }
+    } catch (caught) {
+      setOpenAICodexError(userFacingError(caught, 'ChatGPT 登录暂时无法启动。'));
+    } finally {
+      setOpenAICodexBusy(false);
+    }
+  }
+
+  async function disconnectOpenAICodex() {
+    setOpenAICodexBusy(true);
+    setOpenAICodexError('');
+    try {
+      const status = await logoutOpenAICodex();
+      setOpenAICodexStatus(status);
+      setOpenAICodexLogin(null);
+      setMessage('已退出 nocode 的 ChatGPT 登录');
+    } catch (caught) {
+      setOpenAICodexError(userFacingError(caught, '退出 ChatGPT 登录失败。'));
+    } finally {
+      setOpenAICodexBusy(false);
+    }
+  }
+
   async function fetchModels() {
+	if (editingOpenAICodex) {
+		await refreshOpenAICodexModels();
+		return;
+	}
     setLoading(true);
     setError('');
     setMessage('');
@@ -1358,7 +1505,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       index += 1;
       name = `provider${index}`;
     }
-    const next = { name, baseUrl: '', apiKey: '', models: [], apiKeyConfigured: false, enabled: false };
+	const next: ProviderSettings = { name, authType: 'api_key', baseUrl: '', apiKey: '', models: [], apiKeyConfigured: false, enabled: false };
     setProviders((current) => [...current, next]);
     selectProvider(next);
     setMessage('');
@@ -3076,6 +3223,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         <button className="add-provider-button" type="button" onClick={addProvider}>
                           + 新增 Provider
                         </button>
+                        {!providers.some((provider) => provider.name === OPENAI_CODEX_PROVIDER) && (
+                          <button className="add-provider-button codex-provider-add-button" type="button" onClick={addOpenAICodexProvider}>
+                            + ChatGPT / Codex
+                          </button>
+                        )}
                       </div>
 
                       <div className="provider-editor">
@@ -3087,6 +3239,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             onChange={(event) => updateProviderName(event.target.value)}
                             placeholder="custom"
                             autoComplete="off"
+                            readOnly={editingOpenAICodex}
                             required
                           />
                         </label>
@@ -3099,47 +3252,102 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             onChange={(event) => setBaseUrl(event.target.value)}
                             placeholder="https://api.openai.com/v1"
                             autoComplete="url"
+                            readOnly={editingOpenAICodex}
                             required
                           />
                         </label>
 
-                        <label className="field">
-                          <span>API Key</span>
-                          <div className="secret-input-wrap">
-                            <input
-                              name="api_key"
-                              value={apiKey}
-                              onChange={(event) => setApiKey(event.target.value)}
-                              placeholder="输入 API Key"
-                              autoComplete="current-password"
-                              type={showApiKey ? 'text' : 'password'}
-                            />
-                            <button
-                              className="secret-toggle-button"
-                              type="button"
-                              onClick={() => setShowApiKey((current) => !current)}
-                              aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                              title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                            >
-                              {showApiKey ? (
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path d="M3 3l18 18" />
-                                  <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-                                  <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
-                                  <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
-                                </svg>
-                              ) : (
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-                                  <circle cx="12" cy="12" r="3" />
-                                </svg>
-                              )}
-                            </button>
-                          </div>
-                        </label>
+                        {editingOpenAICodex ? (
+                          <section className="openai-codex-auth" aria-label="ChatGPT 订阅登录">
+                            <div className="openai-codex-auth-header">
+                              <div>
+                                <strong>ChatGPT 订阅登录</strong>
+                                <span>实验功能 · 使用 Pi 的 OAuth 与 Codex Responses 协议</span>
+                              </div>
+                              <b className={openAICodexStatus.authenticated ? 'connected' : ''}>
+                                {openAICodexStatus.authenticated ? '已登录' : '未登录'}
+                              </b>
+                            </div>
+                            {openAICodexStatus.authenticated ? (
+                              <div className="openai-codex-account">
+                                <p>账号 {openAICodexStatus.accountIdHint || '已连接'}。凭证只保存在系统钥匙串中。</p>
+                                {openAICodexStatus.rateLimits.primary && (
+                                  <p>
+                                    主额度已使用 {Math.round(openAICodexStatus.rateLimits.primary.usedPercent)}%
+                                    {openAICodexStatus.rateLimits.primary.resetAt ? `，预计 ${new Date(openAICodexStatus.rateLimits.primary.resetAt).toLocaleString()} 重置` : ''}
+                                  </p>
+                                )}
+                                <div className="openai-codex-actions">
+                                  <button className="secondary-button" type="button" onClick={() => refreshOpenAICodexModels()} disabled={loading || openAICodexBusy}>
+                                    {loading ? '读取中...' : '刷新模型'}
+                                  </button>
+                                  <button className="secondary-button danger" type="button" onClick={disconnectOpenAICodex} disabled={openAICodexBusy}>
+                                    退出登录
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="openai-codex-account">
+                                <p>登录后使用当前账号的 ChatGPT/Codex 订阅额度，不需要填写 API Key。</p>
+                                <div className="openai-codex-actions">
+                                  <button className="primary-button" type="button" onClick={() => beginOpenAICodexLogin('browser')} disabled={!openAICodexStatus.available || openAICodexBusy}>
+                                    {openAICodexBusy ? '启动中...' : '浏览器登录'}
+                                  </button>
+                                  <button className="secondary-button" type="button" onClick={() => beginOpenAICodexLogin('device_code')} disabled={!openAICodexStatus.available || openAICodexBusy}>
+                                    使用设备码
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {openAICodexLogin?.state === 'pending' && (
+                              <div className="openai-codex-login-pending">
+                                <span>等待 ChatGPT 完成授权…</span>
+                                {openAICodexLogin.userCode && <code>{openAICodexLogin.userCode}</code>}
+                                {(openAICodexLogin.authorizationUrl || openAICodexLogin.verificationUrl) && (
+                                  <a href={openAICodexLogin.authorizationUrl || openAICodexLogin.verificationUrl} target="_blank" rel="noreferrer">重新打开登录页面</a>
+                                )}
+                              </div>
+                            )}
+                          </section>
+                        ) : (
+                          <label className="field">
+                            <span>API Key</span>
+                            <div className="secret-input-wrap">
+                              <input
+                                name="api_key"
+                                value={apiKey}
+                                onChange={(event) => setApiKey(event.target.value)}
+                                placeholder="输入 API Key"
+                                autoComplete="current-password"
+                                type={showApiKey ? 'text' : 'password'}
+                              />
+                              <button
+                                className="secret-toggle-button"
+                                type="button"
+                                onClick={() => setShowApiKey((current) => !current)}
+                                aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                                title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                              >
+                                {showApiKey ? (
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M3 3l18 18" />
+                                    <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                    <path d="M9.5 5.3A9.8 9.8 0 0 1 12 5c5 0 8.5 4.4 9.5 7a11.7 11.7 0 0 1-2.2 3.4" />
+                                    <path d="M6.4 6.8A12.4 12.4 0 0 0 2.5 12c1 2.6 4.5 7 9.5 7 1.5 0 2.8-.4 4-1" />
+                                  </svg>
+                                ) : (
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                  </svg>
+                                )}
+                              </button>
+                            </div>
+                          </label>
+                        )}
 
-                        <div className="settings-row model-picker-row">
-                          <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || !baseUrl.trim() || !providerName.trim()}>
+                        <div className={editingOpenAICodex ? 'settings-row model-picker-row codex' : 'settings-row model-picker-row'}>
+                          <button className="secondary-button" type="button" onClick={fetchModels} disabled={loading || (!editingOpenAICodex && (!baseUrl.trim() || !providerName.trim())) || (editingOpenAICodex && !openAICodexStatus.authenticated)}>
                             {loading ? '拉取中...' : '拉取模型列表'}
                           </button>
                           <div className="field model-field">
@@ -3148,12 +3356,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <input
                                 name="model"
                                 value={model}
-                                onChange={(event) => setModel(event.target.value)}
+                                onChange={(event) => { if (!editingOpenAICodex) setModel(event.target.value); }}
                                 onFocus={() => setModelMenuOpen(models.length > 0)}
-                                placeholder={models.length > 0 ? '选择或输入模型名称' : '输入模型名称'}
+                                placeholder={models.length > 0 ? (editingOpenAICodex ? '选择账号可用模型' : '选择或输入模型名称') : (editingOpenAICodex ? '登录后拉取模型' : '输入模型名称')}
                                 autoComplete="off"
                                 aria-haspopup="listbox"
                                 aria-expanded={modelMenuOpen}
+                                readOnly={editingOpenAICodex}
                               />
                               <button
                                 className="model-combobox-toggle"
@@ -3189,19 +3398,23 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               )}
                             </div>
                           </div>
-                          <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
-                            添加模型
-                          </button>
+                          {!editingOpenAICodex && (
+                            <button className="secondary-button" type="button" onClick={addProviderModel} disabled={!model.trim() || providerModels.includes(model.trim())}>
+                              添加模型
+                            </button>
+                          )}
                         </div>
 
                         {providerModels.length > 0 && (
                           <div className="provider-model-list" aria-label="已添加模型">
                             {providerModels.map((item) => (
-                              <button className="provider-model-chip" type="button" key={item} onClick={() => removeProviderModel(item)} title="移除模型">
+                              <button className="provider-model-chip" type="button" key={item} onClick={() => { if (!editingOpenAICodex) removeProviderModel(item); }} title={editingOpenAICodex ? '由 ChatGPT 账号提供' : '移除模型'} disabled={editingOpenAICodex}>
                                 <span>{item}</span>
-                                <svg viewBox="0 0 16 16" aria-hidden="true">
-                                  <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                                </svg>
+                                {!editingOpenAICodex && (
+                                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                  </svg>
+                                )}
                               </button>
                             ))}
                           </div>
@@ -4787,6 +5000,24 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 <button className="primary-button" type="button" onClick={() => setAgentToolboxDialog(null)}>
                   完成
                 </button>
+              </div>
+            </section>
+          </div>
+        )}
+        {openAICodexError && (
+          <div className="prompt-editor-backdrop openai-codex-error-backdrop">
+            <section className="config-editor-dialog openai-codex-error-dialog" role="dialog" aria-modal="true" aria-labelledby="openai-codex-error-title">
+              <div className="prompt-editor-header">
+                <div>
+                  <h3 id="openai-codex-error-title">Codex 暂时无法使用</h3>
+                </div>
+                <button className="ghost-button" type="button" onClick={() => setOpenAICodexError('')}>关闭</button>
+              </div>
+              <div className="config-editor-body">
+                <p>{openAICodexError}</p>
+              </div>
+              <div className="prompt-editor-actions">
+                <button className="primary-button" type="button" onClick={() => setOpenAICodexError('')}>知道了</button>
               </div>
             </section>
           </div>

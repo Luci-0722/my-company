@@ -402,11 +402,48 @@ export type MessageNoticeSummary = {
 
 export type ProviderSettings = {
   name: string;
+  authType?: 'api_key' | 'chatgpt_oauth';
   baseUrl: string;
   apiKey: string;
   models: string[];
   apiKeyConfigured: boolean;
   enabled: boolean;
+};
+
+export type OpenAICodexRateLimitWindow = {
+  usedPercent: number;
+  windowMinutes?: number;
+  resetAt?: string;
+};
+
+export type OpenAICodexStatus = {
+  available: boolean;
+  authenticated: boolean;
+  accountIdHint?: string;
+  rateLimits: {
+    primary?: OpenAICodexRateLimitWindow;
+    secondary?: OpenAICodexRateLimitWindow;
+    updatedAt?: string;
+  };
+  error?: string;
+};
+
+export type OpenAICodexLogin = {
+  id: string;
+  method: 'browser' | 'device_code';
+  state: 'pending' | 'completed' | 'failed';
+  authorizationUrl?: string;
+  verificationUrl?: string;
+  userCode?: string;
+  error?: string;
+  createdAt: string;
+  completedAt?: string;
+};
+
+export type OpenAICodexModel = {
+  id: string;
+  displayName: string;
+  description?: string;
 };
 
 export type TranscriptionSettings = {

@@ -1668,6 +1668,122 @@
   min-width: 0;
 }
 
+.codex-provider-add-button {
+  border-style: dashed;
+  color: #3f6049;
+}
+
+.openai-codex-auth {
+  margin-top: 12px;
+  border: 1px solid #cfd6cc;
+  border-radius: 8px;
+  background: #f8faf7;
+  padding: 12px;
+}
+
+.openai-codex-auth-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #dde3da;
+  padding-bottom: 10px;
+}
+
+.openai-codex-auth-header > div {
+  display: grid;
+  gap: 3px;
+}
+
+.openai-codex-auth-header strong {
+  color: #262b27;
+  font-size: 14px;
+}
+
+.openai-codex-auth-header span,
+.openai-codex-account p,
+.openai-codex-login-pending span {
+  margin: 0;
+  color: #656d65;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.openai-codex-auth-header b {
+  flex: 0 0 auto;
+  color: #8b4b3f;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.openai-codex-auth-header b.connected {
+  color: #2f6841;
+}
+
+.openai-codex-account {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.openai-codex-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.openai-codex-actions .danger {
+  border-color: #d8b6af;
+  color: #8d2f20;
+}
+
+.openai-codex-login-pending {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+  border-top: 1px solid #dde3da;
+  padding-top: 10px;
+}
+
+.openai-codex-login-pending code {
+  border: 1px solid #c9d1c7;
+  border-radius: 5px;
+  background: #fff;
+  color: #263129;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 4px 7px;
+}
+
+.openai-codex-login-pending a {
+  color: #356044;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.model-picker-row.codex {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.provider-model-chip:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.openai-codex-error-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.openai-codex-error-dialog .config-editor-body p {
+  margin: 0;
+  color: #4c302a;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .settings-header {
   display: flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, PermissionRecord, PermissionSummary, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -985,6 +985,33 @@ export async function fetchModelOptions(providerName: string, baseUrl: string, a
 export async function listAllModelOptions(): Promise<ModelOption[]> {
   const payload = await request<{ models: ModelOption[] }>('/api/settings/models');
   return payload.models;
+}
+
+export async function loadOpenAICodexStatus(): Promise<OpenAICodexStatus> {
+  const payload = await request<{ status: OpenAICodexStatus }>('/api/settings/openai-codex/status');
+  return payload.status;
+}
+
+export async function startOpenAICodexLogin(method: OpenAICodexLogin['method']): Promise<OpenAICodexLogin> {
+  const payload = await request<{ login: OpenAICodexLogin }>('/api/settings/openai-codex/login', {
+    method: 'POST',
+    body: JSON.stringify({ method }),
+  });
+  return payload.login;
+}
+
+export async function pollOpenAICodexLogin(loginId: string): Promise<OpenAICodexLogin> {
+  const payload = await request<{ login: OpenAICodexLogin }>(`/api/settings/openai-codex/login/${encodeURIComponent(loginId)}`);
+  return payload.login;
+}
+
+export async function logoutOpenAICodex(): Promise<OpenAICodexStatus> {
+  const payload = await request<{ status: OpenAICodexStatus }>('/api/settings/openai-codex/logout', { method: 'POST' });
+  return payload.status;
+}
+
+export async function loadOpenAICodexModels(): Promise<{ models: OpenAICodexModel[]; warning?: string }> {
+  return request<{ models: OpenAICodexModel[]; warning?: string }>('/api/settings/openai-codex/models');
 }
 
 export async function saveModelSettings(
