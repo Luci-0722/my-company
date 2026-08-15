@@ -17,7 +17,6 @@
     "jsx": "react-jsx"
   },
   "include": ["src"],
-  "exclude": ["src/components/minecraft", "src/components/snake", "src/components/web-cs"],
   "references": []
 }
 
