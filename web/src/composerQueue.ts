@@ -94,14 +94,6 @@ export function findQueuedMessage(state: ComposerQueueState, messageId: string):
   return null;
 }
 
-function queuedMessageTimeValue(value?: string) {
-  if (!value) {
-    return Number.POSITIVE_INFINITY;
-  }
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
-}
-
 export function queuedMessagesReadyForFlush(
   state: ComposerQueueState,
   conversationId: string | null | undefined,
@@ -111,9 +103,29 @@ export function queuedMessagesReadyForFlush(
   if (!conversationId || !agentId) {
     return [];
   }
+  // 队列数组顺序就是发送顺序：默认为入队顺序，手动排序后以用户调整的顺序为准。
   return queuedMessagesForTarget(state, conversationId, agentId)
-    .filter((item) => item.status === 'queued' && !sendingIds.has(item.id))
-    .sort((left, right) => queuedMessageTimeValue(left.createdAt) - queuedMessageTimeValue(right.createdAt));
+    .filter((item) => item.status === 'queued' && !sendingIds.has(item.id));
+}
+
+export function moveQueuedMessage(state: ComposerQueueState, messageId: string, offset: -1 | 1): ComposerQueueState {
+  if (offset !== -1 && offset !== 1) {
+    return state;
+  }
+  for (const [key, messages] of Object.entries(state)) {
+    const index = messages.findIndex((message) => message.id === messageId);
+    if (index < 0) {
+      continue;
+    }
+    const target = index + offset;
+    if (target < 0 || target >= messages.length) {
+      return state;
+    }
+    const next = [...messages];
+    [next[index], next[target]] = [next[target], next[index]];
+    return { ...state, [key]: next };
+  }
+  return state;
 }
 
 export function queuedMessageErrorText(caught: unknown) {

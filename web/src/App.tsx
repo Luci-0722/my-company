@@ -87,6 +87,7 @@ import {
   findQueuedMessage,
   markQueuedMessageFailed,
   markQueuedMessageSending,
+  moveQueuedMessage,
   queuedMessageErrorText,
   queuedMessagesForTarget,
   queuedMessagesReadyForFlush,
@@ -2862,6 +2863,10 @@ function App() {
     updateComposerQueue((current) => removeQueuedMessage(current, messageId));
   }
 
+  function moveQueuedComposerMessage(messageId: string, offset: -1 | 1) {
+    updateComposerQueue((current) => moveQueuedMessage(current, messageId, offset));
+  }
+
   async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
     if (sendingComposerQueueIds.current.has(queued.id)) {
       return;
@@ -3421,6 +3426,7 @@ function App() {
         onRejectPermission={rejectToolPermission}
         onSendQueuedNow={sendQueuedMessageNow}
         onRemoveQueuedMessage={removeQueuedComposerMessage}
+        onMoveQueuedMessage={moveQueuedComposerMessage}
         speechControl={(
           <OfficeSpeechToggle
             settings={officeSpeechSettings}

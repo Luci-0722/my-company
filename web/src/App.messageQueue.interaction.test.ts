@@ -1,4 +1,4 @@
-import { createComposerQueuedMessage, enqueueComposerMessage, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, queuedMessagesReadyForFlush, type ComposerQueuedMessage } from './composerQueue';
+import { createComposerQueuedMessage, enqueueComposerMessage, markQueuedMessageSending, moveQueuedMessage, removeQueuedMessage, queuedMessagesForTarget, queuedMessagesReadyForFlush, type ComposerQueuedMessage } from './composerQueue';
 import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
 import type { Message, TimelineItem } from './types/events';
 
@@ -65,15 +65,33 @@ const flushSending = createComposerQueuedMessage({ conversationId: 'conv-1', age
 flushSending.createdAt = '2026-06-18T11:59:00Z';
 const flushOtherAgent = createComposerQueuedMessage({ conversationId: 'conv-1', agentId: 'agent-2', text: '其他员工的消息', attachments: [] });
 
-let flushState = enqueueComposerMessage({}, flushLate);
+let flushState = enqueueComposerMessage({}, flushSending);
+flushState = enqueueComposerMessage(flushState, flushLate);
 flushState = enqueueComposerMessage(flushState, flushEarly);
-flushState = enqueueComposerMessage(flushState, flushSending);
 flushState = enqueueComposerMessage(flushState, flushOtherAgent);
 flushState = markQueuedMessageSending(flushState, flushSending.id);
 
-const readyForFlush = queuedMessagesReadyForFlush(flushState, 'conv-1', 'agent-1', new Set([flushSending.id]));
+let readyForFlush = queuedMessagesReadyForFlush(flushState, 'conv-1', 'agent-1', new Set([flushSending.id]));
+if (readyForFlush.length !== 2 || readyForFlush[0]?.id !== flushLate.id || readyForFlush[1]?.id !== flushEarly.id) {
+  throw new Error('运行结束后应按队列数组顺序 flush，并跳过发送中的队列项');
+}
+
+const movedUp = moveQueuedMessage(flushState, flushEarly.id, -1);
+if (queuedMessagesForTarget(movedUp, 'conv-1', 'agent-1').map((item) => item.id).join(',') !== `${flushSending.id},${flushEarly.id},${flushLate.id}`) {
+  throw new Error('上移应交换相邻队列项的位置');
+}
+const topBoundary = moveQueuedMessage(flushState, flushSending.id, -1);
+if (topBoundary !== flushState) {
+  throw new Error('队首继续上移必须保持原状态');
+}
+const bottomBoundary = moveQueuedMessage(flushState, flushOtherAgent.id, 1);
+if (bottomBoundary !== flushState) {
+  throw new Error('队尾继续下移必须保持原状态');
+}
+
+readyForFlush = queuedMessagesReadyForFlush(movedUp, 'conv-1', 'agent-1', new Set([flushSending.id]));
 if (readyForFlush.length !== 2 || readyForFlush[0]?.id !== flushEarly.id || readyForFlush[1]?.id !== flushLate.id) {
-  throw new Error('运行结束后应按创建时间顺序 flush 队列，并跳过发送中的队列项');
+  throw new Error('手动排序后 flush 顺序应跟随用户调整的顺序');
 }
 if (queuedMessagesReadyForFlush(flushState, 'conv-1', 'agent-2', new Set()).length !== 1) {
   throw new Error('flush 应只处理当前会话和当前员工的队列项');

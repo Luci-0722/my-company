@@ -22,6 +22,7 @@ type Props = {
   onRejectPermission: (permissionId: string) => Promise<void>;
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
+  onMoveQueuedMessage?: (messageId: string, offset: -1 | 1) => void;
   speechControl?: ReactNode;
   suggestions?: string[];
   onCancel: () => void;
@@ -220,6 +221,7 @@ export function Composer({
   onRejectPermission,
   onSendQueuedNow,
   onRemoveQueuedMessage,
+  onMoveQueuedMessage,
   speechControl,
   suggestions = [],
   onCancel,
@@ -857,8 +859,9 @@ export function Composer({
         )}
         {queuedMessages.length > 0 && (
           <div className="composer-message-queue" aria-live="polite">
-            {queuedMessages.map((item) => {
+            {queuedMessages.map((item, index) => {
               const canSend = item.status === 'queued' || item.status === 'failed';
+              const canMove = item.status !== 'sending';
               return (
                 <div className={`composer-message-queue-item status-${item.status}`} key={item.id}>
                   <div className="composer-message-queue-copy">
@@ -867,6 +870,28 @@ export function Composer({
                     {item.attachments.length > 0 && <em>{item.attachments.length} 张图片</em>}
                     {item.error && <em>{item.error}</em>}
                   </div>
+                  {canMove && (
+                    <div className="composer-message-queue-move" aria-label="调整发送顺序">
+                      <button
+                        type="button"
+                        onClick={() => onMoveQueuedMessage?.(item.id, -1)}
+                        disabled={disabled || index === 0}
+                        title="上移"
+                        aria-label="上移队列消息"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMoveQueuedMessage?.(item.id, 1)}
+                        disabled={disabled || index === queuedMessages.length - 1}
+                        title="下移"
+                        aria-label="下移队列消息"
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  )}
                   {canSend && (
                     <button type="button" onClick={() => onSendQueuedNow?.(item.id)} disabled={disabled}>
                       {item.status === 'failed' ? '重试' : '调整方向'}

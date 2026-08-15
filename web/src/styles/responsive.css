@@ -785,7 +785,7 @@ button.composer-voice:not(:disabled):hover {
 
 .composer-message-queue-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 8px;
   min-height: 36px;
@@ -794,6 +794,12 @@ button.composer-voice:not(:disabled):hover {
   background: color-mix(in srgb, var(--surface) 88%, #dfe8d7);
   color: var(--text);
   padding: 6px 8px;
+}
+
+.composer-message-queue-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .composer-message-queue-item.status-failed {
