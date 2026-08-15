@@ -40,6 +40,10 @@ func writeSSE(w http.ResponseWriter, event domain.Event) {
 }
 
 func conversationPayload(conversation domain.Conversation) map[string]any {
+	participants := conversation.Participants
+	if participants == nil {
+		participants = []domain.ConversationAgent{}
+	}
 	return map[string]any{
 		"id":              conversation.ID,
 		"groupId":         conversation.GroupID,
@@ -51,8 +55,8 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"defaultAgentId":  conversationDefaultAgentID(conversation),
 		"workspacePath":   conversation.WorkspacePath,
 		"reasoningEffort": conversation.ReasoningEffort,
-		"participants":    conversation.Participants,
-		"agents":          conversation.Participants,
+		"participants":    participants,
+		"agents":          participants,
 		"createdAt":       conversation.CreatedAt,
 		"updatedAt":       conversation.UpdatedAt,
 	}

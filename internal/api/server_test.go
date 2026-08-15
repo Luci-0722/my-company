@@ -2347,6 +2347,9 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 	if created.Code != http.StatusOK {
 		t.Fatalf("create empty team status = %d body=%s", created.Code, created.Body.String())
 	}
+	if strings.Contains(created.Body.String(), `"participants":null`) || !strings.Contains(created.Body.String(), `"participants":[]`) {
+		t.Fatalf("空团队参与者必须编码为空数组，body=%s", created.Body.String())
+	}
 	var createdBody struct {
 		Conversation domain.Conversation `json:"conversation"`
 	}
@@ -2360,6 +2363,10 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 	}
 	if len(conversation.Team.AgentTypes) < 1 || conversation.Team.AgentTypes[0].Type != "001" {
 		t.Fatalf("empty team recruitable positions = %#v", conversation.Team.AgentTypes)
+	}
+	listed := performJSON(t, handler, http.MethodGet, "/api/conversations", nil)
+	if listed.Code != http.StatusOK || strings.Contains(listed.Body.String(), `"participants":null`) || !strings.Contains(listed.Body.String(), `"participants":[]`) {
+		t.Fatalf("空团队列表参与者必须编码为空数组，status=%d body=%s", listed.Code, listed.Body.String())
 	}
 	for _, position := range conversation.Team.AgentTypes {
 		if position.Type == "005" {
