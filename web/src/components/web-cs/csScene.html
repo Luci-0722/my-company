@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网页CS - 3D 射击场景</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; font-family: 'Segoe UI', system-ui, sans-serif; }
+    #scene-container { width: 100vw; height: 100vh; display: block; }
+
+    /* 准星 */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 26px; height: 26px; pointer-events: none; z-index: 10;
+      opacity: 0;
+    }
+    #crosshair.visible { opacity: 1; }
+    #crosshair span { position: absolute; background: #00ff88; box-shadow: 0 0 4px rgba(0, 255, 136, 0.8); }
+    #crosshair .t { top: 0; left: 11px; width: 4px; height: 9px; }
+    #crosshair .b { bottom: 0; left: 11px; width: 4px; height: 9px; }
+    #crosshair .l { left: 0; top: 11px; width: 9px; height: 4px; }
+    #crosshair .r { right: 0; top: 11px; width: 9px; height: 4px; }
+    #crosshair .dot { top: 11px; left: 11px; width: 4px; height: 4px; background: #00ff88; }
+
+    /* 顶部 HUD */
+    #hud {
+      position: fixed; top: 14px; left: 14px; z-index: 10;
+      background: rgba(0, 0, 0, 0.6); color: #fff;
+      padding: 12px 16px; border-radius: 10px; font-size: 13px; line-height: 1.7;
+      pointer-events: none; user-select: none; backdrop-filter: blur(4px);
+    }
+    #hud h1 { font-size: 15px; color: #ffb84d; margin-bottom: 4px; }
+    #hud .pos { font-family: Consolas, monospace; color: #7ee0ff; }
+
+    /* 点击开始遮罩 */
+    #overlay {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(10, 14, 20, 0.82); color: #fff; cursor: pointer;
+      transition: opacity 0.3s ease;
+    }
+    #overlay.hidden { opacity: 0; pointer-events: none; }
+    #overlay .title { font-size: 34px; font-weight: 800; letter-spacing: 4px; color: #ffb84d; margin-bottom: 10px; }
+    #overlay .sub { font-size: 15px; color: #b8c4d4; margin-bottom: 22px; }
+    #overlay .start {
+      background: #ffb84d; color: #1a1f2b; border: none; border-radius: 8px;
+      padding: 12px 36px; font-size: 17px; font-weight: 700; cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    #overlay .start:hover { transform: scale(1.05); }
+    #overlay .controls { margin-top: 22px; font-size: 13px; color: #7a8699; text-align: center; line-height: 1.8; }
+
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #0a0e14; color: #fff; font-size: 18px; z-index: 40;
+      transition: opacity 0.4s ease;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="loading">正在加载 3D 射击场景…</div>
+  <div id="scene-container"></div>
+  <div id="crosshair">
+    <span class="t"></span><span class="b"></span><span class="l"></span><span class="r"></span><span class="dot"></span>
+  </div>
+  <div id="hud">
+    <h1>🎯 网页CS - 训练场</h1>
+    <div class="pos" id="posText">x: 0.0 y: 0.0 z: 0.0</div>
+    <div>🔫 左键射击（枪口闪光） · 空格跳跃</div>
+  </div>
+  <div id="overlay">
+    <div class="title">网页 CS</div>
+    <div class="sub">3D 射击场景 · Three.js</div>
+    <button class="start" id="startBtn">点击进入</button>
+    <div class="controls">
+      🖱️ 鼠标 旋转视角 &nbsp;·&nbsp; WASD 移动 &nbsp;·&nbsp; 空格 跳跃 &nbsp;·&nbsp; Shift 奔跑<br />
+      左键 射击 · Esc 释放鼠标
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      // ========== 场景 / 相机 / 渲染器 ==========
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x9ec3e8);
+      scene.fog = new THREE.Fog(0x9ec3e8, 60, 140);
+
+      const container = document.getElementById('scene-container');
+      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.position.set(0, 1.6, 8);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // ========== 光照 ==========
+      const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+      scene.add(ambient);
+
+      const sun = new THREE.DirectionalLight(0xfff0d0, 1.0);
+      sun.position.set(30, 40, 15);
+      sun.castShadow = true;
+      sun.shadow.mapSize.width = 2048;
+      sun.shadow.mapSize.height = 2048;
+      const d = 40;
+      sun.shadow.camera.left = -d;
+      sun.shadow.camera.right = d;
+      sun.shadow.camera.top = d;
+      sun.shadow.camera.bottom = -d;
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 100;
+      scene.add(sun);
+
+      const fill = new THREE.DirectionalLight(0xbcd8ff, 0.25);
+      fill.position.set(-20, 15, -15);
+      scene.add(fill);
+
+      // ========== FPS 地面 ==========
+      // 大地面平面
+      const groundGeo = new THREE.PlaneGeometry(200, 200);
+      const groundMat = new THREE.MeshLambertMaterial({ color: 0x9a8a6a });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // 棋盘格装饰（增强空间感）
+      const tileGeo = new THREE.PlaneGeometry(2, 2);
+      const tileMat = new THREE.MeshLambertMaterial({ color: 0xb0a080 });
+      for (let i = -40; i < 40; i += 4) {
+        for (let j = -40; j < 40; j += 4) {
+          if ((Math.floor(i / 4) + Math.floor(j / 4)) % 2 === 0) {
+            const tile = new THREE.Mesh(tileGeo, tileMat);
+            tile.rotation.x = -Math.PI / 2;
+            tile.position.set(i + 2, 0.01, j + 2);
+            tile.receiveShadow = true;
+            scene.add(tile);
+          }
+        }
+      }
+
+      // ========== 场景物体（墙体 / 障碍物 / 箱子）==========
+      const materials = {
+        wall: new THREE.MeshLambertMaterial({ color: 0xc8b088 }),
+        wallDark: new THREE.MeshLambertMaterial({ color: 0x9a7a55 }),
+        crate: new THREE.MeshLambertMaterial({ color: 0x8a6a3a }),
+        crateDark: new THREE.MeshLambertMaterial({ color: 0x6e5230 }),
+        pillar: new THREE.MeshLambertMaterial({ color: 0xb5b5b5 }),
+        accent: new THREE.MeshLambertMaterial({ color: 0x4a7ab5 }),
+        accentRed: new THREE.MeshLambertMaterial({ color: 0xb54a4a }),
+      };
+
+      function addBox(w, h, d, x, y, z, mat, rotY) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(x, y, z);
+        if (rotY) mesh.rotation.y = rotY;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        return mesh;
+      }
+
+      // 围墙（训练场边界）
+      addBox(60, 4, 1, 0, 2, -30, materials.wall);      // 北
+      addBox(60, 4, 1, 0, 2, 30, materials.wall);       // 南
+      addBox(1, 4, 60, -30, 2, 0, materials.wall);      // 西
+      addBox(1, 4, 60, 30, 2, 0, materials.wall);       // 东
+
+      // 中央掩体墙（CS 风格）
+      addBox(12, 2.4, 0.8, -6, 1.2, 0, materials.wallDark);
+      addBox(0.8, 2.4, 6, 6, 1.2, 2, materials.wallDark);
+
+      // 木箱堆
+      addBox(1.6, 1.6, 1.6, -12, 0.8, -6, materials.crate);
+      addBox(1.6, 1.6, 1.6, -13.8, 0.8, -6, materials.crateDark);
+      addBox(1.6, 1.6, 1.6, -12.9, 2.4, -6, materials.crate);
+      addBox(2, 2, 2, 10, 1, -10, materials.crateDark);
+      addBox(2, 2, 2, 12.2, 1, -10, materials.crate);
+
+      // 柱子
+      addBox(1, 6, 1, -18, 3, 10, materials.pillar);
+      addBox(1, 6, 1, 18, 3, -14, materials.pillar);
+      addBox(1, 6, 1, -4, 3, 16, materials.pillar);
+
+      // 蓝色 / 红色点缀物（训练靶）
+      addBox(1.2, 3, 0.4, -22, 1.5, 2, materials.accent);
+      addBox(1.2, 3, 0.4, -24, 1.5, 2, materials.accentRed);
+      addBox(1.2, 3, 0.4, -26, 1.5, 2, materials.accent);
+
+      // 远处天际线装饰
+      addBox(20, 6, 1, 25, 3, -28, materials.wallDark);
+      addBox(10, 10, 1, -28, 5, -25, materials.wallDark);
+
+      // ========== 武器模型（拼装枪体，挂在相机下）==========
+      const weaponGroup = new THREE.Group();
+      weaponGroup.position.set(0.28, -0.24, -0.5);
+      weaponGroup.rotation.y = Math.PI;
+
+      const gunMat = new THREE.MeshLambertMaterial({ color: 0x2a2e35 });
+      const gunDark = new THREE.MeshLambertMaterial({ color: 0x1a1d22 });
+      const gunAccent = new THREE.MeshLambertMaterial({ color: 0x6b7280 });
+
+      // 枪管
+      const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.55), gunDark);
+      barrel.position.set(0, 0.02, -0.32);
+      weaponGroup.add(barrel);
+      // 枪口制退器
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.08), gunAccent);
+      muzzle.position.set(0, 0.02, -0.63);
+      weaponGroup.add(muzzle);
+      // 枪身
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.34), gunMat);
+      body.position.set(0, 0.02, -0.05);
+      weaponGroup.add(body);
+      // 护木
+      const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.22), gunDark);
+      handguard.position.set(0, 0.02, -0.26);
+      weaponGroup.add(handguard);
+      // 弹匣
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.1), gunAccent);
+      mag.position.set(0, -0.07, -0.05);
+      mag.rotation.x = 0.12;
+      weaponGroup.add(mag);
+      // 握把
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.06), gunDark);
+      grip.position.set(0, -0.08, 0.12);
+      grip.rotation.x = -0.35;
+      weaponGroup.add(grip);
+      // 枪托
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.08, 0.16), gunMat);
+      stock.position.set(0, 0.01, 0.2);
+      weaponGroup.add(stock);
+      // 瞄具
+      const sight = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.05), gunAccent);
+      sight.position.set(0, 0.07, -0.2);
+      weaponGroup.add(sight);
+
+      // 枪口闪光（默认隐藏）
+      const flashLight = new THREE.PointLight(0xffaa44, 0, 4);
+      flashLight.position.set(0, 0.02, -0.9);
+      weaponGroup.add(flashLight);
+      const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0 });
+      const flashMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), flashMat);
+      flashMesh.position.set(0, 0.02, -0.68);
+      weaponGroup.add(flashMesh);
+
+      camera.add(weaponGroup);
+      scene.add(camera);
+
+      // ========== 第一人称控制 ==========
+      const keys = {};
+      const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+      let locked = false;
+      let jumpVel = 0;
+      const GRAVITY = -14;
+      const G = 0;
+      const groundY = 1.6;
+      let velocityX = 0;
+      let velocityZ = 0;
+      const ACCEL = 40;
+      const DAMPING = 8;
+
+      document.addEventListener('keydown', function (e) { keys[e.code] = true; });
+      document.addEventListener('keyup', function (e) { keys[e.code] = false; });
+
+      function onMouseMove(e) {
+        if (!locked) return;
+        euler.setFromQuaternion(camera.quaternion);
+        euler.y -= e.movementX * 0.0022;
+        euler.x -= e.movementY * 0.0022;
+        euler.x = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, euler.x));
+        camera.quaternion.setFromEuler(euler);
+      }
+      document.addEventListener('mousemove', onMouseMove);
+
+      // ========== 射击（枪口闪光）==========
+      function shoot() {
+        flashLight.intensity = 2.2;
+        flashMat.opacity = 0.9;
+        // 轻微后坐
+        camera.rotation.x -= 0.012;
+        window.setTimeout(function () {
+          flashLight.intensity = 0;
+          flashMat.opacity = 0;
+        }, 70);
+      }
+      document.addEventListener('mousedown', function () {
+        if (locked) shoot();
+      });
+
+      // ========== 指针锁定 ==========
+      function enter() {
+        renderer.domElement.requestPointerLock();
+      }
+      document.getElementById('startBtn').addEventListener('click', function () {
+        document.getElementById('overlay').classList.add('hidden');
+        enter();
+      });
+      document.addEventListener('pointerlockchange', function () {
+        locked = document.pointerLockElement === renderer.domElement;
+        document.getElementById('crosshair').classList.toggle('visible', locked);
+        if (!locked) {
+          document.getElementById('overlay').classList.remove('hidden');
+        }
+      });
+      renderer.domElement.addEventListener('click', function () {
+        if (!locked) enter();
+      });
+
+      // ========== 窗口自适应 ==========
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ========== 动画循环 ==========
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+
+        if (locked) {
+          const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 12 : 6;
+          const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          forward.y = 0;
+          forward.normalize();
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+          right.y = 0;
+          right.normalize();
+
+          const move = new THREE.Vector3();
+          if (keys['KeyW']) move.add(forward);
+          if (keys['KeyS']) move.sub(forward);
+          if (keys['KeyD']) move.add(right);
+          if (keys['KeyA']) move.sub(right);
+          if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed);
+
+          velocityX += (move.x - velocityX) * Math.min(1, DAMPING * dt);
+          velocityZ += (move.z - velocityZ) * Math.min(1, DAMPING * dt);
+          camera.position.x += velocityX * dt;
+          camera.position.z += velocityZ * dt;
+
+          // 跳跃与重力
+          if (keys['Space'] && camera.position.y <= groundY + 0.001) {
+            jumpVel = 5.2;
+          }
+          jumpVel += GRAVITY * dt;
+          camera.position.y += jumpVel * dt;
+          if (camera.position.y < groundY) {
+            camera.position.y = groundY;
+            jumpVel = 0;
+          }
+
+          // 世界边界
+          camera.position.x = Math.max(-29, Math.min(29, camera.position.x));
+          camera.position.z = Math.max(-29, Math.min(29, camera.position.z));
+        }
+
+        // 武器随移动摆动
+        const bobPhase = clock.elapsedTime;
+        const moving = velocityX !== 0 || velocityZ !== 0;
+        weaponGroup.position.y = -0.24 + (moving ? Math.sin(bobPhase * 9) * 0.012 : 0);
+        weaponGroup.position.x = 0.28 + (moving ? Math.cos(bobPhase * 4.5) * 0.008 : 0);
+
+        renderer.render(scene, camera);
+
+        // HUD 位置
+        document.getElementById('posText').textContent =
+          'x: ' + camera.position.x.toFixed(1) +
+          ' y: ' + camera.position.y.toFixed(1) +
+          ' z: ' + camera.position.z.toFixed(1);
+      }
+      animate();
+
+      // 隐藏 loading
+      const loading = document.getElementById('loading');
+      window.setTimeout(function () { loading.classList.add('hidden'); }, 300);
+    })();
+  </script>
+</body>
+</html>

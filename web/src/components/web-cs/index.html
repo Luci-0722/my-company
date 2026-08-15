@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网页CS - 射击战斗与胜负系统</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #87ceeb; font-family: -apple-system, "PingFang SC", sans-serif; }
+  canvas { display: block; }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%;
+    width: 22px; height: 22px;
+    transform: translate(-50%, -50%);
+    z-index: 5; pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255,255,255,0.9);
+  }
+  #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
+  #hud {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.55); color: #fff;
+    padding: 8px 20px; border-radius: 20px; font-size: 14px;
+    pointer-events: none; z-index: 10; text-align: center; line-height: 1.6;
+    white-space: nowrap;
+  }
+  #hud .health { color: #ff6b6b; font-weight: bold; }
+  #hud .score { color: #ffd166; font-weight: bold; }
+  #hud .ammo { color: #4facfe; font-weight: bold; }
+  #hud .reloading { color: #ff9f43; }
+  #overlay {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.5); color: #fff; z-index: 20; text-align: center;
+  }
+  #overlay h1 { font-size: 34px; margin-bottom: 10px; }
+  #overlay p { font-size: 15px; margin: 4px 0; color: #ddd; }
+  #overlay button {
+    margin-top: 20px; padding: 12px 34px; font-size: 17px;
+    border: none; border-radius: 8px; background: #e74c3c;
+    color: #fff; cursor: pointer; font-weight: 600;
+  }
+  #overlay button:hover { background: #c0392b; }
+  #toast {
+    position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.72); color: #fff; padding: 8px 18px;
+    border-radius: 8px; font-size: 14px; opacity: 0;
+    transition: opacity 0.2s; pointer-events: none; z-index: 15;
+  }
+  #toast.show { opacity: 1; }
+  #hitmarker {
+    position: fixed; top: 50%; left: 50%; width: 30px; height: 30px;
+    transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
+    opacity: 0; transition: opacity 0.08s;
+  }
+  #hitmarker.show { opacity: 1; }
+  #hitmarker::before, #hitmarker::after {
+    content: ""; position: absolute; background: #ff0;
+  }
+  #hitmarker::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%) rotate(45deg); }
+  #hitmarker::after { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%) rotate(-45deg); }
+</style>
+</head>
+<body>
+<div id="crosshair"></div>
+<div id="hitmarker"></div>
+<div id="hud">
+  <span class="health">❤ 生命 <span id="healthVal">100</span></span>　
+  <span class="score">🎯 得分 <span id="scoreVal">0</span>/<span id="winScoreVal">10</span></span>　
+  <span class="ammo">🔫 <span id="ammoVal">30</span>/<span id="reserveVal">90</span></span>
+  <span id="reloadHint" class="reloading" style="display:none;">　换弹中...</span>
+  <div style="font-size:12px;color:#aaa;">左键射击 · R 换弹 · WASD 移动 · Esc 释放鼠标</div>
+</div>
+<div id="overlay">
+  <h1>🔫 网页CS · 射击训练</h1>
+  <p>左键射击敌人 · R 键换弹 · 命中 <span id="overlayWin">10</span> 个敌人获胜</p>
+  <p>敌人会攻击你，生命归零失败 · WASD 移动 · 鼠标瞄准</p>
+  <button id="btnStart">点击开始</button>
+</div>
+<div id="toast"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ============ 战斗核心（与 combat.ts 逻辑一致） ============
+const WEAPON = { magSize: 30, reserveAmmo: 90, fireCooldownMs: 120, reloadTimeMs: 1500 };
+const WIN_SCORE = 10;
+const PLAYER_HEALTH = 100;
+const DAMAGE_PER_HIT = 8;
+
+const state = {
+  status: 'playing',
+  magAmmo: WEAPON.magSize,
+  reserveAmmo: WEAPON.reserveAmmo,
+  reloading: false,
+  reloadEndAt: 0,
+  lastFireAt: -1e9,
+  health: PLAYER_HEALTH,
+  score: 0,
+  targets: [],
+};
+
+function canFire() {
+  if (state.status !== 'playing' || state.reloading || state.magAmmo <= 0) return false;
+  return performance.now() - state.lastFireAt >= WEAPON.fireCooldownMs;
+}
+function fire() {
+  if (!canFire()) return false;
+  state.magAmmo -= 1;
+  state.lastFireAt = performance.now();
+  if (state.magAmmo === 0) startReload();
+  return true;
+}
+function startReload() {
+  if (state.reloading || state.reserveAmmo <= 0 || state.magAmmo >= WEAPON.magSize) return false;
+  state.reloading = true;
+  state.reloadEndAt = performance.now() + WEAPON.reloadTimeMs;
+  showToast('🔁 换弹中...');
+  return true;
+}
+function tickReload() {
+  if (!state.reloading) return;
+  if (performance.now() >= state.reloadEndAt) {
+    const need = WEAPON.magSize - state.magAmmo;
+    const take = Math.min(need, state.reserveAmmo);
+    state.magAmmo += take;
+    state.reserveAmmo -= take;
+    state.reloading = false;
+  }
+}
+function damagePlayer(amount) {
+  if (state.status !== 'playing') return;
+  state.health = Math.max(0, state.health - amount);
+  if (state.health <= 0) {
+    state.status = 'lost';
+    showGameOver(false);
+  }
+}
+function rayHitsSphere(origin, dir, center, radius) {
+  const dx = center.x - origin.x, dy = center.y - origin.y, dz = center.z - origin.z;
+  const t = dx*dir.x + dy*dir.y + dz*dir.z;
+  if (t < 0) return false;
+  const cx = origin.x + dir.x*t - center.x;
+  const cy = origin.y + dir.y*t - center.y;
+  const cz = origin.z + dir.z*t - center.z;
+  return cx*cx + cy*cy + cz*cz <= radius*radius;
+}
+function resolveShot(origin, dir) {
+  if (state.status !== 'playing') return null;
+  let best = null, bestDist = Infinity;
+  for (const target of state.targets) {
+    if (!target.alive) continue;
+    if (!rayHitsSphere(origin, dir, { x: target.mesh.position.x, y: target.mesh.position.y, z: target.mesh.position.z }, target.radius)) continue;
+    const ds = (target.mesh.position.x-origin.x)**2 + (target.mesh.position.y-origin.y)**2 + (target.mesh.position.z-origin.z)**2;
+    if (ds < bestDist) { bestDist = ds; best = target; }
+  }
+  if (!best) return null;
+  best.alive = false;
+  state.score += 1;
+  onTargetDown(best);
+  if (state.score >= WIN_SCORE) {
+    state.status = 'won';
+    showGameOver(true);
+  }
+  return best;
+}
+
+// ============ 场景初始化 ============
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 40, 90);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 2, 12);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(10, 20, 8);
+sun.castShadow = true;
+scene.add(sun);
+
+// 地面
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 80),
+  new THREE.MeshLambertMaterial({ color: 0x7a9e6b }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 靶标生成（红色敌人立柱，带顶部球体命中点）
+function createTarget(x, z) {
+  const group = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.2, 2, 8),
+    new THREE.MeshLambertMaterial({ color: 0x8d6e63 }),
+  );
+  pole.position.y = 1;
+  pole.castShadow = true;
+  group.add(pole);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 16, 16),
+    new THREE.MeshLambertMaterial({ color: 0xd63031 }),
+  );
+  head.position.y = 2.2;
+  head.castShadow = true;
+  group.add(head);
+  group.position.set(x, 0, z);
+  scene.add(group);
+  return { mesh: head, group, radius: 0.55 };
+}
+
+function spawnTargets() {
+  // 清理旧靶标
+  for (const t of state.targets) {
+    scene.remove(t.group);
+  }
+  state.targets = [];
+  const positions = [
+    [-6, -4], [0, -6], [6, -4],
+    [-4, -10], [2, -11], [7, -9],
+    [-7, -15], [-1, -16], [5, -15], [9, -13],
+  ];
+  for (const [x, z] of positions) {
+    const target = createTarget(x, z);
+    target.alive = true;
+    target.radius = 0.55;
+    state.targets.push(target);
+  }
+}
+
+// ============ 第一人称视角（简版） ============
+let yaw = 0, pitch = -0.15;
+const keys = {};
+const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+document.addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyR') startReload(); });
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0022;
+  pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-Math.PI/2 + 0.05, Math.min(Math.PI/2 - 0.05, pitch));
+  euler.set(pitch, yaw, 0);
+  camera.quaternion.setFromEuler(euler);
+});
+function updateMovement(dt) {
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  fwd.y = 0; fwd.normalize();
+  right.y = 0; right.normalize();
+  const dir = new THREE.Vector3();
+  if (keys['KeyW']) dir.add(fwd);
+  if (keys['KeyS']) dir.sub(fwd);
+  if (keys['KeyD']) dir.add(right);
+  if (keys['KeyA']) dir.sub(right);
+  dir.normalize();
+  const speed = 7;
+  camera.position.x += dir.x * speed * dt;
+  camera.position.z += dir.z * speed * dt;
+  camera.position.y = 2;
+  camera.position.x = Math.max(-35, Math.min(35, camera.position.x));
+  camera.position.z = Math.max(-35, Math.min(35, camera.position.z));
+}
+
+// ============ 射击处理 ============
+const raycaster = new THREE.Raycaster();
+let muzzleFlashTime = 0;
+
+function shoot() {
+  if (!fire()) {
+    if (state.magAmmo <= 0 && state.reserveAmmo > 0 && !state.reloading) startReload();
+    return;
+  }
+  muzzleFlashTime = performance.now();
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const hit = resolveShot(camera.position, raycaster.ray.direction);
+  if (hit) {
+    showHitmarker();
+    showToast('🎯 命中！');
+  }
+  updateHud();
+}
+
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && document.pointerLockElement === renderer.domElement) {
+    shoot();
+  }
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ============ HUD / 特效 ============
+const hudHealth = document.getElementById('healthVal');
+const hudScore = document.getElementById('scoreVal');
+const hudWin = document.getElementById('winScoreVal');
+const hudAmmo = document.getElementById('ammoVal');
+const hudReserve = document.getElementById('reserveVal');
+const reloadHint = document.getElementById('reloadHint');
+hudWin.textContent = String(WIN_SCORE);
+
+function updateHud() {
+  hudHealth.textContent = String(state.health);
+  hudScore.textContent = String(state.score);
+  hudAmmo.textContent = String(state.magAmmo);
+  hudReserve.textContent = String(state.reserveAmmo);
+  reloadHint.style.display = state.reloading ? 'inline' : 'none';
+}
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 800);
+}
+const hitmarkerEl = document.getElementById('hitmarker');
+let hitmarkerTimer = null;
+function showHitmarker() {
+  hitmarkerEl.classList.add('show');
+  clearTimeout(hitmarkerTimer);
+  hitmarkerTimer = setTimeout(() => hitmarkerEl.classList.remove('show'), 120);
+}
+const overlay = document.getElementById('overlay');
+function showGameOver(won) {
+  overlay.style.display = 'flex';
+  const title = overlay.querySelector('h1');
+  title.textContent = won ? '🏆 胜利！' : '💀 失败';
+  const hint = overlay.querySelector('p');
+  hint.textContent = won ? `你击中了 ${state.score} 个敌人！` : `生命归零，得分 ${state.score}。`;
+}
+
+// 重开
+function restartGame() {
+  state.status = 'playing';
+  state.magAmmo = WEAPON.magSize;
+  state.reserveAmmo = WEAPON.reserveAmmo;
+  state.reloading = false;
+  state.reloadEndAt = 0;
+  state.lastFireAt = -1e9;
+  state.health = PLAYER_HEALTH;
+  state.score = 0;
+  spawnTargets();
+  updateHud();
+  overlay.style.display = 'none';
+  renderer.domElement.requestPointerLock();
+}
+document.getElementById('btnStart').addEventListener('click', restartGame);
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== renderer.domElement && state.status === 'playing') {
+    // 暂停显示提示层
+    overlay.style.display = 'flex';
+    overlay.querySelector('h1').textContent = '⏸ 已暂停';
+    overlay.querySelector('p').textContent = '点击继续游戏';
+  }
+});
+
+// ============ 敌人攻击 ============
+let lastEnemyShotAt = 0;
+function enemyAttackTick(dt) {
+  if (state.status !== 'playing') return;
+  const now = performance.now();
+  const aliveHostile = state.targets.filter((t) => t.alive);
+  if (aliveHostile.length === 0) return;
+  // 每 400ms 每个存活敌人 12% 概率命中
+  if (now - lastEnemyShotAt >= 400) {
+    lastEnemyShotAt = now;
+    for (const target of aliveHostile) {
+      if (Math.random() < 0.12) {
+        damagePlayer(DAMAGE_PER_HIT);
+        updateHud();
+        showToast('💥 你被击中了！');
+      }
+    }
+  }
+}
+
+// ============ 渲染循环 ============
+spawnTargets();
+updateHud();
+// 首屏保留"点击开始"遮罩，不自动启动游戏；
+// PointerLock 必须由用户手势（点击按钮）触发，否则会被浏览器拒绝。
+
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  tickReload();
+  updateHud();
+  if (document.pointerLockElement === renderer.domElement && state.status === 'playing') {
+    updateMovement(dt);
+    enemyAttackTick(dt * 1000);
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
