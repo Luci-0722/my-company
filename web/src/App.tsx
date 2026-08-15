@@ -1294,6 +1294,7 @@ function App() {
   }, [officeSpeechNotice]);
   const composerQueueRef = useRef<ComposerQueueState>({});
   const sendingComposerQueueIds = useRef<Set<string>>(new Set());
+  const flushWaitingRunByTarget = useRef<Map<string, string>>(new Map());
   const pendingAgentSelection = useRef<string | null>(null);
   const conversationWorkspaceOptions = useMemo(() => workspaceOptionsFromConversations(conversations), [conversations]);
   const activeConversation = useMemo(
@@ -2633,7 +2634,7 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
-      flushQueuedMessagesForTarget(conversationId, eventAgentId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId, event.runId);
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => {
@@ -2655,7 +2656,7 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
-      flushQueuedMessagesForTarget(conversationId, eventAgentId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId, event.runId);
       if (event.type === 'run.cancelled') {
         target.setTimelineItems((current) => {
           const settled = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
@@ -2867,9 +2868,9 @@ function App() {
     updateComposerQueue((current) => moveQueuedMessage(current, messageId, offset));
   }
 
-  async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
+  async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage): Promise<string | null> {
     if (sendingComposerQueueIds.current.has(queued.id)) {
-      return;
+      return null;
     }
     sendingComposerQueueIds.current.add(queued.id);
     updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
@@ -2885,7 +2886,9 @@ function App() {
         setOfficeChatItemsWithWindow((current) => appendUniqueMessageItem(current, delivery.message));
         connectOfficeChatEvents(queued.conversationId);
       }
+      let startedRunId: string | null = null;
       if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
+        startedRunId = delivery.run.id;
         if (isExternalOfficeChat) {
           rememberOfficeChatRunningRun(delivery.run.id, delivery.run.agentId);
         } else {
@@ -2905,14 +2908,26 @@ function App() {
           setOfficeAssistantReloadTick((current) => current + 1);
         }
       }
+      return startedRunId;
     } catch (caught) {
       updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
+      return null;
     } finally {
       sendingComposerQueueIds.current.delete(queued.id);
     }
   }
 
-  function flushQueuedMessagesForTarget(conversationId: string | null | undefined, agentId: string | null | undefined) {
+  function flushQueuedMessagesForTarget(conversationId: string | null | undefined, agentId: string | null | undefined, finishedRunId?: string) {
+    const queueKey = `${conversationId ?? ''}:${agentId ?? ''}`;
+    const waitingRunId = flushWaitingRunByTarget.current.get(queueKey);
+    // 有队列消息启动的 run 还在运行时，只有该 run 自己的终态事件才能推进下一条，
+    // 避免其他 run 终态或重复事件导致多条队列消息一次性挤进同一轮上下文。
+    if (waitingRunId && waitingRunId !== finishedRunId) {
+      return;
+    }
+    if (waitingRunId && waitingRunId === finishedRunId) {
+      flushWaitingRunByTarget.current.delete(queueKey);
+    }
     const queuedItems = queuedMessagesReadyForFlush(
       composerQueueRef.current,
       conversationId,
@@ -2923,8 +2938,13 @@ function App() {
       return;
     }
     void (async () => {
-      for (const queued of queuedItems) {
-        await sendQueuedMessageAfterRun(queued);
+      const startedRunId = await sendQueuedMessageAfterRun(queuedItems[0]);
+      if (startedRunId) {
+        // 等这条消息启动的 run 结束后，由终态事件触发下一条，保证一队一 run。
+        flushWaitingRunByTarget.current.set(queueKey, startedRunId);
+      } else if (queuedMessagesReadyForFlush(composerQueueRef.current, conversationId, agentId, sendingComposerQueueIds.current).length > 0) {
+        // 未启动 run（发送失败已标记，或后端未返回 run）：继续排空剩余队列。
+        flushQueuedMessagesForTarget(conversationId, agentId);
       }
     })();
   }
