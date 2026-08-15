@@ -335,6 +335,18 @@ func (u *usageMap) UnmarshalJSON(data []byte) error {
 			}
 		}
 	}
+	if _, exists := out["cache_read_input_tokens"]; !exists {
+		if value, ok := out["prompt_cache_hit_tokens"]; ok {
+			out["cache_read_input_tokens"] = value
+		} else if raw, ok := fields["prompt_tokens_details"]; ok {
+			var details struct {
+				CachedTokens *int64 `json:"cached_tokens"`
+			}
+			if err := json.Unmarshal(raw, &details); err == nil && details.CachedTokens != nil {
+				out["cache_read_input_tokens"] = *details.CachedTokens
+			}
+		}
+	}
 	*u = out
 	return nil
 }

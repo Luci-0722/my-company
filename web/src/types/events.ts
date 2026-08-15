@@ -812,7 +812,7 @@ export type RuntimeContextInjectedPayload = {
 export type TokenUsagePayload = {
   input_tokens: number;
   output_tokens: number;
-  cache_read_input_tokens: number;
+  cache_read_input_tokens?: number;
   context_window: number;
   tokens_left: number;
   tokens_left_percent: number;

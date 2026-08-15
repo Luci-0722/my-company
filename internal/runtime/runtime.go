@@ -139,6 +139,7 @@ type tokenLedger struct {
 	InputTokens     int64
 	OutputTokens    int64
 	CacheReadTokens int64
+	CacheReadKnown  bool
 	ContextWindow   int64
 	Estimated       bool
 	Known           bool
@@ -590,7 +591,7 @@ func recvStreamChunk(ctx context.Context, stream llm.Stream, timeout time.Durati
 func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64) map[string]any {
 	input := firstUsageValue(usage, "input_tokens", "prompt_tokens")
 	output := firstUsageValue(usage, "output_tokens", "completion_tokens")
-	cacheRead := firstUsageValue(usage, "cache_read_input_tokens", "cached_tokens")
+	cacheRead, cacheReadKnown := firstUsageValueOK(usage, "cache_read_input_tokens", "prompt_cache_hit_tokens", "cached_tokens")
 	if contextWindow <= 0 {
 		contextWindow = r.ContextWindow
 	}
@@ -606,15 +607,18 @@ func (r *Runtime) tokenUsagePayload(usage map[string]int64, contextWindow int64)
 	if contextWindow > 0 {
 		percent = tokensLeft * 100 / contextWindow
 	}
-	return map[string]any{
-		"type":                    "token_usage",
-		"input_tokens":            input,
-		"output_tokens":           output,
-		"cache_read_input_tokens": cacheRead,
-		"context_window":          contextWindow,
-		"tokens_left":             tokensLeft,
-		"tokens_left_percent":     percent,
+	payload := map[string]any{
+		"type":                "token_usage",
+		"input_tokens":        input,
+		"output_tokens":       output,
+		"context_window":      contextWindow,
+		"tokens_left":         tokensLeft,
+		"tokens_left_percent": percent,
 	}
+	if cacheReadKnown {
+		payload["cache_read_input_tokens"] = cacheRead
+	}
+	return payload
 }
 
 func (r *Runtime) updateTokenLedgerFromUsage(state *domain.AgentState, usage map[string]int64) {
@@ -625,10 +629,12 @@ func (r *Runtime) updateTokenLedgerFromUsage(state *domain.AgentState, usage map
 	if snapshot == nil {
 		return
 	}
+	cacheRead, cacheReadKnown := firstUsageValueOK(usage, "cache_read_input_tokens", "prompt_cache_hit_tokens", "cached_tokens")
 	snapshot.TokenLedger = tokenLedger{
 		InputTokens:     firstUsageValue(usage, "input_tokens", "prompt_tokens"),
 		OutputTokens:    firstUsageValue(usage, "output_tokens", "completion_tokens"),
-		CacheReadTokens: firstUsageValue(usage, "cache_read_input_tokens", "cached_tokens"),
+		CacheReadTokens: cacheRead,
+		CacheReadKnown:  cacheReadKnown,
 		ContextWindow:   state.ContextWindow,
 		Known:           true,
 	}
@@ -674,12 +680,17 @@ func (r *Runtime) compactionTokenCount(ctx context.Context, state *domain.AgentS
 }
 
 func firstUsageValue(usage map[string]int64, keys ...string) int64 {
+	value, _ := firstUsageValueOK(usage, keys...)
+	return value
+}
+
+func firstUsageValueOK(usage map[string]int64, keys ...string) (int64, bool) {
 	for _, key := range keys {
 		if value, ok := usage[key]; ok {
-			return value
+			return value, true
 		}
 	}
-	return 0
+	return 0, false
 }
 
 func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) ([]domain.Message, error) {

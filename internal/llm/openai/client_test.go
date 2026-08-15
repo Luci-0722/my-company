@@ -31,32 +31,71 @@ func TestChatCompletionsURLUsesConfiguredBaseURL(t *testing.T) {
 	}
 }
 
-func TestDecodeIgnoresNestedUsageFields(t *testing.T) {
-	stream := &stream{}
+func TestDecodeNormalizesCacheUsage(t *testing.T) {
+	tests := []struct {
+		name           string
+		usage          string
+		wantCache      int64
+		wantCacheKnown bool
+	}{
+		{
+			name:           "DeepSeek 顶层命中字段",
+			usage:          `"prompt_tokens": 12, "completion_tokens": 3, "prompt_cache_hit_tokens": 4`,
+			wantCache:      4,
+			wantCacheKnown: true,
+		},
+		{
+			name:           "OpenAI 嵌套命中字段",
+			usage:          `"prompt_tokens": 12, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 4}`,
+			wantCache:      4,
+			wantCacheKnown: true,
+		},
+		{
+			name:           "真实零命中",
+			usage:          `"prompt_tokens": 12, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 0}`,
+			wantCache:      0,
+			wantCacheKnown: true,
+		},
+		{
+			name:           "未返回命中统计",
+			usage:          `"prompt_tokens": 12, "completion_tokens": 3`,
+			wantCacheKnown: false,
+		},
+		{
+			name:           "忽略无关嵌套字段",
+			usage:          `"prompt_tokens": 12, "completion_tokens": 3, "completion_tokens_details": {"reasoning_tokens": 2}`,
+			wantCacheKnown: false,
+		},
+	}
 
-	chunk, ok, err := stream.decode(`{
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stream := &stream{}
+
+			chunk, ok, err := stream.decode(`{
 		"choices": [],
-		"usage": {
-			"prompt_tokens": 12,
-			"completion_tokens": 3,
-			"total_tokens": 15,
-			"prompt_tokens_details": {"cached_tokens": 4}
-		}
+		"usage": {` + tt.usage + `}
 	}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok {
-		t.Fatal("expected usage chunk")
-	}
-	if chunk.Type != llm.ChunkDone {
-		t.Fatalf("chunk type = %s", chunk.Type)
-	}
-	if chunk.Usage["prompt_tokens"] != 12 || chunk.Usage["completion_tokens"] != 3 || chunk.Usage["total_tokens"] != 15 {
-		t.Fatalf("usage = %#v", chunk.Usage)
-	}
-	if _, ok := chunk.Usage["prompt_tokens_details"]; ok {
-		t.Fatalf("nested usage should be ignored: %#v", chunk.Usage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				t.Fatal("expected usage chunk")
+			}
+			if chunk.Type != llm.ChunkDone {
+				t.Fatalf("chunk type = %s", chunk.Type)
+			}
+			if chunk.Usage["prompt_tokens"] != 12 || chunk.Usage["completion_tokens"] != 3 {
+				t.Fatalf("usage = %#v", chunk.Usage)
+			}
+			cache, cacheKnown := chunk.Usage["cache_read_input_tokens"]
+			if cacheKnown != tt.wantCacheKnown || cache != tt.wantCache {
+				t.Fatalf("cache = %d, known = %t, usage = %#v", cache, cacheKnown, chunk.Usage)
+			}
+			if _, ok := chunk.Usage["prompt_tokens_details"]; ok {
+				t.Fatalf("嵌套 usage 不应直接透传: %#v", chunk.Usage)
+			}
+		})
 	}
 }
 

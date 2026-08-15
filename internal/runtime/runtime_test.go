@@ -1738,12 +1738,41 @@ func TestRunPublishesTokenUsage(t *testing.T) {
 		if !ok {
 			t.Fatalf("payload = %#v", event.Payload)
 		}
-		if payload["input_tokens"] != int64(100) || payload["output_tokens"] != int64(20) || payload["tokens_left"] != int64(880) {
+		if payload["input_tokens"] != int64(100) || payload["output_tokens"] != int64(20) || payload["tokens_left"] != int64(880) || payload["cache_read_input_tokens"] != int64(10) {
 			t.Fatalf("usage = %#v", payload)
 		}
 	}
 	if !found {
 		t.Fatalf("token usage event not found: %#v", bus.Events())
+	}
+}
+
+func TestTokenUsagePayloadPreservesCacheAvailability(t *testing.T) {
+	runtime := Runtime{ContextWindow: 1000}
+	tests := []struct {
+		name           string
+		usage          map[string]int64
+		wantCache      int64
+		wantCacheKnown bool
+	}{
+		{name: "标准字段", usage: map[string]int64{"prompt_tokens": 100, "cache_read_input_tokens": 80}, wantCache: 80, wantCacheKnown: true},
+		{name: "DeepSeek 字段", usage: map[string]int64{"prompt_tokens": 100, "prompt_cache_hit_tokens": 70}, wantCache: 70, wantCacheKnown: true},
+		{name: "旧别名", usage: map[string]int64{"prompt_tokens": 100, "cached_tokens": 60}, wantCache: 60, wantCacheKnown: true},
+		{name: "真实零命中", usage: map[string]int64{"prompt_tokens": 100, "prompt_cache_hit_tokens": 0}, wantCache: 0, wantCacheKnown: true},
+		{name: "未返回统计", usage: map[string]int64{"prompt_tokens": 100}, wantCacheKnown: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			payload := runtime.tokenUsagePayload(tt.usage, 1000)
+			cache, known := payload["cache_read_input_tokens"]
+			if known != tt.wantCacheKnown {
+				t.Fatalf("cache known = %t, want %t, payload = %#v", known, tt.wantCacheKnown, payload)
+			}
+			if known && cache != tt.wantCache {
+				t.Fatalf("cache = %#v, want %d", cache, tt.wantCache)
+			}
+		})
 	}
 }
 

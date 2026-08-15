@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { cacheUsageFromContext, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -87,6 +87,29 @@ if (suggestionsKey !== '帮我招聘一个新员工\u0000让大家同步进度')
 
 if (formatComposerAttachmentSize(76 * 1024) !== '76 KB') {
   throw new Error('待发送图片应显示与在线聊天一致的文件大小');
+}
+
+const cacheUsageBase = { output: 20, contextWindow: 1000, tokensLeft: 880, tokensLeftPercent: 88 };
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 80 })?.rate !== 80) {
+  throw new Error('缓存命中率应使用命中输入 token 除以本轮输入 token');
+}
+const zeroCacheUsage = cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 0 });
+if (zeroCacheUsage?.rate !== 0 || zeroCacheUsage.tokens !== 0) {
+  throw new Error('真实零命中必须展示 0% 和 0 token');
+}
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 100 }) !== null) {
+  throw new Error('供应商未返回缓存统计时必须隐藏缓存项');
+}
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 0, cacheRead: 0 }) !== null) {
+  throw new Error('本轮输入为零时必须隐藏缓存项');
+}
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 120 })?.rate !== 100) {
+  throw new Error('异常缓存命中率必须限制在 100%');
+}
+for (const value of ['缓存命中率', 'cacheUsageDetails.rate', '缓存命中', 'cacheUsageDetails.tokens']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`背景信息窗口缺少缓存统计展示：${value}`);
+  }
 }
 
 for (const value of ['composer-attachment-copy', "attachment.name || '图片'", 'attachment.sizeBytes || 0']) {

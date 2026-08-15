@@ -70,7 +70,7 @@ export type ComposerQueueItem = {
 export type ContextUsage = {
   input: number;
   output: number;
-  cacheRead: number;
+  cacheRead?: number;
   contextWindow: number;
   tokensLeft: number;
   tokensLeftPercent: number;
@@ -151,6 +151,18 @@ function usageFromContext(contextUsage: ContextUsage) {
   const circumference = 2 * Math.PI * 9;
   const dashOffset = circumference * (1 - usedPercent / 100);
   return { circumference, dashOffset, usedPercent, usedTokens, totalTokens };
+}
+
+export function cacheUsageFromContext(contextUsage: ContextUsage) {
+  if (contextUsage.cacheRead === undefined
+    || !Number.isFinite(contextUsage.cacheRead)
+    || !Number.isFinite(contextUsage.input)
+    || contextUsage.input <= 0) {
+    return null;
+  }
+  const tokens = Math.max(0, contextUsage.cacheRead);
+  const rate = Math.max(0, Math.min(100, Math.round(tokens / contextUsage.input * 100)));
+  return { rate, tokens };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -268,6 +280,7 @@ export function Composer({
     }
     return usageFromContext(contextUsage);
   }, [contextUsage]);
+  const cacheUsageDetails = useMemo(() => contextUsage ? cacheUsageFromContext(contextUsage) : null, [contextUsage]);
 
   const updateContextUsagePopoverPosition = useCallback(() => {
     if (!contextUsagePopoverOpen || !contextUsageTriggerRef.current) {
@@ -656,11 +669,17 @@ export function Composer({
           <span>本轮输出</span>
           <strong>{formatTokenCount(contextUsage.output)} token</strong>
         </div>
-        {contextUsage.cacheRead > 0 && (
-          <div className="context-usage-popover-row">
-            <span>缓存命中</span>
-            <strong>{formatTokenCount(contextUsage.cacheRead)} token</strong>
-          </div>
+        {cacheUsageDetails && (
+          <>
+            <div className="context-usage-popover-row">
+              <span>缓存命中率</span>
+              <strong>{cacheUsageDetails.rate}%</strong>
+            </div>
+            <div className="context-usage-popover-row">
+              <span>缓存命中</span>
+              <strong>{formatTokenCount(cacheUsageDetails.tokens)} token</strong>
+            </div>
+          </>
         )}
         <div className="context-usage-popover-note">NoCode 会在接近上限时自动压缩背景信息。</div>
       </div>,

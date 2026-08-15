@@ -153,14 +153,27 @@ function normalizeContextUsage(payload: unknown): ContextUsage | null {
   if (!raw || typeof raw !== 'object') {
     return null;
   }
-  const value = raw as Partial<TokenUsagePayload>;
+  const value = raw as Partial<TokenUsagePayload & ContextUsage>;
+  const hasCacheRead = Object.prototype.hasOwnProperty.call(value, 'cache_read_input_tokens');
+  const cacheRead = Number(value.cache_read_input_tokens);
   return {
-    input: Number(value.input_tokens) || 0,
-    output: Number(value.output_tokens) || 0,
-    cacheRead: Number(value.cache_read_input_tokens) || 0,
-    contextWindow: Number(value.context_window) || 0,
-    tokensLeft: Number(value.tokens_left) || 0,
-    tokensLeftPercent: Number(value.tokens_left_percent) || 0,
+    input: Number(value.input_tokens ?? value.input) || 0,
+    output: Number(value.output_tokens ?? value.output) || 0,
+    ...(hasCacheRead && Number.isFinite(cacheRead) ? { cacheRead: Math.max(0, cacheRead) } : {}),
+    contextWindow: Number(value.context_window ?? value.contextWindow) || 0,
+    tokensLeft: Number(value.tokens_left ?? value.tokensLeft) || 0,
+    tokensLeftPercent: Number(value.tokens_left_percent ?? value.tokensLeftPercent) || 0,
+  };
+}
+
+function cachedContextUsagePayload(usage: ContextUsage): TokenUsagePayload {
+  return {
+    input_tokens: usage.input,
+    output_tokens: usage.output,
+    ...(usage.cacheRead !== undefined ? { cache_read_input_tokens: usage.cacheRead } : {}),
+    context_window: usage.contextWindow,
+    tokens_left: usage.tokensLeft,
+    tokens_left_percent: usage.tokensLeftPercent,
   };
 }
 
@@ -185,7 +198,7 @@ function writeCachedContextUsage(conversationId: string, usage: ContextUsage) {
   if (!conversationId || usage.contextWindow <= 0) {
     return;
   }
-  localStorage.setItem(contextUsageCacheKey(conversationId), JSON.stringify(usage));
+  localStorage.setItem(contextUsageCacheKey(conversationId), JSON.stringify(cachedContextUsagePayload(usage)));
 }
 
 function readCachedAgentContextUsage(conversationId: string, agents: ConversationAgent[]): Record<string, ContextUsage> {
@@ -208,7 +221,7 @@ function writeCachedAgentContextUsage(conversationId: string, agentId: string, u
   if (!conversationId || !agentId || usage.contextWindow <= 0) {
     return;
   }
-  localStorage.setItem(agentContextUsageCacheKey(conversationId, agentId), JSON.stringify(usage));
+  localStorage.setItem(agentContextUsageCacheKey(conversationId, agentId), JSON.stringify(cachedContextUsagePayload(usage)));
 }
 
 function removeCachedContextUsage(conversationId: string) {
