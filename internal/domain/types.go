@@ -63,6 +63,8 @@ type Message struct {
 	Content []ContentBlock `json:"content"`
 	// ReasoningContent 保存 reasoning 模型要求回传的推理文本。
 	ReasoningContent string `json:"reasoningContent,omitempty"`
+	// ProviderMetadata 保存无密钥的供应商回放元数据，例如 Codex 加密 reasoning 项。
+	ProviderMetadata map[string]string `json:"providerMetadata,omitempty"`
 	// ToolCalls 保存 assistant 在这条消息中请求的工具调用。
 	ToolCalls []ToolCall `json:"toolCalls,omitempty"`
 	// ToolResult 在消息角色为 RoleTool 时保存工具执行结果。
