@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { TimelineProcessGroup } from './chatTimelineGrouping';
 import type { ImageAttachment } from '../types/events';
 import { MarkdownContent } from './MarkdownContent';
@@ -22,12 +23,30 @@ function formatDuration(durationMs: number | undefined) {
   return `${seconds}s`;
 }
 
-function processTitle(process: TimelineProcessGroup) {
-  const duration = formatDuration(process.durationMs);
+// useLiveElapsed 在 run 进行中基于开始时间实时刷新已处理时长。
+function useLiveElapsed(process: TimelineProcessGroup) {
+  const startedAtMs = process.startedAtMs;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (process.status !== 'running' || startedAtMs === undefined) {
+      return;
+    }
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [process.status, startedAtMs]);
+  if (process.status === 'running' && startedAtMs !== undefined) {
+    return Math.max(0, now - startedAtMs);
+  }
+  return undefined;
+}
+
+function processTitle(process: TimelineProcessGroup, liveDurationMs?: number) {
   const inboxCount = process.entries.reduce((count, entry) => entry.kind === 'inbox-batch' ? count + entry.items.length : count, 0);
   const inboxSummary = inboxCount > 0 ? ` · ${inboxCount} 条新消息` : '';
   if (process.status === 'running') {
-    return `正在处理${inboxSummary}`;
+    const duration = formatDuration(liveDurationMs);
+    return duration ? `正在处理 ${duration}${inboxSummary}` : `正在处理${inboxSummary}`;
   }
   if (process.status === 'failed') {
     return '处理失败';
@@ -35,6 +54,7 @@ function processTitle(process: TimelineProcessGroup) {
   if (process.status === 'cancelled') {
     return '处理已中断';
   }
+  const duration = formatDuration(process.durationMs);
   return duration ? `已处理 ${duration}${inboxSummary}` : `已处理${inboxSummary}`;
 }
 
@@ -49,6 +69,7 @@ export function TimelineProcess({
   onPreviewAttachment?: (attachment: ImageAttachment) => void;
   onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
 }) {
+  const liveElapsedMs = useLiveElapsed(process);
   const expanded = process.status === 'running' || process.status === 'failed' || process.status === 'cancelled';
   return (
     <details
@@ -57,7 +78,7 @@ export function TimelineProcess({
       open={expanded || undefined}
     >
       <summary>
-        <span>{processTitle(process)}</span>
+        <span>{processTitle(process, liveElapsedMs)}</span>
         <span aria-hidden="true" className="timeline-process-arrow">›</span>
       </summary>
       <div className="timeline-process-details">

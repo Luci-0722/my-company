@@ -32,6 +32,8 @@ export type TimelineProcessGroup = {
   runId: string;
   status: 'running' | 'completed' | 'failed' | 'cancelled';
   durationMs?: number;
+  /** 进行中 run 的开始时间（毫秒时间戳），用于前端实时计时。 */
+  startedAtMs?: number;
   entries: TimelineProcessEntry[];
 };
 
@@ -172,7 +174,7 @@ function processDurations(items: TimelineItem[]) {
       durations.set(runId, finishedAt - startedAt);
     }
   }
-  return durations;
+  return { durations, starts };
 }
 
 function appendProcessEntry(
@@ -180,6 +182,7 @@ function appendProcessEntry(
   runId: string,
   status: TimelineProcessGroup['status'],
   durationMs: number | undefined,
+  startedAtMs: number | undefined,
   entry: TimelineProcessEntry,
 ) {
   const previous = entries[entries.length - 1];
@@ -187,6 +190,7 @@ function appendProcessEntry(
     previous.process.entries.push(entry);
     previous.process.status = status;
     previous.process.durationMs = durationMs;
+    previous.process.startedAtMs = startedAtMs;
     return;
   }
   entries.push({
@@ -196,6 +200,7 @@ function appendProcessEntry(
       runId,
       status,
       durationMs,
+      startedAtMs,
       entries: [entry],
     },
   });
@@ -207,6 +212,7 @@ function appendProcessAction(
   kind: TimelineActionKind,
   status: TimelineProcessGroup['status'],
   durationMs: number | undefined,
+  startedAtMs: number | undefined,
 ) {
   if (!item.runId) {
     appendAction(entries, item, kind);
@@ -226,9 +232,10 @@ function appendProcessAction(
     previousProcessEntry.action.items.push(item);
     process.status = status;
     process.durationMs = durationMs;
+    process.startedAtMs = startedAtMs;
     return;
   }
-  appendProcessEntry(entries, item.runId, status, durationMs, {
+  appendProcessEntry(entries, item.runId, status, durationMs, startedAtMs, {
     kind: 'action',
     action: {
       id: `action-${groupKey}-${item.id}`,
@@ -245,6 +252,7 @@ function appendProcessInboxMessage(
   item: TimelineProcessMessageItem,
   status: TimelineProcessGroup['status'],
   durationMs: number | undefined,
+  startedAtMs: number | undefined,
 ) {
   const previous = entries[entries.length - 1];
   const process = previous?.kind === 'process' && previous.process.runId === item.runId
@@ -257,9 +265,10 @@ function appendProcessInboxMessage(
     previousProcessEntry.size = Math.max(previousProcessEntry.size, item.inboxBatch?.size || previousProcessEntry.items.length);
     process.status = status;
     process.durationMs = durationMs;
+    process.startedAtMs = startedAtMs;
     return;
   }
-  appendProcessEntry(entries, item.runId, status, durationMs, {
+  appendProcessEntry(entries, item.runId, status, durationMs, startedAtMs, {
     kind: 'inbox-batch',
     id: batchId,
     items: [item],
@@ -271,7 +280,7 @@ function appendProcessInboxMessage(
 export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRenderEntry[] {
   const entries: TimelineRenderEntry[] = [];
   const statuses = processStatuses(items);
-  const durations = processDurations(items);
+  const { durations, starts } = processDurations(items);
   const replacedFileToolCalls = new Set(items.flatMap((item) => item.kind === 'file' && item.toolCallId ? [item.toolCallId] : []));
   const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
@@ -280,7 +289,7 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     }
     if (item.kind === 'process-message' && item.direction === 'injected') {
       const status = statuses.get(item.runId) || item.runStatus || 'running';
-      appendProcessInboxMessage(entries, item, status, durations.get(item.runId));
+      appendProcessInboxMessage(entries, item, status, durations.get(item.runId), starts.get(item.runId));
       return;
     }
     if (item.kind === 'group-message') {
@@ -303,11 +312,11 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
             ? previous.process.entries[previous.process.entries.length - 1]
             : undefined;
           if (previous?.kind !== 'process' || previous.process.runId !== item.runId || lastProcessEntry?.kind !== 'thinking') {
-            appendProcessEntry(entries, item.runId, status, durations.get(item.runId), { kind: 'thinking', id: `${item.id}-thinking` });
+            appendProcessEntry(entries, item.runId, status, durations.get(item.runId), starts.get(item.runId), { kind: 'thinking', id: `${item.id}-thinking` });
           }
         }
         if (!thinkingOnly && content) {
-          appendProcessEntry(entries, item.runId, status, durations.get(item.runId), {
+          appendProcessEntry(entries, item.runId, status, durations.get(item.runId), starts.get(item.runId), {
             kind: 'commentary',
             item: { ...item, content },
           });
@@ -322,7 +331,7 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
     const kind = actionKind(item, replacedFileToolCalls, replacedMessageToolCalls);
     if (kind) {
       const status = item.runId ? statuses.get(item.runId) || item.runStatus || 'running' : 'running';
-      appendProcessAction(entries, item, kind, status, item.runId ? durations.get(item.runId) : undefined);
+      appendProcessAction(entries, item, kind, status, item.runId ? durations.get(item.runId) : undefined, item.runId ? starts.get(item.runId) : undefined);
     }
   });
   return entries;
