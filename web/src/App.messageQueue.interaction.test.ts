@@ -1,4 +1,4 @@
-import { createComposerQueuedMessage, enqueueComposerMessage, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, type ComposerQueuedMessage } from './composerQueue';
+import { createComposerQueuedMessage, enqueueComposerMessage, markQueuedMessageSending, removeQueuedMessage, queuedMessagesForTarget, queuedMessagesReadyForFlush, type ComposerQueuedMessage } from './composerQueue';
 import { appendUniqueMessageItem, itemsForAgent } from './timelineMessageHelpers';
 import type { Message, TimelineItem } from './types/events';
 
@@ -28,7 +28,7 @@ if (replayedMessage?.id !== queuedMessage.id || replayedMessage?.createdAt !== q
 
 const sending = markQueuedMessageSending(afterEnqueue, targetQueue[0].id);
 if (queuedMessagesForTarget(sending, 'conv-1', 'agent-1')[0]?.status !== 'sending') {
-  throw new Error('点击立即发送后队列项应进入发送中状态');
+  throw new Error('点击调整方向后队列项应进入发送中状态');
 }
 
 const deliveredMessage: Message = {
@@ -43,18 +43,43 @@ const deliveredMessage: Message = {
 
 const withoutQueuedItem = removeQueuedMessage(sending, targetQueue[0].id);
 if (queuedMessagesForTarget(withoutQueuedItem, 'conv-1', 'agent-1').length !== 0) {
-  throw new Error('立即发送成功后应移除对应队列项');
+  throw new Error('调整方向成功后应移除对应队列项');
 }
 
 const timeline: TimelineItem[] = appendUniqueMessageItem([], deliveredMessage);
 const afterConfirmation = appendUniqueMessageItem(timeline, deliveredMessage);
 if (afterConfirmation.length !== 1) {
-  throw new Error('message.added 确认事件不应重复追加立即发送的乐观气泡');
+  throw new Error('message.added 确认事件不应重复追加调整方向的乐观气泡');
 }
 
 const afterDirectSendResponse = appendUniqueMessageItem(afterConfirmation, deliveredMessage);
 if (afterDirectSendResponse.length !== 1) {
   throw new Error('直接发送响应和实时确认使用同一条消息时不应重复显示');
+}
+
+const flushLate = createComposerQueuedMessage({ conversationId: 'conv-1', agentId: 'agent-1', text: '排队较晚的消息', attachments: [] });
+flushLate.createdAt = '2026-06-18T12:01:00Z';
+const flushEarly = createComposerQueuedMessage({ conversationId: 'conv-1', agentId: 'agent-1', text: '排队较早的消息', attachments: [] });
+flushEarly.createdAt = '2026-06-18T12:00:00Z';
+const flushSending = createComposerQueuedMessage({ conversationId: 'conv-1', agentId: 'agent-1', text: '正在发送的消息', attachments: [] });
+flushSending.createdAt = '2026-06-18T11:59:00Z';
+const flushOtherAgent = createComposerQueuedMessage({ conversationId: 'conv-1', agentId: 'agent-2', text: '其他员工的消息', attachments: [] });
+
+let flushState = enqueueComposerMessage({}, flushLate);
+flushState = enqueueComposerMessage(flushState, flushEarly);
+flushState = enqueueComposerMessage(flushState, flushSending);
+flushState = enqueueComposerMessage(flushState, flushOtherAgent);
+flushState = markQueuedMessageSending(flushState, flushSending.id);
+
+const readyForFlush = queuedMessagesReadyForFlush(flushState, 'conv-1', 'agent-1', new Set([flushSending.id]));
+if (readyForFlush.length !== 2 || readyForFlush[0]?.id !== flushEarly.id || readyForFlush[1]?.id !== flushLate.id) {
+  throw new Error('运行结束后应按创建时间顺序 flush 队列，并跳过发送中的队列项');
+}
+if (queuedMessagesReadyForFlush(flushState, 'conv-1', 'agent-2', new Set()).length !== 1) {
+  throw new Error('flush 应只处理当前会话和当前员工的队列项');
+}
+if (queuedMessagesReadyForFlush(flushState, null, 'agent-1', new Set()).length !== 0) {
+  throw new Error('缺少会话或员工时不应触发 flush');
 }
 
 const streamedAssistant: TimelineItem[] = [{

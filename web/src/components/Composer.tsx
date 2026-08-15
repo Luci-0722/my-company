@@ -141,7 +141,7 @@ function queueStatusLabel(status: ComposerQueueItem['status']) {
   if (status === 'sending') return '发送中';
   if (status === 'sent') return '已加入运行中';
   if (status === 'failed') return '发送失败';
-  return '待发送';
+  return '排队中';
 }
 
 function usageFromContext(contextUsage: ContextUsage) {
@@ -869,7 +869,7 @@ export function Composer({
                   </div>
                   {canSend && (
                     <button type="button" onClick={() => onSendQueuedNow?.(item.id)} disabled={disabled}>
-                      {item.status === 'failed' ? '重试' : '立即发送'}
+                      {item.status === 'failed' ? '重试' : '调整方向'}
                     </button>
                   )}
                   {item.status !== 'sending' && (
@@ -995,8 +995,8 @@ export function Composer({
             className="composer-send"
             type="submit"
             disabled={disabled || voiceBusy || (!text.trim() && attachments.length === 0)}
-            title={running ? '追加要求' : '发送'}
-            aria-label={running ? '追加要求' : '发送'}
+            title={running ? '加入发送队列' : '发送'}
+            aria-label={running ? '加入发送队列' : '发送'}
           >
             <span />
           </button>

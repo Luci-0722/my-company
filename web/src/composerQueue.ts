@@ -94,6 +94,28 @@ export function findQueuedMessage(state: ComposerQueueState, messageId: string):
   return null;
 }
 
+function queuedMessageTimeValue(value?: string) {
+  if (!value) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
+export function queuedMessagesReadyForFlush(
+  state: ComposerQueueState,
+  conversationId: string | null | undefined,
+  agentId: string | null | undefined,
+  sendingIds: ReadonlySet<string>,
+): ComposerQueuedMessage[] {
+  if (!conversationId || !agentId) {
+    return [];
+  }
+  return queuedMessagesForTarget(state, conversationId, agentId)
+    .filter((item) => item.status === 'queued' && !sendingIds.has(item.id))
+    .sort((left, right) => queuedMessageTimeValue(left.createdAt) - queuedMessageTimeValue(right.createdAt));
+}
+
 export function queuedMessageErrorText(caught: unknown) {
   if (caught instanceof Error && caught.message.trim()) {
     return '发送失败，请稍后重试';

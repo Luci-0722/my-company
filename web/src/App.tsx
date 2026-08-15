@@ -89,6 +89,7 @@ import {
   markQueuedMessageSending,
   queuedMessageErrorText,
   queuedMessagesForTarget,
+  queuedMessagesReadyForFlush,
   removeQueuedMessage,
   type ComposerQueuedMessage,
   type ComposerQueueState,
@@ -2631,6 +2632,7 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       refreshChairmanTodos().catch(() => undefined);
       refreshReminderTasks().catch(() => undefined);
       target.setTimelineItems((current) => {
@@ -2652,6 +2654,7 @@ function App() {
       terminalRunIds.current.add(event.runId);
       clearAssistantItemId(event.runId);
       target.forgetRun(event.runId);
+      flushQueuedMessagesForTarget(conversationId, eventAgentId);
       if (event.type === 'run.cancelled') {
         target.setTimelineItems((current) => {
           const settled = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(current, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
@@ -2859,6 +2862,68 @@ function App() {
     updateComposerQueue((current) => removeQueuedMessage(current, messageId));
   }
 
+  async function sendQueuedMessageAfterRun(queued: ComposerQueuedMessage) {
+    if (sendingComposerQueueIds.current.has(queued.id)) {
+      return;
+    }
+    sendingComposerQueueIds.current.add(queued.id);
+    updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
+    try {
+      const selectedEffort = sessionReasoningEffort.trim();
+      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode);
+      const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
+      updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
+      if (queued.conversationId === activeIdRef.current) {
+        setItemsWithWindow((current) => appendUniqueMessageItem(current, delivery.message));
+        connectConversationEvents(queued.conversationId);
+      } else if (isExternalOfficeChat) {
+        setOfficeChatItemsWithWindow((current) => appendUniqueMessageItem(current, delivery.message));
+        connectOfficeChatEvents(queued.conversationId);
+      }
+      if (delivery.run && delivery.run.agentId !== GROUP_CHAT_ID) {
+        if (isExternalOfficeChat) {
+          rememberOfficeChatRunningRun(delivery.run.id, delivery.run.agentId);
+        } else {
+          rememberRunningRun(delivery.run.id, delivery.run.agentId);
+        }
+      }
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === queued.conversationId
+            ? { ...conversation, reasoningEffort: selectedEffort }
+            : conversation,
+        ),
+      );
+      if (queued.conversationId !== activeIdRef.current) {
+        await refreshConversations();
+        if (!isExternalOfficeChat) {
+          setOfficeAssistantReloadTick((current) => current + 1);
+        }
+      }
+    } catch (caught) {
+      updateComposerQueue((current) => markQueuedMessageFailed(current, queued.id, queuedMessageErrorText(caught)));
+    } finally {
+      sendingComposerQueueIds.current.delete(queued.id);
+    }
+  }
+
+  function flushQueuedMessagesForTarget(conversationId: string | null | undefined, agentId: string | null | undefined) {
+    const queuedItems = queuedMessagesReadyForFlush(
+      composerQueueRef.current,
+      conversationId,
+      agentId,
+      sendingComposerQueueIds.current,
+    );
+    if (queuedItems.length === 0) {
+      return;
+    }
+    void (async () => {
+      for (const queued of queuedItems) {
+        await sendQueuedMessageAfterRun(queued);
+      }
+    })();
+  }
+
   async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string, options: MessageSubmitOptions = {}) {
     setError(null);
     const command = text.trim().toLowerCase();
@@ -2955,7 +3020,6 @@ function App() {
         attachments,
       });
       updateComposerQueue((current) => enqueueComposerMessage(current, queuedMessage));
-      void sendQueuedMessageNow(queuedMessage.id);
       if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
         try {
           await requestRunCancellation(activeRunId, isExternalOfficeChat);
