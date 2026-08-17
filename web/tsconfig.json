@@ -17,7 +17,7 @@
     "jsx": "react-jsx"
   },
   "include": ["src"],
-  "exclude": ["src/components/minecraft", "src/components/snake", "src/components/web-cs", "src/components/blackjack"],
+  "exclude": ["src/components/minecraft", "src/components/snake", "src/components/web-cs", "src/components/blackjack", "src/components/minesweeper"],
   "references": []
 }
 

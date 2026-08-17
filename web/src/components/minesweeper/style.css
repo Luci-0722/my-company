@@ -1,0 +1,283 @@
+/* ===== 扫雷 Minesweeper - 样式 ===== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #2e3440;
+  --panel: #3b4252;
+  --panel-light: #434c5e;
+  --border: #1f242e;
+  --cell-size: 34px;
+  --cell-bg: #8a95a5;
+  --cell-light: #aeb8c5;
+  --cell-dark: #6b7686;
+  --text: #eceff4;
+  --num-1: #1c5fb8;
+  --num-2: #1e7a34;
+  --num-3: #c13333;
+  --num-4: #1a2a8f;
+  --num-5: #8f1a1a;
+  --num-6: #117a8f;
+  --num-7: #1c1c1c;
+  --num-8: #5a5a5a;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px;
+  min-height: 100vh;
+}
+
+.game {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-width: 100%;
+}
+
+/* ===== 难度选择 ===== */
+.difficulty {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.seg {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  background: var(--panel-light);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.2s ease;
+  touch-action: manipulation;
+}
+
+.seg.active {
+  background: #5e81ac;
+  color: #fff;
+}
+
+.seg:hover:not(.active) {
+  background: #4c566a;
+}
+
+/* ===== 信息栏 ===== */
+.info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel-light);
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-counter,
+.timer {
+  font-size: 16px;
+  font-weight: 700;
+  min-width: 64px;
+}
+
+.mine-counter {
+  text-align: left;
+}
+
+.timer {
+  text-align: right;
+}
+
+.face {
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--cell-bg);
+  cursor: pointer;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.face:active {
+  transform: scale(0.94);
+}
+
+/* ===== 棋盘 ===== */
+.board {
+  display: grid;
+  gap: 2px;
+  background: var(--border);
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.cell {
+  width: var(--cell-size);
+  height: var(--cell-size);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+/* 未翻开：凸起 3D 边框 */
+.cell.hidden {
+  background: var(--cell-bg);
+  border-top: 3px solid var(--cell-light);
+  border-left: 3px solid var(--cell-light);
+  border-right: 3px solid var(--cell-dark);
+  border-bottom: 3px solid var(--cell-dark);
+}
+
+.cell.hidden:active {
+  border-top-color: var(--cell-dark);
+  border-left-color: var(--cell-dark);
+  border-right-color: var(--cell-light);
+  border-bottom-color: var(--cell-light);
+}
+
+.cell.flagged {
+  font-size: 20px;
+}
+
+/* 已翻开：凹陷 */
+.cell.revealed {
+  background: #cfd6dd;
+  border: 1px solid #b7bfc8;
+  color: var(--num-7);
+}
+
+.cell.revealed.mine {
+  background: #e0b3b3;
+  font-size: 18px;
+}
+
+.cell.boom {
+  background: #d64545 !important;
+}
+
+.cell.wrong-flag {
+  background: #d8c0c0;
+}
+
+/* 数字配色 */
+.cell.num-1 { color: var(--num-1); }
+.cell.num-2 { color: var(--num-2); }
+.cell.num-3 { color: var(--num-3); }
+.cell.num-4 { color: var(--num-4); }
+.cell.num-5 { color: var(--num-5); }
+.cell.num-6 { color: var(--num-6); }
+.cell.num-7 { color: var(--num-7); }
+.cell.num-8 { color: var(--num-8); }
+
+/* ===== 结果横幅 ===== */
+.banner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #434c5e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  animation: fadeIn 0.3s ease;
+}
+
+.banner.hidden {
+  display: none;
+}
+
+.banner-text {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.restart-btn {
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  border: none;
+  border-radius: 8px;
+  background: #5e81ac;
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.restart-btn:active {
+  transform: scale(0.96);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 响应式 ===== */
+@media (max-width: 767px) {
+  :root {
+    --cell-size: 28px;
+  }
+
+  body {
+    padding: 10px;
+  }
+
+  .game {
+    padding: 10px;
+  }
+
+  .cell {
+    font-size: 13px;
+  }
+
+  .cell.flagged {
+    font-size: 17px;
+  }
+
+  .mine-counter,
+  .timer {
+    font-size: 14px;
+    min-width: 56px;
+  }
+
+  .face {
+    width: 36px;
+    height: 36px;
+    font-size: 19px;
+  }
+}

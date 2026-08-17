@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>扫雷 Minesweeper</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game">
+    <!-- 难度选择 -->
+    <div class="difficulty" role="radiogroup" aria-label="难度选择">
+      <button id="diff-beginner" class="seg active" data-difficulty="beginner">初级 9×9</button>
+      <button id="diff-intermediate" class="seg" data-difficulty="intermediate">中级 16×16</button>
+    </div>
+
+    <!-- 信息栏 -->
+    <div class="info-bar">
+      <div class="mine-counter" id="mine-counter" aria-label="剩余雷数">💣 10</div>
+      <button id="face-btn" class="face" aria-label="重新开始">😀</button>
+      <div class="timer" id="timer" aria-label="计时器">00:00</div>
+    </div>
+
+    <!-- 棋盘区 -->
+    <div class="board" id="board" aria-label="扫雷棋盘"></div>
+
+    <!-- 结果横幅 -->
+    <div class="banner hidden" id="banner">
+      <span id="banner-text"></span>
+      <button id="restart-btn" class="restart-btn">再来一局</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
