@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FocusEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
-import { settingsHaveUnsavedChanges, shouldCloseSettings } from '../utils/keyboardShortcuts';
+import { settingsHaveUnsavedChanges } from '../utils/keyboardShortcuts';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
@@ -10,6 +10,7 @@ import { SettingsNav } from './settings/SettingsNav';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
+import { SETTINGS_AUTOSAVE_DELAY_MS, settingsAutosaveDelay, settingsAutosaveState, settingsAutosaveStateLabel } from './settings/settingsAutosave';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -257,8 +258,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [channelConfigDialog, setChannelConfigDialog] = useState<'weixin' | null>(null);
   const [desktopPetOpening, setDesktopPetOpening] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
-  const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
-  const [closeAfterSave, setCloseAfterSave] = useState(false);
+  const [autosaveRevision, setAutosaveRevision] = useState(0);
+  const [autosaveDelay, setAutosaveDelay] = useState(SETTINGS_AUTOSAVE_DELAY_MS);
+  const [autosaveFailure, setAutosaveFailure] = useState('');
+  const [autosavePaused, setAutosavePaused] = useState(false);
+  const [closeAfterAutosave, setCloseAfterAutosave] = useState(false);
   const [settingsInitialized, setSettingsInitialized] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -274,25 +278,49 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const savedTeamRef = useRef('');
   const savedCompanyRef = useRef('');
   const savedChannelRef = useRef('');
+  const savedCompanyOfficeWorkspaceRef = useRef<string | null>(null);
   const skillImportFileRef = useRef<HTMLInputElement>(null);
-  const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentModelSnapshot();
-  const transcriptionDirty = savedTranscriptionRef.current !== '' && savedTranscriptionRef.current !== currentTranscriptionSnapshot();
-  const textToSpeechDirty = savedTextToSpeechRef.current !== '' && savedTextToSpeechRef.current !== currentTextToSpeechSnapshot();
-  const audioRoutingDirty = savedAudioRoutingRef.current !== '' && savedAudioRoutingRef.current !== currentAudioRoutingSnapshot();
-  const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentProxySnapshot();
-  const webSearchDirty = savedWebSearchRef.current !== '' && savedWebSearchRef.current !== currentWebSearchSnapshot();
-  const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentMcpSnapshot();
-  const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== JSON.stringify(agentSettings);
-  const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== JSON.stringify(teamSettings);
-  const companyDirty = companySettings
-    ? savedCompanyRef.current !== '' && savedCompanyRef.current !== companySnapshot({
+  const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
+  const editingOpenAICodex = providerName === OPENAI_CODEX_PROVIDER;
+  const currentSnapshots = {
+    model: currentModelSnapshot(),
+    transcription: currentTranscriptionSnapshot(),
+    textToSpeech: currentTextToSpeechSnapshot(),
+    audioRouting: currentAudioRoutingSnapshot(),
+    proxy: currentProxySnapshot(),
+    webSearch: currentWebSearchSnapshot(),
+    mcp: currentMcpSnapshot(),
+    agents: JSON.stringify(agentSettings),
+    teams: JSON.stringify(teamSettings),
+    company: companySettings ? companySnapshot({
       ...companySettings,
       decorationTheme: companyDecorationTheme,
       chairmanOfficeStyle,
       projectOfficeStyle,
-    })
-    : false;
-  const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentChannelSnapshot();
+    }) : '',
+    companyName: normalizeCompanyName(companyNameDraft),
+    companyOfficeWorkspace: companyOfficeWorkspaceDraft.trim(),
+    channel: currentChannelSnapshot(),
+  };
+  const latestSnapshotsRef = useRef(currentSnapshots);
+  latestSnapshotsRef.current = currentSnapshots;
+  const modelDirty = savedModelRef.current !== '' && savedModelRef.current !== currentSnapshots.model;
+  const transcriptionDirty = savedTranscriptionRef.current !== '' && savedTranscriptionRef.current !== currentSnapshots.transcription;
+  const textToSpeechDirty = savedTextToSpeechRef.current !== '' && savedTextToSpeechRef.current !== currentSnapshots.textToSpeech;
+  const audioRoutingDirty = savedAudioRoutingRef.current !== '' && savedAudioRoutingRef.current !== currentSnapshots.audioRouting;
+  const proxyDirty = savedProxyRef.current !== '' && savedProxyRef.current !== currentSnapshots.proxy;
+  const webSearchDirty = savedWebSearchRef.current !== '' && savedWebSearchRef.current !== currentSnapshots.webSearch;
+  const mcpDirty = savedMcpRef.current !== '' && savedMcpRef.current !== currentSnapshots.mcp;
+  const agentDirty = savedAgentRef.current !== '' && savedAgentRef.current !== currentSnapshots.agents;
+  const teamDirty = savedTeamRef.current !== '' && savedTeamRef.current !== currentSnapshots.teams;
+  const companyDirty = savedCompanyRef.current !== '' && savedCompanyRef.current !== currentSnapshots.company;
+  const companyNameDirty = Boolean(
+    companySettings
+    && currentSnapshots.companyName !== normalizeCompanyName(companySettings.name),
+  );
+  const companyOfficeWorkspaceDirty = savedCompanyOfficeWorkspaceRef.current !== null
+    && currentSnapshots.companyOfficeWorkspace !== savedCompanyOfficeWorkspaceRef.current;
+  const channelDirty = savedChannelRef.current !== '' && savedChannelRef.current !== currentSnapshots.channel;
   const settingsDirty = settingsHaveUnsavedChanges(settingsInitialized, [
     modelDirty,
     transcriptionDirty,
@@ -304,31 +332,23 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     agentDirty,
     teamDirty,
     companyDirty,
+    companyNameDirty,
+    companyOfficeWorkspaceDirty,
     channelDirty,
   ]);
   const modelPickerRef = useRef<HTMLDivElement | null>(null);
-  const settingsFormRef = useRef<HTMLFormElement | null>(null);
-  const savingSettings = saving || proxySaving || webSearchTesting || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
-  const companyOfficeConversation = channelConversations.find((conversation) => conversation.kind === 'company') || null;
+  const savingSettings = saving || proxySaving || mcpSaving || agentSaving || teamSaving || companySaving || companyNameSaving || companyOfficeWorkspaceSaving || companyOwnerAppearanceSaving || channelSaving;
   const companyInfo = companyInfoView(companySettings, companyEmployeeCount, companyOfficeWorkspaceDraft || companyOfficeConversation?.workspacePath || '');
   const activeDecorationTheme = COMPANY_DECORATION_THEMES.find((theme) => theme.id === companyDecorationTheme) || COMPANY_DECORATION_THEMES[0];
   const activeChairmanOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === chairmanOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
   const activeProjectOfficeStyle = OFFICE_BACKGROUND_STYLE_OPTIONS.find((style) => style.id === projectOfficeStyle) || OFFICE_BACKGROUND_STYLE_OPTIONS[0];
   const activeWebSearchProvider = webSearch.providers[webSearch.provider];
   const activeWebSearchProviderMeta = WEB_SEARCH_PROVIDER_META[webSearch.provider];
-  const editingOpenAICodex = providerName === OPENAI_CODEX_PROVIDER;
 
   function modelSnapshot(value: {
     providers: ProviderSettings[];
-    providerName: string;
-    selectedProviderName: string;
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-    defaultProviderName: string;
     defaultModel: string;
     defaultReasoningEffort: string;
-    providerModels: string[];
     temperature: number;
     maxOutputTokens: number;
   }) {
@@ -336,17 +356,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function currentModelSnapshot() {
+    const nextProviders = mergedProviderDrafts();
     return modelSnapshot({
-      providers,
-      providerName,
-      selectedProviderName,
-      baseUrl,
-      apiKey,
-      model,
-      defaultProviderName,
-      defaultModel,
+      providers: nextProviders,
+      defaultModel: normalizedDefaultModel(nextProviders),
       defaultReasoningEffort,
-      providerModels,
       temperature,
       maxOutputTokens,
     });
@@ -495,11 +509,12 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function currentProviderDraft(nextDefaultProviderName = defaultProviderName): ProviderSettings {
+    const persistedProvider = providers.find((provider) => provider.name === selectedProviderName);
     return {
       name: providerName.trim(),
-      authType: editingOpenAICodex ? 'chatgpt_oauth' : 'api_key',
+      authType: editingOpenAICodex ? 'chatgpt_oauth' : (persistedProvider?.authType || '') as ProviderSettings['authType'],
       baseUrl: editingOpenAICodex ? OPENAI_CODEX_BASE_URL : baseUrl,
-      apiKey: editingOpenAICodex ? '' : apiKey,
+      apiKey: editingOpenAICodex ? '' : apiKey || persistedProvider?.apiKey || '',
       models: providerModelsForSave(),
       apiKeyConfigured: editingOpenAICodex ? false : apiKeyConfigured || Boolean(apiKey.trim()),
       enabled: nextDefaultProviderName === providerName.trim(),
@@ -690,7 +705,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const conversations = await listConversations();
       setChannelConversations(conversations);
       const companyOffice = conversations.find((conversation) => conversation.kind === 'company');
-      setCompanyOfficeWorkspaceDraft(companyOffice?.workspacePath || '');
+      const officeWorkspacePath = (companyOffice?.workspacePath || '').trim();
+      setCompanyOfficeWorkspaceDraft(officeWorkspacePath);
+      savedCompanyOfficeWorkspaceRef.current = officeWorkspacePath;
     } catch {
       // 远程办公默认接收人选项加载失败时，不影响其它设置项使用。
     }
@@ -711,25 +728,27 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  async function saveCompanyOfficeWorkspace() {
+  async function persistCompanyOfficeWorkspace() {
+    const submittedSnapshot = currentSnapshots.companyOfficeWorkspace;
     if (!companyOfficeConversation) {
-      setError('请先生成董事长办公室。');
-      return;
+      throw new Error('请先生成董事长办公室。');
     }
-    if (!companyOfficeWorkspaceDraft.trim()) {
-      setError('请先填写办公室路径。');
-      return;
+    if (!submittedSnapshot) {
+      throw new Error('办公室路径不能为空。');
     }
     setCompanyOfficeWorkspaceSaving(true);
     setError('');
     setMessage('');
     try {
-      const conversation = await updateCompanyOfficeWorkspace(companyOfficeConversation.id, companyOfficeWorkspaceDraft.trim());
+      const conversation = await updateCompanyOfficeWorkspace(companyOfficeConversation.id, submittedSnapshot);
       setChannelConversations((current) => current.map((item) => (item.id === conversation.id ? conversation : item)));
-      setCompanyOfficeWorkspaceDraft(conversation.workspacePath || '');
-      setMessage('办公室路径已保存');
+      const savedWorkspacePath = (conversation.workspacePath || '').trim();
+      savedCompanyOfficeWorkspaceRef.current = savedWorkspacePath;
+      if (latestSnapshotsRef.current.companyOfficeWorkspace === submittedSnapshot) {
+        setCompanyOfficeWorkspaceDraft(savedWorkspacePath);
+      }
     } catch (caught) {
-      setError(`保存办公室路径失败：${userFacingError(caught, '办公室路径暂时保存失败，请稍后再试。')}`);
+      throw new Error(userFacingError(caught, '办公室路径暂时保存失败，请稍后再试。'));
     } finally {
       setCompanyOfficeWorkspaceSaving(false);
     }
@@ -740,7 +759,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError('公司设置还没有加载完成。');
       return;
     }
-    setCompanyNameDraft(companySettings.name || '');
+    if (!companyNameDirty) {
+      setCompanyNameDraft(companySettings.name || '');
+    }
     setError('');
     setMessage('');
     setCompanyNameDialogOpen(true);
@@ -750,19 +771,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (companyNameSaving) {
       return;
     }
-    setCompanyNameDraft(companySettings?.name || '');
     setCompanyNameDialogOpen(false);
+    markSettingsChanged(0);
   }
 
-  async function saveCompanyName() {
+  async function persistCompanyName() {
+    const submittedSnapshot = currentSnapshots.companyName;
     if (!companySettings) {
-      setError('公司设置还没有加载完成。');
-      return;
+      throw new Error('公司设置还没有加载完成。');
     }
-    const name = normalizeCompanyName(companyNameDraft);
+    const name = submittedSnapshot;
     if (!name) {
-      setError('请输入公司名称。');
-      return;
+      throw new Error('公司名称不能为空。');
     }
     if (!companyNameCanSave(companySettings.name, name)) {
       return;
@@ -781,17 +801,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         chairmanOfficeStyle: chairmanStyle,
         projectOfficeStyle: projectStyle,
       };
-      setCompanySettings(normalized);
-      setCompanyDecorationTheme(theme);
-      setChairmanOfficeStyle(chairmanStyle);
-      setProjectOfficeStyle(projectStyle);
       savedCompanyRef.current = companySnapshot(normalized);
       onCompanySaved(normalized);
-      setCompanyNameDraft(normalized.name);
-      setCompanyNameDialogOpen(false);
-      setMessage('公司名称已保存');
+      if (latestSnapshotsRef.current.companyName === submittedSnapshot) {
+        setCompanySettings(normalized);
+        setCompanyDecorationTheme(theme);
+        setChairmanOfficeStyle(chairmanStyle);
+        setProjectOfficeStyle(projectStyle);
+        setCompanyNameDraft(normalized.name);
+      }
     } catch (caught) {
-      setError(`保存公司名称失败：${userFacingError(caught, '公司名称暂时保存失败，请稍后再试。')}`);
+      throw new Error(userFacingError(caught, '公司名称暂时保存失败，请稍后再试。'));
     } finally {
       setCompanyNameSaving(false);
     }
@@ -996,15 +1016,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         const active = nextProviders.find((item) => item.enabled) ?? nextProviders[0];
         savedModelRef.current = modelSnapshot({
           providers: nextProviders,
-          providerName: active.name,
-          selectedProviderName: active.name,
-          baseUrl: active.baseUrl,
-          apiKey: active.apiKey || '',
-          model: active.enabled ? settings.model : '',
-          defaultProviderName: nextDefaultProviderName,
           defaultModel: settings.defaultModel,
           defaultReasoningEffort: nextDefaultReasoningEffort,
-          providerModels: active.models || [],
           temperature: settings.temperature,
           maxOutputTokens: settings.maxOutputTokens,
         });
@@ -1088,6 +1101,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           projectOfficeStyle: projectStyle,
         };
         setCompanySettings(normalized);
+        setCompanyNameDraft(normalized.name || '');
         setCompanyDecorationTheme(theme);
         setChairmanOfficeStyle(chairmanStyle);
         setProjectOfficeStyle(projectStyle);
@@ -1250,7 +1264,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             await refreshOpenAICodexModels(true);
             if (stopped) return;
             setOpenAICodexLogin(login);
-            setMessage('ChatGPT 登录完成，请保存模型配置。');
+            setMessage('ChatGPT 登录完成，模型配置会自动保存。');
           } else if (login.state === 'failed') {
             setOpenAICodexLogin(login);
             setOpenAICodexError(login.error || 'ChatGPT 登录没有完成，请重试。');
@@ -1385,15 +1399,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function persistModelSettings() {
+    const submittedSnapshot = currentSnapshots.model;
     setSaving(true);
-    setError('');
     setMessage('');
     try {
-      const formData = new FormData(event.currentTarget as HTMLFormElement);
-      const submittedDefaultProviderName = String(formData.get('default_provider') || defaultProviderName).trim();
-      const submittedDefaultModel = String(formData.get('default_model') || defaultModel).trim();
+      const submittedDefaultProviderName = defaultProviderName.trim();
+      const submittedDefaultModel = defaultModel.trim();
       const savedProviderName = providerName.trim();
       const nextProviderDrafts = mergedProviderDrafts(submittedDefaultProviderName);
       const nextDefaultModel = normalizedDefaultModel(nextProviderDrafts, submittedDefaultProviderName, submittedDefaultModel);
@@ -1404,39 +1416,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         ? settings.providers
         : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
       const savedProvider = nextProviders.find((provider) => provider.name === savedProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
-      setProviders(nextProviders);
       setPersistedProviderNames(nextProviders.map((provider) => provider.name));
-      setProviderName(savedProvider.name);
-      setBaseUrl(savedProvider.baseUrl);
-      setModel(savedProvider.enabled ? settings.model : '');
-      setProviderModels(savedProvider.models || []);
-      setTemperature(settings.temperature);
-      setMaxOutputTokens(settings.maxOutputTokens);
-      setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
-      setDefaultModel(settings.defaultModel);
-      setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
-      setApiKey('');
-      setShowApiKey(false);
-      setApiKeyConfigured(savedProvider.apiKeyConfigured);
-      setSelectedProviderName(savedProvider.name);
       savedModelRef.current = modelSnapshot({
         providers: nextProviders,
-        providerName: savedProvider.name,
-        selectedProviderName: savedProvider.name,
-        baseUrl: savedProvider.baseUrl,
-        apiKey: '',
-        model: savedProvider.enabled ? settings.model : '',
-        defaultProviderName: splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '',
         defaultModel: settings.defaultModel,
         defaultReasoningEffort: settings.defaultReasoningEffort || '',
-        providerModels: savedProvider.models || [],
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
       });
+      if (latestSnapshotsRef.current.model === submittedSnapshot) {
+        setProviders(nextProviders);
+        setProviderName(savedProvider.name);
+        setBaseUrl(savedProvider.baseUrl);
+        setModel(savedProvider.enabled ? settings.model : '');
+        setProviderModels(savedProvider.models || []);
+        setTemperature(settings.temperature);
+        setMaxOutputTokens(settings.maxOutputTokens);
+        setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
+        setDefaultModel(settings.defaultModel);
+        setDefaultReasoningEffort(settings.defaultReasoningEffort || '');
+        setApiKey('');
+        setShowApiKey(false);
+        setApiKeyConfigured(savedProvider.apiKeyConfigured);
+        setSelectedProviderName(savedProvider.name);
+      }
       onSaved(settings);
-      setMessage(settings.defaultModel ? `已保存默认模型：${settings.defaultModel}` : `已保存 Provider：${savedProvider.name}`);
     } catch (caught) {
-      setError(userFacingError(caught, '模型配置暂时保存失败，请稍后再试。'));
+      throw new Error(userFacingError(caught, '模型配置暂时保存失败，请稍后再试。'));
     } finally {
       setSaving(false);
     }
@@ -1471,15 +1477,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       selectProvider(active, settings.model);
       savedModelRef.current = modelSnapshot({
         providers: nextProviders,
-        providerName: active.name,
-        selectedProviderName: active.name,
-        baseUrl: active.baseUrl,
-        apiKey: active.apiKey || '',
-        model: active.enabled ? settings.model : '',
-        defaultProviderName: splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '',
         defaultModel: settings.defaultModel,
         defaultReasoningEffort: settings.defaultReasoningEffort || '',
-        providerModels: active.models || [],
         temperature: settings.temperature,
         maxOutputTokens: settings.maxOutputTokens,
       });
@@ -1545,28 +1544,32 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  async function submitProxy(event: FormEvent) {
-    event.preventDefault();
+  async function persistProxySettings() {
+    const submittedProxySnapshot = currentSnapshots.proxy;
+    const submittedWebSearchSnapshot = currentSnapshots.webSearch;
+    const submittedWebSearch = webSearch;
     setProxySaving(true);
-    setError('');
     setMessage('');
     try {
       const noProxy = proxyNoProxy.split(',').map((item) => item.trim()).filter(Boolean);
       const [proxySettings, webSearchSettings] = await Promise.all([
         saveProxySettings(proxyHttp, proxyHttps, noProxy),
-        saveWebSearchSettings(webSearch),
+        saveWebSearchSettings(submittedWebSearch),
       ]);
-      setProxyHttp(proxySettings.http);
-      setProxyHttps(proxySettings.https);
-      setProxyNoProxy(proxySettings.noProxy.join(', '));
       savedProxyRef.current = JSON.stringify({ http: proxySettings.http, https: proxySettings.https, noProxy: proxySettings.noProxy.join(', ') });
       const nextWebSearch = webSearchDraftFromSettings(webSearchSettings);
-      setWebSearch(nextWebSearch);
-      setShowWebSearchApiKey(false);
       savedWebSearchRef.current = webSearchSnapshot(nextWebSearch);
-      setMessage('网络设置已保存');
+      if (latestSnapshotsRef.current.proxy === submittedProxySnapshot) {
+        setProxyHttp(proxySettings.http);
+        setProxyHttps(proxySettings.https);
+        setProxyNoProxy(proxySettings.noProxy.join(', '));
+      }
+      if (latestSnapshotsRef.current.webSearch === submittedWebSearchSnapshot) {
+        setWebSearch(nextWebSearch);
+        setShowWebSearchApiKey(false);
+      }
     } catch (caught) {
-      setError(userFacingError(caught, '网络设置暂时保存失败，请稍后再试。'));
+      throw new Error(userFacingError(caught, '网络设置暂时保存失败，请稍后再试。'));
     } finally {
       setProxySaving(false);
     }
@@ -1621,19 +1624,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     });
   }
 
-  async function submitMcp(event: FormEvent) {
-    event.preventDefault();
+  async function persistMcpSettings() {
+    const submittedSnapshot = currentSnapshots.mcp;
+    const submittedServers = mcpServers;
     setMcpSaving(true);
-    setError('');
     setMessage('');
     try {
-      const settings = await saveMcpSettings(mcpServers);
-      setMcpServers(settings.servers);
-      setMcpServerName(settings.servers[0]?.name ?? '');
+      const settings = await saveMcpSettings(submittedServers);
       savedMcpRef.current = JSON.stringify(settings.servers);
-      setMessage('MCP 服务器设置已保存');
+      if (latestSnapshotsRef.current.mcp === submittedSnapshot) {
+        setMcpServers(settings.servers);
+        setMcpServerName(settings.servers[0]?.name ?? '');
+      }
     } catch (caught) {
-      setError(String(caught));
+      throw new Error(userFacingError(caught, 'MCP 设置暂时保存失败，请稍后再试。'));
     } finally {
       setMcpSaving(false);
     }
@@ -1765,21 +1769,22 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     updateActiveAgent({ toolbox: { ...toolbox, toolGroups: [...groups], disabledTools: [...disabled] } });
   }
 
-  async function submitAgents(event: FormEvent) {
-    event.preventDefault();
+  async function persistAgentSettings() {
+    const submittedSnapshot = currentSnapshots.agents;
+    const submittedSettings = withDefaultAgentPromptSource(agentSettings);
     setAgentSaving(true);
-    setError('');
     setMessage('');
     try {
-      const settings = normalizeAgentSettings(await saveAgentSettings(withDefaultAgentPromptSource(agentSettings)));
-      setAgentSettings(settings);
+      const settings = normalizeAgentSettings(await saveAgentSettings(submittedSettings));
       savedAgentRef.current = JSON.stringify(settings);
-      const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || '';
-      setActiveAgentId(nextActive);
+      if (latestSnapshotsRef.current.agents === submittedSnapshot) {
+        setAgentSettings(settings);
+        const nextActive = settings.items.some((agent) => agent.id === activeAgentId) ? activeAgentId : settings.items[0]?.id || '';
+        setActiveAgentId(nextActive);
+      }
       onAgentsSaved(settings);
-      setMessage('岗位配置已保存');
     } catch (caught) {
-      setError(String(caught));
+      throw new Error(userFacingError(caught, '岗位配置暂时保存失败，请稍后再试。'));
     } finally {
       setAgentSaving(false);
     }
@@ -1807,7 +1812,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setAgentConfigDialog(null);
       setAgentPromptOpen(false);
       setAgentToolboxDialog(null);
-      setMessage('已恢复到内置默认配置，保存后生效');
+      setMessage('已恢复到内置默认配置，正在自动保存。');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1938,7 +1943,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         items: current.items.map((team) => team.id === active.id ? restored : team),
       }));
       setTeamConfigDialog(null);
-      setMessage('已恢复到内置默认团队模版，保存后生效');
+      setMessage('已恢复到内置默认团队模版，正在自动保存。');
     } catch (caught) {
       setError(String(caught));
     } finally {
@@ -1977,21 +1982,22 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     updateActiveTeam({ agentTypes: nextAgents, leaderAgentType: nextDefault });
   }
 
-  async function submitTeams(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function persistTeamSettings() {
+    const submittedSnapshot = currentSnapshots.teams;
+    const submittedSettings = teamSettings;
     setTeamSaving(true);
-    setError('');
     setMessage('');
     try {
-      const settings = normalizeTeamSettings(await saveTeamSettings(teamSettings));
-      setTeamSettings(settings);
+      const settings = normalizeTeamSettings(await saveTeamSettings(submittedSettings));
       savedTeamRef.current = JSON.stringify(settings);
-      const editable = editableTeams(settings);
-      setActiveTeamId(editable.some((team) => team.id === activeTeamId) ? activeTeamId : firstEditableTeamId(settings));
+      if (latestSnapshotsRef.current.teams === submittedSnapshot) {
+        setTeamSettings(settings);
+        const editable = editableTeams(settings);
+        setActiveTeamId(editable.some((team) => team.id === activeTeamId) ? activeTeamId : firstEditableTeamId(settings));
+      }
       onTeamsSaved(settings);
-      setMessage('团队模版设置已保存');
     } catch (caught) {
-      setError(String(caught));
+      throw new Error(userFacingError(caught, '团队模版暂时保存失败，请稍后再试。'));
     } finally {
       setTeamSaving(false);
     }
@@ -2041,11 +2047,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  async function submitCompanyAppearance(event: FormEvent) {
-    event.preventDefault();
+  async function persistCompanyAppearance() {
+    const submittedSnapshot = currentSnapshots.company;
     if (!companySettings) {
-      setError('公司设置还没有加载完成。');
-      return;
+      throw new Error('公司设置还没有加载完成。');
     }
     setCompanySaving(true);
     setError('');
@@ -2068,24 +2073,24 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         chairmanOfficeStyle: chairmanStyle,
         projectOfficeStyle: projectStyle,
       };
-      setCompanySettings(normalized);
-      setCompanyDecorationTheme(theme);
-      setChairmanOfficeStyle(chairmanStyle);
-      setProjectOfficeStyle(projectStyle);
       savedCompanyRef.current = companySnapshot(normalized);
+      if (latestSnapshotsRef.current.company === submittedSnapshot) {
+        setCompanySettings(normalized);
+        setCompanyDecorationTheme(theme);
+        setChairmanOfficeStyle(chairmanStyle);
+        setProjectOfficeStyle(projectStyle);
+      }
       onCompanySaved(normalized);
-      setMessage('公司形象已保存');
     } catch (caught) {
-      setError(`保存公司形象失败：${userFacingError(caught, '公司形象暂时保存失败，请稍后再试。')}`);
+      throw new Error(userFacingError(caught, '公司形象暂时保存失败，请稍后再试。'));
     } finally {
       setCompanySaving(false);
     }
   }
 
-  async function submitChannel(event: FormEvent) {
-    event.preventDefault();
+  async function persistChannelSettings() {
+    const submittedSnapshot = currentSnapshots.channel;
     setChannelSaving(true);
-    setError('');
     setMessage('');
     try {
       const settings = await saveChannelSettings({
@@ -2093,26 +2098,28 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         defaultConversationId: channelDefaultConversationId,
         defaultAgentId: channelDefaultAgentId,
       });
-      setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
-      setChannelDefaultConversationId(settings.defaultConversationId || '');
-      setChannelDefaultAgentId(settings.defaultAgentId || '');
       savedChannelRef.current = JSON.stringify({
         defaultWorkspacePath: settings.defaultWorkspacePath || '',
         defaultConversationId: settings.defaultConversationId || '',
         defaultAgentId: settings.defaultAgentId || '',
       });
-      setMessage('远程办公设置已保存');
+      if (latestSnapshotsRef.current.channel === submittedSnapshot) {
+        setChannelDefaultWorkspacePath(settings.defaultWorkspacePath || '');
+        setChannelDefaultConversationId(settings.defaultConversationId || '');
+        setChannelDefaultAgentId(settings.defaultAgentId || '');
+      }
     } catch (caught) {
-      setError(String(caught));
+      throw new Error(userFacingError(caught, '远程办公设置暂时保存失败，请稍后再试。'));
     } finally {
       setChannelSaving(false);
     }
   }
 
-  async function submitSpeechSettings(event: FormEvent) {
-    event.preventDefault();
+  async function persistSpeechSettings() {
+    const submittedTranscriptionSnapshot = currentSnapshots.transcription;
+    const submittedTextToSpeechSnapshot = currentSnapshots.textToSpeech;
+    const submittedAudioRoutingSnapshot = currentSnapshots.audioRouting;
     setSaving(true);
-    setError('');
     setMessage('');
     try {
       const [savedTranscriptionResponse, savedTextToSpeechResponse, savedAudioRoutingResponse] = await Promise.all([
@@ -2123,71 +2130,104 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const savedTranscription = transcriptionDraftFromSettings(savedTranscriptionResponse);
       const savedTextToSpeech = textToSpeechDraftFromSettings(savedTextToSpeechResponse);
       const savedAudioRouting = audioRoutingDraftFromSettings(savedAudioRoutingResponse);
-      setTranscription(savedTranscription);
-      setTextToSpeech(savedTextToSpeech);
-      setAudioRouting(savedAudioRouting);
-      setShowTranscriptionApiKey(false);
-      setShowTextToSpeechApiKey(false);
       savedTranscriptionRef.current = transcriptionSnapshot(savedTranscription);
       savedTextToSpeechRef.current = textToSpeechSnapshot(savedTextToSpeech);
       savedAudioRoutingRef.current = audioRoutingSnapshot(savedAudioRouting);
+      if (latestSnapshotsRef.current.transcription === submittedTranscriptionSnapshot) {
+        setTranscription(savedTranscription);
+        setShowTranscriptionApiKey(false);
+      }
+      if (latestSnapshotsRef.current.textToSpeech === submittedTextToSpeechSnapshot) {
+        setTextToSpeech(savedTextToSpeech);
+        setShowTextToSpeechApiKey(false);
+      }
+      if (latestSnapshotsRef.current.audioRouting === submittedAudioRoutingSnapshot) {
+        setAudioRouting(savedAudioRouting);
+      }
       onTextToSpeechSaved?.(savedTextToSpeech);
-      setMessage('语音设置已保存');
     } catch (caught) {
-      setError(userFacingError(caught, '语音设置暂时保存失败，请稍后再试。'));
+      throw new Error(userFacingError(caught, '语音设置暂时保存失败，请稍后再试。'));
     } finally {
       setSaving(false);
     }
   }
 
-  function submitSettingsForm(event: FormEvent<HTMLFormElement>) {
-    if (tab === 'appearance') {
-      submitCompanyAppearance(event);
-      return;
+  function markSettingsChanged(delay = SETTINGS_AUTOSAVE_DELAY_MS) {
+    setAutosaveFailure('');
+    setAutosavePaused(false);
+    setAutosaveDelay(delay);
+    setAutosaveRevision((current) => current + 1);
+  }
+
+  function handleSettingsChangeCapture(event: FormEvent<HTMLFormElement>) {
+    const target = event.target as unknown as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+    markSettingsChanged(settingsAutosaveDelay(target.type || '', target.tagName));
+  }
+
+  function handleSettingsBlurCapture(event: FocusEvent<HTMLFormElement>) {
+    const target = event.target as unknown as HTMLInputElement | HTMLTextAreaElement;
+    if (target.matches('input, textarea')) {
+      markSettingsChanged(0);
     }
-    if (tab === 'speech') {
-      submitSpeechSettings(event);
-      return;
+  }
+
+  function handleSettingsClickCapture(event: ReactMouseEvent<HTMLFormElement>) {
+    const button = (event.target as HTMLElement).closest('button');
+    if (button?.dataset.autosaveIgnore === 'true') return;
+    markSettingsChanged(0);
+  }
+
+  async function persistDirtySettings() {
+    const jobs: Array<() => Promise<void>> = [];
+    if (modelDirty) jobs.push(persistModelSettings);
+    if (transcriptionDirty || textToSpeechDirty || audioRoutingDirty) jobs.push(persistSpeechSettings);
+    if (proxyDirty || webSearchDirty) jobs.push(persistProxySettings);
+    if (mcpDirty) jobs.push(persistMcpSettings);
+    if (agentDirty) jobs.push(persistAgentSettings);
+    if (teamDirty) jobs.push(persistTeamSettings);
+    if (companyOfficeWorkspaceDirty) jobs.push(persistCompanyOfficeWorkspace);
+    if (channelDirty) jobs.push(persistChannelSettings);
+    if (companyDirty || companyNameDirty) {
+      jobs.push(async () => {
+        if (companyDirty) await persistCompanyAppearance();
+        if (companyNameDirty) await persistCompanyName();
+      });
     }
-    if (tab === 'channels') {
-      submitChannel(event);
-      return;
+    let failedReason = '';
+    for (const job of jobs) {
+      try {
+        await job();
+      } catch (caught) {
+        if (!failedReason) {
+          failedReason = caught instanceof Error ? caught.message : String(caught || '');
+        }
+      }
     }
-    if (tab === 'proxy') {
-      submitProxy(event);
-      return;
+    if (failedReason) {
+      setAutosavePaused(true);
+      setAutosaveFailure(userFacingError(failedReason, '设置暂时无法自动保存，请稍后重试。'));
     }
-    if (tab === 'mcp') {
-      submitMcp(event);
-      return;
-    }
-    if (tab === 'agents') {
-      submitAgents(event);
-      return;
-    }
-    if (tab === 'teams') {
-      submitTeams(event);
-      return;
-    }
-    if (tab === 'model') {
-      submit(event);
-      return;
-    }
-    event.preventDefault();
   }
 
   function requestCloseSettingsPanel() {
-    if (shouldCloseSettings(settingsDirty, () => false)) {
+    if (!settingsDirty && !savingSettings) {
       onClose();
       return;
     }
-    setCloseConfirmationOpen(true);
+    setCloseAfterAutosave(true);
+    if (!autosaveFailure) {
+      markSettingsChanged(0);
+    }
   }
 
-  function saveAndCloseSettingsPanel() {
-    setCloseConfirmationOpen(false);
-    settingsFormRef.current?.requestSubmit();
-    setCloseAfterSave(true);
+  function retryAutosave() {
+    setAutosaveFailure('');
+    markSettingsChanged(0);
+  }
+
+  function discardAutosaveAndClose() {
+    setCloseAfterAutosave(false);
+    onClose();
   }
 
   function closeTopSettingsLayer() {
@@ -2207,8 +2247,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setDeleteConfirmation(null);
       return true;
     }
-    if (closeConfirmationOpen) {
-      setCloseConfirmationOpen(false);
+    if (autosaveFailure) {
+      setAutosaveFailure('');
+      setAutosavePaused(true);
+      setCloseAfterAutosave(false);
       return true;
     }
     if (companyNameDialogOpen) {
@@ -2241,6 +2283,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   useEffect(() => {
+    if (!settingsInitialized || !settingsDirty || savingSettings || autosaveFailure || autosavePaused) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void persistDirtySettings();
+    }, autosaveDelay);
+    return () => window.clearTimeout(timer);
+  }, [autosaveDelay, autosaveFailure, autosavePaused, autosaveRevision, savingSettings, settingsDirty, settingsInitialized]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape') return;
       event.preventDefault();
@@ -2252,17 +2304,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   });
 
   useEffect(() => {
-    if (!closeAfterSave || savingSettings) {
+    if (!closeAfterAutosave || savingSettings || settingsDirty || autosaveFailure) {
       return;
     }
-    if (error) {
-      setCloseAfterSave(false);
-      return;
-    }
-    if (!settingsDirty) {
-      onClose();
-    }
-  }, [closeAfterSave, error, onClose, savingSettings, settingsDirty]);
+    onClose();
+  }, [autosaveFailure, closeAfterAutosave, onClose, savingSettings, settingsDirty]);
 
   const activeMcp = activeMcpServer();
   const activeAgentConfig = activeAgent();
@@ -2481,84 +2527,35 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     return values?.length || 0;
   }
 
-  function headerSaveControl() {
-    switch (tab) {
-      case 'appearance':
-        return (
-          <button className={'primary-button company-appearance-save-button' + (companyDirty ? ' dirty' : '')} type="submit" disabled={companySaving || !companySettings}>
-            {companySaving ? '保存中...' : '保存公司形象'}
-          </button>
-        );
-      case 'model':
-        return (
-          <button className={'primary-button' + (modelDirty ? ' dirty' : '')} type="submit" disabled={saving}>
-            {saving ? '保存中...' : '保存模型配置'}
-          </button>
-        );
-      case 'speech':
-        return (
-          <button className={'primary-button' + (transcriptionDirty || textToSpeechDirty || audioRoutingDirty ? ' dirty' : '')} type="submit" disabled={saving}>
-            {saving ? '保存中...' : '保存语音设置'}
-          </button>
-        );
-      case 'agents':
-        return (
-          <div className="settings-header-actions">
-            {activeAgentConfig?.builtIn && (
-              <button className="secondary-button" type="button" onClick={restoreActiveBuiltInAgentDefault} disabled={agentRestoring || agentSaving}>
-                {agentRestoring ? '恢复中...' : '恢复到默认'}
-              </button>
-            )}
-            <button className={'primary-button' + (agentDirty ? ' dirty' : '')} type="submit" disabled={agentSaving || agentRestoring}>
-              {agentSaving ? '保存中...' : '保存岗位配置'}
-            </button>
-          </div>
-        );
-      case 'teams':
-        return (
-          <div className="settings-header-actions">
-            {activeTeamConfig?.builtIn && (
-              <button className="secondary-button" type="button" onClick={restoreActiveBuiltInTeamDefault} disabled={teamRestoring || teamSaving}>
-                {teamRestoring ? '恢复中...' : '恢复到默认'}
-              </button>
-            )}
-            <button className={'primary-button' + (teamDirty ? ' dirty' : '')} type="submit" disabled={teamSaving || teamRestoring}>
-              {teamSaving ? '保存中...' : '保存团队模版'}
-            </button>
-          </div>
-        );
-      case 'channels':
-        return (
-          <button className="primary-button" type="submit" disabled={channelSaving}>
-            {channelSaving ? '保存中...' : '保存渠道设置'}
-          </button>
-        );
-      case 'proxy':
-        return (
-          <button className={'primary-button' + (proxyDirty || webSearchDirty ? ' dirty' : '')} type="submit" disabled={proxySaving || webSearchTesting}>
-            {proxySaving ? '保存中...' : '保存网络设置'}
-          </button>
-        );
-      case 'mcp':
-        return (
-          <button className="primary-button" type="submit" disabled={mcpSaving}>
-            {mcpSaving ? '保存中...' : '保存 MCP 设置'}
-          </button>
-        );
-      default:
-        return null;
-    }
-  }
+  const autosaveVisualState = settingsAutosaveState(settingsDirty, savingSettings, autosaveFailure);
 
   return (
     <div className="settings-page" data-decoration-theme={companyDecorationTheme}>
-      <form ref={settingsFormRef} className="settings-panel" onSubmit={submitSettingsForm}>
+      <form
+        className="settings-panel"
+        onSubmit={(event) => event.preventDefault()}
+        onChangeCapture={handleSettingsChangeCapture}
+        onBlurCapture={handleSettingsBlurCapture}
+        onClickCapture={handleSettingsClickCapture}
+      >
         <div className="settings-header">
           <div className="settings-header-left">
             <h2>公司管理</h2>
           </div>
           <div className="settings-header-right">
-            {headerSaveControl()}
+            {tab === 'agents' && activeAgentConfig?.builtIn && (
+              <button className="secondary-button" type="button" onClick={restoreActiveBuiltInAgentDefault} disabled={agentRestoring || agentSaving}>
+                {agentRestoring ? '恢复中...' : '恢复到默认'}
+              </button>
+            )}
+            {tab === 'teams' && activeTeamConfig?.builtIn && (
+              <button className="secondary-button" type="button" onClick={restoreActiveBuiltInTeamDefault} disabled={teamRestoring || teamSaving}>
+                {teamRestoring ? '恢复中...' : '恢复到默认'}
+              </button>
+            )}
+            <span className={`settings-autosave-status ${autosaveVisualState}`} role="status" aria-live="polite">
+              {settingsAutosaveStateLabel(autosaveVisualState)}
+            </span>
             <button className="back-to-app-button" type="button" onClick={requestCloseSettingsPanel}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 4l-6 6 6 6" /></svg>
               回到办公室
@@ -2647,14 +2644,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspacePicking}
                       >
                         {companyOfficeWorkspacePicking ? '选择中...' : '选择'}
-                      </button>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={saveCompanyOfficeWorkspace}
-                        disabled={!companyOfficeConversation || companyOfficeWorkspaceSaving || companyOfficeWorkspaceDraft.trim() === (companyOfficeConversation?.workspacePath || '').trim()}
-                      >
-                        {companyOfficeWorkspaceSaving ? '保存中...' : '保存路径'}
                       </button>
                     </div>
                   </div>
@@ -4366,9 +4355,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                     value={companyNameDraft}
                     onChange={(event) => setCompanyNameDraft(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' && companyNameCanSave(companySettings?.name, companyNameDraft) && !companyNameSaving) {
+                      if (event.key === 'Enter' && !companyNameSaving) {
                         event.preventDefault();
-                        saveCompanyName();
+                        closeCompanyNameDialog();
                       }
                     }}
                     placeholder="请输入公司名称"
@@ -4379,16 +4368,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               </div>
 
               <div className="prompt-editor-actions">
-                <button className="secondary-button" type="button" disabled={companyNameSaving} onClick={closeCompanyNameDialog}>
-                  取消
-                </button>
-                <button
-                  className="primary-button"
-                  type="button"
-                  disabled={companyNameSaving || !companyNameCanSave(companySettings?.name, companyNameDraft)}
-                  onClick={saveCompanyName}
-                >
-                  {companyNameSaving ? '保存中...' : '保存'}
+                <span className={`settings-autosave-status ${autosaveVisualState}`} role="status" aria-live="polite">
+                  {settingsAutosaveStateLabel(autosaveVisualState)}
+                </span>
+                <button className="primary-button" type="button" disabled={companyNameSaving} onClick={closeCompanyNameDialog}>
+                  完成
                 </button>
               </div>
             </section>
@@ -4584,7 +4568,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
               <div className="config-editor-body delete-confirm-body">
                 <strong>确定删除{deleteConfirmation.kind === 'agent' ? '岗位' : '团队模版'}“{deleteConfirmation.name}”吗？</strong>
-                <p>删除后需要点击保存设置才会写入配置。</p>
+                <p>确认删除后会立即自动保存。</p>
               </div>
 
               <div className="prompt-editor-actions">
@@ -4598,33 +4582,33 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             </section>
           </div>
         )}
-        {closeConfirmationOpen && (
+        {autosaveFailure && (
           <div className="prompt-editor-backdrop">
-            <section className="config-editor-dialog settings-confirm-dialog" aria-label="确认退出设置">
+            <section className="config-editor-dialog settings-confirm-dialog" role="dialog" aria-modal="true" aria-label="自动保存失败">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>保存更改？</h3>
-                  <span>未保存内容</span>
+                  <h3>自动保存失败</h3>
+                  <span>公司管理</span>
                 </div>
-                <button className="ghost-button" type="button" onClick={() => setCloseConfirmationOpen(false)}>
+                <button className="ghost-button" type="button" data-autosave-ignore="true" onClick={() => { setAutosaveFailure(''); setAutosavePaused(true); setCloseAfterAutosave(false); }}>
                   关闭
                 </button>
               </div>
 
               <div className="config-editor-body settings-confirm-body">
-                <strong>设置里还有未保存内容。</strong>
-                <p>可以先保存再退出，也可以放弃这些更改。</p>
+                <strong>{autosaveFailure}</strong>
+                <p>修改仍保留在当前页面，可以重试保存或放弃未保存的修改后返回办公室。</p>
               </div>
 
               <div className="prompt-editor-actions settings-confirm-actions">
-                <button className="primary-button settings-save-exit-button" type="button" onClick={saveAndCloseSettingsPanel} disabled={savingSettings}>
-                  {savingSettings ? '保存中...' : '保存并退出'}
+                <button className="primary-button settings-autosave-retry-button" type="button" data-autosave-ignore="true" onClick={retryAutosave} disabled={savingSettings}>
+                  {savingSettings ? '重试中...' : '重试保存'}
                 </button>
-                <button className="danger-button" type="button" onClick={onClose} disabled={savingSettings}>
-                  不保存退出
+                <button className="danger-button" type="button" data-autosave-ignore="true" onClick={discardAutosaveAndClose} disabled={savingSettings}>
+                  放弃修改并返回
                 </button>
-                <button className="secondary-button" type="button" onClick={() => setCloseConfirmationOpen(false)} disabled={savingSettings}>
-                  取消
+                <button className="secondary-button" type="button" data-autosave-ignore="true" onClick={() => { setAutosaveFailure(''); setAutosavePaused(true); setCloseAfterAutosave(false); }} disabled={savingSettings}>
+                  继续编辑
                 </button>
               </div>
             </section>
@@ -4796,8 +4780,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
               </div>
 
               <div className="prompt-editor-actions">
-                <button className="primary-button" type="submit" disabled={channelSaving}>
-                  {channelSaving ? '保存中...' : '保存配置'}
+                <span className={`settings-autosave-status ${autosaveVisualState}`} role="status" aria-live="polite">
+                  {settingsAutosaveStateLabel(autosaveVisualState)}
+                </span>
+                <button className="primary-button" type="button" onClick={() => setChannelConfigDialog(null)} disabled={channelSaving}>
+                  完成
                 </button>
               </div>
             </section>

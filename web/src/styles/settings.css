@@ -621,7 +621,7 @@
 
 .decoration-summary-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 72px;
@@ -1083,7 +1083,7 @@
 .settings-page[data-decoration-theme] .desktop-pet-launch-row .secondary-button,
 .settings-page[data-decoration-theme] .primary-button,
 .settings-page[data-decoration-theme] .company-appearance-save-button,
-.settings-page[data-decoration-theme] .settings-save-exit-button,
+.settings-page[data-decoration-theme] .settings-autosave-retry-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
   border: 3px solid var(--company-theme-ink);
   border-width: 1px;
@@ -1100,7 +1100,7 @@
 
 .settings-page[data-decoration-theme] .primary-button,
 .settings-page[data-decoration-theme] .company-appearance-save-button,
-.settings-page[data-decoration-theme] .settings-save-exit-button,
+.settings-page[data-decoration-theme] .settings-autosave-retry-button,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button {
   background: var(--company-theme-accent);
   color: #ffffff;
@@ -1112,8 +1112,8 @@
 .settings-page[data-decoration-theme] .primary-button:focus-visible,
 .settings-page[data-decoration-theme] .company-appearance-save-button:hover,
 .settings-page[data-decoration-theme] .company-appearance-save-button:focus-visible,
-.settings-page[data-decoration-theme] .settings-save-exit-button:hover,
-.settings-page[data-decoration-theme] .settings-save-exit-button:focus-visible,
+.settings-page[data-decoration-theme] .settings-autosave-retry-button:hover,
+.settings-page[data-decoration-theme] .settings-autosave-retry-button:focus-visible,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:hover,
 .settings-page[data-decoration-theme] .settings-notice-dialog .primary-button:focus-visible {
   background: linear-gradient(180deg, color-mix(in srgb, var(--company-theme-accent-dark) 72%, white), var(--company-theme-accent-dark));
@@ -1122,7 +1122,7 @@
 
 .settings-page[data-decoration-theme] .company-appearance-save-button:disabled,
 .settings-page[data-decoration-theme] .primary-button:disabled,
-.settings-page[data-decoration-theme] .settings-save-exit-button:disabled {
+.settings-page[data-decoration-theme] .settings-autosave-retry-button:disabled {
   background: color-mix(in srgb, var(--company-theme-panel-warm) 70%, #bbb);
   color: color-mix(in srgb, var(--company-theme-muted) 84%, #777);
   box-shadow: none;
@@ -1812,6 +1812,23 @@
   justify-content: flex-end;
   gap: 10px;
   margin-left: auto;
+}
+
+.settings-autosave-status {
+  min-width: 92px;
+  color: var(--company-theme-muted, #686860);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.settings-autosave-status.pending,
+.settings-autosave-status.saving {
+  color: #7a5c2f;
+}
+
+.settings-autosave-status.failed {
+  color: var(--company-theme-accent, #b94a3f);
 }
 
 .field {
