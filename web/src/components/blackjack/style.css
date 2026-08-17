@@ -1,0 +1,271 @@
+/* ===== 21 点 Blackjack - 样式 ===== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --felt: #0e6b3a;
+  --felt-dark: #0a5230;
+  --card-w: 72px;
+  --card-h: 100px;
+  --red: #d02c2c;
+  --black: #1c1c1c;
+  --text: #f2efe6;
+  --text-dim: #b8c4b0;
+  --accent: #f0b446;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: radial-gradient(circle at 50% 20%, #117a44 0%, var(--felt) 45%, var(--felt-dark) 100%);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+/* ===== 顶部栏 ===== */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+
+.title {
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+
+.score {
+  font-size: 15px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 牌区 ===== */
+.table-section {
+  padding: 20px 16px 12px;
+  flex: 0 0 auto;
+}
+
+.section-label {
+  font-size: 13px;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--card-h);
+  align-items: flex-start;
+}
+
+.points {
+  margin-top: 8px;
+  font-size: 15px;
+  min-height: 20px;
+}
+
+/* ===== 信息区 ===== */
+.info-section {
+  padding: 8px 16px;
+  display: flex;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.message {
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  padding: 10px 22px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0.95;
+  transition: opacity 0.25s ease;
+}
+
+.message.animate-in {
+  animation: fadeIn 0.35s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 操作区 ===== */
+.actions {
+  margin-top: auto;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+
+.btn {
+  flex: 1;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 700;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #1c1c1c;
+  background: #e6e0d2;
+  transition: transform 0.12s ease, opacity 0.2s ease, background 0.2s ease;
+  touch-action: manipulation;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+}
+
+/* ===== 扑克牌 ===== */
+.card {
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: 8px;
+  background: #fffdf6;
+  color: var(--black);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  animation: dealIn 0.3s ease;
+  flex-shrink: 0;
+}
+
+@keyframes dealIn {
+  from { opacity: 0; transform: translateY(-14px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.card.red {
+  color: var(--red);
+}
+
+.card .corner {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 13px;
+  line-height: 1.1;
+  text-align: center;
+  font-weight: 700;
+}
+
+.card .corner.bottom {
+  top: auto;
+  bottom: 4px;
+  left: auto;
+  right: 6px;
+  transform: rotate(180deg);
+}
+
+.card .rank {
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.card .suit-main {
+  font-size: 20px;
+}
+
+/* 隐藏牌（牌背） */
+.card.face-down {
+  background: linear-gradient(135deg, #2a5ca8, #1d4488);
+  border: 2px solid #16356a;
+  animation: dealIn 0.3s ease;
+}
+
+.card.face-down::after {
+  content: '◆';
+  font-size: 34px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* ===== 响应式：移动端 ===== */
+@media (max-width: 767px) {
+  :root {
+    --card-w: 48px;
+    --card-h: 68px;
+  }
+
+  .title { font-size: 18px; }
+  .score { font-size: 13px; }
+
+  .message {
+    font-size: 18px;
+    padding: 8px 14px;
+  }
+
+  .actions {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    z-index: 10;
+  }
+
+  .btn {
+    min-height: 52px;
+    font-size: 15px;
+  }
+
+  /* 移动端 Hit/Stand 各占一半 */
+  #hit-btn, #stand-btn { flex: 1; }
+  #deal-btn { flex: 1.2; }
+
+  .table-section { padding-bottom: 76px; }
+  .player-section { padding-bottom: 84px; }
+
+  .card .rank { font-size: 22px; }
+  .card .suit-main { font-size: 16px; }
+  .card .corner { font-size: 11px; }
+  .card.face-down::after { font-size: 24px; }
+}
+
+/* 桌面端操作区不固定 */
+@media (min-width: 768px) {
+  .actions {
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+    border-radius: 12px 12px 0 0;
+  }
+}
