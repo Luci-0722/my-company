@@ -27,13 +27,15 @@ export function publicGroupMessageItem(
     senderAppearance: source.senderAppearance,
     direction: 'outgoing',
     agentId: 'group',
+    turnId: message.turnId || undefined,
     createdAt: message.createdAt,
   };
 }
 
 // messageItemsForTurn 将同一触发输入投影到群聊公共时间线和员工私有时间线。
-export function messageItemsForTurn(message: Message, source: ConversationTurnSource, turnAgentId?: string): TimelineItem[] {
-  const base = messageToItem(message) as Extract<TimelineItem, { kind: 'message' }>;
+export function messageItemsForTurn(message: Message, source: ConversationTurnSource, turnAgentId?: string, turnId?: string): TimelineItem[] {
+  const resolvedTurnId = turnId || message.turnId || undefined;
+  const base = { ...messageToItem(message), turnId: resolvedTurnId } as Extract<TimelineItem, { kind: 'message' }>;
   if (source.kind === 'human' && source.channel !== 'group') {
     return [base];
   }
@@ -52,5 +54,5 @@ export function messageItemsForTurn(message: Message, source: ConversationTurnSo
   if (source.kind !== 'human' || source.channel !== 'group') {
     return [external];
   }
-  return [publicGroupMessageItem(message, source), external];
+  return [{ ...publicGroupMessageItem(message, source), turnId: resolvedTurnId }, external];
 }

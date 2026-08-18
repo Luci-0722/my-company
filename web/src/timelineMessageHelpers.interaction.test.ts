@@ -1,5 +1,19 @@
-import { appendUniqueMessageItem, completeAssistantResponse } from './timelineMessageHelpers';
+import { appendUniqueMessageItem, completeAssistantResponse, messageToItem } from './timelineMessageHelpers';
 import type { TimelineItem } from './types/events';
+
+const turnLinkedMessage = messageToItem({
+  id: 'msg-turn-linked',
+  conversationId: 'conv-turn-linked',
+  agentId: 'agent-turn-linked',
+  role: 'user',
+  content: '排队输入',
+  attachments: [],
+  turnId: 'turn-linked',
+  createdAt: '2026-08-18T01:42:09Z',
+});
+if (turnLinkedMessage.turnId !== 'turn-linked') {
+  throw new Error('持久化消息投影到时间线时必须保留 turnId');
+}
 
 const duplicatedReply: TimelineItem[] = [
   { id: 'assistant-run-finished', kind: 'message', role: 'assistant', content: '测试完成', runId: 'run-finished', createdAt: '2026-08-05T02:38:28.123Z' },

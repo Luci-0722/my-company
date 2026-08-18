@@ -50,6 +50,23 @@ if (entries.some((entry) => entry.kind === 'message' && entry.item.id === 'empty
   throw new Error('空白或省略号 assistant 消息不得生成气泡');
 }
 
+const queuedTurnMarkup = renderToStaticMarkup(<ChatTimeline items={[
+  { id: 'main-input', kind: 'message', role: 'system', content: '执行主任务', turnId: 'turn-main' },
+  { id: 'main-start', kind: 'run-boundary', phase: 'started', createdAt: '2026-08-18T01:41:38Z', turnId: 'turn-main', runId: 'run-main' },
+  { id: 'board-input', kind: 'message', role: 'system', content: '子任务进入验收节点', turnId: 'turn-board' },
+  { id: 'main-final', kind: 'message', role: 'assistant', content: '主任务完成', responseCompleted: true, runId: 'run-main' },
+  { id: 'main-finish', kind: 'run-boundary', phase: 'completed', createdAt: '2026-08-18T01:44:46Z', runId: 'run-main' },
+  { id: 'board-start', kind: 'run-boundary', phase: 'started', createdAt: '2026-08-18T01:44:53Z', turnId: 'turn-board', runId: 'run-board' },
+  { id: 'board-final', kind: 'message', role: 'assistant', content: '没有新的未读消息', responseCompleted: true, runId: 'run-board' },
+  { id: 'board-finish', kind: 'run-boundary', phase: 'completed', createdAt: '2026-08-18T01:44:58Z', runId: 'run-board' },
+]} />);
+const mainFinalIndex = queuedTurnMarkup.indexOf('主任务完成');
+const boardInputIndex = queuedTurnMarkup.indexOf('子任务进入验收节点');
+const boardFinalIndex = queuedTurnMarkup.indexOf('没有新的未读消息');
+if (mainFinalIndex < 0 || boardInputIndex <= mainFinalIndex || boardFinalIndex <= boardInputIndex) {
+  throw new Error('排队 turn 的触发输入必须紧跟在上一 turn 完成后，并位于自己的最终回复之前');
+}
+
 const runningCompression: TimelineItem = {
   id: 'compression-running',
   kind: 'context-compression',

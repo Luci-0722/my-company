@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
 import { DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
+import { orderTimelineItemsByTurn } from '../timelineTurnOrdering';
 import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
@@ -215,7 +216,8 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [socialImagePreview, setSocialImagePreview] = useState<SocialImagePreview>(null);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
-  const renderEntries = useMemo(() => buildTimelineRenderEntries(items), [items]);
+  const orderedItems = useMemo(() => orderTimelineItemsByTurn(items), [items]);
+  const renderEntries = useMemo(() => buildTimelineRenderEntries(orderedItems), [orderedItems]);
 
   historyLoadState.current = { hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore };
 

@@ -41,9 +41,12 @@ const agentTrigger = messageItemsForTurn({
   ...groupTrigger,
   id: 'agent-direct-trigger',
   notice: { channel: 'direct', senderName: '叶鑫', title: '发来一条消息', summary: '请确认仓库状态' },
-}, { kind: 'agent', channel: 'direct', senderName: '叶鑫' }, 'agent-a')[0];
+}, { kind: 'agent', channel: 'direct', senderName: '叶鑫' }, 'agent-a', 'turn-agent-direct')[0];
 if (agentTrigger.kind !== 'message' || agentTrigger.role !== 'system' || agentTrigger.sourceLabel !== '由叶鑫从员工私聊发来') {
   throw new Error('其他 Agent 的触发消息必须显示为带来源标记的右侧外部输入');
+}
+if (agentTrigger.turnId !== 'turn-agent-direct') {
+  throw new Error('外部触发消息必须保留 turnId，供排队 run 在时间线中原子归组');
 }
 
 if (externalInputLabel({ kind: 'board', channel: 'board' }) !== '由看板触发') {

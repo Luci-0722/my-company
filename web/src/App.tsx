@@ -731,6 +731,7 @@ function upsertRunBoundary(
   phase: 'started' | 'completed' | 'failed' | 'cancelled',
   createdAt: string | undefined,
   agentId?: string,
+  turnId?: string,
 ) {
   const terminal = phase !== 'started';
   const id = `${runId}-boundary-${terminal ? 'finished' : 'started'}`;
@@ -740,6 +741,7 @@ function upsertRunBoundary(
     phase,
     createdAt: createdAt || new Date().toISOString(),
     agentId,
+    turnId,
     runId,
     runStatus: phase === 'started' ? 'running' : phase,
   };
@@ -861,10 +863,10 @@ function replayConversation(
     thinkingId = null;
   }
 
-  function apply(event: AgentEvent, agentId?: string) {
+  function apply(event: AgentEvent, agentId?: string, turnId?: string) {
     if (event.type === 'run.started') {
       resetMessageCursors();
-      items.splice(0, items.length, ...upsertRunBoundary(items, event.runId, 'started', event.createdAt, agentId));
+      items.splice(0, items.length, ...upsertRunBoundary(items, event.runId, 'started', event.createdAt, agentId, turnId));
       return;
     }
     if (event.type === 'assistant.delta') {
@@ -965,20 +967,20 @@ function replayConversation(
     if (event.type === 'run.failed') {
       resetMessageCursors();
       const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'failed', event.error), event.runId, 'failed'), event.runId, 'failed'), event.runId, 'failed');
-      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'failed', event.createdAt, agentId));
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'failed', event.createdAt, agentId, turnId));
       items.push({ id: `${event.runId}-failed`, kind: 'status', text: userVisibleRetryReason(event.error), tone: 'error', agentId, runId: event.runId, runStatus: 'failed' });
       return;
     }
     if (event.type === 'run.cancelled') {
       resetMessageCursors();
       const next = settleTimelineRun(settleContextCompressionForRun(settleSelfReviewForRun(settleRunningToolsForRun(items, event.runId, 'cancelled', '已中断'), event.runId, 'interrupted'), event.runId, 'interrupted'), event.runId, 'cancelled');
-      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'cancelled', event.createdAt, agentId));
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'cancelled', event.createdAt, agentId, turnId));
       return;
     }
     if (event.type === 'run.completed') {
       resetMessageCursors();
       const next = settleTimelineRun(settleRunningToolsForRun(items, event.runId, 'completed', '运行已结束'), event.runId, 'completed');
-      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'completed', event.createdAt, agentId));
+      items.splice(0, items.length, ...upsertRunBoundary(next, event.runId, 'completed', event.createdAt, agentId, turnId));
       return;
     }
     if (event.type === 'runtime.token_usage') {
@@ -1061,7 +1063,7 @@ function replayConversation(
   for (const entry of orderedEntries) {
     const { item, turn } = entry;
     if (item.kind === 'event' && item.event) {
-      apply(item.event, item.agentId || turn.agentId);
+      apply(item.event, item.agentId || turn.agentId, turn.id);
       continue;
     }
     if (item.kind === 'notice' && item.notice) {
@@ -1078,6 +1080,7 @@ function replayConversation(
         socialAttachments: item.notice.attachments,
         createdAt: item.createdAt,
         agentId: item.agentId || turn.agentId,
+        turnId: turn.id,
         externalInput: true,
         sourceLabel: externalInputLabel({ ...turn.source, senderName: item.notice.senderName || turn.source.senderName }),
         sourceDetail: turn.source.channel === 'group' || turn.source.channel === 'social_group'
@@ -1100,7 +1103,7 @@ function replayConversation(
       }
       continue;
     }
-    items.splice(0, items.length, ...appendUniqueItems(items, messageItemsForTurn(message, turn.source, item.agentId || turn.agentId)));
+    items.splice(0, items.length, ...appendUniqueItems(items, messageItemsForTurn(message, turn.source, item.agentId || turn.agentId, turn.id)));
     resetMessageCursors();
   }
   const settled = items.map((item) => {
@@ -2353,7 +2356,7 @@ function App() {
         target.rememberRun(event.runId, event.agentId);
       }
       clearAssistantItemId(event.runId);
-      target.setTimelineItems((current) => upsertRunBoundary(current, event.runId, 'started', event.createdAt, event.agentId));
+      target.setTimelineItems((current) => upsertRunBoundary(current, event.runId, 'started', event.createdAt, event.agentId, event.turnId));
       return;
     }
 
@@ -2548,7 +2551,7 @@ function App() {
           }
         }
         if (event.turn?.source) {
-          return appendUniqueItems(current, messageItemsForTurn(event.message, event.turn.source, event.turn.agentId));
+          return appendUniqueItems(current, messageItemsForTurn(event.message, event.turn.source, event.turn.agentId, event.turn.id));
         }
         return appendUniqueMessageItem(current, event.message);
       });

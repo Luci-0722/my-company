@@ -38,6 +38,7 @@ export function messageToItem(message: Message, runStatus?: TimelineRunStatus): 
     content: normalized.content,
     attachments: message.attachments,
     agentId: message.agentId,
+    turnId: message.turnId || undefined,
     runId: message.runId || undefined,
     runStatus,
     thinkingContent: message.role === 'assistant' ? message.reasoningContent || undefined : undefined,
