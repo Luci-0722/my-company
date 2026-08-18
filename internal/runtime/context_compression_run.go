@@ -9,6 +9,7 @@ import (
 
 	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 const manualContextCompressionKeepRecentModelCalls = 10
@@ -65,7 +66,7 @@ func (r *Runtime) CompressAgentContext(ctx context.Context, run domain.Run, reas
 		Force:                true,
 	}, r, state)
 	compressor := DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}
-	result, err := compressor.CompressWithResult(ctx, r, state, messages, compressionConfig)
+	result, err := compressor.Compress(ctx, r, state, messages, compressionConfig)
 	if err != nil {
 		return result, r.finishContextCompressionRun(ctx, run, result, err)
 	}
@@ -74,46 +75,95 @@ func (r *Runtime) CompressAgentContext(ctx context.Context, run domain.Run, reas
 		return result, r.finishContextCompressionRun(ctx, run, result, err)
 	}
 	if result.Changed {
-		compaction := domain.AgentContextCompaction{
-			ConversationID:         run.ConversationID,
-			AgentID:                run.AgentID,
-			Summary:                result.Summary,
-			SummaryMessage:         result.SummaryMessage,
-			ThroughMessageID:       result.ThroughMessageID,
-			SummarizedMessageCount: r.countCompactedRawMessages(ctx, run.ConversationID, run.AgentID, result.ThroughMessageID),
-			RetainedModelCalls:     manualContextCompressionKeepRecentModelCalls,
-			PreTokens:              result.PreTokens,
-			PostTokens:             result.PostTokens,
-			ContextWindow:          compressionConfig.ContextWindow,
-			ModelName:              state.ModelName,
-			RunID:                  run.ID,
-			CompactedAt:            time.Now().UTC(),
-		}
-		if err := r.Store.UpsertAgentContextCompaction(ctx, compaction); err != nil {
+		compaction, err := r.persistContextCompaction(ctx, state, result, manualContextCompressionKeepRecentModelCalls)
+		if err != nil {
 			return result, r.finishContextCompressionRun(ctx, run, result, err)
 		}
 		r.DeleteSession(run.ConversationID)
 		result.SummarizedMessageCount = compaction.SummarizedMessageCount
+		result.ThroughMessageID = compaction.ThroughMessageID
+		result.Persisted = true
 	}
 	return result, r.finishContextCompressionRun(ctx, run, result, nil)
 }
 
-func (r *Runtime) countCompactedRawMessages(ctx context.Context, conversationID domain.ID, agentID string, throughMessageID domain.ID) int {
-	messages, err := r.Store.ListMessages(ctx, conversationID)
+// persistContextCompaction 为手动和自动压缩写入同一种持久 checkpoint。
+func (r *Runtime) persistContextCompaction(ctx context.Context, state *domain.AgentState, result ContextCompressionResult, retainedModelCalls int) (domain.AgentContextCompaction, error) {
+	if r == nil || r.Store == nil || state == nil {
+		return domain.AgentContextCompaction{}, ErrMissingDependency
+	}
+	if strings.TrimSpace(result.Summary) == "" || result.SummaryMessage.ID == "" || result.ThroughMessageID == "" {
+		return domain.AgentContextCompaction{}, fmt.Errorf("上下文压缩结果缺少可持久的摘要或截止点")
+	}
+	summarizedMessageCount, throughMessageID, err := r.resolveCompactedRawMessages(ctx, state, result.ThroughMessageID)
 	if err != nil {
-		return 0
+		return domain.AgentContextCompaction{}, err
+	}
+	compaction := domain.AgentContextCompaction{
+		ConversationID:         state.Conversation.ID,
+		AgentID:                state.AgentConfig.ID,
+		Summary:                result.Summary,
+		SummaryMessage:         result.SummaryMessage,
+		ThroughMessageID:       throughMessageID,
+		SummarizedMessageCount: summarizedMessageCount,
+		RetainedModelCalls:     retainedModelCalls,
+		PreTokens:              result.PreTokens,
+		PostTokens:             result.PostTokens,
+		ContextWindow:          result.ContextWindow,
+		ModelName:              state.ModelName,
+		RunID:                  state.Run.ID,
+		CompactedAt:            time.Now().UTC(),
+	}
+	if err := r.Store.UpsertAgentContextCompaction(ctx, compaction); err != nil {
+		return domain.AgentContextCompaction{}, err
+	}
+	return compaction, nil
+}
+
+func (r *Runtime) resolveCompactedRawMessages(ctx context.Context, state *domain.AgentState, throughMessageID domain.ID) (int, domain.ID, error) {
+	messages, err := r.Store.ListMessages(ctx, state.Conversation.ID)
+	if err != nil {
+		return 0, "", err
 	}
 	count := 0
+	rawCounts := make(map[domain.ID]int, len(messages))
 	for _, message := range messages {
-		if message.AgentID != agentID {
+		if message.AgentID != state.AgentConfig.ID {
 			continue
 		}
 		count++
+		rawCounts[message.ID] = count
 		if message.ID == throughMessageID {
-			return count
+			return count, throughMessageID, nil
 		}
 	}
-	return 0
+	existing, existingErr := r.Store.GetAgentContextCompaction(ctx, state.Conversation.ID, state.AgentConfig.ID)
+	if existingErr != nil && !errors.Is(existingErr, store.ErrNotFound) {
+		return 0, "", existingErr
+	}
+	existingSummaryCount := 0
+	if existingErr == nil {
+		existingSummaryCount = rawCounts[existing.ThroughMessageID]
+		if existing.SummaryMessage.ID == throughMessageID && existingSummaryCount > 0 {
+			return existingSummaryCount, existing.ThroughMessageID, nil
+		}
+	}
+	throughIndex := -1
+	for index, message := range state.Messages {
+		if message.ID == throughMessageID {
+			throughIndex = index
+			break
+		}
+	}
+	for index := throughIndex - 1; index >= 0; index-- {
+		if rawCount, ok := rawCounts[state.Messages[index].ID]; ok {
+			return rawCount, state.Messages[index].ID, nil
+		}
+		if existingSummaryCount > 0 && state.Messages[index].ID == existing.SummaryMessage.ID {
+			return existingSummaryCount, existing.ThroughMessageID, nil
+		}
+	}
+	return 0, "", fmt.Errorf("上下文压缩截止消息不存在: %s", throughMessageID)
 }
 
 func (r *Runtime) finishContextCompressionRun(ctx context.Context, run domain.Run, result ContextCompressionResult, runErr error) error {
@@ -144,7 +194,7 @@ func (r *Runtime) finishContextCompressionRun(ctx context.Context, run domain.Ru
 		return runErr
 	}
 
-	payload := contextCompressionEventPayload(run.AgentID, result)
+	payload := contextCompressionEventPayload(run.AgentID, result, manualContextCompressionKeepRecentModelCalls)
 	if err := r.publish(terminalCtx, domain.EventContextCompressionCompleted, run.ID, payload); err != nil {
 		return err
 	}
@@ -159,7 +209,7 @@ func (r *Runtime) finishContextCompressionRun(ctx context.Context, run domain.Ru
 	return r.publish(terminalCtx, domain.EventRunCompleted, run.ID, payload)
 }
 
-func contextCompressionEventPayload(agentID string, result ContextCompressionResult) map[string]any {
+func contextCompressionEventPayload(agentID string, result ContextCompressionResult, retainedModelCalls int) map[string]any {
 	contextWindow := result.ContextWindow
 	percent := 0.0
 	if contextWindow > 0 {
@@ -174,7 +224,8 @@ func contextCompressionEventPayload(agentID string, result ContextCompressionRes
 		"postTokens":             result.PostTokens,
 		"summarizedMessageCount": result.SummarizedMessageCount,
 		"throughMessageId":       result.ThroughMessageID,
-		"keepRecentModelCalls":   manualContextCompressionKeepRecentModelCalls,
+		"keepRecentModelCalls":   retainedModelCalls,
+		"persisted":              result.Persisted,
 		"context_window":         contextWindow,
 		"tokens_left":            max(contextWindow-result.PostTokens, 0),
 		"tokens_left_percent":    max(100-percent, 0),

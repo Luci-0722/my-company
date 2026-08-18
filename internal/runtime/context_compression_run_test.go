@@ -9,7 +9,7 @@ func TestContextCompressionEventPayloadKeepsSnapshotSeparateFromTurnUsage(t *tes
 		PostTokens:             3_462,
 		SummarizedMessageCount: 3_845,
 		ContextWindow:          1_048_576,
-	})
+	}, manualContextCompressionKeepRecentModelCalls)
 
 	if _, exists := payload["input_tokens"]; exists {
 		t.Fatal("压缩后的上下文大小不能标记为本轮输入 token")

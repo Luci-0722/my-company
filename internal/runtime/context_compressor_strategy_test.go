@@ -41,7 +41,7 @@ func TestSplitMessagesBeforeRecentModelCallsKeepsLastTenAssistantCalls(t *testin
 
 func TestDefaultCompressorStopsAfterEffectiveToolResultPrune(t *testing.T) {
 	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 600), "recent")
-	out, err := (DefaultContextCompressor{}).Compress(context.Background(), &Runtime{}, compressionTestState(), messages, ContextCompressionConfig{
+	result, err := (DefaultContextCompressor{}).Compress(context.Background(), &Runtime{}, compressionTestState(), messages, ContextCompressionConfig{
 		ContextWindow:              600,
 		TriggerTokenPercent:        0.50,
 		KeepRecentModelCalls:       10,
@@ -50,6 +50,7 @@ func TestDefaultCompressorStopsAfterEffectiveToolResultPrune(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out := result.Messages
 	old := findToolResult(out, "old-tool")
 	if old == "" || !strings.Contains(old, "已裁剪") {
 		t.Fatalf("old tool was not pruned: %q", old)
@@ -66,7 +67,7 @@ func TestDefaultCompressorUsesLLMSummaryAfterIneffectivePrune(t *testing.T) {
 		{Type: llm.ChunkDone},
 	}}}
 	runtime := Runtime{LLM: client}
-	out, err := (DefaultContextCompressor{}).Compress(context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
+	result, err := (DefaultContextCompressor{}).Compress(context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
 		ContextWindow:              500,
 		TriggerTokenPercent:        0.50,
 		KeepRecentModelCalls:       10,
@@ -76,6 +77,7 @@ func TestDefaultCompressorUsesLLMSummaryAfterIneffectivePrune(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out := result.Messages
 	if client.calls != 1 {
 		t.Fatalf("LLM summary calls = %d, want 1", client.calls)
 	}
@@ -87,7 +89,7 @@ func TestDefaultCompressorUsesLLMSummaryAfterIneffectivePrune(t *testing.T) {
 func TestDefaultCompressorDropsOldMessagesWhenSummaryFails(t *testing.T) {
 	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 800), strings.Repeat("recent ", 60))
 	runtime := Runtime{LLM: streamErrorClient{err: errors.New("llm failed")}}
-	out, err := (DefaultContextCompressor{}).Compress(context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
+	result, err := (DefaultContextCompressor{}).Compress(context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
 		ContextWindow:              500,
 		TriggerTokenPercent:        0.50,
 		KeepRecentModelCalls:       10,
@@ -97,6 +99,7 @@ func TestDefaultCompressorDropsOldMessagesWhenSummaryFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out := result.Messages
 	if messageTextExists(out, "old-output") {
 		t.Fatalf("old messages should be dropped after summary failure")
 	}
@@ -108,14 +111,14 @@ func TestDefaultCompressorDropsOldMessagesWhenSummaryFails(t *testing.T) {
 	}
 }
 
-func TestCompressWithResultForceUsesOnlyExistingLLMSummaryStrategy(t *testing.T) {
+func TestCompressForceUsesOnlyExistingLLMSummaryStrategy(t *testing.T) {
 	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 20), "recent")
 	client := &scriptedClient{streams: [][]llm.Chunk{{
 		{Type: llm.ChunkText, Text: "手动压缩摘要"},
 		{Type: llm.ChunkDone},
 	}}}
 	runtime := Runtime{LLM: client}
-	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).Compress(
 		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
 			ContextWindow:        100000,
 			KeepRecentModelCalls: 10,
@@ -139,12 +142,12 @@ func TestCompressWithResultForceUsesOnlyExistingLLMSummaryStrategy(t *testing.T)
 	}
 }
 
-func TestCompressWithResultForceSkipsLLMWhenNoOldContext(t *testing.T) {
+func TestCompressForceSkipsLLMWhenNoOldContext(t *testing.T) {
 	messages := compressionMessagesWithOldToolOutput("old-output", "recent")
 	messages = messages[:10]
 	client := &scriptedClient{}
 	runtime := Runtime{LLM: client}
-	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).Compress(
 		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
 			ContextWindow:        100,
 			KeepRecentModelCalls: 10,
@@ -159,10 +162,10 @@ func TestCompressWithResultForceSkipsLLMWhenNoOldContext(t *testing.T) {
 	}
 }
 
-func TestCompressWithResultReportsLLMFailureWithoutDropFallback(t *testing.T) {
+func TestCompressReportsLLMFailureWithoutDropFallback(t *testing.T) {
 	messages := compressionMessagesWithOldToolOutput(strings.Repeat("old-output\n", 20), "recent")
 	runtime := Runtime{LLM: streamErrorClient{err: errors.New("llm failed")}}
-	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).CompressWithResult(
+	result, err := (DefaultContextCompressor{Strategies: []ContextCompressionStrategy{LLMSummaryStrategy{}}}).Compress(
 		context.Background(), &runtime, compressionTestState(), messages, ContextCompressionConfig{
 			ContextWindow:        100,
 			KeepRecentModelCalls: 10,

@@ -2613,15 +2613,15 @@ type fixedContextCompressor struct {
 	calls   int
 }
 
-func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) ([]domain.Message, error) {
+func (c *fixedContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error) {
 	c.calls++
-	return []domain.Message{{
+	return ContextCompressionResult{Messages: []domain.Message{{
 		ID:             "compressor-context",
 		ConversationID: state.Conversation.ID,
 		AgentID:        state.AgentConfig.ID,
 		Role:           domain.RoleUser,
 		Content:        textContent(c.content),
-	}}, nil
+	}}, Changed: true, PostTokens: 1}, nil
 }
 
 type countingContextManager struct {

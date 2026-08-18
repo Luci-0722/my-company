@@ -55,13 +55,50 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	if err != nil {
 		return nil, err
 	}
-	if shouldCompress {
-		baseMessages, err = m.contextCompressor().Compress(ctx, runtime, state, baseMessages, config)
-		if err != nil {
+	if !shouldCompress {
+		return sanitizeToolMessageSequence(baseMessages), nil
+	}
+	if runtime != nil {
+		if err := runtime.publish(ctx, domain.EventRuntimeAutoCompactStart, state.Run.ID, map[string]any{
+			"agentId":              state.AgentConfig.ID,
+			"keepRecentModelCalls": config.KeepRecentModelCalls,
+		}); err != nil {
 			return nil, err
 		}
 	}
-	return sanitizeToolMessageSequence(baseMessages), nil
+	result, err := m.contextCompressor().Compress(ctx, runtime, state, baseMessages, config)
+	if err != nil {
+		m.publishAutoCompactFailed(ctx, runtime, state, err)
+		return nil, err
+	}
+	result.Messages = sanitizeToolMessageSequence(result.Messages)
+	if result.Changed {
+		result.PostTokens, err = estimateMessageTokens(ctx, result.Messages)
+		if err != nil {
+			m.publishAutoCompactFailed(ctx, runtime, state, err)
+			return nil, err
+		}
+		if resultHasPersistentSummary(result) {
+			if runtime == nil {
+				return nil, ErrMissingDependency
+			}
+			compaction, persistErr := runtime.persistContextCompaction(ctx, state, result, config.KeepRecentModelCalls)
+			if persistErr != nil {
+				m.publishAutoCompactFailed(ctx, runtime, state, persistErr)
+				return nil, persistErr
+			}
+			result.SummarizedMessageCount = compaction.SummarizedMessageCount
+			result.ThroughMessageID = compaction.ThroughMessageID
+			result.Persisted = true
+		}
+		installCompressedRunContext(runtime, state, result)
+	}
+	if runtime != nil {
+		if err := runtime.publish(ctx, domain.EventRuntimeAutoCompactDone, state.Run.ID, contextCompressionEventPayload(state.AgentConfig.ID, result, config.KeepRecentModelCalls)); err != nil {
+			return nil, err
+		}
+	}
+	return result.Messages, nil
 }
 
 // FinishRunContext 完成当前 run 的上下文生命周期。
@@ -74,6 +111,44 @@ func (m DefaultContextManager) contextCompressor() ContextCompressor {
 		return m.Compressor
 	}
 	return DefaultContextCompressor{}
+}
+
+func (m DefaultContextManager) publishAutoCompactFailed(ctx context.Context, runtime *Runtime, state *domain.AgentState, cause error) {
+	if runtime == nil || state == nil {
+		return
+	}
+	_ = runtime.publish(ctx, domain.EventRuntimeAutoCompactFailed, state.Run.ID, map[string]any{
+		"agentId": state.AgentConfig.ID,
+		"error":   cause.Error(),
+	})
+}
+
+func resultHasPersistentSummary(result ContextCompressionResult) bool {
+	return strings.TrimSpace(result.Summary) != "" && result.SummaryMessage.ID != "" && result.ThroughMessageID != ""
+}
+
+// installCompressedRunContext 立即替换当前 run 的冻结视图，避免工具循环或模型重试恢复旧上下文。
+func installCompressedRunContext(runtime *Runtime, state *domain.AgentState, result ContextCompressionResult) {
+	if state == nil {
+		return
+	}
+	state.RunContextSnapshot.Messages = append([]domain.Message(nil), result.Messages...)
+	state.RunContextSnapshot.SourceMessageCount = len(state.Messages)
+	if runtime == nil {
+		return
+	}
+	if snapshot := runtime.snapshot(state); snapshot != nil {
+		contextWindow := int64(result.ContextWindow)
+		if contextWindow <= 0 {
+			contextWindow = state.ContextWindow
+		}
+		snapshot.TokenLedger = tokenLedger{
+			InputTokens:   int64(result.PostTokens),
+			ContextWindow: contextWindow,
+			Estimated:     true,
+			Known:         true,
+		}
+	}
 }
 
 func (m DefaultContextManager) shouldCompress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (bool, error) {

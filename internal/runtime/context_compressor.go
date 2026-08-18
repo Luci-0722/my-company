@@ -14,7 +14,7 @@ import (
 
 // ContextCompressor 负责在模型调用前压缩和裁剪上下文消息。
 type ContextCompressor interface {
-	Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) ([]domain.Message, error)
+	Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error)
 }
 
 // DefaultContextCompressor 执行默认上下文整理策略。
@@ -50,7 +50,7 @@ type CompressionStrategyResult struct {
 	PostTokens     int
 }
 
-// ContextCompressionResult 描述压缩前后的完整结果，供手动压缩持久化和展示。
+// ContextCompressionResult 描述压缩前后的完整结果，供自动和手动路径安装、持久化和展示。
 type ContextCompressionResult struct {
 	Messages               []domain.Message
 	Summary                string
@@ -62,6 +62,7 @@ type ContextCompressionResult struct {
 	SummarizedMessageCount int
 	ThroughMessageID       domain.ID
 	Changed                bool
+	Persisted              bool
 	StrategyFailureReason  string
 }
 
@@ -72,17 +73,8 @@ type ModelCallWindow struct {
 	Recent []domain.Message
 }
 
-// Compress 返回经过上下文压缩策略处理后的模型消息视图。
-func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) ([]domain.Message, error) {
-	result, err := c.CompressWithResult(ctx, runtime, state, messages, config)
-	if err != nil {
-		return nil, err
-	}
-	return result.Messages, nil
-}
-
-// CompressWithResult 复用现有压缩策略，并返回持久化和界面展示需要的详细结果。
-func (c DefaultContextCompressor) CompressWithResult(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error) {
+// Compress 返回压缩后模型视图和 checkpoint 持久化所需的完整结果。
+func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error) {
 	if err := ctx.Err(); err != nil {
 		return ContextCompressionResult{}, err
 	}
@@ -244,7 +236,7 @@ func microPruneCompressibleToolSet() map[string]bool {
 	}
 }
 
-// LLMSummaryStrategy 使用普通模型总结旧上下文，结果只进入当前模型视图。
+// LLMSummaryStrategy 使用普通模型总结旧上下文，并返回可持久化的摘要和截止点信息。
 type LLMSummaryStrategy struct{}
 
 func (LLMSummaryStrategy) Name() string { return "llm_summary" }
