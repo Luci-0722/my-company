@@ -174,7 +174,10 @@ export function cacheUsageFromContext(contextUsage: ContextUsage) {
     return null;
   }
   const tokens = Math.max(0, contextUsage.cacheRead);
-  const rate = Math.max(0, Math.min(100, Math.round(tokens / contextUsage.input * 100)));
+  const exactRate = Math.max(0, Math.min(100, tokens / contextUsage.input * 100));
+  const rate = exactRate < 100
+    ? Math.min(99.9, Math.round(exactRate * 10) / 10)
+    : 100;
   return { rate, tokens };
 }
 

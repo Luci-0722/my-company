@@ -93,6 +93,15 @@ const cacheUsageBase = { output: 20, contextWindow: 1000, tokensLeft: 880, token
 if (cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 80 })?.rate !== 80) {
   throw new Error('缓存命中率应使用命中输入 token 除以本轮输入 token');
 }
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 116_403, cacheRead: 116_224 })?.rate !== 99.8) {
+  throw new Error('未完全命中时应保留一位小数，不能过度取整为 100%');
+}
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 100_000, cacheRead: 99_958 })?.rate !== 99.9) {
+  throw new Error('接近 100% 但未完全命中时最高只能显示 99.9%');
+}
+if (cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 100 })?.rate !== 100) {
+  throw new Error('只有完全命中时才应显示 100%');
+}
 const zeroCacheUsage = cacheUsageFromContext({ ...cacheUsageBase, input: 100, cacheRead: 0 });
 if (zeroCacheUsage?.rate !== 0 || zeroCacheUsage.tokens !== 0) {
   throw new Error('真实零命中必须展示 0% 和 0 token');
