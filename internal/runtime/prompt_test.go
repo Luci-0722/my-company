@@ -56,12 +56,23 @@ func TestBuildAgentSystemPromptIncludesMessageChannelRules(t *testing.T) {
 	for _, want := range []string{
 		"普通输出就是你和董事长的私聊",
 		"需要某名员工看到、处理或回复时，必须用 send_message 私聊",
-		"需要团队成员和董事长都看到时，必须用 send_message 发到群聊",
-		"如果董事长在群聊发消息，而你必须用普通输出私下回复董事长",
-		"在群聊里再发一条简短提醒",
+		"群聊默认不是员工的进度汇报渠道",
+		"日常进度、任务状态、认领、提交、验收、完成通知和普通阶段结果",
+		"群消息没有点名你、没有要求你回复，也不属于你的岗位职责",
+		"不要再到群里发送“已私聊回复”之类的提醒",
+		"任务认领、分派、状态、交付和验收只走看板",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("系统提示词缺少消息渠道规则 %q:\n%s", want, prompt)
+		}
+	}
+
+	for _, unwanted := range []string{
+		"需要团队成员和董事长都看到时，必须用 send_message 发到群聊",
+		"在群聊里再发一条简短提醒",
+	} {
+		if strings.Contains(prompt, unwanted) {
+			t.Fatalf("系统提示词仍包含过度鼓励群聊的规则 %q:\n%s", unwanted, prompt)
 		}
 	}
 }
