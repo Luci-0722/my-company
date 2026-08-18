@@ -93,6 +93,8 @@ type Runtime struct {
 	TeamTaskChanged func(context.Context, domain.TeamTask)
 	// DispatchTeamTask 把任务派发给目标 Agent 并启动其工作。
 	DispatchTeamTask func(context.Context, domain.TeamTask) (domain.TeamTask, error)
+	// NotifyTeamTaskAssignee 向任务当前负责人投递看板变更消息。
+	NotifyTeamTaskAssignee func(context.Context, domain.TeamTask, string) error
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
@@ -1241,18 +1243,19 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		settings = loaded
 	}
 	return tools.Execution{
-		Call:               call,
-		Conversation:       state.Conversation,
-		AgentConfig:        state.AgentConfig,
-		WorkspacePath:      state.Conversation.WorkspacePath,
-		ToolPermissionMode: state.ToolPermissionMode,
-		RunID:              state.Run.ID,
-		Proxy:              settings.Proxy,
-		Store:              r.Store,
-		PublishEvent:       r.publish,
-		DeleteSession:      r.DeleteSession,
-		TeamTaskChanged:    r.TeamTaskChanged,
-		DispatchTeamTask:   r.DispatchTeamTask,
+		Call:                   call,
+		Conversation:           state.Conversation,
+		AgentConfig:            state.AgentConfig,
+		WorkspacePath:          state.Conversation.WorkspacePath,
+		ToolPermissionMode:     state.ToolPermissionMode,
+		RunID:                  state.Run.ID,
+		Proxy:                  settings.Proxy,
+		Store:                  r.Store,
+		PublishEvent:           r.publish,
+		DeleteSession:          r.DeleteSession,
+		TeamTaskChanged:        r.TeamTaskChanged,
+		DispatchTeamTask:       r.DispatchTeamTask,
+		NotifyTeamTaskAssignee: r.NotifyTeamTaskAssignee,
 	}, nil
 }
 

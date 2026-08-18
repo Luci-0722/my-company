@@ -31,6 +31,8 @@ var policies = []Policy{
 	requiredAndAllowedFor("team_task_block", []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader}),
 	requiredAndAllowedFor("recruit_employee", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
 	requiredAndAllowedFor("team_task_manage_create", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
+	requiredAndAllowedFor("team_task_update", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
+	requiredAndAllowedFor("team_task_dependencies_update", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("team_task_assign", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),
 	requiredAndAllowedFor("team_task_accept", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader}),
 	requiredAndAllowedFor("team_task_reject", []domain.EmployeeRole{domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant}),

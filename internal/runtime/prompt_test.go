@@ -108,6 +108,8 @@ func TestTeamBoardProtocolIsCapabilityConditional(t *testing.T) {
 	for _, want := range []string{
 		"看板是任务状态唯一事实源，消息不是任务状态",
 		"先真实调用看板工具",
+		"team_task_dependencies_update 调整依赖",
+		"系统会通知当前负责人",
 		"Agent 只能提交待验收",
 		"需要同事立即注意时使用 send_message",
 	} {

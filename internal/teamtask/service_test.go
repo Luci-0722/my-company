@@ -228,3 +228,131 @@ func TestServiceArchiveRejectsTaskTreeWithActiveDescendant(t *testing.T) {
 		t.Fatalf("root should remain unchanged: task=%#v err=%v", storedRoot, readErr)
 	}
 }
+
+func TestServiceUpdateDefinitionChangesAllowedFieldsAndRejectsInvalidStates(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Date(2026, 8, 18, 8, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-update-definition", TeamID: "T-UPDATE", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	if err := st.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	dueAt := now.Add(24 * time.Hour)
+	task := domain.TeamTask{
+		ID: "task-update", TeamID: conversation.TeamID, ConversationID: conversation.ID,
+		Title: "旧标题", Detail: "旧说明", AcceptanceCriteria: "旧标准", Priority: domain.TeamTaskPriorityNormal,
+		Status: domain.TeamTaskStatusInProgress, DueAt: &dueAt, Revision: 3, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := st.CreateTeamTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	service := Service{Store: st, Now: func() time.Time { return now.Add(time.Hour) }}
+	title, detail, acceptance := "新标题", "", "新标准"
+	priority := domain.TeamTaskPriorityUrgent
+	updated, changed, err := service.UpdateDefinition(ctx, Scope{TeamID: conversation.TeamID, CanManage: true, ActorEmployeeID: "leader"}, task.ID, task.Revision, UpdateInput{
+		Title: &title, Detail: &detail, AcceptanceCriteria: &acceptance, Priority: &priority, DueAtSet: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Title != title || updated.Detail != "" || updated.AcceptanceCriteria != acceptance || updated.Priority != priority || updated.DueAt != nil {
+		t.Fatalf("updated=%#v", updated)
+	}
+	if updated.Status != domain.TeamTaskStatusInProgress || updated.Revision != task.Revision+1 || len(changed) != 5 {
+		t.Fatalf("status/revision/changed = %s/%d/%#v", updated.Status, updated.Revision, changed)
+	}
+	if _, _, err := service.UpdateDefinition(ctx, Scope{TeamID: conversation.TeamID, CanManage: true}, task.ID, task.Revision, UpdateInput{Title: &title}); !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("stale update error=%v", err)
+	}
+	otherTitle := "普通成员不能修改"
+	if _, _, err := service.UpdateDefinition(ctx, Scope{TeamID: conversation.TeamID}, task.ID, updated.Revision, UpdateInput{Title: &otherTitle}); err == nil {
+		t.Fatal("普通成员不应修改任务定义")
+	}
+
+	for _, status := range []domain.TeamTaskStatus{domain.TeamTaskStatusReview, domain.TeamTaskStatusCompleted, domain.TeamTaskStatusCancelled, domain.TeamTaskStatusArchived} {
+		blocked := updated
+		blocked.ID = domain.ID("task-" + string(status))
+		blocked.Status, blocked.Revision = status, 1
+		if err := st.CreateTeamTask(ctx, blocked); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := service.UpdateDefinition(ctx, Scope{Company: true}, blocked.ID, blocked.Revision, UpdateInput{Title: &otherTitle}); err == nil {
+			t.Fatalf("状态 %s 不应允许修改任务定义", status)
+		}
+	}
+}
+
+func TestServiceUpdateDependenciesValidatesGraphAndPausesActiveTask(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	now := time.Date(2026, 8, 18, 9, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-dependency-update", TeamID: "T-DEPS", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	otherConversation := domain.Conversation{ID: "conv-dependency-other", TeamID: "T-OTHER", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	for _, item := range []domain.Conversation{conversation, otherConversation} {
+		if err := st.CreateConversation(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tasks := []domain.TeamTask{
+		{ID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "根任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "upstream", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "未完成上游", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "downstream", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "进行中下游", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, AssigneeEmployeeID: "worker", DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 4, CreatedAt: now, UpdatedAt: now},
+		{ID: "blocked", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "受阻任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusBlocked, AssigneeEmployeeID: "worker", DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 2, CreatedAt: now, UpdatedAt: now},
+		{ID: "review", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "待验收任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusReview, Revision: 2, CreatedAt: now, UpdatedAt: now},
+		{ID: "other-root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "其他根任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "other-flow", ParentTaskID: "other-root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "其他任务流", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "cancelled", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "已取消上游", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCancelled, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "cycle-a", ParentTaskID: "root", DependencyTaskIDs: []domain.ID{"cycle-b"}, TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "环 A", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "cycle-b", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "环 B", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "cross-team", ParentTaskID: "root", TeamID: otherConversation.TeamID, ConversationID: otherConversation.ID, Title: "跨团队", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+	}
+	for _, task := range tasks {
+		if err := st.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := Service{Store: st, Now: func() time.Time { return now.Add(time.Hour) }}
+	scope := Scope{TeamID: conversation.TeamID, CanManage: true, ActorEmployeeID: "leader"}
+	update, err := service.UpdateDependencies(ctx, scope, "downstream", 4, []domain.ID{"upstream"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !update.Paused || update.Task.Status != domain.TeamTaskStatusUnclaimed || update.Task.DispatchStatus != domain.TeamTaskDispatchPending || len(update.PendingDependencies) != 1 {
+		t.Fatalf("pause result=%#v", update)
+	}
+	if update.Task.AssigneeEmployeeID != "worker" || update.Task.Revision != 5 {
+		t.Fatalf("负责人或 revision 未保留: %#v", update.Task)
+	}
+	cleared, err := service.UpdateDependencies(ctx, scope, "downstream", update.Task.Revision, nil)
+	if err != nil || len(cleared.Task.DependencyTaskIDs) != 0 || len(cleared.PendingDependencies) != 0 || cleared.Task.DispatchStatus != domain.TeamTaskDispatchPending {
+		t.Fatalf("clear result=%#v err=%v", cleared, err)
+	}
+	blocked, err := service.UpdateDependencies(ctx, scope, "blocked", 2, []domain.ID{"upstream"})
+	if err != nil || blocked.Task.Status != domain.TeamTaskStatusBlocked || blocked.Paused {
+		t.Fatalf("blocked result=%#v err=%v", blocked, err)
+	}
+	if _, err := service.UpdateDependencies(ctx, scope, "review", 2, []domain.ID{"upstream"}); err == nil {
+		t.Fatal("待验收任务不应允许调整依赖")
+	}
+
+	checks := []struct {
+		name string
+		id   domain.ID
+		deps []domain.ID
+		want string
+	}{
+		{name: "自身依赖", id: "cycle-b", deps: []domain.ID{"cycle-b"}, want: "依赖自身"},
+		{name: "环依赖", id: "cycle-b", deps: []domain.ID{"cycle-a"}, want: "环路"},
+		{name: "其他任务流", id: "cycle-b", deps: []domain.ID{"other-flow"}, want: "同一根任务流"},
+		{name: "已取消依赖", id: "cycle-b", deps: []domain.ID{"cancelled"}, want: "已取消任务"},
+		{name: "跨团队", id: "cycle-b", deps: []domain.ID{"cross-team"}, want: ErrTeamScope.Error()},
+	}
+	for _, check := range checks {
+		t.Run(check.name, func(t *testing.T) {
+			_, err := service.UpdateDependencies(ctx, scope, check.id, 1, check.deps)
+			if err == nil || !strings.Contains(err.Error(), check.want) {
+				t.Fatalf("error=%v, want contains %q", err, check.want)
+			}
+		})
+	}
+}

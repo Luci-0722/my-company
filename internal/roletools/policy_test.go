@@ -34,7 +34,7 @@ func TestEffectiveToolboxAppliesLeaderPolicyThroughWildcard(t *testing.T) {
 	assertContains(t, effective.Tools, "*")
 	assertContains(t, effective.DisabledTools, "company_team_task_create", "chairman_todo_create", "create_team")
 	assertExcludes(t, effective.DisabledTools,
-		"send_message", "team_task_plan_update", "team_task_claim", "team_task_submit", "team_task_block", "recruit_employee", "team_task_manage_create", "team_task_assign", "team_task_accept", "team_task_collaborators_update", "team_task_cancel",
+		"send_message", "team_task_plan_update", "team_task_claim", "team_task_submit", "team_task_block", "recruit_employee", "team_task_manage_create", "team_task_update", "team_task_dependencies_update", "team_task_assign", "team_task_accept", "team_task_collaborators_update", "team_task_cancel",
 		"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder",
 		"read", "edit", "bash",
 	)
@@ -70,7 +70,7 @@ func TestEffectiveToolboxAppliesAssistantPolicy(t *testing.T) {
 		"read", "send_message", "team_task_list", "team_task_read",
 		"list_team_templates", "create_team", "delete_team",
 		"register_reminder", "list_reminders", "chairman_todo_list",
-		"company_team_task_create", "team_task_assign", "team_task_reject", "team_task_resume", "team_task_archive", "team_task_retry_dispatch", "team_task_cancel",
+		"company_team_task_create", "team_task_update", "team_task_dependencies_update", "team_task_assign", "team_task_reject", "team_task_resume", "team_task_archive", "team_task_retry_dispatch", "team_task_cancel",
 	)
 	assertExcludes(t, effective.Tools, "recruit_employee", "team_task_claim", "team_task_submit", "team_task_block", "team_task_manage_create", "team_task_accept")
 }

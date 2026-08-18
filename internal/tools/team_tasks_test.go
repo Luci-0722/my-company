@@ -92,7 +92,7 @@ func TestTeamTaskAtomicToolsHaveFixedSchemas(t *testing.T) {
 	}
 	for _, name := range []string{
 		"team_task_plan_update", "team_task_claim", "team_task_submit", "team_task_block", "team_task_assign",
-		"team_task_collaborators_update", "team_task_accept", "team_task_reject", "team_task_resume", "team_task_cancel", "team_task_archive", "team_task_retry_dispatch",
+		"team_task_update", "team_task_dependencies_update", "team_task_collaborators_update", "team_task_accept", "team_task_reject", "team_task_resume", "team_task_cancel", "team_task_archive", "team_task_retry_dispatch",
 	} {
 		tool, ok := registry.Get(name)
 		if !ok {
@@ -106,5 +106,105 @@ func TestTeamTaskAtomicToolsHaveFixedSchemas(t *testing.T) {
 		if _, exists := properties["action"]; exists {
 			t.Fatalf("原子工具 %q 不应暴露 action 参数", name)
 		}
+	}
+}
+
+func TestTeamTaskDynamicUpdateToolsNotifyAssigneeAndPauseDependencies(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Date(2026, 8, 18, 10, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-dynamic-tools", TeamID: "T-DYNAMIC", Kind: domain.ConversationKindTeam, CreatedAt: now, UpdatedAt: now}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader-id", ParticipantID: "leader", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker-id", ParticipantID: "worker", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := memory.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dueAt := now.Add(24 * time.Hour)
+	for _, task := range []domain.TeamTask{
+		{ID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "任务流", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "upstream", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "上游实现", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusInProgress, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "target", ParentTaskID: "root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "旧任务", Detail: "旧说明", AcceptanceCriteria: "旧标准", Priority: domain.TeamTaskPriorityNormal, DueAt: &dueAt, Status: domain.TeamTaskStatusInProgress, AssigneeEmployeeID: "worker-id", DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 2, CreatedAt: now, UpdatedAt: now},
+		{ID: "unassigned", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "未指派任务", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Revision: 1, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := memory.CreateTeamTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var notifications []string
+	leaderExec := Execution{
+		Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "leader"}, Store: memory,
+		NotifyTeamTaskAssignee: func(_ context.Context, _ domain.TeamTask, content string) error {
+			notifications = append(notifications, content)
+			return nil
+		},
+	}
+	leaderExec.Call = domain.ToolCall{ID: "update", Name: "team_task_update", Arguments: map[string]any{
+		"id": "target", "expected_revision": 2, "title": "新任务", "detail": "", "acceptance_criteria": "新标准", "priority": "urgent", "due_at": "",
+	}}
+	result, _ := (TeamTaskUpdateTool{}).Execute(ctx, leaderExec)
+	if result.IsError {
+		t.Fatalf("update result=%#v", result)
+	}
+	updated, _ := memory.GetTeamTask(ctx, "target")
+	if updated.Title != "新任务" || updated.Detail != "" || updated.AcceptanceCriteria != "新标准" || updated.Priority != domain.TeamTaskPriorityUrgent || updated.DueAt != nil || updated.Revision != 3 {
+		t.Fatalf("updated=%#v", updated)
+	}
+	if len(notifications) != 1 || !strings.Contains(notifications[0], "修改字段：任务标题、任务说明、验收标准、优先级、截止时间") || !strings.Contains(notifications[0], "revision=3") || !strings.Contains(notifications[0], "team_task_read") {
+		t.Fatalf("notifications=%#v", notifications)
+	}
+
+	leaderExec.Call = domain.ToolCall{ID: "dependencies", Name: "team_task_dependencies_update", Arguments: map[string]any{
+		"id": "target", "expected_revision": 3, "dependency_task_ids": []any{"upstream"},
+	}}
+	result, _ = (TeamTaskDependenciesUpdateTool{}).Execute(ctx, leaderExec)
+	if result.IsError {
+		t.Fatalf("dependencies result=%#v", result)
+	}
+	paused, _ := memory.GetTeamTask(ctx, "target")
+	if paused.Status != domain.TeamTaskStatusUnclaimed || paused.DispatchStatus != domain.TeamTaskDispatchPending || paused.Revision != 4 {
+		t.Fatalf("paused=%#v", paused)
+	}
+	if len(notifications) != 2 || !strings.Contains(notifications[1], "已暂停") || !strings.Contains(notifications[1], "[upstream] 上游实现") || !strings.Contains(notifications[1], "revision=4") {
+		t.Fatalf("pause notifications=%#v", notifications)
+	}
+
+	dispatchCalls := 0
+	leaderExec.DispatchTeamTask = func(_ context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+		dispatchCalls++
+		task.DispatchStatus = domain.TeamTaskDispatchStarted
+		task.Revision++
+		return task, nil
+	}
+	leaderExec.Call = domain.ToolCall{ID: "clear-dependencies", Name: "team_task_dependencies_update", Arguments: map[string]any{
+		"id": "target", "expected_revision": 4, "dependency_task_ids": []any{},
+	}}
+	result, _ = (TeamTaskDependenciesUpdateTool{}).Execute(ctx, leaderExec)
+	if result.IsError || dispatchCalls != 1 || len(notifications) != 2 || !strings.Contains(result.Content, "重新派发") {
+		t.Fatalf("clear result=%#v dispatch=%d notifications=%#v", result, dispatchCalls, notifications)
+	}
+
+	leaderExec.Call = domain.ToolCall{ID: "unassigned-update", Name: "team_task_update", Arguments: map[string]any{
+		"id": "unassigned", "expected_revision": 1, "title": "未指派任务已改",
+	}}
+	result, _ = (TeamTaskUpdateTool{}).Execute(ctx, leaderExec)
+	if result.IsError || len(notifications) != 2 {
+		t.Fatalf("unassigned result=%#v notifications=%#v", result, notifications)
+	}
+
+	workerExec := leaderExec
+	workerExec.AgentConfig = domain.AgentConfig{ID: "worker"}
+	workerExec.Call = domain.ToolCall{ID: "worker-update", Name: "team_task_update", Arguments: map[string]any{
+		"id": "unassigned", "expected_revision": 2, "title": "普通成员修改",
+	}}
+	result, _ = (TeamTaskUpdateTool{}).Execute(ctx, workerExec)
+	if !result.IsError || !strings.Contains(result.Content, "只有团队负责人") {
+		t.Fatalf("worker result=%#v", result)
 	}
 }

@@ -57,6 +57,8 @@ type Execution struct {
 	TeamTaskChanged func(ctx context.Context, task domain.TeamTask)
 	// DispatchTeamTask 派发任务并启动目标 Agent。
 	DispatchTeamTask func(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error)
+	// NotifyTeamTaskAssignee 向任务当前负责人投递看板变更消息。
+	NotifyTeamTaskAssignee func(ctx context.Context, task domain.TeamTask, content string) error
 }
 
 // Tool 是 agent 可使用的可执行能力。

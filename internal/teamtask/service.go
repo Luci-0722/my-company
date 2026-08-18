@@ -60,6 +60,14 @@ type UpdateInput struct {
 	Priority                *domain.TeamTaskPriority
 	CollaboratorEmployeeIDs *[]domain.ID
 	DueAt                   *time.Time
+	DueAtSet                bool
+}
+
+// DependencyUpdateResult 描述依赖调整后的任务状态和仍未完成的上游任务。
+type DependencyUpdateResult struct {
+	Task                domain.TeamTask
+	PendingDependencies []domain.TeamTask
+	Paused              bool
 }
 
 // ActionInput 描述一次任务状态动作。
@@ -205,10 +213,128 @@ func (s Service) Update(ctx context.Context, scope Scope, id domain.ID, expected
 		}
 		task.CollaboratorEmployeeIDs = normalizeIDs(*input.CollaboratorEmployeeIDs)
 	}
-	if input.DueAt != nil {
+	if input.DueAtSet || input.DueAt != nil {
 		task.DueAt = cloneTime(input.DueAt)
 	}
 	return s.save(ctx, task, expectedRevision, scope.ActorEmployeeID)
+}
+
+// UpdateDefinition 更新 Agent 看板工具允许修改的任务定义字段。
+func (s Service) UpdateDefinition(ctx context.Context, scope Scope, id domain.ID, expectedRevision int64, input UpdateInput) (domain.TeamTask, []string, error) {
+	task, err := s.Get(ctx, scope, id)
+	if err != nil {
+		return domain.TeamTask{}, nil, err
+	}
+	if task.Revision != expectedRevision {
+		return domain.TeamTask{}, nil, ErrRevisionConflict
+	}
+	if !scope.Company && !scope.CanManage {
+		return domain.TeamTask{}, nil, errors.New("只有团队负责人可以编辑任务定义")
+	}
+	if !taskDefinitionEditable(task.Status) {
+		return domain.TeamTask{}, nil, errors.New("只能修改待认领、进行中或受阻任务")
+	}
+
+	changed := make([]string, 0, 5)
+	if input.Title != nil {
+		value := strings.TrimSpace(*input.Title)
+		if value == "" {
+			return domain.TeamTask{}, nil, errors.New("任务标题不能为空")
+		}
+		if value != task.Title {
+			task.Title = value
+			changed = append(changed, "任务标题")
+		}
+	}
+	if input.Detail != nil {
+		value := strings.TrimSpace(*input.Detail)
+		if value != task.Detail {
+			task.Detail = value
+			changed = append(changed, "任务说明")
+		}
+	}
+	if input.AcceptanceCriteria != nil {
+		value := strings.TrimSpace(*input.AcceptanceCriteria)
+		if value == "" {
+			return domain.TeamTask{}, nil, errors.New("验收标准不能为空")
+		}
+		if value != task.AcceptanceCriteria {
+			task.AcceptanceCriteria = value
+			changed = append(changed, "验收标准")
+		}
+	}
+	if input.Priority != nil {
+		priority, priorityErr := normalizePriority(*input.Priority)
+		if priorityErr != nil {
+			return domain.TeamTask{}, nil, priorityErr
+		}
+		if priority != task.Priority {
+			task.Priority = priority
+			changed = append(changed, "优先级")
+		}
+	}
+	if input.DueAtSet {
+		if !sameTime(task.DueAt, input.DueAt) {
+			task.DueAt = cloneTime(input.DueAt)
+			changed = append(changed, "截止时间")
+		}
+	}
+	if len(changed) == 0 {
+		return domain.TeamTask{}, nil, errors.New("任务内容没有变化")
+	}
+	updated, err := s.save(ctx, task, expectedRevision, scope.ActorEmployeeID)
+	if err != nil {
+		return domain.TeamTask{}, nil, err
+	}
+	return updated, changed, nil
+}
+
+// UpdateDependencies 完整替换一张活动任务的上游依赖。
+func (s Service) UpdateDependencies(ctx context.Context, scope Scope, id domain.ID, expectedRevision int64, dependencyIDs []domain.ID) (DependencyUpdateResult, error) {
+	task, err := s.Get(ctx, scope, id)
+	if err != nil {
+		return DependencyUpdateResult{}, err
+	}
+	if task.Revision != expectedRevision {
+		return DependencyUpdateResult{}, ErrRevisionConflict
+	}
+	if !scope.Company && !scope.CanManage {
+		return DependencyUpdateResult{}, errors.New("只有团队负责人可以调整任务依赖")
+	}
+	if !taskDefinitionEditable(task.Status) {
+		return DependencyUpdateResult{}, errors.New("只能调整待认领、进行中或受阻任务的依赖")
+	}
+
+	conversation, err := s.resolveTeamConversation(ctx, task.TeamID, task.ConversationID)
+	if err != nil {
+		return DependencyUpdateResult{}, err
+	}
+	dependencies, err := s.validateUpdatedDependencies(ctx, conversation, task, dependencyIDs)
+	if err != nil {
+		return DependencyUpdateResult{}, err
+	}
+	if sameIDSet(task.DependencyTaskIDs, dependencies) {
+		return DependencyUpdateResult{}, errors.New("任务依赖没有变化")
+	}
+
+	wasDispatched := task.DispatchStatus == domain.TeamTaskDispatchStarted
+	task.DependencyTaskIDs = dependencies
+	pending, err := s.PendingDependencies(ctx, task)
+	if err != nil {
+		return DependencyUpdateResult{}, err
+	}
+	paused := len(pending) > 0 && (task.Status == domain.TeamTaskStatusInProgress || (task.Status == domain.TeamTaskStatusUnclaimed && wasDispatched))
+	if task.Status == domain.TeamTaskStatusInProgress && len(pending) > 0 {
+		task.Status = domain.TeamTaskStatusUnclaimed
+	}
+	if task.Status == domain.TeamTaskStatusUnclaimed {
+		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
+	}
+	updated, err := s.save(ctx, task, expectedRevision, scope.ActorEmployeeID)
+	if err != nil {
+		return DependencyUpdateResult{}, err
+	}
+	return DependencyUpdateResult{Task: updated, PendingDependencies: pending, Paused: paused}, nil
 }
 
 // Action 执行认领、指派、提交、验收等状态动作。
@@ -447,6 +573,66 @@ func (s Service) validateDependencies(ctx context.Context, conversation domain.C
 	return dependencies, nil
 }
 
+func (s Service) validateUpdatedDependencies(ctx context.Context, conversation domain.Conversation, task domain.TeamTask, values []domain.ID) ([]domain.ID, error) {
+	dependencies := normalizeIDs(values)
+	if len(dependencies) == 0 {
+		return nil, nil
+	}
+	if task.ParentTaskID == "" {
+		return nil, errors.New("只有同一根任务下的子任务可以设置依赖")
+	}
+	for _, dependencyID := range dependencies {
+		if dependencyID == task.ID {
+			return nil, errors.New("任务不能依赖自身")
+		}
+		dependency, err := s.Store.GetTeamTask(ctx, dependencyID)
+		if err != nil {
+			return nil, fmt.Errorf("读取任务依赖失败: %w", err)
+		}
+		if dependency.TeamID != conversation.TeamID || dependency.ConversationID != conversation.ID {
+			return nil, ErrTeamScope
+		}
+		if dependency.ParentTaskID != task.ParentTaskID {
+			return nil, errors.New("任务依赖必须来自同一根任务流")
+		}
+		if dependency.Status == domain.TeamTaskStatusCancelled {
+			return nil, fmt.Errorf("已取消任务不能作为依赖：%s", dependency.Title)
+		}
+	}
+
+	tasks, err := s.Store.ListTeamTasks(ctx, domain.TeamTaskFilter{ConversationID: conversation.ID, IncludeArchived: true})
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[domain.ID]domain.TeamTask, len(tasks))
+	for _, item := range tasks {
+		byID[item.ID] = item
+	}
+	for _, dependencyID := range dependencies {
+		if dependencyReachesTask(dependencyID, task.ID, byID, map[domain.ID]bool{}) {
+			return nil, errors.New("任务依赖不能形成环路")
+		}
+	}
+	return dependencies, nil
+}
+
+func dependencyReachesTask(currentID, targetID domain.ID, tasks map[domain.ID]domain.TeamTask, visiting map[domain.ID]bool) bool {
+	if currentID == targetID {
+		return true
+	}
+	if visiting[currentID] {
+		return false
+	}
+	visiting[currentID] = true
+	defer delete(visiting, currentID)
+	for _, dependencyID := range tasks[currentID].DependencyTaskIDs {
+		if dependencyReachesTask(dependencyID, targetID, tasks, visiting) {
+			return true
+		}
+	}
+	return false
+}
+
 func taskTitles(tasks []domain.TeamTask) []string {
 	titles := make([]string, 0, len(tasks))
 	for _, task := range tasks {
@@ -584,6 +770,33 @@ func normalizeIDs(values []domain.ID) []domain.ID {
 		}
 	}
 	return out
+}
+
+func sameIDSet(left, right []domain.ID) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	seen := make(map[domain.ID]bool, len(left))
+	for _, value := range left {
+		seen[value] = true
+	}
+	for _, value := range right {
+		if !seen[value] {
+			return false
+		}
+	}
+	return true
+}
+
+func taskDefinitionEditable(status domain.TeamTaskStatus) bool {
+	return status == domain.TeamTaskStatusUnclaimed || status == domain.TeamTaskStatusInProgress || status == domain.TeamTaskStatusBlocked
+}
+
+func sameTime(left, right *time.Time) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return left.Equal(*right)
 }
 
 func normalizeStrings(values []string) []string {

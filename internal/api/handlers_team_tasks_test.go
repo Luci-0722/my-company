@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,43 @@ import (
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
 )
+
+func TestNotifyTeamTaskAssigneeDeliversBoardMessage(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Date(2026, 8, 18, 11, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{
+		ID: "conv-task-update-notice", TeamID: "T-NOTICE", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{{ID: "worker-agent", EmployeeID: "worker", Role: domain.EmployeeRoleEmployee}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{ID: "worker", ParticipantID: "worker-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Name: "开发", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	content := "看板任务已修改：[task-notice] 新任务\nrevision=2。请调用 team_task_read 重新读取完整任务卡。"
+	if err := server.notifyTeamTaskAssignee(ctx, domain.TeamTask{ID: "task-notice", TeamID: conversation.TeamID, AssigneeEmployeeID: "worker"}, content); err != nil {
+		t.Fatal(err)
+	}
+	page, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceBoard || page.Turns[0].Turn.Source.Channel != "board" {
+		t.Fatalf("notice turns=%#v", page.Turns)
+	}
+	messages, err := memory.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || !strings.Contains(messages[0].Content[0].Text, "team_task_read") {
+		t.Fatalf("notice messages=%#v", messages)
+	}
+}
 
 func TestCompanyAndConversationTeamTaskAPIsEnforceScopeAndChairmanAcceptance(t *testing.T) {
 	ctx := context.Background()

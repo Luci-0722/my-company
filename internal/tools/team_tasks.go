@@ -19,6 +19,8 @@ type CompanyTeamTaskCreateTool struct{}
 type TeamTaskClaimTool struct{}
 type TeamTaskSubmitTool struct{}
 type TeamTaskBlockTool struct{}
+type TeamTaskUpdateTool struct{}
+type TeamTaskDependenciesUpdateTool struct{}
 type TeamTaskAssignTool struct{}
 type TeamTaskAcceptTool struct{}
 type TeamTaskRejectTool struct{}
@@ -176,6 +178,137 @@ func (TeamTaskManageCreateTool) Execute(ctx context.Context, exec Execution) (do
 		return teamTaskResult(exec, "只有团队负责人可以创建团队内部任务", true), nil
 	}
 	return executeTeamTaskCreate(ctx, exec, scope, "")
+}
+
+func (TeamTaskUpdateTool) Spec() Spec {
+	return Spec{Name: "team_task_update", Description: "修改待认领、进行中或受阻任务的定义，并通知当前负责人重新读取任务卡。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"title":               map[string]any{"type": "string"},
+		"detail":              map[string]any{"type": "string", "description": "传空字符串可清空任务说明。"},
+		"acceptance_criteria": map[string]any{"type": "string"},
+		"priority":            map[string]any{"type": "string", "enum": []string{"low", "normal", "high", "urgent"}},
+		"due_at":              map[string]any{"type": "string", "description": "RFC3339 时间；传空字符串可清除截止时间。"},
+	}, nil)}
+}
+
+func (TeamTaskUpdateTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	_, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	if !scope.Company && !scope.CanManage {
+		return teamTaskResult(exec, "只有团队负责人可以编辑任务定义", true), nil
+	}
+
+	input := teamtask.UpdateInput{}
+	hasField := false
+	if value, ok := exec.Call.Arguments["title"]; ok {
+		text, valid := value.(string)
+		if !valid {
+			return teamTaskResult(exec, "任务标题必须是字符串", true), nil
+		}
+		input.Title, hasField = &text, true
+	}
+	if value, ok := exec.Call.Arguments["detail"]; ok {
+		text, valid := value.(string)
+		if !valid {
+			return teamTaskResult(exec, "任务说明必须是字符串", true), nil
+		}
+		input.Detail, hasField = &text, true
+	}
+	if value, ok := exec.Call.Arguments["acceptance_criteria"]; ok {
+		text, valid := value.(string)
+		if !valid {
+			return teamTaskResult(exec, "验收标准必须是字符串", true), nil
+		}
+		input.AcceptanceCriteria, hasField = &text, true
+	}
+	if value, ok := exec.Call.Arguments["priority"]; ok {
+		text, valid := value.(string)
+		if !valid {
+			return teamTaskResult(exec, "任务优先级必须是字符串", true), nil
+		}
+		priority := domain.TeamTaskPriority(strings.TrimSpace(text))
+		input.Priority, hasField = &priority, true
+	}
+	if value, ok := exec.Call.Arguments["due_at"]; ok {
+		text, valid := value.(string)
+		if !valid {
+			return teamTaskResult(exec, "截止时间必须是字符串", true), nil
+		}
+		dueAt, parseErr := parseOptionalTime(text)
+		if parseErr != nil {
+			return teamTaskResult(exec, parseErr.Error(), true), nil
+		}
+		input.DueAt, input.DueAtSet, hasField = dueAt, true, true
+	}
+	if !hasField {
+		return teamTaskResult(exec, "请至少提供一个需要修改的任务字段", true), nil
+	}
+
+	task, changed, err := (teamtask.Service{Store: exec.Store}).UpdateDefinition(ctx, scope, domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "id"))), int64(integerArg(exec.Call.Arguments, "expected_revision")), input)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	if exec.TeamTaskChanged != nil {
+		exec.TeamTaskChanged(ctx, task)
+	}
+	message := fmt.Sprintf("看板任务已修改：[%s] %s\n修改字段：%s\nrevision=%d。请调用 team_task_read 重新读取完整任务卡，并按最新定义继续处理。", task.ID, task.Title, strings.Join(changed, "、"), task.Revision)
+	if task.AssigneeEmployeeID != "" && exec.NotifyTeamTaskAssignee != nil {
+		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, message); notifyErr != nil {
+			return teamTaskResult(exec, notifyErr.Error(), true), nil
+		}
+	}
+	return teamTaskResult(exec, fmt.Sprintf("任务已更新：%s（修改：%s，revision: %d）", task.Title, strings.Join(changed, "、"), task.Revision), false), nil
+}
+
+func (TeamTaskDependenciesUpdateTool) Spec() Spec {
+	return Spec{Name: "team_task_dependencies_update", Description: "完整替换待认领、进行中或受阻任务的上游依赖，并通知当前负责人。", PermissionMode: PermissionNone, Parameters: teamTaskRevisionSchema(map[string]any{
+		"dependency_task_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "完整的上游任务 ID 列表；空数组表示清除依赖。"},
+	}, []string{"dependency_task_ids"})}
+}
+
+func (TeamTaskDependenciesUpdateTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult, error) {
+	_, scope, err := teamTaskActorScope(ctx, exec)
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	if !scope.Company && !scope.CanManage {
+		return teamTaskResult(exec, "只有团队负责人可以调整任务依赖", true), nil
+	}
+	update, err := (teamtask.Service{Store: exec.Store}).UpdateDependencies(ctx, scope, domain.ID(strings.TrimSpace(stringArgAny(exec.Call.Arguments, "id"))), int64(integerArg(exec.Call.Arguments, "expected_revision")), stringIDsArg(exec.Call.Arguments["dependency_task_ids"]))
+	if err != nil {
+		return teamTaskResult(exec, err.Error(), true), nil
+	}
+	task := update.Task
+	if exec.TeamTaskChanged != nil {
+		exec.TeamTaskChanged(ctx, task)
+	}
+
+	dispatched := false
+	if task.Status == domain.TeamTaskStatusUnclaimed && len(update.PendingDependencies) == 0 && exec.DispatchTeamTask != nil {
+		updated, dispatchErr := exec.DispatchTeamTask(ctx, task)
+		if updated.ID != "" {
+			task = updated
+		}
+		if dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
+			return teamTaskResult(exec, fmt.Sprintf("任务依赖已更新，但派发失败：%s（revision: %d）", dispatchErr, task.Revision), true), nil
+		}
+		dispatched = dispatchErr == nil && task.DispatchStatus == domain.TeamTaskDispatchStarted
+	}
+
+	if !dispatched && task.AssigneeEmployeeID != "" && exec.NotifyTeamTaskAssignee != nil {
+		message := dependencyUpdateMessage(task, update.PendingDependencies, update.Paused)
+		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, message); notifyErr != nil {
+			return teamTaskResult(exec, notifyErr.Error(), true), nil
+		}
+	}
+	verb := "依赖已更新"
+	if update.Paused {
+		verb = "依赖已更新，任务已暂停等待上游"
+	} else if dispatched {
+		verb = "依赖已更新并重新派发"
+	}
+	return teamTaskResult(exec, fmt.Sprintf("%s：%s（revision: %d）", verb, task.Title, task.Revision), false), nil
 }
 
 func (TeamTaskAssignTool) Spec() Spec {
@@ -419,7 +552,7 @@ func teamTaskRevisionSchema(properties map[string]any, required []string) map[st
 func teamTaskCreateSchema(company bool) map[string]any {
 	properties := map[string]any{
 		"parent_task_id": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"}, "detail": map[string]any{"type": "string"},
-		"dependency_task_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "同一根任务流中必须先完成的上游任务 ID。依赖创建后不可修改。"},
+		"dependency_task_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "同一根任务流中必须先完成的上游任务 ID；负责人可在创建后调整。"},
 		"acceptance_criteria": map[string]any{"type": "string"}, "priority": map[string]any{"type": "string", "enum": []string{"low", "normal", "high", "urgent"}},
 		"assignee_employee_id": map[string]any{"type": "string"}, "due_at": map[string]any{"type": "string", "description": "RFC3339 时间"},
 	}
@@ -440,6 +573,33 @@ func stringIDsArg(raw any) []domain.ID {
 		}
 	}
 	return ids
+}
+
+func dependencyUpdateMessage(task domain.TeamTask, pending []domain.TeamTask, paused bool) string {
+	dependencyIDs := make([]string, 0, len(task.DependencyTaskIDs))
+	for _, id := range task.DependencyTaskIDs {
+		dependencyIDs = append(dependencyIDs, string(id))
+	}
+	dependencyText := "无"
+	if len(dependencyIDs) > 0 {
+		dependencyText = strings.Join(dependencyIDs, "、")
+	}
+	lines := []string{
+		fmt.Sprintf("看板任务依赖已调整：[%s] %s", task.ID, task.Title),
+		"当前上游依赖：" + dependencyText,
+	}
+	if len(pending) > 0 {
+		pendingText := make([]string, 0, len(pending))
+		for _, dependency := range pending {
+			pendingText = append(pendingText, fmt.Sprintf("[%s] %s", dependency.ID, dependency.Title))
+		}
+		lines = append(lines, "仍未完成的上游："+strings.Join(pendingText, "、"))
+	}
+	if paused {
+		lines = append(lines, "该任务已暂停并退回待认领；上游完成并重新派发前请停止继续处理。")
+	}
+	lines = append(lines, fmt.Sprintf("revision=%d。请调用 team_task_read 重新读取完整任务卡。", task.Revision))
+	return strings.Join(lines, "\n")
 }
 
 func teamTaskResult(exec Execution, content string, isError bool) domain.ToolResult {

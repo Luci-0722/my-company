@@ -90,6 +90,15 @@ func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	}
 }
 
+func TestTeamBoardManageGroupExpandsDynamicUpdateTools(t *testing.T) {
+	tools := ExpandTools(Toolbox{ToolGroups: []string{"team_board_manage"}})
+	for _, want := range []string{"team_task_manage_create", "team_task_update", "team_task_dependencies_update", "team_task_assign"} {
+		if !contains(tools, want) {
+			t.Fatalf("team_board_manage tools = %#v, want %q", tools, want)
+		}
+	}
+}
+
 func TestTeamGroupExpandsEmployeeStatusTool(t *testing.T) {
 	tools := ExpandTools(Toolbox{ToolGroups: []string{"team"}})
 	for _, want := range []string{"list_employees", "read_employee", "send_message"} {

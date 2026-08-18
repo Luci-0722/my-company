@@ -205,7 +205,7 @@ func TestResolvePreservesAssistantToolboxConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "create_team", "company_team_task_create")
+	assertToolboxEnables(t, config.Toolbox, "read", "send_message", "create_team", "company_team_task_create", "team_task_update", "team_task_dependencies_update")
 	assertToolboxDisables(t, config.Toolbox, "recruit_employee", "team_task_claim", "team_task_accept")
 	if strings.Contains(config.SystemPrompt, "# 当前团队管理能力") {
 		t.Fatalf("system prompt should not inject role capabilities: %q", config.SystemPrompt)
@@ -240,7 +240,7 @@ func TestResolveRestoresTeamLeaderRecruitTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertToolboxEnables(t, config.Toolbox, "recruit_employee", "team_task_manage_create", "team_task_assign", "team_task_accept", "team_task_reject", "team_task_resume", "team_task_archive", "team_task_retry_dispatch", "team_task_collaborators_update", "team_task_cancel")
+	assertToolboxEnables(t, config.Toolbox, "recruit_employee", "team_task_manage_create", "team_task_update", "team_task_dependencies_update", "team_task_assign", "team_task_accept", "team_task_reject", "team_task_resume", "team_task_archive", "team_task_retry_dispatch", "team_task_collaborators_update", "team_task_cancel")
 	assertToolboxDisables(t, config.Toolbox, "company_team_task_create", "chairman_todo_list")
 }
 

@@ -30,6 +30,8 @@ func Builtins() []Tool {
 		TeamTaskSubmitTool{},
 		TeamTaskBlockTool{},
 		TeamTaskManageCreateTool{},
+		TeamTaskUpdateTool{},
+		TeamTaskDependenciesUpdateTool{},
 		TeamTaskAssignTool{},
 		TeamTaskAcceptTool{},
 		TeamTaskRejectTool{},

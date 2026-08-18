@@ -79,6 +79,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		rt.Notices = noticeService
 		rt.TeamTaskChanged = server.publishTeamTaskChanged
 		rt.DispatchTeamTask = server.dispatchTeamTask
+		rt.NotifyTeamTaskAssignee = server.notifyTeamTaskAssignee
 	}
 	messageGateway.StartRun = server.StartTrackedRun
 	messageGateway.SocialGroupSender = server.sendSocialGroupSecretaryMessage

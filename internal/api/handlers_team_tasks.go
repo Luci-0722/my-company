@@ -471,6 +471,20 @@ func (s *Server) activeTeamTaskEmployee(ctx context.Context, teamID string, empl
 	return domain.Employee{}, false
 }
 
+func (s *Server) notifyTeamTaskAssignee(ctx context.Context, task domain.TeamTask, content string) error {
+	if task.AssigneeEmployeeID == "" {
+		return nil
+	}
+	assignee, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, task.AssigneeEmployeeID, "")
+	if !ok || assignee.ConversationID == "" || strings.TrimSpace(assignee.ParticipantID) == "" {
+		return errors.New("任务已更新，但当前负责人无法接收看板消息")
+	}
+	if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, assignee.ConversationID, assignee.ParticipantID, content); err != nil {
+		return fmt.Errorf("任务已更新，但通知负责人失败: %w", err)
+	}
+	return nil
+}
+
 func (s *Server) markTeamTaskDispatchFailed(ctx context.Context, task domain.TeamTask, dispatchErr error) (domain.TeamTask, error) {
 	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, false, dispatchErr.Error())
 	if err == nil {
