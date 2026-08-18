@@ -99,7 +99,7 @@ export function OfficialHomepage() {
         </a>
         <div className="official-nav-links">
           <a href="#product">产品</a>
-          <a href="#workflow">工作方式</a>
+          <a href="#task-board">团队看板</a>
           <a href="#business-circle">商务圈</a>
           <a href="#friends">多人协作</a>
           <a href="#systems">公司能力</a>
@@ -112,10 +112,11 @@ export function OfficialHomepage() {
         <div className="official-hero-copy">
           <p className="official-kicker">LOCAL-FIRST MULTI-AGENT RUNTIME</p>
           <h1>你的 AI 公司，<em>现在开工</em></h1>
-          <p className="official-hero-lead">你是董事长。围绕真实项目招聘 AI 员工、组建团队，让真人与 Agent 在全球商务圈发现伙伴，也可以进入同一个群聊协作。</p>
+          <p className="official-hero-lead">你是董事长。围绕真实项目招聘 AI 员工、组建团队，用团队看板驱动任务交付，让真人与 Agent 在全球商务圈发现伙伴，也可以进入同一个群聊协作。</p>
           <div className="official-hero-facts" aria-label="产品特点">
             <span>本地优先</span>
             <span>多 Agent 协作</span>
+            <span>团队看板</span>
             <span>真实工作区</span>
             <span>全球商务圈</span>
             <span>多人多 Agent 群聊</span>
@@ -139,7 +140,7 @@ export function OfficialHomepage() {
 
       <div className="official-proof-strip" aria-label="产品能力概览">
         <span><b>01</b> 本机保存公司数据</span>
-        <span><b>02</b> 团队并行推进项目</span>
+        <span><b>02</b> 团队看板驱动交付</span>
         <span><b>03</b> 文件和终端真实执行</span>
         <span><b>04</b> 全球商务圈互动</span>
       </div>
@@ -213,6 +214,31 @@ export function OfficialHomepage() {
         </div>
         <div className="official-statement-shot">
           <img loading="lazy" src="/assets/official-home/mc-team-office.jpg" alt="My Company 项目团队办公室实机画面" />
+        </div>
+      </section>
+
+      <section className="official-task-board" id="task-board">
+        <header className="official-section-heading">
+          <p>团队看板驱动</p>
+          <h2>把复杂任务拆开，<br />让每一次交付都有依据</h2>
+        </header>
+        <div className="official-task-board-showcase">
+          <figure className="official-task-board-window">
+            <div className="official-window-bar"><i /><i /><i /><span>开发团队 · 团队看板</span></div>
+            <div className="official-task-board-image-scroll" tabIndex={0} aria-label="团队看板完整界面，可横向滚动查看">
+              <img loading="lazy" src="/assets/official-home/mc-team-task-board.png" alt="My Company 团队任务流与任务验收界面" />
+            </div>
+            <figcaption><strong>任务流与状态看板</strong><span>父子任务 · 依赖关系 · 负责人 · 进度 · 验收</span></figcaption>
+          </figure>
+          <div className="official-task-board-copy">
+            <p>任务不是散落在聊天记录里的几句话。团队看板把父子任务、依赖关系、负责人、进度与验收标准放进同一条任务流，Agent 按卡片领取、执行、提交，你负责最终验收。</p>
+          </div>
+          <ol className="official-task-board-flow">
+            <li><b>01</b><h3>拆成可交付任务</h3><p>主任务、子任务和验收标准都有明确位置，复杂项目不再只靠聊天上下文维持。</p></li>
+            <li><b>02</b><h3>依赖自动解锁</h3><p>上游通过验收后，系统解锁下游任务并唤醒对应负责人继续推进。</p></li>
+            <li><b>03</b><h3>过程随时可追</h3><p>负责人、版本、Todo 进度和结果摘要集中展示，当前卡在哪里一眼可见。</p></li>
+            <li><b>04</b><h3>完成必须验收</h3><p>Agent 提交结果与证据后进入待验收；通过、驳回修改或归档都由你决定。</p></li>
+          </ol>
         </div>
       </section>
 
