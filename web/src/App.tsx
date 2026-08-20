@@ -793,6 +793,7 @@ const RUN_EVENT_NAMES = [
   'file.changed',
   'agent.message_delivered',
   'message.added',
+  'conversation.updated',
   'runtime.auto_compact_start',
   'runtime.auto_compact_done',
   'runtime.auto_compact_failed',
@@ -2708,6 +2709,10 @@ function App() {
     if (handlePushedSpeechEvent(event)) {
       return;
     }
+    if (event.type === 'conversation.updated') {
+      setConversations((current) => current.map((conversation) => conversation.id === event.conversation.id ? event.conversation : conversation));
+      return;
+    }
     if (conversationId !== activeIdRef.current) {
       return;
     }
@@ -2724,6 +2729,10 @@ function App() {
 
   function applyOfficeChatEvent(event: AgentEvent, conversationId: string | null = officeChatEventSourceConversationId.current) {
     if (handlePushedSpeechEvent(event)) {
+      return;
+    }
+    if (event.type === 'conversation.updated') {
+      setConversations((current) => current.map((conversation) => conversation.id === event.conversation.id ? event.conversation : conversation));
       return;
     }
     if (conversationId !== officeChatEventSourceConversationId.current) {

@@ -176,6 +176,7 @@ export type Conversation = {
   teamId?: string;
   kind?: 'team' | 'company';
   title: string;
+  nameSource?: 'manual' | 'auto_pending' | 'auto_generated';
   threadId: string;
   team: ConversationTeam;
   participants: ConversationAgent[];
@@ -693,6 +694,7 @@ export type AgentEvent = AgentEventBase & (
   | { type: 'file.changed'; runId: string; conversationId?: string; toolCallId: string; path: string; changeType: string; summary: string; diff?: string; agentId?: string }
   | { type: 'agent.message_delivered'; runId: string; conversationId?: string; messageId: string; toolCallId?: string; direction: 'inbound' | 'outbound'; fromAgentId: string; fromAgentName: string; toAgentId?: string; toAgentName?: string; toAgentIds?: string[]; toAgentNames?: string[]; scope?: 'group' | 'company'; groupMessageId?: string; messageIds?: Record<string, string>; content: string; noticeContent?: string; noticeContents?: Record<string, string>; metadata?: Record<string, unknown> }
   | { type: 'message.added'; runId: string; conversationId?: string; message: Message; turn?: { id?: string; agentId?: string; source?: ConversationTurnSource } }
+  | { type: 'conversation.updated'; runId: string; conversationId?: string; conversation: Conversation }
   | { type: 'runtime.auto_compact_start'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_done'; runId: string; conversationId?: string; payload: Record<string, unknown> }
   | { type: 'runtime.auto_compact_failed'; runId: string; conversationId?: string; payload: Record<string, unknown> }

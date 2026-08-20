@@ -70,6 +70,12 @@ if (!newConversationDialogSource.includes('modal-backdrop new-conversation-backd
   throw new Error('创建团队弹窗必须覆盖公司成员页，不能被页面内容遮挡');
 }
 
+if (!newConversationDialogSource.includes('团队名称（可选）')
+  || !newConversationDialogSource.includes('留空后根据第一条消息自动生成')
+  || newConversationDialogSource.includes('selectedTeamName.length > 0')) {
+  throw new Error('创建团队时名称必须可留空，并明确说明会根据第一条消息自动生成');
+}
+
 if (!employeeManagementPanelSource.includes('scopeConversationId')
   || !employeeManagementPanelSource.includes("employees.filter((employee) => employee.conversationId === scopeConversationId)")
   || !employeeManagementPanelSource.includes("scopeConversationId ? '团队成员' : '公司成员'")

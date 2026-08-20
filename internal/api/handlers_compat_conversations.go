@@ -42,11 +42,12 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 	}
 	workspacePath := defaultString(req.WorkspacePath, ".")
 	conversation, err := teamcreation.Create(r.Context(), s.store, teamcreation.Input{
-		WorkspacePath:  workspacePath,
-		TeamName:       req.Title,
-		CreationMode:   req.CreationMode,
-		TeamTemplateID: req.TeamTemplateID,
-		Now:            time.Now().UTC(),
+		WorkspacePath:      workspacePath,
+		TeamName:           req.Title,
+		AllowAutomaticName: true,
+		CreationMode:       req.CreationMode,
+		TeamTemplateID:     req.TeamTemplateID,
+		Now:                time.Now().UTC(),
 	})
 	if err != nil {
 		status := http.StatusBadRequest
@@ -149,7 +150,14 @@ func (s *Server) handleCompatRenameConversation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	conversation.Title = defaultString(req.Title, conversation.Title)
+	name := strings.TrimSpace(req.Title)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入团队名称"))
+		return
+	}
+	conversation.Title = name
+	conversation.Team.Name = name
+	conversation.NameSource = domain.ConversationNameSourceManual
 	conversation.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -324,9 +332,7 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	if err := autoUpdateConversationTitle(r.Context(), s.store, conversation, req.Content); err != nil {
-		// 标题自动更新非关键路径，失败仅日志，不阻断响应
-	}
+	s.scheduleAutomaticTeamName(conversationID, req.Content)
 	response := map[string]any{
 		"message": messagePayload(result.Message),
 		"turn": map[string]any{

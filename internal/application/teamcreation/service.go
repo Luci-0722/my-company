@@ -33,11 +33,13 @@ var (
 
 // Input 描述一次团队创建请求。
 type Input struct {
-	WorkspacePath  string
-	TeamName       string
-	CreationMode   string
-	TeamTemplateID string
-	Now            time.Time
+	WorkspacePath string
+	TeamName      string
+	// AllowAutomaticName 允许名称为空时先生成临时编号，随后由模型根据首条用户消息命名。
+	AllowAutomaticName bool
+	CreationMode       string
+	TeamTemplateID     string
+	Now                time.Time
 }
 
 // Create 使用统一的团队创建流程生成并持久化团队会话。
@@ -45,9 +47,18 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 	if st == nil {
 		return domain.Conversation{}, fmt.Errorf("缺少团队存储")
 	}
-	teamName, err := ValidateTeamName(input.TeamName)
-	if err != nil {
-		return domain.Conversation{}, err
+	teamName := strings.TrimSpace(input.TeamName)
+	nameSource := domain.ConversationNameSourceManual
+	if teamName == "" {
+		if !input.AllowAutomaticName {
+			return domain.Conversation{}, ErrTeamNameRequired
+		}
+		var err error
+		teamName, err = NextAutomaticTeamName(ctx, st)
+		if err != nil {
+			return domain.Conversation{}, err
+		}
+		nameSource = domain.ConversationNameSourceAutoPending
 	}
 	mode, err := NormalizeCreationMode(input.CreationMode)
 	if err != nil {
@@ -108,6 +119,7 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 		ID:            domain.NewID("conv"),
 		Kind:          domain.ConversationKindTeam,
 		Title:         teamName,
+		NameSource:    nameSource,
 		ThreadID:      domain.NewID("thread"),
 		Team:          conversationTeam,
 		Participants:  participants,
@@ -131,6 +143,29 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 		return domain.Conversation{}, err
 	}
 	return conversation, nil
+}
+
+// NextAutomaticTeamName 按当前普通团队数量生成全公司不重复的临时名称。
+func NextAutomaticTeamName(ctx context.Context, st store.Store) (string, error) {
+	conversations, err := st.ListConversations(ctx)
+	if err != nil {
+		return "", err
+	}
+	used := make(map[string]bool, len(conversations))
+	teamCount := 0
+	for _, conversation := range conversations {
+		if conversation.Kind == domain.ConversationKindCompany {
+			continue
+		}
+		teamCount++
+		used[strings.TrimSpace(conversation.Team.Name)] = true
+	}
+	for number := teamCount + 1; ; number++ {
+		name := fmt.Sprintf("团队%d", number)
+		if !used[name] {
+			return name, nil
+		}
+	}
 }
 
 // NormalizeCreationMode 校验团队创建模式。

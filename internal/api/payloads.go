@@ -50,6 +50,7 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"teamId":          conversation.TeamID,
 		"kind":            conversation.Kind,
 		"title":           conversation.Title,
+		"nameSource":      conversation.NameSource,
 		"threadId":        conversation.ThreadID,
 		"team":            conversation.Team,
 		"defaultAgentId":  conversationDefaultAgentID(conversation),

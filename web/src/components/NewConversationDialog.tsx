@@ -61,7 +61,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
   const selectedTeamName = teamName.trim();
   const defaultAvailableTeamTemplateId = availableTeams.some((team) => team.id === defaultTeamTemplateId) ? defaultTeamTemplateId : availableTeams[0]?.id || '';
   const selectedTeamTemplateId = availableTeams.some((team) => team.id === teamTemplateId.trim()) ? teamTemplateId.trim() : defaultAvailableTeamTemplateId;
-  const canCreate = selectedPath.length > 0 && selectedTeamName.length > 0 && (creationMode === 'empty' || selectedTeamTemplateId.length > 0);
+  const canCreate = selectedPath.length > 0 && (creationMode === 'empty' || selectedTeamTemplateId.length > 0);
 
   async function chooseDirectory() {
     setPicking(true);
@@ -101,15 +101,14 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         </div>
         <div className="dialog-body">
           <section className="project-section">
-            <label htmlFor="conversation-title">团队名称</label>
+            <label htmlFor="conversation-title">团队名称（可选）</label>
             <input
               id="conversation-title"
               value={teamName}
               onChange={(event) => setTeamName(event.target.value)}
-              placeholder="例如：AI 产品团队"
+              placeholder="留空后根据第一条消息自动生成"
               maxLength={80}
               autoFocus
-              required
             />
           </section>
           <section className="project-section">
