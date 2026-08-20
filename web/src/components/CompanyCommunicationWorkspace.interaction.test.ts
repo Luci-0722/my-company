@@ -172,12 +172,17 @@ if (!workspaceSource.includes('startPointerReorder')
   || !workspaceSource.includes('reorderCommunicationProjects')
   || !workspaceSource.includes('reorderCommunicationTeams')
   || !workspaceSource.includes('communication-sort-spacer')
+  || !workspaceSource.includes("conversation.kind !== 'company' ? ' sortable' : ''")
+  || !workspaceSource.includes("(event) => startPointerReorder(event, 'team', project.key, conversation.id)")
+  || workspaceSource.includes('className="communication-sort-handle team"')
+  || workspaceSource.includes('className="communication-sort-spacer team"')
   || workspaceSource.includes('communication-sort-pin')
   || !appSource.includes('onReorderConversations={reorderConversationSidebar}')
   || !stylesSource.includes('.communication-sort-handle')
-  || !stylesSource.includes('touch-action: none')
+  || !stylesSource.includes('.communication-team-row.sortable > .communication-navigation-item.team')
+  || !stylesSource.includes('.communication-team-row.sortable.dragging > .communication-navigation-item.team')
   || !stylesSource.includes('.communication-project-group.drop-target > header')) {
-  throw new Error('项目和团队必须支持拖动及键盘排序，并保持董事长办公室固定置顶');
+  throw new Error('项目必须通过排序把手拖动，普通团队必须直接拖动卡片，并保持董事长办公室固定置顶');
 }
 
 if (!workspaceSource.includes('COLLAPSED_PROJECTS_STORAGE_KEY')

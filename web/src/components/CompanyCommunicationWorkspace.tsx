@@ -130,6 +130,7 @@ export function CompanyCommunicationWorkspace({
   });
   const teamChatRef = useRef<HTMLDivElement | null>(null);
   const pointerReorderRef = useRef<PointerReorderState | null>(null);
+  const suppressedTeamClickRef = useRef<{ conversationId: string; expiresAt: number } | null>(null);
   const orderedConversations = useMemo(() => {
     if (!pendingSidebarOrder) return conversations;
     const order = new Map(pendingSidebarOrder.map((conversationId, index) => [conversationId, index]));
@@ -228,6 +229,9 @@ export function CompanyCommunicationWorkspace({
   }, [memberMenuId]);
 
   function selectTeam(conversation: Conversation) {
+    const suppressedClick = suppressedTeamClickRef.current;
+    suppressedTeamClickRef.current = null;
+    if (suppressedClick?.conversationId === conversation.id && Date.now() <= suppressedClick.expiresAt) return;
     const nextLeader = communicationTeamLeader(conversation);
     onCommunicationScopeChange('internal');
     onActiveTabChange('chat');
@@ -326,6 +330,13 @@ export function CompanyCommunicationWorkspace({
     pointerReorderRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.kind === 'team' && drag.active && drag.conversationId) {
+      // 拖动结束后浏览器仍可能触发卡片 click，短暂拦截它，避免排序后误切换会话。
+      suppressedTeamClickRef.current = {
+        conversationId: drag.conversationId,
+        expiresAt: Date.now() + 400,
+      };
     }
     if (!drag.active || !drag.targetKey) {
       clearDragState();
@@ -512,7 +523,7 @@ export function CompanyCommunicationWorkspace({
                     <div
                       role="listitem"
                       key={conversation.id}
-                      className={`communication-team-row${draggedTeam?.conversationId === conversation.id ? ' dragging' : ''}${dropTarget === `team:${conversation.id}` ? ' drop-target' : ''}`}
+                      className={`communication-team-row${conversation.kind !== 'company' ? ' sortable' : ''}${draggedTeam?.conversationId === conversation.id ? ' dragging' : ''}${dropTarget === `team:${conversation.id}` ? ' drop-target' : ''}`}
                       data-project-sort-key={project.key}
                       data-team-sort-id={conversation.id}
                       data-team-sort-pinned={conversation.kind === 'company'}
@@ -538,21 +549,16 @@ export function CompanyCommunicationWorkspace({
                         </form>
                       ) : (
                         <>
-                          {conversation.kind === 'company' ? (
-                            <span className="communication-sort-spacer team" aria-hidden="true" />
-                          ) : (
-                            <button
-                              type="button"
-                              className="communication-sort-handle team"
-                              aria-label={`拖动团队排序：${communicationTeamName(conversation)}`}
-                              title="拖动排序，或使用上下方向键"
-                              onPointerDown={(event) => startPointerReorder(event, 'team', project.key, conversation.id)}
-                              onKeyDown={(event) => moveTeamWithKeyboard(event, project.key, conversation.id)}
-                            >⋮⋮</button>
-                          )}
                           <button
                             type="button"
                             className={target === 'team' && teamConversation?.id === conversation.id ? 'communication-navigation-item team active' : 'communication-navigation-item team'}
+                            title={conversation.kind === 'company' ? undefined : '拖动卡片排序，或使用上下方向键'}
+                            onPointerDown={conversation.kind === 'company'
+                              ? undefined
+                              : (event) => startPointerReorder(event, 'team', project.key, conversation.id)}
+                            onKeyDown={conversation.kind === 'company'
+                              ? undefined
+                              : (event) => moveTeamWithKeyboard(event, project.key, conversation.id)}
                             onClick={() => selectTeam(conversation)}
                           >
                             <span className="communication-navigation-copy">

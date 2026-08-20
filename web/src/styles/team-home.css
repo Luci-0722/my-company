@@ -3892,15 +3892,23 @@ body.employee-directory-resizing {
 .communication-team-row {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 26px;
+  grid-template-columns: minmax(0, 1fr) 26px;
   align-items: center;
   min-width: 0;
 }
 .communication-team-row > .communication-navigation-item.team {
   grid-column: 1 / -1;
   grid-row: 1;
-  padding-left: 30px;
+  padding-left: 9px;
   padding-right: 32px;
+}
+.communication-team-row.sortable > .communication-navigation-item.team {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.communication-team-row.sortable.dragging > .communication-navigation-item.team {
+  cursor: grabbing;
 }
 .communication-sort-handle {
   position: relative;
@@ -3934,12 +3942,6 @@ body.employee-directory-resizing {
 .communication-sort-handle:active {
   cursor: grabbing;
 }
-.communication-sort-handle.team,
-.communication-sort-spacer.team {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: center;
-}
 .communication-sort-spacer {
   display: block;
   width: 20px;
@@ -3956,7 +3958,7 @@ body.employee-directory-resizing {
 .communication-team-actions {
   position: relative;
   z-index: 4;
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
 }
 .communication-team-actions-trigger {
