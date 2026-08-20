@@ -126,8 +126,11 @@ if (!workspaceSource.includes('<span>董事长助理</span>')
 
 if (!workspaceSource.includes('memberPanelOpen')
   || !workspaceSource.includes('communication-member-panel')
+  || !workspaceSource.includes('communication-member-panel-toggle')
   || !workspaceSource.includes('收起团队成员')
   || !workspaceSource.includes('展开团队成员')
+  || !workspaceSource.includes('team-group-avatar-board')
+  || !workspaceSource.includes('team-group-avatar-head three')
   || !workspaceSource.includes('团队群聊')
   || !workspaceSource.includes('onOpenTeamSettings')
   || !appSource.includes('scopeConversationId={activeConversation.id}')
@@ -141,6 +144,8 @@ if (!stylesSource.includes('grid-template-columns: 248px minmax(0, 1fr)')
   || !stylesSource.includes('.communication-project-group > header')
   || !stylesSource.includes('grid-template-columns: minmax(0, 1fr) 238px')
   || !stylesSource.includes('.communication-team-chat.members-collapsed')
+  || !stylesSource.includes('.communication-member-panel-toggle')
+  || !stylesSource.includes('top: 50%')
   || !stylesSource.includes('overflow-x: auto')) {
   throw new Error('通讯工作区必须使用项目侧栏、右侧成员列、窄屏会话抽屉和可横向滚动页签');
 }

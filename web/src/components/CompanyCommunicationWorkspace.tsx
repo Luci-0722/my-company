@@ -46,6 +46,17 @@ function NoticeBadge({ count }: { count: number }) {
   return <span className="communication-unread-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
+function TeamGroupIcon() {
+  return (
+    <span className="team-group-avatar communication-group-chat-icon" aria-hidden="true">
+      <span className="team-group-avatar-board" />
+      <span className="team-group-avatar-head one" />
+      <span className="team-group-avatar-head two" />
+      <span className="team-group-avatar-head three" />
+    </span>
+  );
+}
+
 export function CompanyCommunicationWorkspace({
   conversations,
   activeConversation,
@@ -269,7 +280,7 @@ export function CompanyCommunicationWorkspace({
                         <header className="communication-chat-target">
                         {selectedMember
                           ? <img src={teamAgentAvatarSrc(selectedMember, selectedMemberIndex)} alt="" aria-hidden="true" />
-                          : <span className="communication-group-chat-icon" aria-hidden="true">群</span>}
+                          : <TeamGroupIcon />}
                         <span>
                           <strong>{selectedMember ? selectedMember.name || selectedMember.id : '团队群聊'}</strong>
                           <em>{selectedMember
@@ -280,12 +291,20 @@ export function CompanyCommunicationWorkspace({
                         <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
                       </div>
                       <aside className="communication-member-panel" aria-label="团队聊天对象">
+                        <button
+                          type="button"
+                          className="communication-member-panel-toggle"
+                          aria-label={memberPanelOpen ? '收起团队成员' : '展开团队成员'}
+                          title={memberPanelOpen ? '收起团队成员' : '展开团队成员'}
+                          onClick={() => setMemberPanelOpen((current) => !current)}
+                        >
+                          <span aria-hidden="true">{memberPanelOpen ? '›' : '‹'}</span>
+                        </button>
                         {memberPanelOpen ? (
                           <>
                             <header>
                               <strong>团队成员</strong>
                               <span>{teamMembers.length} 人</span>
-                              <button type="button" aria-label="收起团队成员" title="收起团队成员" onClick={() => setMemberPanelOpen(false)}>›</button>
                             </header>
                             <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
                         {teamMembers.map((member, index) => (
@@ -312,17 +331,14 @@ export function CompanyCommunicationWorkspace({
                           className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
                           onClick={() => selectMember(GROUP_CHAT_ID)}
                         >
-                          <span className="communication-group-chat-icon" aria-hidden="true">群</span>
+                          <TeamGroupIcon />
                           <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
                           <NoticeBadge count={groupUnread} />
                         </button>
                             </div>
                           </>
                         ) : (
-                          <button type="button" className="communication-member-panel-expand" aria-label="展开团队成员" onClick={() => setMemberPanelOpen(true)}>
-                            <span aria-hidden="true">‹</span>
-                            <strong>成员</strong>
-                          </button>
+                          <strong className="communication-member-panel-collapsed-label">成员</strong>
                         )}
                       </aside>
                     </>
