@@ -171,18 +171,19 @@ if (!workspaceSource.includes('startPointerReorder')
   || !workspaceSource.includes('onPointerCancel={cancelPointerReorder}')
   || !workspaceSource.includes('reorderCommunicationProjects')
   || !workspaceSource.includes('reorderCommunicationTeams')
-  || !workspaceSource.includes('communication-sort-spacer')
+  || !workspaceSource.includes("className={projectPinned ? undefined : 'sortable'}")
+  || !workspaceSource.includes("(event) => startPointerReorder(event, 'project', project.key)")
   || !workspaceSource.includes("conversation.kind !== 'company' ? ' sortable' : ''")
   || !workspaceSource.includes("(event) => startPointerReorder(event, 'team', project.key, conversation.id)")
-  || workspaceSource.includes('className="communication-sort-handle team"')
-  || workspaceSource.includes('className="communication-sort-spacer team"')
-  || workspaceSource.includes('communication-sort-pin')
+  || workspaceSource.includes('communication-sort-handle')
+  || workspaceSource.includes('communication-sort-spacer')
   || !appSource.includes('onReorderConversations={reorderConversationSidebar}')
-  || !stylesSource.includes('.communication-sort-handle')
+  || stylesSource.includes('.communication-sort-handle')
+  || !stylesSource.includes('.communication-project-group > header.sortable')
   || !stylesSource.includes('.communication-team-row.sortable > .communication-navigation-item.team')
   || !stylesSource.includes('.communication-team-row.sortable.dragging > .communication-navigation-item.team')
   || !stylesSource.includes('.communication-project-group.drop-target > header')) {
-  throw new Error('项目必须通过排序把手拖动，普通团队必须直接拖动卡片，并保持董事长办公室固定置顶');
+  throw new Error('普通项目和普通团队必须直接拖动整行，并保持董事长办公室固定置顶');
 }
 
 if (!workspaceSource.includes('COLLAPSED_PROJECTS_STORAGE_KEY')

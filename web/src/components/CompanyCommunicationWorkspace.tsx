@@ -130,7 +130,11 @@ export function CompanyCommunicationWorkspace({
   });
   const teamChatRef = useRef<HTMLDivElement | null>(null);
   const pointerReorderRef = useRef<PointerReorderState | null>(null);
-  const suppressedTeamClickRef = useRef<{ conversationId: string; expiresAt: number } | null>(null);
+  const suppressedReorderClickRef = useRef<{
+    kind: PointerReorderState['kind'];
+    targetKey: string;
+    expiresAt: number;
+  } | null>(null);
   const orderedConversations = useMemo(() => {
     if (!pendingSidebarOrder) return conversations;
     const order = new Map(pendingSidebarOrder.map((conversationId, index) => [conversationId, index]));
@@ -228,10 +232,16 @@ export function CompanyCommunicationWorkspace({
     };
   }, [memberMenuId]);
 
+  function consumeSuppressedReorderClick(kind: PointerReorderState['kind'], targetKey: string) {
+    const suppressedClick = suppressedReorderClickRef.current;
+    suppressedReorderClickRef.current = null;
+    return suppressedClick?.kind === kind
+      && suppressedClick.targetKey === targetKey
+      && Date.now() <= suppressedClick.expiresAt;
+  }
+
   function selectTeam(conversation: Conversation) {
-    const suppressedClick = suppressedTeamClickRef.current;
-    suppressedTeamClickRef.current = null;
-    if (suppressedClick?.conversationId === conversation.id && Date.now() <= suppressedClick.expiresAt) return;
+    if (consumeSuppressedReorderClick('team', conversation.id)) return;
     const nextLeader = communicationTeamLeader(conversation);
     onCommunicationScopeChange('internal');
     onActiveTabChange('chat');
@@ -241,6 +251,7 @@ export function CompanyCommunicationWorkspace({
   }
 
   function toggleProjectCollapsed(projectKey: string) {
+    if (consumeSuppressedReorderClick('project', projectKey)) return;
     setCollapsedProjectKeys((current) => {
       const next = new Set(current);
       if (next.has(projectKey)) next.delete(projectKey);
@@ -275,7 +286,7 @@ export function CompanyCommunicationWorkspace({
   }
 
   function startPointerReorder(
-    event: ReactPointerEvent<HTMLButtonElement>,
+    event: ReactPointerEvent<HTMLElement>,
     kind: PointerReorderState['kind'],
     projectKey: string,
     conversationId?: string,
@@ -331,10 +342,12 @@ export function CompanyCommunicationWorkspace({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    if (drag.kind === 'team' && drag.active && drag.conversationId) {
-      // 拖动结束后浏览器仍可能触发卡片 click，短暂拦截它，避免排序后误切换会话。
-      suppressedTeamClickRef.current = {
-        conversationId: drag.conversationId,
+    const draggedTargetKey = drag.kind === 'project' ? drag.projectKey : drag.conversationId;
+    if (drag.active && draggedTargetKey) {
+      // 拖动结束后浏览器仍可能触发 click，短暂拦截它，避免排序后误展开项目或切换会话。
+      suppressedReorderClickRef.current = {
+        kind: drag.kind,
+        targetKey: draggedTargetKey,
         expiresAt: Date.now() + 400,
       };
     }
@@ -484,29 +497,24 @@ export function CompanyCommunicationWorkspace({
                 key={project.key}
               >
                 <header
+                  className={projectPinned ? undefined : 'sortable'}
                   title={project.workspacePath || '未选择项目'}
                   data-project-sort-key={project.key}
                   data-project-sort-pinned={projectPinned}
+                  onPointerDown={projectPinned
+                    ? undefined
+                    : (event) => startPointerReorder(event, 'project', project.key)}
                 >
-                  {projectPinned ? (
-                    <span className="communication-sort-spacer" aria-hidden="true" />
-                  ) : (
-                    <button
-                      type="button"
-                      className="communication-sort-handle project"
-                      aria-label={`拖动项目排序：${project.name}`}
-                      title="拖动排序，或使用上下方向键"
-                      onPointerDown={(event) => startPointerReorder(event, 'project', project.key)}
-                      onKeyDown={(event) => moveProjectWithKeyboard(event, project.key)}
-                    >⋮⋮</button>
-                  )}
                   <button
                     type="button"
                     className="communication-project-toggle"
                     aria-expanded={!projectCollapsed}
                     aria-controls={`communication-project-teams-${encodeURIComponent(project.key)}`}
                     onClick={() => toggleProjectCollapsed(project.key)}
-                    title={projectCollapsed ? `展开 ${project.name}` : `收起 ${project.name}`}
+                    onKeyDown={projectPinned ? undefined : (event) => moveProjectWithKeyboard(event, project.key)}
+                    title={projectPinned
+                      ? (projectCollapsed ? `展开 ${project.name}` : `收起 ${project.name}`)
+                      : '拖动项目行排序，单击展开或收起，或使用上下方向键'}
                   >
                     <span aria-hidden="true">{projectCollapsed ? '▸' : '▾'}</span>
                     <strong>{project.name}</strong>

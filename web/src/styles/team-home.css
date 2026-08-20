@@ -3833,12 +3833,24 @@ body.employee-directory-resizing {
 }
 .communication-project-group > header {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 3px;
   align-items: center;
   min-width: 0;
   min-height: 30px;
   padding: 0 6px 0 3px;
+}
+.communication-project-group > header.sortable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.communication-project-group.dragging > header.sortable,
+.communication-project-group > header.sortable .communication-project-toggle {
+  cursor: grabbing;
+}
+.communication-project-group:not(.dragging) > header.sortable .communication-project-toggle {
+  cursor: grab;
 }
 .communication-project-toggle {
   display: flex;
@@ -3909,43 +3921,6 @@ body.employee-directory-resizing {
 }
 .communication-team-row.sortable.dragging > .communication-navigation-item.team {
   cursor: grabbing;
-}
-.communication-sort-handle {
-  position: relative;
-  z-index: 3;
-  display: grid;
-  width: 20px;
-  height: 24px;
-  place-items: center;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--team-theme-muted);
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 1;
-}
-.communication-sort-handle {
-  cursor: grab;
-  letter-spacing: -3px;
-  opacity: 0.55;
-  touch-action: none;
-  user-select: none;
-}
-.communication-sort-handle:hover,
-.communication-sort-handle:focus-visible {
-  background: var(--team-theme-panel-soft);
-  color: var(--team-theme-ink);
-  opacity: 1;
-  outline: 1px solid var(--team-theme-line);
-}
-.communication-sort-handle:active {
-  cursor: grabbing;
-}
-.communication-sort-spacer {
-  display: block;
-  width: 20px;
-  height: 24px;
 }
 .communication-project-group.dragging,
 .communication-team-row.dragging {
