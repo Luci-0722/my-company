@@ -10,6 +10,7 @@ import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
 import { TimelineProcess } from './TimelineProcess';
+import type { ParsedWorkspaceFileReference } from './MarkdownContent';
 
 type Props = {
   items: TimelineItem[];
@@ -23,6 +24,7 @@ type Props = {
   historyTrimmed?: boolean;
   loadBeforeKey?: string | number | null;
   onLoadBefore?: () => void;
+  onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
 };
 
 const BOTTOM_THRESHOLD = 16;
@@ -72,10 +74,10 @@ export function formatMessageTime(createdAt: string | undefined) {
   };
 }
 
-function MessageMarkdownContent({ content }: { content: string }) {
+function MessageMarkdownContent({ content, onOpenWorkspaceFileReference }: { content: string; onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void }) {
   return (
     <div className="message-markdown">
-      <MarkdownContent>{content}</MarkdownContent>
+      <MarkdownContent onOpenWorkspaceFileReference={onOpenWorkspaceFileReference}>{content}</MarkdownContent>
     </div>
   );
 }
@@ -120,12 +122,14 @@ function TimelineMessageBubble({
   selectedAgentId,
   onPreviewAttachment,
   onPreviewSocialAttachment,
+  onOpenWorkspaceFileReference,
 }: {
   item: Extract<TimelineItem, { kind: 'message' }>;
   agents: ConversationAgent[];
   selectedAgentId?: string;
   onPreviewAttachment: (attachment: ImageAttachment) => void;
   onPreviewSocialAttachment: (preview: NonNullable<SocialImagePreview>) => void;
+  onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
 }) {
   const messageTime = formatMessageTime(item.createdAt);
   return (
@@ -159,7 +163,7 @@ function TimelineMessageBubble({
       {item.socialAttachments && (
         <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
       )}
-      {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} /></div>}
+      {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} /></div>}
       {messageTime && (
         <time aria-label={`发送时间 ${messageTime.fullLabel}`} className="message-time" dateTime={item.createdAt} title={messageTime.fullLabel}>
           {messageTime.label}
@@ -174,11 +178,13 @@ function TimelineGroupMessage({
   agents,
   chairmanAppearance,
   onPreviewAttachment,
+  onOpenWorkspaceFileReference,
 }: {
   item: Extract<TimelineItem, { kind: 'group-message' }>;
   agents: ConversationAgent[];
   chairmanAppearance: string;
   onPreviewAttachment: (attachment: ImageAttachment) => void;
+  onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
 }) {
   const senderAgent = agents.find((agent) => agent.id === item.senderAgentId);
   const appearance = item.senderAppearance?.trim()
@@ -189,7 +195,7 @@ function TimelineGroupMessage({
       <span aria-hidden="true" className="friend-message-avatar"><img alt="" src={officeCharacterPortraitPath(appearance)} /></span>
       <div className="friend-message-content">
         <div className="friend-message-author">{item.senderName}</div>
-        <div className="friend-message-bubble"><MessageMarkdownContent content={item.content} /></div>
+        <div className="friend-message-bubble"><MessageMarkdownContent content={item.content} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} /></div>
         {item.attachments && item.attachments.length > 0 && (
           <div className="message-attachments">
             {item.attachments.map((attachment, index) => (
@@ -205,7 +211,7 @@ function TimelineGroupMessage({
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore, onOpenWorkspaceFileReference }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
@@ -349,7 +355,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                 );
               }
               if (entry.kind === 'group-message') {
-                return <TimelineGroupMessage agents={agents} chairmanAppearance={chairmanAppearance} item={entry.item} key={entry.item.id} onPreviewAttachment={setPreviewAttachment} />;
+                return <TimelineGroupMessage agents={agents} chairmanAppearance={chairmanAppearance} item={entry.item} key={entry.item.id} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} onPreviewAttachment={setPreviewAttachment} />;
               }
               if (entry.kind === 'context-compression') {
                 return <ContextCompressionCard item={entry.item} key={entry.item.id} />;
@@ -363,6 +369,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                     key={item.id}
                     onPreviewAttachment={setPreviewAttachment}
                     onPreviewSocialAttachment={setSocialImagePreview}
+                    onOpenWorkspaceFileReference={onOpenWorkspaceFileReference}
                     selectedAgentId={selectedAgentId}
                   />
                 );

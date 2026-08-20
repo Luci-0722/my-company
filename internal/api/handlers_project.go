@@ -18,9 +18,14 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"nocode_go/internal/domain"
 )
 
 const projectFilePreviewLimit = 256 * 1024
+const projectFileReferenceContextLines = 120
+const projectFileReferenceOutputLimit = 256 * 1024
+const projectFileReferenceMetadataReserve = 8 * 1024
 const projectTerminalOutputLimit = 256 * 1024
 const projectGitCommitLimit = 20
 const projectGitDiffLineLimit = 600
@@ -43,6 +48,193 @@ type projectFileWriteRequest struct {
 type projectFileDeleteRequest struct {
 	WorkspacePath string `json:"workspace_path"`
 	Path          string `json:"path"`
+}
+
+type projectFileReferenceLine struct {
+	Number int    `json:"number"`
+	Text   string `json:"text"`
+}
+
+type projectFileReferencePayload struct {
+	Path          string                     `json:"path"`
+	RequestedLine int                        `json:"requestedLine"`
+	TotalLines    int                        `json:"totalLines"`
+	StartLine     int                        `json:"startLine"`
+	EndLine       int                        `json:"endLine"`
+	Lines         []projectFileReferenceLine `json:"lines"`
+	Truncated     bool                       `json:"truncated"`
+}
+
+var (
+	errProjectFileReferenceMissing   = errors.New("引用对应的文件或行号已不存在")
+	errProjectFileReferenceOutside   = errors.New("引用文件不在当前工作区内")
+	errProjectFileReferenceNotText   = errors.New("引用对应的文件不是可预览文本")
+	errProjectFileReferenceWorkspace = errors.New("当前会话没有可用工作区")
+)
+
+func (s *Server) handleConversationFileReference(w http.ResponseWriter, r *http.Request) {
+	conversationID := domain.ID(strings.TrimSpace(r.PathValue("conversationId")))
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, errProjectFileReferenceMissing)
+		return
+	}
+	workspace, err := cleanWorkspacePath(conversation.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errProjectFileReferenceWorkspace)
+		return
+	}
+	line, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("line")))
+	if err != nil || line < 1 {
+		writeError(w, http.StatusBadRequest, errProjectFileReferenceMissing)
+		return
+	}
+	payload, err := readProjectFileReference(workspace, r.URL.Query().Get("path"), line)
+	if err != nil {
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, errProjectFileReferenceMissing):
+			status = http.StatusNotFound
+		case errors.Is(err, errProjectFileReferenceNotText):
+			status = http.StatusUnsupportedMediaType
+		}
+		writeError(w, status, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func readProjectFileReference(workspace string, relativePath string, requestedLine int) (projectFileReferencePayload, error) {
+	var empty projectFileReferencePayload
+	target, cleanRelative, err := secureWorkspaceReferencePath(workspace, relativePath)
+	if err != nil {
+		return empty, err
+	}
+	info, err := os.Stat(target)
+	if err != nil || !info.Mode().IsRegular() {
+		return empty, errProjectFileReferenceMissing
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		return empty, errProjectFileReferenceMissing
+	}
+	defer file.Close()
+
+	desiredStart := max(1, requestedLine-projectFileReferenceContextLines)
+	desiredEnd := requestedLine + projectFileReferenceContextLines
+	window := make([]projectFileReferenceLine, 0, projectFileReferenceContextLines*2+1)
+	reader := bufio.NewReader(file)
+	totalLines := 0
+	textWasTrimmed := false
+	for {
+		raw, readErr := reader.ReadString('\n')
+		if len(raw) > 0 {
+			totalLines++
+			raw = strings.TrimSuffix(raw, "\n")
+			raw = strings.TrimSuffix(raw, "\r")
+			if strings.IndexByte(raw, 0) >= 0 || !utf8.ValidString(raw) {
+				return empty, errProjectFileReferenceNotText
+			}
+			if totalLines >= desiredStart && totalLines <= desiredEnd {
+				// JSON 会转义控制字符，单行先按最坏六倍膨胀限制，避免目标行独占响应预算。
+				text, trimmed := trimProjectFileReferenceText(raw, (projectFileReferenceOutputLimit-projectFileReferenceMetadataReserve)/6)
+				textWasTrimmed = textWasTrimmed || trimmed
+				window = append(window, projectFileReferenceLine{Number: totalLines, Text: text})
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return empty, errProjectFileReferenceMissing
+		}
+	}
+	if requestedLine > totalLines {
+		return empty, errProjectFileReferenceMissing
+	}
+
+	lines, budgetTrimmed := fitProjectFileReferenceLines(window, requestedLine, projectFileReferenceOutputLimit-projectFileReferenceMetadataReserve)
+	return projectFileReferencePayload{
+		Path:          cleanRelative,
+		RequestedLine: requestedLine,
+		TotalLines:    totalLines,
+		StartLine:     lines[0].Number,
+		EndLine:       lines[len(lines)-1].Number,
+		Lines:         lines,
+		Truncated:     textWasTrimmed || budgetTrimmed || lines[0].Number > 1 || lines[len(lines)-1].Number < totalLines,
+	}, nil
+}
+
+func secureWorkspaceReferencePath(workspace string, relativePath string) (string, string, error) {
+	if strings.Contains(relativePath, "\\") {
+		return "", "", errProjectFileReferenceOutside
+	}
+	cleanRelative := filepath.Clean(strings.TrimSpace(relativePath))
+	if cleanRelative == "." || cleanRelative == "" || filepath.IsAbs(cleanRelative) || cleanRelative == ".." || strings.HasPrefix(cleanRelative, ".."+string(filepath.Separator)) {
+		return "", "", errProjectFileReferenceOutside
+	}
+	realWorkspace, err := filepath.EvalSymlinks(workspace)
+	if err != nil {
+		return "", "", errProjectFileReferenceWorkspace
+	}
+	target := filepath.Join(workspace, cleanRelative)
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", "", errProjectFileReferenceMissing
+	}
+	relative, err := filepath.Rel(realWorkspace, realTarget)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", "", errProjectFileReferenceOutside
+	}
+	return realTarget, filepath.ToSlash(cleanRelative), nil
+}
+
+func trimProjectFileReferenceText(text string, limit int) (string, bool) {
+	if len(text) <= limit {
+		return text, false
+	}
+	trimmed := text[:limit]
+	for !utf8.ValidString(trimmed) {
+		trimmed = trimmed[:len(trimmed)-1]
+	}
+	return trimmed + "…", true
+}
+
+func fitProjectFileReferenceLines(lines []projectFileReferenceLine, requestedLine int, limit int) ([]projectFileReferenceLine, bool) {
+	targetIndex := sort.Search(len(lines), func(index int) bool { return lines[index].Number >= requestedLine })
+	selectedStart, selectedEnd := targetIndex, targetIndex+1
+	lineOutputSize := func(line projectFileReferenceLine) int {
+		return len(strconv.Quote(line.Text)) + 64
+	}
+	used := lineOutputSize(lines[targetIndex])
+	trimmed := false
+	for selectedStart > 0 || selectedEnd < len(lines) {
+		added := false
+		if selectedStart > 0 {
+			nextSize := lineOutputSize(lines[selectedStart-1])
+			if used+nextSize <= limit {
+				selectedStart--
+				used += nextSize
+				added = true
+			} else {
+				trimmed = true
+			}
+		}
+		if selectedEnd < len(lines) {
+			nextSize := lineOutputSize(lines[selectedEnd])
+			if used+nextSize <= limit {
+				selectedEnd++
+				used += nextSize
+				added = true
+			} else {
+				trimmed = true
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	return lines[selectedStart:selectedEnd], trimmed || selectedStart > 0 || selectedEnd < len(lines)
 }
 
 func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Request) {

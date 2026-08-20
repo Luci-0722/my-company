@@ -66,7 +66,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
   agentSelectValueForConversation,
@@ -1238,6 +1238,7 @@ function App() {
   const [employeeDirectoryRefreshVersion, setEmployeeDirectoryRefreshVersion] = useState(0);
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
   const [communicationWorkspaceTab, setCommunicationWorkspaceTab] = useState<TeamWorkspaceTab>('chat');
+  const [workspaceFileReference, setWorkspaceFileReference] = useState<WorkspaceFileReference | null>(null);
   const [communicationEmployeeDetail, setCommunicationEmployeeDetail] = useState<{ agentId: string; tab: EmployeeDetailTab } | null>(null);
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -1268,6 +1269,7 @@ function App() {
   const officeSpeechPlayedRef = useRef(new Set<string>());
   const officeSpeechPlayerRef = useRef<StreamingPcmPlayer | null>(null);
   const officeSpeechStopVersionRef = useRef(0);
+  const workspaceFileReferenceRequestIdRef = useRef(0);
 
   const handleFriendAccountChange = useCallback((accountUserId: string) => {
     setFriendUnreadState((current) => {
@@ -3457,6 +3459,33 @@ function App() {
     await sendMessage(text, attachments, options);
   }
   const officeChatReady = !officeChatUsesExternalConversation || Boolean(officeChatConversation);
+  function openWorkspaceFileReference(reference: { path: string; line: number }) {
+    if (!officeChatQueueConversationId || !officeChatWorkspacePath) {
+      return;
+    }
+    workspaceFileReferenceRequestIdRef.current += 1;
+    setWorkspaceFileReference({
+      conversationId: officeChatQueueConversationId,
+      path: reference.path,
+      line: reference.line,
+      requestId: workspaceFileReferenceRequestIdRef.current,
+    });
+    if (
+      page === 'employees'
+      && employeePanelMode === 'communication'
+      && communicationScope === 'internal'
+      && activeConversation?.kind !== 'company'
+    ) {
+      setCommunicationWorkspaceTab('files');
+      return;
+    }
+    if (officeChatQueueConversationId !== activeId) {
+      selectConversation(officeChatQueueConversationId, officeChatSelectedAgentId);
+    }
+    setPage('chat');
+    setSessionView('workspace');
+    setTeamHomeTab('files');
+  }
   const companyMemberChatPanel = officeChatReady ? (
     <>
       <ChatTimeline
@@ -3472,6 +3501,7 @@ function App() {
         historyTrimmed={officeChatTimelineHistoryTrimmed}
         loadBeforeKey={officeChatTimelinePageInfo?.oldestCursor}
         onLoadBefore={loadEarlierOfficeChatTimeline}
+        onOpenWorkspaceFileReference={officeChatQueueConversationId && officeChatWorkspacePath ? openWorkspaceFileReference : undefined}
       />
       <Composer
         disabled={false}
@@ -3595,6 +3625,7 @@ function App() {
           workspacePath={activeConversation.workspacePath || defaultConversationWorkspacePath}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
           activeTab={communicationWorkspaceTab === 'git' ? 'changes' : communicationWorkspaceTab}
+          fileReference={workspaceFileReference}
           showHeader={false}
           onCreateEmployee={openCreateEmployee}
           onOpenApprovalCenter={openApprovalCenter}
@@ -4096,6 +4127,7 @@ function App() {
         activeTab={teamHomeTab}
         decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
         onActiveTabChange={setTeamHomeTab}
+        fileReference={workspaceFileReference}
         onEnterOffice={() => setSessionView('office')}
         onCreateEmployee={openCreateEmployee}
         onOpenApprovalCenter={openApprovalCenter}

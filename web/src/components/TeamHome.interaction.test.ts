@@ -42,6 +42,13 @@ if (!teamHomeSource.includes('export function TeamContextPanel') || !teamHomeSou
   throw new Error('团队管理应提供可嵌入公司通讯右栏的真实团队上下文组件');
 }
 
+if (!teamHomeSource.includes('loadProjectFileReference')
+  || !teamHomeSource.includes('highlightedReferenceLineRef')
+  || !teamHomeSource.includes('引用对应的文件或行号已不存在。')
+  || !teamHomeCss.includes('.team-file-reference-line.highlighted')) {
+  throw new Error('文件面板应读取代码引用上下文、定位高亮目标行，并用应用内中文弹窗处理失效引用');
+}
+
 if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分员工'")
   || !teamHomeSource.includes('disabled={!supportsAgentFilter}')) {
   throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');

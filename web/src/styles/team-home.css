@@ -5034,6 +5034,57 @@ body.employee-directory-resizing {
   padding: 16px;
   white-space: pre-wrap;
 }
+.team-file-reference-preview {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #f8e8cf;
+  color: #27313d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 12px 0 20px;
+  tab-size: 2;
+}
+.team-file-reference-line {
+  display: grid;
+  grid-template-columns: 58px minmax(max-content, 1fr);
+  min-height: 21px;
+  padding: 0 16px 0 0;
+}
+.team-file-reference-line > span {
+  position: sticky;
+  left: 0;
+  border-right: 1px solid #d8c29f;
+  background: #f3dfc0;
+  color: #85745f;
+  padding-right: 10px;
+  text-align: right;
+  user-select: none;
+}
+.team-file-reference-line code {
+  padding-left: 12px;
+  white-space: pre;
+}
+.team-file-reference-line.highlighted,
+.team-file-reference-line.highlighted > span {
+  background: #edcf9d;
+}
+.team-file-reference-line.highlighted {
+  box-shadow: inset 3px 0 0 #76583a;
+}
+.team-file-reference-line.highlighted code {
+  font-weight: 800;
+}
+.team-file-reference-loading {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: #f8e8cf;
+  color: #6d5d49;
+  font-size: 13px;
+  font-weight: 850;
+}
 .team-file-editor {
   width: 100%;
   min-width: 0;

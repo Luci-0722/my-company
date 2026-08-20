@@ -1,3 +1,6 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
+
 import {
   agentMessageNoticeText,
   agentSelectValueForConversation,
@@ -14,6 +17,15 @@ import {
   totalFriendUnread,
 } from './App.helpers';
 import type { AgentEvent, Conversation, Employee, PermissionRecord } from './types/events';
+
+const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+
+if (!appSource.includes("setCommunicationWorkspaceTab('files')")
+  || !appSource.includes("setTeamHomeTab('files')")
+  || !appSource.includes('onOpenWorkspaceFileReference={officeChatQueueConversationId && officeChatWorkspacePath')
+  || !appSource.includes('selectConversation(officeChatQueueConversationId, officeChatSelectedAgentId)')) {
+  throw new Error('代码引用应从内部聊天进入当前会话文件面板，并在跨会话时先切换到引用所属会话');
+}
 
 const directAgentMessage = agentMessageNoticeText(JSON.stringify({
   type: 'agent_message_notice',

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"nocode_go/internal/channels"
 	"nocode_go/internal/domain"
@@ -3050,6 +3051,114 @@ func TestCompatProjectFilesEmptyBodyReturnsFriendlyError(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "EOF") {
 		t.Fatalf("response should not expose EOF: %s", response.Body.String())
+	}
+}
+
+func TestConversationFileReferenceReturnsNumberedContext(t *testing.T) {
+	server := newTestServer()
+	workspace := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(workspace, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := make([]string, 300)
+	for index := range lines {
+		lines[index] = fmt.Sprintf("第 %d 行", index+1)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "src", "my file.ts"), []byte(strings.Join(lines, "\r\n")+"\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conversation := domain.Conversation{ID: "conv-file-reference", WorkspacePath: workspace, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodGet, "/api/conversations/conv-file-reference/file-reference?path=src%2Fmy%20file.ts&line=150", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var payload projectFileReferencePayload
+	decodeBody(t, response, &payload)
+	if payload.Path != "src/my file.ts" || payload.RequestedLine != 150 || payload.TotalLines != 300 {
+		t.Fatalf("payload = %#v", payload)
+	}
+	if payload.StartLine != 30 || payload.EndLine != 270 || len(payload.Lines) != 241 || !payload.Truncated {
+		t.Fatalf("context range = %d-%d len=%d truncated=%t", payload.StartLine, payload.EndLine, len(payload.Lines), payload.Truncated)
+	}
+	if payload.Lines[120].Number != 150 || payload.Lines[120].Text != "第 150 行" {
+		t.Fatalf("target line = %#v", payload.Lines[120])
+	}
+}
+
+func TestConversationFileReferenceRejectsUnsafeOrInvalidTargets(t *testing.T) {
+	server := newTestServer()
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "binary.bin"), []byte{'a', 0, 'b'}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "short.txt"), []byte("只有一行\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("不能读取\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	symlinkAvailable := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(workspace, "outside-link.txt")) == nil
+	conversation := domain.Conversation{ID: "conv-file-reference-invalid", WorkspacePath: workspace, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name   string
+		query  string
+		status int
+		text   string
+	}{
+		{name: "目录穿越", query: "path=..%2Fsecret.txt&line=1", status: http.StatusBadRequest, text: "不在当前工作区"},
+		{name: "绝对路径", query: "path=%2Ftmp%2Fsecret.txt&line=1", status: http.StatusBadRequest, text: "不在当前工作区"},
+		{name: "反斜杠路径", query: "path=src%5Csecret.txt&line=1", status: http.StatusBadRequest, text: "不在当前工作区"},
+		{name: "二进制", query: "path=binary.bin&line=1", status: http.StatusUnsupportedMediaType, text: "不是可预览文本"},
+		{name: "行号越界", query: "path=short.txt&line=2", status: http.StatusNotFound, text: "文件或行号已不存在"},
+		{name: "非法行号", query: "path=short.txt&line=0", status: http.StatusBadRequest, text: "文件或行号已不存在"},
+	}
+	if symlinkAvailable {
+		tests = append(tests, struct {
+			name   string
+			query  string
+			status int
+			text   string
+		}{name: "符号链接越界", query: "path=outside-link.txt&line=1", status: http.StatusBadRequest, text: "不在当前工作区"})
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			response := performJSON(t, server.Routes(), http.MethodGet, "/api/conversations/conv-file-reference-invalid/file-reference?"+test.query, nil)
+			if response.Code != test.status || !strings.Contains(response.Body.String(), test.text) {
+				t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestConversationFileReferenceCapsLongText(t *testing.T) {
+	server := newTestServer()
+	workspace := t.TempDir()
+	longLine := strings.Repeat("\t界", projectFileReferenceOutputLimit)
+	if err := os.WriteFile(filepath.Join(workspace, "long.txt"), []byte(longLine+"\n第二行\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conversation := domain.Conversation{ID: "conv-file-reference-long", WorkspacePath: workspace, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := server.store.CreateConversation(context.Background(), conversation); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodGet, "/api/conversations/conv-file-reference-long/file-reference?path=long.txt&line=1", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var payload projectFileReferencePayload
+	decodeBody(t, response, &payload)
+	if !payload.Truncated || len(payload.Lines) == 0 || !utf8.ValidString(payload.Lines[0].Text) || len(response.Body.Bytes()) > projectFileReferenceOutputLimit {
+		t.Fatalf("long reference should be safely truncated: body=%d payload=%#v", len(response.Body.Bytes()), payload)
 	}
 }
 

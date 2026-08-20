@@ -329,6 +329,50 @@
   color: var(--accent);
 }
 
+.workspace-file-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin: 0 1px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 1px 3px;
+  text-align: left;
+  vertical-align: -3px;
+}
+
+.workspace-file-reference:hover,
+.workspace-file-reference:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  outline: 0;
+}
+
+.workspace-file-reference .team-file-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.workspace-file-reference > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-file-reference.invalid {
+  color: inherit;
+  cursor: text;
+  font-weight: inherit;
+  padding-inline: 0;
+}
+
 .message-thinking {
   margin-top: 10px;
   border-top: 1px solid #eeeeea;

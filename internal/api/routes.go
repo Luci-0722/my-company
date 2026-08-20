@@ -91,6 +91,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/company/team-tasks/{taskId}/{action}", s.handleCompanyTeamTask)
 	mux.HandleFunc("GET /api/conversations/{conversationId}/team-tasks", s.handleConversationTeamTasks)
 	mux.HandleFunc("POST /api/conversations/{conversationId}/team-tasks", s.handleConversationTeamTasks)
+	mux.HandleFunc("GET /api/conversations/{conversationId}/file-reference", s.handleConversationFileReference)
 	mux.HandleFunc("GET /api/conversations/{conversationId}/team-tasks/{taskId}", s.handleConversationTeamTask)
 	mux.HandleFunc("PATCH /api/conversations/{conversationId}/team-tasks/{taskId}", s.handleConversationTeamTask)
 	mux.HandleFunc("POST /api/conversations/{conversationId}/team-tasks/{taskId}/{action}", s.handleConversationTeamTask)

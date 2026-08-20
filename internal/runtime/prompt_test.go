@@ -93,6 +93,27 @@ func TestBuildAgentSystemPromptIncludesCompanyIdentity(t *testing.T) {
 	}
 }
 
+func TestBuildAgentSystemPromptIncludesWorkspaceFileReferenceRulesOnce(t *testing.T) {
+	prompt := buildAgentSystemPrompt(domain.Conversation{WorkspacePath: "/workspace/project"}, domain.AgentConfig{
+		ID:           "001",
+		SystemPrompt: "你是开发员工。",
+	}, domain.CompanySettings{})
+
+	for _, want := range []string{
+		"不得猜测或虚构行号",
+		"[issueToken（src/auth/token.ts:671）](nocode-file:src/auth/token.ts#L671)",
+		"路径含空格时使用 URL 编码",
+		"无法确认准确行号时，只写普通相对路径",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("系统提示词缺少代码引用规则 %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Count(prompt, "nocode-file:src/auth/token.ts#L671") != 1 {
+		t.Fatalf("代码引用规则应只注入一次:\n%s", prompt)
+	}
+}
+
 func TestRenderOwnerIdentitySkipsEmptyConfig(t *testing.T) {
 	if got := renderOwnerIdentity(domain.OwnerProfile{}); got != "" {
 		t.Fatalf("空用户身份不应该生成提示词段落: %q", got)

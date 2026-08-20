@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { createProjectFile, deleteProjectFile, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
+import { createProjectFile, deleteProjectFile, loadProjectFileReference, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { diffSyntaxTokens, projectFileHasUnsavedChanges, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
-import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem } from '../types/events';
+import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFileReferencePayload, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, WorkspaceFileReference } from '../types/events';
 import { PositionsTab } from './TeamHome.PositionsTab';
 
 export type { TeamHomeTab } from './TeamHome.helpers';
@@ -40,6 +40,7 @@ type Props = {
   pendingPermissionCount: number;
   workspacePath: string;
   activeTab: TeamHomeTab;
+  fileReference: WorkspaceFileReference | null;
   decorationTheme: string;
   onActiveTabChange: (tab: TeamHomeTab) => void;
   onEnterOffice: () => void;
@@ -616,7 +617,12 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
   );
 }
 
-function FilesTab({ workspacePath }: { workspacePath: string }) {
+function projectFileParentPaths(path: string) {
+  const parts = path.split('/').filter(Boolean);
+  return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join('/'));
+}
+
+function FilesTab({ workspacePath, conversationId, fileReference }: { workspacePath: string; conversationId: string; fileReference: WorkspaceFileReference | null }) {
   const [selectedPath, setSelectedPath] = useState('');
   const [directoryPayload, setDirectoryPayload] = useState<ProjectFilesPayload | null>(null);
   const [directoryPayloads, setDirectoryPayloads] = useState<Record<string, ProjectFilesPayload>>({});
@@ -635,6 +641,11 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [referenceTargetPath, setReferenceTargetPath] = useState('');
+  const [referencePayload, setReferencePayload] = useState<ProjectFileReferencePayload | null>(null);
+  const [referenceLoading, setReferenceLoading] = useState(false);
+  const highlightedReferenceLineRef = useRef<HTMLDivElement | null>(null);
+  const selectedFileRowRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setSelectedPath('');
@@ -652,7 +663,56 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setPendingFileAction(null);
     setPendingDelete(null);
     setError('');
+    setReferenceTargetPath('');
+    setReferencePayload(null);
+    setReferenceLoading(false);
   }, [workspacePath]);
+
+  useEffect(() => {
+    if (!fileReference || fileReference.conversationId !== conversationId || !workspacePath) {
+      return;
+    }
+    let cancelled = false;
+    const parentPaths = projectFileParentPaths(fileReference.path);
+    setReferenceTargetPath(fileReference.path);
+    setReferencePayload(null);
+    setReferenceLoading(true);
+    setSelectedPath(fileReference.path);
+    setExpandedPaths((current) => new Set([...current, ...parentPaths]));
+    Promise.all([
+      loadProjectFileReference(fileReference.conversationId, fileReference.path, fileReference.line),
+      ...parentPaths.map((path) => loadProjectFiles(workspacePath, path)),
+    ])
+      .then(([reference, ...directories]) => {
+        if (cancelled) return;
+        setReferencePayload(reference);
+        setDirectoryPayloads((current) => {
+          const next = { ...current };
+          directories.forEach((payload) => {
+            next[payload.path] = payload;
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setReferenceTargetPath('');
+        setReferencePayload(null);
+        setSelectedPath('');
+        setError('引用对应的文件或行号已不存在。');
+      })
+      .finally(() => {
+        if (!cancelled) setReferenceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, fileReference?.requestId, workspacePath]);
+
+  useEffect(() => {
+    highlightedReferenceLineRef.current?.scrollIntoView({ block: 'center' });
+    selectedFileRowRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [referencePayload]);
 
   useEffect(() => {
     if (!workspacePath) {
@@ -666,8 +726,8 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         if (cancelled) return;
         setDirectoryPayload(payload);
         setDirectoryPayloads((current) => ({ ...current, [payload.path]: payload }));
-        if (!selectedPath && payload.entries?.[0]?.type === 'file') {
-          setSelectedPath(payload.entries[0].path);
+        if (payload.entries?.[0]?.type === 'file') {
+          setSelectedPath((current) => current || payload.entries?.[0]?.path || '');
         }
       })
       .catch((caught) => {
@@ -682,7 +742,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   }, [workspacePath]);
 
   useEffect(() => {
-    if (!workspacePath || !selectedPath) {
+    if (!workspacePath || !selectedPath || selectedPath === referenceTargetPath) {
       setFilePayload(null);
       setEditorValue('');
       setSavedEditorValue('');
@@ -703,7 +763,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     return () => {
       cancelled = true;
     };
-  }, [selectedPath, workspacePath]);
+  }, [referenceTargetPath, selectedPath, workspacePath]);
 
   const entries = directoryPayload?.entries || [];
   const treeRows = projectFileTreeRows(entries, directoryPayloads, expandedPaths, loadingPaths, query);
@@ -711,6 +771,9 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
   const dirty = projectFileHasUnsavedChanges(savedEditorValue, editorValue, canEdit);
 
   function completeFileAction(action: PendingFileAction) {
+    setReferenceTargetPath('');
+    setReferencePayload(null);
+    setReferenceLoading(false);
     if (action.kind === 'open') {
       setSelectedPath(action.path);
       return;
@@ -719,6 +782,12 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
     setFilePayload(null);
     setEditorValue('');
     setSavedEditorValue('');
+  }
+
+  function openReferencedFilePreview() {
+    setReferenceTargetPath('');
+    setReferencePayload(null);
+    setReferenceLoading(false);
   }
 
   function requestFileAction(action: PendingFileAction) {
@@ -954,6 +1023,7 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
         {treeRows.map(({ entry, depth, expanded, loading: directoryLoading }) => (
           <div className="team-file-row-shell" key={entry.path}>
             <button
+              ref={entry.path === selectedPath ? selectedFileRowRef : undefined}
               className={entry.path === selectedPath ? 'team-file-row active' : 'team-file-row'}
               style={{ '--tree-depth': depth } as TreeRowStyle}
               type="button"
@@ -1004,10 +1074,25 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
       <section className="team-file-preview">
         <header className="team-file-preview-header">
           <div className="team-file-preview-title">
-            <strong>{filePayload?.path || projectNameFromPath(workspacePath)}</strong>
-            <span>{filePayload?.binary ? '二进制文件' : filePayload?.truncated ? '文件过大，只能预览' : dirty ? '有未保存修改' : workspacePath || '未选择项目'}</span>
+            <strong>{referencePayload?.path || (referenceLoading ? referenceTargetPath : '') || filePayload?.path || projectNameFromPath(workspacePath)}</strong>
+            <span>{referencePayload
+              ? `第 ${referencePayload.requestedLine} 行 · 显示 ${referencePayload.startLine}-${referencePayload.endLine} / 共 ${referencePayload.totalLines} 行`
+              : referenceLoading
+                ? '正在定位代码引用...'
+                : filePayload?.binary
+                  ? '二进制文件'
+                  : filePayload?.truncated
+                    ? '文件过大，只能预览'
+                    : dirty
+                      ? '有未保存修改'
+                      : workspacePath || '未选择项目'}</span>
           </div>
-          {selectedPath && (
+          {selectedPath && referenceTargetPath ? (
+            <div className="team-file-preview-actions">
+              <button type="button" onClick={openReferencedFilePreview} disabled={referenceLoading}>完整文件</button>
+              <button type="button" onClick={() => requestFileAction({ kind: 'close' })} disabled={referenceLoading}>关闭</button>
+            </div>
+          ) : selectedPath && (
             <div className="team-file-preview-actions">
               <button type="button" onClick={saveSelectedFile} disabled={!canEdit || !dirty || saving}>
                 {saving ? '保存中' : '保存'}
@@ -1017,7 +1102,25 @@ function FilesTab({ workspacePath }: { workspacePath: string }) {
             </div>
           )}
         </header>
-        {canEdit ? (
+        {referenceLoading ? (
+          <div className="team-file-reference-loading">正在读取引用附近的代码...</div>
+        ) : referencePayload ? (
+          <div className="team-file-reference-preview" role="region" aria-label={`${referencePayload.path} 第 ${referencePayload.requestedLine} 行附近代码`}>
+            {referencePayload.lines.map((line) => {
+              const highlighted = line.number === referencePayload.requestedLine;
+              return (
+                <div
+                  className={`team-file-reference-line${highlighted ? ' highlighted' : ''}`}
+                  key={line.number}
+                  ref={highlighted ? highlightedReferenceLineRef : undefined}
+                >
+                  <span aria-hidden="true">{line.number}</span>
+                  <code>{line.text || '\u00a0'}</code>
+                </div>
+              );
+            })}
+          </div>
+        ) : canEdit ? (
           <textarea
             className="team-file-editor"
             value={editorValue}
@@ -1207,6 +1310,7 @@ export function TeamContextPanel({
   workspacePath,
   decorationTheme,
   activeTab,
+  fileReference,
   showHeader = true,
   onCreateEmployee,
   onOpenApprovalCenter,
@@ -1265,7 +1369,7 @@ export function TeamContextPanel({
           <div className="team-context-status-notice">暂时无法读取项目状态，成员运行情况仍可正常查看。</div>
         )}
         {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
-        {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
+        {activeTab === 'files' && <FilesTab conversationId={conversation?.id || ''} fileReference={fileReference} workspacePath={workspacePath} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
       </div>
     </section>
@@ -1282,6 +1386,7 @@ export function TeamHome({
   pendingPermissionCount,
   workspacePath,
   activeTab,
+  fileReference,
   decorationTheme,
   onActiveTabChange,
   onEnterOffice,
@@ -1352,7 +1457,7 @@ export function TeamHome({
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
         {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
-        {activeTab === 'files' && <FilesTab workspacePath={workspacePath} />}
+        {activeTab === 'files' && <FilesTab conversationId={conversation?.id || ''} fileReference={fileReference} workspacePath={workspacePath} />}
         {activeTab === 'positions' && <PositionsTab conversation={conversation} />}
       </div>
     </main>

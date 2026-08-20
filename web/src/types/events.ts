@@ -298,6 +298,23 @@ export type ProjectFilesPayload = {
   binary?: boolean;
 };
 
+export type WorkspaceFileReference = {
+  conversationId: string;
+  path: string;
+  line: number;
+  requestId: number;
+};
+
+export type ProjectFileReferencePayload = {
+  path: string;
+  requestedLine: number;
+  totalLines: number;
+  startLine: number;
+  endLine: number;
+  lines: Array<{ number: number; text: string }>;
+  truncated: boolean;
+};
+
 export type ProjectTerminalRunPayload = {
   workspacePath: string;
   cwd: string;
