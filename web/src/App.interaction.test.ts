@@ -3,7 +3,7 @@ import {
   agentSelectValueForConversation,
   clearFriendUnread,
   conversationHistoryAgentId,
-  conversationsWithEmployeeAppearance,
+  conversationsWithEmployeeProfile,
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
@@ -116,7 +116,7 @@ const updatedEmployee: Employee = {
   workspacePath: '',
   teamId: 'T0001',
   teamName: '开发团队',
-  name: '傅舟',
+  name: '傅舟新名',
   title: '通用工程师',
   role: 'employee',
   status: 'active',
@@ -125,10 +125,14 @@ const updatedEmployee: Employee = {
   updatedAt: '',
 };
 
-const updatedConversations = conversationsWithEmployeeAppearance(conversations, updatedEmployee);
+const updatedConversations = conversationsWithEmployeeProfile(conversations, updatedEmployee);
 
 if (updatedConversations[0]?.participants[0]?.appearance !== 'style-06') {
   throw new Error('员工整容成功后应同步更新办公室会话参与者形象，返回办公室不能依赖刷新页面');
+}
+
+if (updatedConversations[0]?.participants[0]?.name !== '傅舟新名') {
+  throw new Error('员工改名后应立即同步更新通讯成员列表');
 }
 
 if (updatedConversations[0]?.participants[1]?.appearance !== 'style-03') {

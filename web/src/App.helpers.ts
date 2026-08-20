@@ -116,12 +116,9 @@ export function permissionRecordsForTarget(records: PermissionRecord[], conversa
   });
 }
 
-export function conversationsWithEmployeeAppearance(conversations: Conversation[], employee: Employee): Conversation[] {
+export function conversationsWithEmployeeProfile(conversations: Conversation[], employee: Employee): Conversation[] {
   const appearance = employee.appearance?.trim();
   const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
-  if (!appearance && !customAppearanceImage) {
-    return conversations;
-  }
   return conversations.map((conversation) => {
     if (conversation.id !== employee.conversationId) {
       return conversation;
@@ -131,11 +128,25 @@ export function conversationsWithEmployeeAppearance(conversations: Conversation[
       if (participant.id !== employee.participantId && participant.employeeId !== employee.id) {
         return participant;
       }
-      if (participant.appearance === appearance && (participant.customAppearanceImage || '') === customAppearanceImage) {
+      const next = {
+        ...participant,
+        name: employee.name || participant.name,
+        title: employee.title || participant.title,
+        description: employee.description ?? participant.description,
+        appearance: appearance || participant.appearance,
+        customAppearanceImage,
+        gender: employee.gender || participant.gender,
+      };
+      if (participant.name === next.name
+        && participant.title === next.title
+        && participant.description === next.description
+        && participant.appearance === next.appearance
+        && (participant.customAppearanceImage || '') === next.customAppearanceImage
+        && participant.gender === next.gender) {
         return participant;
       }
       changed = true;
-      return { ...participant, appearance, customAppearanceImage };
+      return next;
     });
     return changed ? { ...conversation, participants } : conversation;
   });

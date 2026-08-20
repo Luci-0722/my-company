@@ -142,11 +142,16 @@ if (!workspaceSource.includes('memberPanelOpen')
   || workspaceSource.includes('communication-chat-target')
   || workspaceSource.includes('communication-member-panel-collapsed-label')
   || !workspaceSource.includes('团队群聊')
-  || !workspaceSource.includes('onOpenTeamSettings')
+  || workspaceSource.includes('onOpenTeamSettings')
+  || workspaceSource.includes('团队设置</button>')
+  || !workspaceSource.includes('查看资料')
+  || !workspaceSource.includes('编辑能力')
+  || !workspaceSource.includes('onOpenEmployeeDetail')
+  || !appSource.includes('detailOnly')
   || !appSource.includes('scopeConversationId={activeConversation.id}')
   || !appSource.includes('defaultTargetAgentId = targetConversation?.kind')
   || !appSource.includes('accessScope="auto"')) {
-  throw new Error('默认负责人、右侧可折叠成员列表、次级群聊、团队设置和团队作用域看板必须完成接线');
+  throw new Error('默认负责人、右侧成员资料和能力编辑、次级群聊及团队作用域看板必须完成接线');
 }
 
 if (!stylesSource.includes('grid-template-columns: 248px minmax(0, 1fr)')

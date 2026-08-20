@@ -31,13 +31,14 @@ type Props = {
   chatPanel?: ReactNode;
   teamToolPanel?: ReactNode;
   externalPanel?: ReactNode;
-  teamSettingsPanel?: ReactNode;
+  employeeDetailPanel?: ReactNode;
   onClose: () => void;
   onCreateTeam: () => void;
   onActiveTabChange: (tab: TeamWorkspaceTab) => void;
   onCommunicationScopeChange: (scope: 'internal' | 'external') => void;
   onSelectConversationTarget: (conversationId: string, agentId: string) => void;
-  onOpenTeamSettings: () => void;
+  onCreateEmployee: () => void;
+  onOpenEmployeeDetail: (agentId: string, tab: 'basic' | 'capability') => void;
   onRenameTeam: (conversationId: string, name: string) => Promise<void>;
   onDeleteTeam: (conversationId: string) => void;
   onTeamOperationError: (error: unknown) => void;
@@ -74,13 +75,14 @@ export function CompanyCommunicationWorkspace({
   chatPanel,
   teamToolPanel,
   externalPanel,
-  teamSettingsPanel,
+  employeeDetailPanel,
   onClose,
   onCreateTeam,
   onActiveTabChange,
   onCommunicationScopeChange,
   onSelectConversationTarget,
-  onOpenTeamSettings,
+  onCreateEmployee,
+  onOpenEmployeeDetail,
   onRenameTeam,
   onDeleteTeam,
   onTeamOperationError,
@@ -394,7 +396,6 @@ export function CompanyCommunicationWorkspace({
                   <strong>{communicationTeamName(teamConversation)}</strong>
                   <span>{communicationProjectName(teamConversation)} · {teamConversation.participants.length} 位成员</span>
                 </div>
-                <button type="button" className="communication-team-settings-button" onClick={onOpenTeamSettings}>团队设置</button>
               </header>
               <nav className="communication-workspace-tabs" aria-label="团队工作区分类">
                 {TEAM_WORKSPACE_TABS.map((tab) => (
@@ -432,24 +433,30 @@ export function CompanyCommunicationWorkspace({
                             <header>
                               <strong>团队成员</strong>
                               <span>{teamMembers.length} 人</span>
+                              <button type="button" className="communication-member-add" onClick={onCreateEmployee} aria-label="添加员工" title="添加员工">＋</button>
                             </header>
                             <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
                         {teamMembers.map((member, index) => (
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={selectedAgentId === member.id}
-                            key={member.id}
-                            className={selectedAgentId === member.id ? 'active' : ''}
-                            onClick={() => selectMember(member.id)}
-                          >
-                            <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
-                            <span>
-                              <strong>{member.name || member.id}{member.id === leader?.id ? ' · 负责人' : ''}</strong>
-                              <em>{member.title || '团队成员'} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
-                            </span>
-                            <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
-                          </button>
+                          <div className={selectedAgentId === member.id ? 'communication-member-row active' : 'communication-member-row'} key={member.id} role="presentation">
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={selectedAgentId === member.id}
+                              className="communication-member-chat-target"
+                              onClick={() => selectMember(member.id)}
+                            >
+                              <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
+                              <span>
+                                <strong>{member.name || member.id}{member.id === leader?.id ? ' · 负责人' : ''}</strong>
+                                <em>{member.title || '团队成员'} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
+                              </span>
+                              <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
+                            </button>
+                            <div className="communication-member-actions">
+                              <button type="button" onClick={() => onOpenEmployeeDetail(member.id, 'basic')}>查看资料</button>
+                              <button type="button" onClick={() => onOpenEmployeeDetail(member.id, 'capability')}>编辑能力</button>
+                            </div>
+                          </div>
                         ))}
                         <button
                           type="button"
@@ -470,8 +477,8 @@ export function CompanyCommunicationWorkspace({
                   ) : (
                     <div className="communication-empty-team">
                       <strong>团队暂无负责人</strong>
-                      <span>请先在团队设置中添加负责人，再开始聊天。</span>
-                      <button type="button" onClick={onOpenTeamSettings}>打开团队设置</button>
+                      <span>请先添加负责人，再开始聊天。</span>
+                      <button type="button" onClick={onCreateEmployee}>添加负责人</button>
                     </div>
                   )}
                 </div>
@@ -489,7 +496,7 @@ export function CompanyCommunicationWorkspace({
           )}
         </section>
       </div>
-      {teamSettingsPanel}
+      {employeeDetailPanel}
     </main>
   );
 }

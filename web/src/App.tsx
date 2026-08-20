@@ -72,7 +72,7 @@ import {
   agentSelectValueForConversation,
   clearFriendUnread,
   conversationHistoryAgentId,
-  conversationsWithEmployeeAppearance,
+  conversationsWithEmployeeProfile,
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
@@ -1237,7 +1237,7 @@ function App() {
   const [employeeDirectoryRefreshVersion, setEmployeeDirectoryRefreshVersion] = useState(0);
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
   const [communicationWorkspaceTab, setCommunicationWorkspaceTab] = useState<TeamWorkspaceTab>('chat');
-  const [communicationTeamSettingsOpen, setCommunicationTeamSettingsOpen] = useState(false);
+  const [communicationEmployeeDetail, setCommunicationEmployeeDetail] = useState<{ agentId: string; tab: EmployeeDetailTab } | null>(null);
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
@@ -1539,10 +1539,7 @@ function App() {
   function handleEmployeeUpdated(employee: Employee) {
     const appearance = employee.appearance?.trim();
     const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
-    if (!appearance && !customAppearanceImage) {
-      return;
-    }
-    setConversations((current) => conversationsWithEmployeeAppearance(current, employee));
+    setConversations((current) => conversationsWithEmployeeProfile(current, employee));
     setCompanySettings((current) => {
       if (!current) {
         return current;
@@ -3334,9 +3331,9 @@ function App() {
         setOfficeWorkspaceDialogOpen(false);
         return;
       }
-      if (communicationTeamSettingsOpen) {
+      if (communicationEmployeeDetail) {
         event.preventDefault();
-        setCommunicationTeamSettingsOpen(false);
+        setCommunicationEmployeeDetail(null);
         return;
       }
       if (page === 'employees') {
@@ -3357,7 +3354,7 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [communicationTeamSettingsOpen, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
+  }, [communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -3375,7 +3372,7 @@ function App() {
   function openEmployeeManagement() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setOfficeChatTarget(null);
-    setCommunicationTeamSettingsOpen(false);
+    setCommunicationEmployeeDetail(null);
     setEmployeePanelMode('management');
     setEmployeePanelInitialTab('basic');
     setPage('employees');
@@ -3391,7 +3388,7 @@ function App() {
     setEmployeePanelMode('communication');
     setCommunicationScope('internal');
     setCommunicationWorkspaceTab('chat');
-    setCommunicationTeamSettingsOpen(false);
+    setCommunicationEmployeeDetail(null);
     setEmployeePanelInitialTab('chat');
     if (conversationId) {
       const targetConversation = conversations.find((conversation) => conversation.id === conversationId) || null;
@@ -3556,7 +3553,7 @@ function App() {
 
   const closeEmployeePanel = () => {
     const target = employeePanelReturnTarget;
-    setCommunicationTeamSettingsOpen(false);
+    setCommunicationEmployeeDetail(null);
     setPage('chat');
     setSessionView('office');
     setEmployeePanelReturnTarget(null);
@@ -3604,19 +3601,21 @@ function App() {
       )
     : undefined;
 
-  const teamSettingsPanel = communicationTeamSettingsOpen && activeConversation && activeConversation.kind !== 'company' ? (
+  const communicationEmployeeDetailPanel = communicationEmployeeDetail && activeConversation && activeConversation.kind !== 'company' ? (
     <EmployeeManagementPanel
-      onClose={() => setCommunicationTeamSettingsOpen(false)}
+      key={`${communicationEmployeeDetail.agentId}:${communicationEmployeeDetail.tab}`}
+      onClose={() => setCommunicationEmployeeDetail(null)}
       onCreateTeam={() => setNewConversationOpen(true)}
       onCreateEmployee={openCreateEmployee}
-      initialTab="basic"
+      initialTab={communicationEmployeeDetail.tab}
+      detailOnly
       scopeConversationId={activeConversation.id}
       scopeTitle={appTeamName(activeConversation)}
       decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
       communicationConversations={conversations}
       directoryRefreshVersion={employeeDirectoryRefreshVersion}
       selectedConversationId={activeConversation.id}
-      selectedAgentId={agentSelectValue}
+      selectedAgentId={communicationEmployeeDetail.agentId}
       messageNoticeSummary={messageNoticeSummary}
       onEmployeeUpdated={handleEmployeeUpdated}
     />
@@ -3646,13 +3645,14 @@ function App() {
             selectCompanyMemberChat(assistantConversation.id, assistantAgent.id);
           },
         })}
-        teamSettingsPanel={teamSettingsPanel}
+        employeeDetailPanel={communicationEmployeeDetailPanel}
         onClose={closeEmployeePanel}
         onCreateTeam={() => setNewConversationOpen(true)}
         onActiveTabChange={setCommunicationWorkspaceTab}
         onCommunicationScopeChange={setCommunicationScope}
         onSelectConversationTarget={selectCompanyMemberChat}
-        onOpenTeamSettings={() => setCommunicationTeamSettingsOpen(true)}
+        onCreateEmployee={openCreateEmployee}
+        onOpenEmployeeDetail={(agentId, tab) => setCommunicationEmployeeDetail({ agentId, tab })}
         onRenameTeam={renameConversationById}
         onDeleteTeam={setDeleteTeamConfirmationId}
         onTeamOperationError={(caught) => setError(errorMessage(caught))}

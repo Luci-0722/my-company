@@ -76,6 +76,12 @@ if (!newConversationDialogSource.includes('团队名称（可选）')
   throw new Error('创建团队时名称必须可留空，并明确说明会根据第一条消息自动生成');
 }
 
+if (!employeeManagementPanelSource.includes('detailOnly')
+  || !employeeManagementPanelSource.includes('employee-detail-only-page')
+  || !employeeManagementPanelSource.includes('查看员工信息并编辑独立能力。')) {
+  throw new Error('员工详情应支持从成员列表打开资料和能力编辑抽屉，不再依赖独立团队设置页');
+}
+
 if (!employeeManagementPanelSource.includes('scopeConversationId')
   || !employeeManagementPanelSource.includes("employees.filter((employee) => employee.conversationId === scopeConversationId)")
   || !employeeManagementPanelSource.includes("scopeConversationId ? '团队成员' : '公司成员'")

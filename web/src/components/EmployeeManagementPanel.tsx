@@ -141,6 +141,7 @@ type Props = {
   onCreateTeam: () => void;
   onCreateEmployee?: () => void;
   initialTab?: EmployeeDetailTab;
+  detailOnly?: boolean;
   scopeConversationId?: string;
   scopeTitle?: string;
   communicationMode?: boolean;
@@ -188,6 +189,7 @@ export function EmployeeManagementPanel({
   onCreateTeam,
   onCreateEmployee,
   initialTab = 'basic',
+  detailOnly = false,
   scopeConversationId = '',
   scopeTitle = '',
   communicationMode = false,
@@ -1144,12 +1146,18 @@ export function EmployeeManagementPanel({
   }
 
   return (
-    <main className="settings-page employee-management-page" data-decoration-theme={decorationTheme}>
+    <main
+      className={detailOnly ? 'settings-page employee-management-page employee-detail-only-page' : 'settings-page employee-management-page'}
+      data-decoration-theme={decorationTheme}
+      onMouseDown={detailOnly ? (event) => {
+        if (event.target === event.currentTarget) onClose();
+      } : undefined}
+    >
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">
-            <h2>{scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
-            <span>{scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
+            <h2>{detailOnly ? '员工资料' : scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
+            <span>{detailOnly ? '查看员工信息并编辑独立能力。' : scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <div className="employee-management-header-actions">
             {communicationMode && (
@@ -1158,7 +1166,7 @@ export function EmployeeManagementPanel({
                 <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-label="切换到公司外通讯" title="公司外：好友与群聊" aria-pressed={communicationScope === 'external'} onClick={() => onCommunicationScopeChange?.('external')}>公司外<NoticeBadge count={externalUnreadCount} /></button>
               </div>
             )}
-            <button className="ghost-button" type="button" onClick={onClose}>{scopeConversationId ? '关闭设置' : '返回办公室'}</button>
+            <button className="ghost-button" type="button" onClick={onClose}>{detailOnly ? '关闭' : scopeConversationId ? '关闭设置' : '返回办公室'}</button>
           </div>
         </header>
         <div className={communicationMode ? 'employee-communication-layout' : 'employee-management-content'}>
@@ -1177,7 +1185,7 @@ export function EmployeeManagementPanel({
           className="team-panel team-employees-panel employee-management-panel employee-management-workbench"
           style={employeeDirectoryLayoutStyle}
         >
-          <aside className={employeeDirectoryCollapsed ? 'employee-directory-pane collapsed' : 'employee-directory-pane'}>
+          {!detailOnly && <aside className={employeeDirectoryCollapsed ? 'employee-directory-pane collapsed' : 'employee-directory-pane'}>
             <div className="team-panel-header">
               <div className="employee-directory-heading">
                 <strong>{scopeConversationId ? '团队成员' : '公司成员'}</strong>
@@ -1370,7 +1378,7 @@ export function EmployeeManagementPanel({
                 </svg>
               </button>
             )}
-          </aside>
+          </aside>}
           <section className="employee-detail-pane" aria-label="员工详情">
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}
             {(selectedEmployee || groupChatSelected) && (
