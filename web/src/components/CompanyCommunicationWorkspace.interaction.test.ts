@@ -27,6 +27,7 @@ const base = {
 const leaderByRole = { id: 'leader-role', type: 'lead', name: '负责人', role: 'team_leader', joinedAt: '' };
 const leaderByFlag = { id: 'leader-flag', type: 'lead', name: '主管', role: 'employee', isLeader: true, joinedAt: '' };
 const worker = { id: 'worker', employeeId: 'employee-worker', type: 'worker', name: '成员', role: 'employee', joinedAt: '' };
+const assistant = { id: 'assistant', employeeId: 'employee-assistant', type: 'assistant', name: '苏晚', role: 'executive_assistant', joinedAt: '' };
 const older = {
   ...base,
   id: 'older',
@@ -48,14 +49,23 @@ const newer = {
   participants: [worker, leaderByRole],
   updatedAt: '2026-08-20T02:00:00Z',
 };
-const company = { ...older, id: 'company', kind: 'company', title: '董事长办公室' };
+const company = {
+  ...older,
+  id: 'company',
+  kind: 'company',
+  title: '董事长办公室',
+  team: { ...older.team, name: '董事长办公室' },
+  workspacePath: '/workspace/nocode_agent',
+  participants: [assistant],
+  updatedAt: '2026-08-20T03:00:00Z',
+};
 
 if (TEAM_WORKSPACE_TABS.map((tab) => tab.id).join(',') !== 'chat,board,git,files,terminal') {
   throw new Error('团队工作区一级页签必须固定为聊天、看板、Git、文件和终端');
 }
 
-if (communicationTeams([older, company, newer]).map((item) => item.id).join(',') !== 'newer,older') {
-  throw new Error('左栏必须过滤公司会话，并按最近活动排列普通团队');
+if (communicationTeams([older, company, newer]).map((item) => item.id).join(',') !== 'company,newer,older') {
+  throw new Error('左栏必须同时显示董事长办公室和普通团队，并按最近活动排序');
 }
 
 if (communicationProjectName(newer) !== 'nocode_go') {
@@ -71,11 +81,17 @@ const sameProject = {
   updatedAt: '2026-08-20T01:30:00Z',
 };
 const projectGroups = communicationProjectGroups([older, sameProject, company, newer]);
-if (projectGroups.length !== 2
-  || projectGroups[0]?.name !== 'nocode_go'
-  || projectGroups[0]?.teams.map((item) => item.id).join(',') !== 'newer,same-project'
-  || projectGroups[1]?.teams[0]?.id !== 'older') {
-  throw new Error('左栏必须按完整项目路径分组，并保持项目和组内团队的最近活动顺序');
+if (projectGroups.length !== 3
+  || projectGroups[0]?.name !== 'nocode_agent'
+  || projectGroups[0]?.teams[0]?.id !== 'company'
+  || projectGroups[1]?.name !== 'nocode_go'
+  || projectGroups[1]?.teams.map((item) => item.id).join(',') !== 'newer,same-project'
+  || projectGroups[2]?.teams[0]?.id !== 'older') {
+  throw new Error('左栏必须把董事长办公室和普通团队按完整项目路径分组，并保持最近活动顺序');
+}
+
+if (communicationTeamLeader(company)?.id !== assistant.id) {
+  throw new Error('董事长办公室必须默认选择 executive_assistant 秘书');
 }
 
 if (communicationTeamLeader({ ...newer, participants: [leaderByRole, leaderByFlag] })?.id !== leaderByFlag.id) {
@@ -112,12 +128,13 @@ if (communicationMemberStatus(false, 1) !== '待审批'
   throw new Error('成员状态必须优先显示待审批，其次显示运行状态');
 }
 
-if (!workspaceSource.includes('<span>董事长助理</span>')
-  || !workspaceSource.includes('aria-label="通讯范围"')
+if (!workspaceSource.includes('aria-label="通讯范围"')
   || !workspaceSource.includes('公司内')
   || !workspaceSource.includes('公司外')
   || !workspaceSource.includes('communicationProjectGroups(conversations)')
   || !workspaceSource.includes('communication-project-group')
+  || workspaceSource.includes('communication-fixed-list')
+  || workspaceSource.includes("target === 'assistant'")
   || workspaceSource.includes('communication-navigation-avatar')
   || !workspaceSource.includes('TEAM_WORKSPACE_TABS.map')
   || !workspaceSource.includes('communicationTeamLeader(conversation)')
@@ -125,7 +142,15 @@ if (!workspaceSource.includes('<span>董事长助理</span>')
   || !workspaceSource.includes('修改团队名称')
   || !workspaceSource.includes('解散团队')
   || !workspaceSource.includes('communication-team-rename')) {
-  throw new Error('通讯工作区必须提供顶部内外切换、无图标项目团队目录、五个页签和负责人默认选择');
+  throw new Error('通讯工作区必须统一董事长办公室与普通团队目录、五个页签和默认成员选择');
+}
+
+if (!workspaceSource.includes("conversation.kind !== 'company' && (")
+  || !workspaceSource.includes("const companyOfficeSelected = teamConversation?.kind === 'company'")
+  || !workspaceSource.includes('!companyOfficeSelected && (')
+  || !workspaceSource.includes('!companyOfficeSelected && <button')
+  || !workspaceSource.includes("companyOfficeSelected ? ' · 董事长助理'")) {
+  throw new Error('董事长办公室必须隐藏团队管理和群聊入口，并在成员栏明确显示董事长助理');
 }
 
 if (!workspaceSource.includes('memberPanelOpen')
@@ -152,9 +177,16 @@ if (!workspaceSource.includes('memberPanelOpen')
   || !workspaceSource.includes('onOpenEmployeeDetail')
   || !appSource.includes('detailOnly')
   || !appSource.includes('scopeConversationId={activeConversation.id}')
-  || !appSource.includes('defaultTargetAgentId = targetConversation?.kind')
+  || !appSource.includes('defaultTargetAgentId = communicationTeamLeader(targetConversation)?.id || agentId')
   || !appSource.includes('accessScope="auto"')) {
   throw new Error('默认负责人、右侧成员资料和能力编辑、次级群聊及团队作用域看板必须完成接线');
+}
+
+if (!appSource.includes("const communicationToolPanel = activeConversation && communicationWorkspaceTab !== 'chat'")
+  || !appSource.includes('communicationEmployeeDetail && activeConversation ?')
+  || !appSource.includes("&& communicationScope === 'internal'\n    ) {\n      setCommunicationWorkspaceTab('files');")
+  || appSource.includes("&& activeConversation?.kind !== 'company'\n    ) {\n      setCommunicationWorkspaceTab('files');")) {
+  throw new Error('公司会话必须在通讯页内复用工具面板、秘书资料和代码引用文件页签');
 }
 
 if (!stylesSource.includes('grid-template-columns: 248px minmax(0, 1fr)')

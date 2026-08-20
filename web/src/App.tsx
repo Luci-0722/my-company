@@ -3395,9 +3395,7 @@ function App() {
     setEmployeePanelInitialTab('chat');
     if (conversationId) {
       const targetConversation = conversations.find((conversation) => conversation.id === conversationId) || null;
-      const defaultTargetAgentId = targetConversation?.kind !== 'company'
-        ? communicationTeamLeader(targetConversation)?.id || ''
-        : agentId;
+      const defaultTargetAgentId = communicationTeamLeader(targetConversation)?.id || agentId;
       selectConversation(conversationId, defaultTargetAgentId);
     }
     setPage('employees');
@@ -3474,7 +3472,6 @@ function App() {
       page === 'employees'
       && employeePanelMode === 'communication'
       && communicationScope === 'internal'
-      && activeConversation?.kind !== 'company'
     ) {
       setCommunicationWorkspaceTab('files');
       return;
@@ -3602,7 +3599,7 @@ function App() {
     return counts;
   }, {});
 
-  const communicationToolPanel = activeConversation && activeConversation.kind !== 'company' && communicationWorkspaceTab !== 'chat'
+  const communicationToolPanel = activeConversation && communicationWorkspaceTab !== 'chat'
     ? communicationWorkspaceTab === 'board'
       ? (
         <TeamTaskBoard
@@ -3633,7 +3630,7 @@ function App() {
       )
     : undefined;
 
-  const communicationEmployeeDetailPanel = communicationEmployeeDetail && activeConversation && activeConversation.kind !== 'company' ? (
+  const communicationEmployeeDetailPanel = communicationEmployeeDetail && activeConversation ? (
     <EmployeeManagementPanel
       key={`${communicationEmployeeDetail.agentId}:${communicationEmployeeDetail.tab}`}
       onClose={() => setCommunicationEmployeeDetail(null)}

@@ -23,7 +23,9 @@ const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 if (!appSource.includes("setCommunicationWorkspaceTab('files')")
   || !appSource.includes("setTeamHomeTab('files')")
   || !appSource.includes('onOpenWorkspaceFileReference={officeChatQueueConversationId && officeChatWorkspacePath')
-  || !appSource.includes('selectConversation(officeChatQueueConversationId, officeChatSelectedAgentId)')) {
+  || !appSource.includes('selectConversation(officeChatQueueConversationId, officeChatSelectedAgentId)')
+  || !appSource.includes("&& communicationScope === 'internal'\n    ) {\n      setCommunicationWorkspaceTab('files');")
+  || appSource.includes("&& activeConversation?.kind !== 'company'\n    ) {\n      setCommunicationWorkspaceTab('files');")) {
   throw new Error('代码引用应从内部聊天进入当前会话文件面板，并在跨会话时先切换到引用所属会话');
 }
 

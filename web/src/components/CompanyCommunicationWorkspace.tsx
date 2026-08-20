@@ -98,18 +98,13 @@ export function CompanyCommunicationWorkspace({
   const [renameDraft, setRenameDraft] = useState('');
   const [renameSaving, setRenameSaving] = useState(false);
   const teamChatRef = useRef<HTMLDivElement | null>(null);
-  const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const teams = useMemo(() => communicationTeams(conversations), [conversations]);
   const projectGroups = useMemo(() => communicationProjectGroups(conversations), [conversations]);
-  const teamConversation = activeConversation?.kind !== 'company' ? activeConversation : null;
+  const teamConversation = activeConversation;
+  const companyOfficeSelected = teamConversation?.kind === 'company';
   const target = communicationScope === 'external'
     ? 'external'
-    : activeConversation?.kind === 'company'
-      ? 'assistant'
-      : 'team';
-  const assistant = assistantConversation?.participants.find((member) => member.role === 'executive_assistant')
-    || assistantConversation?.participants[0]
-    || null;
+    : 'team';
   const teamMembers = communicationTeamMembers(teamConversation);
   const leader = communicationTeamLeader(teamConversation);
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
@@ -184,13 +179,6 @@ export function CompanyCommunicationWorkspace({
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [memberMenuId]);
-
-  function selectAssistant() {
-    if (!assistantConversation || !assistant) return;
-    onCommunicationScopeChange('internal');
-    onSelectConversationTarget(assistantConversation.id, assistant.id);
-    setNavigationOpen(false);
-  }
 
   function selectTeam(conversation: Conversation) {
     const nextLeader = communicationTeamLeader(conversation);
@@ -283,21 +271,6 @@ export function CompanyCommunicationWorkspace({
       <div className={`company-communication-layout ${communicationScope === 'external' ? 'external' : ''}`}>
         {navigationOpen && <button type="button" className="communication-navigation-scrim" aria-label="关闭会话列表" onClick={() => setNavigationOpen(false)} />}
         {communicationScope === 'internal' && <aside className={`communication-navigation ${navigationOpen ? 'open' : ''}`} aria-label="公司内会话">
-          <div className="communication-fixed-list">
-            <button
-              type="button"
-              className={target === 'assistant' ? 'communication-navigation-item active' : 'communication-navigation-item'}
-              disabled={!assistantConversation || !assistant}
-              onClick={selectAssistant}
-            >
-              <span className="communication-navigation-copy">
-                <strong>{assistant?.name || '董事长助理'}</strong>
-                <span>董事长助理</span>
-              </span>
-              {assistantConversation && <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, assistantConversation)} />}
-            </button>
-          </div>
-
           <div className="communication-team-list-header">
             <strong>项目与团队</strong>
             <button type="button" onClick={onCreateTeam}>新建团队</button>
@@ -348,33 +321,35 @@ export function CompanyCommunicationWorkspace({
                             </span>
                             <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
                           </button>
-                          <div className="communication-team-actions" data-team-actions={conversation.id}>
-                            <button
-                              type="button"
-                              className="communication-team-actions-trigger"
-                              aria-label={`更多团队操作：${communicationTeamName(conversation)}`}
-                              aria-expanded={teamMenuId === conversation.id}
-                              onClick={() => setTeamMenuId((current) => current === conversation.id ? null : conversation.id)}
-                            >
-                              ⋯
-                            </button>
-                            {teamMenuId === conversation.id && (
-                              <div className="communication-team-actions-menu" role="menu">
-                                <button type="button" role="menuitem" onClick={() => startRenamingTeam(conversation)}>修改团队名称</button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="danger"
-                                  onClick={() => {
-                                    setTeamMenuId(null);
-                                    onDeleteTeam(conversation.id);
-                                  }}
-                                >
-                                  解散团队
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                          {conversation.kind !== 'company' && (
+                            <div className="communication-team-actions" data-team-actions={conversation.id}>
+                              <button
+                                type="button"
+                                className="communication-team-actions-trigger"
+                                aria-label={`更多团队操作：${communicationTeamName(conversation)}`}
+                                aria-expanded={teamMenuId === conversation.id}
+                                onClick={() => setTeamMenuId((current) => current === conversation.id ? null : conversation.id)}
+                              >
+                                ⋯
+                              </button>
+                              {teamMenuId === conversation.id && (
+                                <div className="communication-team-actions-menu" role="menu">
+                                  <button type="button" role="menuitem" onClick={() => startRenamingTeam(conversation)}>修改团队名称</button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="danger"
+                                    onClick={() => {
+                                      setTeamMenuId(null);
+                                      onDeleteTeam(conversation.id);
+                                    }}
+                                  >
+                                    解散团队
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </>
                       )}
                     </div>
@@ -399,18 +374,6 @@ export function CompanyCommunicationWorkspace({
         <section className="communication-workspace">
           {target === 'external' && (
             <div className="communication-external-content">{externalPanel}</div>
-          )}
-
-          {target === 'assistant' && (
-            <>
-              <header className="communication-workspace-header assistant">
-                <div>
-                  <strong>{assistant?.name || '董事长助理'}</strong>
-                  <span>董事长助理会话</span>
-                </div>
-              </header>
-              <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
-            </>
           )}
 
           {target === 'team' && teamConversation && (
@@ -457,7 +420,9 @@ export function CompanyCommunicationWorkspace({
                             <header>
                               <strong>团队成员</strong>
                               <span>{teamMembers.length} 人</span>
-                              <button type="button" className="communication-member-add" onClick={onCreateEmployee} aria-label="添加员工" title="添加员工">＋</button>
+                              {!companyOfficeSelected && (
+                                <button type="button" className="communication-member-add" onClick={onCreateEmployee} aria-label="添加员工" title="添加员工">＋</button>
+                              )}
                             </header>
                             <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
                         {teamMembers.map((member, index) => (
@@ -471,8 +436,8 @@ export function CompanyCommunicationWorkspace({
                             >
                               <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
                               <span>
-                                <strong>{member.name || member.id}{member.id === leader?.id ? ' · 负责人' : ''}</strong>
-                                <em>{member.title || '团队成员'} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
+                                <strong>{member.name || member.id}{member.id === leader?.id ? companyOfficeSelected ? ' · 董事长助理' : ' · 负责人' : ''}</strong>
+                                <em>{member.title || (companyOfficeSelected ? '董事长助理' : '团队成员')} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
                               </span>
                               <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
                             </button>
@@ -495,17 +460,19 @@ export function CompanyCommunicationWorkspace({
                             </div>
                           </div>
                         ))}
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={selectedAgentId === GROUP_CHAT_ID}
-                          className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
-                          onClick={() => selectMember(GROUP_CHAT_ID)}
-                        >
-                          <TeamGroupIcon />
-                          <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
-                          <NoticeBadge count={groupUnread} />
-                        </button>
+                        {!companyOfficeSelected && (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selectedAgentId === GROUP_CHAT_ID}
+                            className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
+                            onClick={() => selectMember(GROUP_CHAT_ID)}
+                          >
+                            <TeamGroupIcon />
+                            <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
+                            <NoticeBadge count={groupUnread} />
+                          </button>
+                        )}
                             </div>
                           </>
                         ) : null}
@@ -513,9 +480,9 @@ export function CompanyCommunicationWorkspace({
                     </>
                   ) : (
                     <div className="communication-empty-team">
-                      <strong>团队暂无负责人</strong>
-                      <span>请先添加负责人，再开始聊天。</span>
-                      <button type="button" onClick={onCreateEmployee}>添加负责人</button>
+                      <strong>{companyOfficeSelected ? '董事长办公室暂无秘书' : '团队暂无负责人'}</strong>
+                      <span>{companyOfficeSelected ? '请先完成董事长助理初始化。' : '请先添加负责人，再开始聊天。'}</span>
+                      {!companyOfficeSelected && <button type="button" onClick={onCreateEmployee}>添加负责人</button>}
                     </div>
                   )}
                 </div>

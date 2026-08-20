@@ -3727,12 +3727,6 @@ body.employee-directory-resizing {
   border-right: 1px solid var(--team-theme-line-strong);
   background: var(--team-theme-wall);
 }
-.communication-fixed-list {
-  display: grid;
-  gap: 2px;
-  border-bottom: 1px solid var(--team-theme-line-strong);
-  padding: 10px 8px;
-}
 .communication-navigation-item {
   position: relative;
   display: grid;
@@ -4029,9 +4023,6 @@ body.employee-directory-resizing {
   border-bottom: 1px solid var(--team-theme-line);
   background: var(--team-theme-panel);
   padding: 8px 18px;
-}
-.communication-workspace-header.assistant {
-  grid-row: 1 / span 2;
 }
 .communication-workspace-header > div,
 .communication-workspace-identity {

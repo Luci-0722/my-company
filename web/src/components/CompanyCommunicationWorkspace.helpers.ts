@@ -1,6 +1,6 @@
 import type { Conversation, ConversationAgent, MessageNoticeSummary } from '../types/events';
 
-export type CommunicationTarget = 'assistant' | 'external' | 'team';
+export type CommunicationTarget = 'external' | 'team';
 
 export type TeamWorkspaceTab = 'chat' | 'board' | 'git' | 'files' | 'terminal';
 
@@ -25,8 +25,7 @@ function timestamp(value: string | undefined) {
 }
 
 export function communicationTeams(conversations: readonly Conversation[]) {
-  return conversations
-    .filter((conversation) => conversation.kind !== 'company')
+  return [...conversations]
     .sort((left, right) => (
       timestamp(right.updatedAt) - timestamp(left.updatedAt)
       || timestamp(right.createdAt) - timestamp(left.createdAt)
@@ -75,6 +74,11 @@ export function communicationProjectGroups(conversations: readonly Conversation[
 
 export function communicationTeamLeader(conversation: Conversation | null | undefined) {
   const members = conversation?.participants || [];
+  if (conversation?.kind === 'company') {
+    return members.find((member) => member.role === 'executive_assistant')
+      || members[0]
+      || null;
+  }
   return members.find((member) => member.isLeader)
     || members.find((member) => member.role === 'team_leader')
     || members[0]
