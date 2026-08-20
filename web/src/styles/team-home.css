@@ -3991,40 +3991,27 @@ body.employee-directory-resizing {
   overflow: hidden;
 }
 .communication-team-chat.members-collapsed {
-  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr) 0;
 }
 .communication-team-chat-main {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.communication-chat-target {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  min-height: 54px;
-  border-bottom: 1px solid var(--team-theme-line);
-  background: var(--team-theme-panel-soft);
-  padding: 6px 16px;
-}
-.communication-chat-target > img,
 .communication-member-menu button > img {
   width: 38px;
   height: 38px;
   object-fit: contain;
   image-rendering: pixelated;
 }
-.communication-chat-target > span:not(.communication-group-chat-icon),
 .communication-member-menu button > span:not(.communication-group-chat-icon) {
   display: grid;
   gap: 2px;
   min-width: 0;
   text-align: left;
 }
-.communication-chat-target strong,
 .communication-member-menu strong {
   overflow: hidden;
   color: var(--team-theme-ink);
@@ -4033,7 +4020,6 @@ body.employee-directory-resizing {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communication-chat-target em,
 .communication-member-menu em {
   overflow: hidden;
   color: var(--team-theme-muted);
@@ -4052,6 +4038,10 @@ body.employee-directory-resizing {
   overflow: visible;
   border-left: 1px solid var(--team-theme-line-strong);
   background: var(--team-theme-wall);
+}
+.communication-team-chat.members-collapsed .communication-member-panel {
+  border-left: 0;
+  background: transparent;
 }
 .communication-member-panel > header {
   display: grid;
@@ -4131,15 +4121,9 @@ body.employee-directory-resizing {
   font-size: 21px;
   line-height: 1;
 }
-.communication-member-panel-collapsed-label {
-  align-self: start;
-  justify-self: center;
-  margin-top: 18px;
-  color: var(--team-theme-muted);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 2px;
-  writing-mode: vertical-rl;
+.communication-team-chat.members-collapsed .communication-member-panel-toggle {
+  left: -28px;
+  border-radius: 4px 0 0 4px;
 }
 .communication-group-chat-icon {
   display: block;
@@ -4230,11 +4214,8 @@ body.employee-directory-resizing {
     box-shadow: -3px 0 7px var(--team-theme-shadow);
   }
   .communication-team-chat.members-collapsed .communication-member-panel {
-    width: 42px;
+    width: 0;
     box-shadow: none;
-  }
-  .communication-team-chat.members-collapsed .communication-chat-target {
-    padding-right: 52px;
   }
 }
 

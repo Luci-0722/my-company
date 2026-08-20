@@ -100,7 +100,6 @@ export function CompanyCommunicationWorkspace({
   const leader = communicationTeamLeader(teamConversation);
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const selectedMember = groupSelected ? null : teamMembers.find((member) => member.id === selectedAgentId) || leader;
-  const selectedMemberIndex = Math.max(0, teamMembers.findIndex((member) => member.id === selectedMember?.id));
   const groupUnread = teamConversation
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
@@ -277,17 +276,6 @@ export function CompanyCommunicationWorkspace({
                   {selectedMember || groupSelected ? (
                     <>
                       <div className="communication-team-chat-main">
-                        <header className="communication-chat-target">
-                        {selectedMember
-                          ? <img src={teamAgentAvatarSrc(selectedMember, selectedMemberIndex)} alt="" aria-hidden="true" />
-                          : <TeamGroupIcon />}
-                        <span>
-                          <strong>{selectedMember ? selectedMember.name || selectedMember.id : '团队群聊'}</strong>
-                          <em>{selectedMember
-                            ? `${selectedMember.title || (selectedMember.id === leader?.id ? '团队负责人' : '团队成员')} · ${communicationMemberStatus(Boolean(runningRunByAgent[selectedMember.id]), pendingPermissionByAgent[selectedMember.id] || 0)}`
-                            : '向所有成员同步消息'}</em>
-                        </span>
-                        </header>
                         <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
                       </div>
                       <aside className="communication-member-panel" aria-label="团队聊天对象">
@@ -337,9 +325,7 @@ export function CompanyCommunicationWorkspace({
                         </button>
                             </div>
                           </>
-                        ) : (
-                          <strong className="communication-member-panel-collapsed-label">成员</strong>
-                        )}
+                        ) : null}
                       </aside>
                     </>
                   ) : (
