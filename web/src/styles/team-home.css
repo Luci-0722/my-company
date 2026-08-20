@@ -3845,6 +3845,111 @@ body.employee-directory-resizing {
   border-radius: 3px;
   padding-left: 9px;
 }
+.communication-team-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
+  min-width: 0;
+}
+.communication-team-row > .communication-navigation-item.team {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding-right: 32px;
+}
+.communication-team-actions {
+  position: relative;
+  z-index: 4;
+  grid-column: 2;
+  grid-row: 1;
+}
+.communication-team-actions-trigger {
+  display: grid;
+  width: 24px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0;
+}
+.communication-team-row:hover .communication-team-actions-trigger,
+.communication-team-actions-trigger:focus-visible,
+.communication-team-actions-trigger[aria-expanded="true"] {
+  background: var(--team-theme-panel);
+  color: var(--team-theme-ink);
+  opacity: 1;
+  outline: 0;
+}
+.communication-team-actions-menu {
+  position: absolute;
+  top: 29px;
+  right: 0;
+  display: grid;
+  width: 126px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 5px;
+  background: var(--team-theme-panel);
+  box-shadow: 0 4px 8px rgb(31 41 51 / 12%);
+  padding: 4px;
+}
+.communication-team-actions-menu button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 8px;
+  text-align: left;
+}
+.communication-team-actions-menu button:hover,
+.communication-team-actions-menu button:focus-visible {
+  background: var(--team-theme-panel-soft);
+  outline: 0;
+}
+.communication-team-actions-menu button.danger {
+  color: #a53b34;
+}
+.communication-team-rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px 26px;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 2px 4px 7px;
+}
+.communication-team-rename input {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid var(--team-theme-accent);
+  border-radius: 3px;
+  background: var(--team-theme-panel);
+  color: var(--team-theme-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 0 7px;
+  outline: 0;
+}
+.communication-team-rename button {
+  border: 1px solid var(--team-theme-line);
+  border-radius: 3px;
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-weight: 900;
+}
+.communication-team-rename button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .communication-navigation-footer {
   border-top: 1px solid var(--team-theme-line);
   padding: 8px;

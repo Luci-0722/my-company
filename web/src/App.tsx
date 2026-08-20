@@ -2179,7 +2179,7 @@ function App() {
     const updated = await renameConversation(conversationId, title);
     setConversations((current) =>
       current.map((conversation) =>
-        conversation.id === conversationId ? { ...conversation, title: updated.title } : conversation,
+        conversation.id === conversationId ? updated : conversation,
       ),
     );
   }
@@ -3653,6 +3653,9 @@ function App() {
         onCommunicationScopeChange={setCommunicationScope}
         onSelectConversationTarget={selectCompanyMemberChat}
         onOpenTeamSettings={() => setCommunicationTeamSettingsOpen(true)}
+        onRenameTeam={renameConversationById}
+        onDeleteTeam={setDeleteTeamConfirmationId}
+        onTeamOperationError={(caught) => setError(errorMessage(caught))}
         onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
       />
     ) : (

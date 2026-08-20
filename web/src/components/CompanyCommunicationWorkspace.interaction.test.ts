@@ -120,7 +120,11 @@ if (!workspaceSource.includes('<span>董事长助理</span>')
   || !workspaceSource.includes('communication-project-group')
   || workspaceSource.includes('communication-navigation-avatar')
   || !workspaceSource.includes('TEAM_WORKSPACE_TABS.map')
-  || !workspaceSource.includes('communicationTeamLeader(conversation)')) {
+  || !workspaceSource.includes('communicationTeamLeader(conversation)')
+  || !workspaceSource.includes('communication-team-actions-trigger')
+  || !workspaceSource.includes('修改团队名称')
+  || !workspaceSource.includes('解散团队')
+  || !workspaceSource.includes('communication-team-rename')) {
   throw new Error('通讯工作区必须提供顶部内外切换、无图标项目团队目录、五个页签和负责人默认选择');
 }
 

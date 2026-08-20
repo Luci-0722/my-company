@@ -38,6 +38,9 @@ type Props = {
   onCommunicationScopeChange: (scope: 'internal' | 'external') => void;
   onSelectConversationTarget: (conversationId: string, agentId: string) => void;
   onOpenTeamSettings: () => void;
+  onRenameTeam: (conversationId: string, name: string) => Promise<void>;
+  onDeleteTeam: (conversationId: string) => void;
+  onTeamOperationError: (error: unknown) => void;
   onClearMessageNotices?: () => void;
 };
 
@@ -78,12 +81,19 @@ export function CompanyCommunicationWorkspace({
   onCommunicationScopeChange,
   onSelectConversationTarget,
   onOpenTeamSettings,
+  onRenameTeam,
+  onDeleteTeam,
+  onTeamOperationError,
   onClearMessageNotices,
 }: Props) {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
     typeof window === 'undefined' || window.innerWidth > 960
   ));
+  const [teamMenuId, setTeamMenuId] = useState<string | null>(null);
+  const [renamingTeamId, setRenamingTeamId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
   const teamChatRef = useRef<HTMLDivElement | null>(null);
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const teams = useMemo(() => communicationTeams(conversations), [conversations]);
@@ -138,6 +148,23 @@ export function CompanyCommunicationWorkspace({
     };
   }, [activeTab, teamConversation?.id]);
 
+  useEffect(() => {
+    if (!teamMenuId) return;
+    const closeMenu = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(`[data-team-actions="${teamMenuId}"]`)) setTeamMenuId(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTeamMenuId(null);
+    };
+    document.addEventListener('pointerdown', closeMenu);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [teamMenuId]);
+
   function selectAssistant() {
     if (!assistantConversation || !assistant) return;
     onCommunicationScopeChange('internal');
@@ -151,6 +178,31 @@ export function CompanyCommunicationWorkspace({
     onActiveTabChange('chat');
     onSelectConversationTarget(conversation.id, nextLeader?.id || '');
     setNavigationOpen(false);
+    setTeamMenuId(null);
+  }
+
+  function startRenamingTeam(conversation: Conversation) {
+    setTeamMenuId(null);
+    setRenamingTeamId(conversation.id);
+    setRenameDraft(communicationTeamName(conversation));
+  }
+
+  async function submitTeamRename(conversation: Conversation) {
+    const name = renameDraft.trim();
+    if (!name || renameSaving) return;
+    if (name === communicationTeamName(conversation)) {
+      setRenamingTeamId(null);
+      return;
+    }
+    setRenameSaving(true);
+    try {
+      await onRenameTeam(conversation.id, name);
+      setRenamingTeamId(null);
+    } catch (error) {
+      onTeamOperationError(error);
+    } finally {
+      setRenameSaving(false);
+    }
   }
 
   function selectMember(agentId: string) {
@@ -233,19 +285,73 @@ export function CompanyCommunicationWorkspace({
                 </header>
                 <div role="list" aria-label={`${project.name}的团队`}>
                   {project.teams.map((conversation) => (
-                    <button
-                      type="button"
+                    <div
                       role="listitem"
                       key={conversation.id}
-                      className={target === 'team' && teamConversation?.id === conversation.id ? 'communication-navigation-item team active' : 'communication-navigation-item team'}
-                      onClick={() => selectTeam(conversation)}
+                      className="communication-team-row"
                     >
-                      <span className="communication-navigation-copy">
-                        <strong>{communicationTeamName(conversation)}</strong>
-                        <span>{conversation.participants.length} 位成员</span>
-                      </span>
-                      <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
-                    </button>
+                      {renamingTeamId === conversation.id ? (
+                        <form className="communication-team-rename" onSubmit={(event) => { event.preventDefault(); submitTeamRename(conversation); }}>
+                          <input
+                            autoFocus
+                            value={renameDraft}
+                            onChange={(event) => setRenameDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') {
+                                event.preventDefault();
+                                setRenamingTeamId(null);
+                              }
+                            }}
+                            maxLength={80}
+                            aria-label="团队名称"
+                            disabled={renameSaving}
+                          />
+                          <button type="submit" aria-label="保存团队名称" disabled={!renameDraft.trim() || renameSaving}>✓</button>
+                          <button type="button" aria-label="取消修改团队名称" onClick={() => setRenamingTeamId(null)} disabled={renameSaving}>×</button>
+                        </form>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className={target === 'team' && teamConversation?.id === conversation.id ? 'communication-navigation-item team active' : 'communication-navigation-item team'}
+                            onClick={() => selectTeam(conversation)}
+                          >
+                            <span className="communication-navigation-copy">
+                              <strong>{communicationTeamName(conversation)}</strong>
+                              <span>{conversation.participants.length} 位成员</span>
+                            </span>
+                            <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
+                          </button>
+                          <div className="communication-team-actions" data-team-actions={conversation.id}>
+                            <button
+                              type="button"
+                              className="communication-team-actions-trigger"
+                              aria-label={`更多团队操作：${communicationTeamName(conversation)}`}
+                              aria-expanded={teamMenuId === conversation.id}
+                              onClick={() => setTeamMenuId((current) => current === conversation.id ? null : conversation.id)}
+                            >
+                              ⋯
+                            </button>
+                            {teamMenuId === conversation.id && (
+                              <div className="communication-team-actions-menu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => startRenamingTeam(conversation)}>修改团队名称</button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  onClick={() => {
+                                    setTeamMenuId(null);
+                                    onDeleteTeam(conversation.id);
+                                  }}
+                                >
+                                  解散团队
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
                   ))}
                 </div>
               </section>
