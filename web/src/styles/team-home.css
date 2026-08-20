@@ -799,17 +799,16 @@
   padding-block: 10px;
 }
 .employee-detail-only-page {
-  align-items: flex-end;
-  background: rgb(31 41 51 / 28%);
+  align-items: stretch;
 }
 .employee-detail-only-page .employee-management-shell {
-  width: min(720px, 100vw);
+  width: 100%;
+  max-width: none;
   height: 100%;
-  border-left: 1px solid var(--team-theme-line-strong);
-  box-shadow: -4px 0 8px rgb(31 41 51 / 12%);
 }
 .employee-detail-only-page .employee-management-panel {
-  margin: 0;
+  width: min(1440px, calc(100% - 28px));
+  margin: 10px auto 14px;
 }
 .employee-detail-only-page .employee-management-workbench {
   grid-template-columns: minmax(0, 1fr);
@@ -4219,31 +4218,28 @@ body.employee-directory-resizing {
   outline: 0;
 }
 .communication-member-row {
+  position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
   min-width: 0;
   margin-bottom: 3px;
 }
+.communication-member-row > .communication-member-chat-target {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding-right: 32px;
+}
 .communication-member-actions {
-  display: flex;
-  gap: 4px;
-  padding: 0 6px 5px 53px;
+  position: relative;
+  z-index: 5;
+  grid-column: 2;
+  grid-row: 1;
 }
-.communication-member-actions button {
-  min-height: 24px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--team-theme-muted);
-  cursor: pointer;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 0 5px;
-}
-.communication-member-actions button:hover,
-.communication-member-actions button:focus-visible {
-  background: var(--team-theme-panel-soft);
+.communication-member-row:hover .communication-team-actions-trigger {
+  background: var(--team-theme-panel);
   color: var(--team-theme-ink);
-  outline: 0;
+  opacity: 1;
 }
 .communication-member-menu .communication-group-chat-option {
   margin-top: 7px;

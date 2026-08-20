@@ -1149,15 +1149,12 @@ export function EmployeeManagementPanel({
     <main
       className={detailOnly ? 'settings-page employee-management-page employee-detail-only-page' : 'settings-page employee-management-page'}
       data-decoration-theme={decorationTheme}
-      onMouseDown={detailOnly ? (event) => {
-        if (event.target === event.currentTarget) onClose();
-      } : undefined}
     >
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">
-            <h2>{detailOnly ? '员工资料' : scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
-            <span>{detailOnly ? '查看员工信息并编辑独立能力。' : scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
+            <h2>{detailOnly ? (initialTab === 'capability' ? '编辑能力' : '员工资料') : scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
+            <span>{detailOnly ? (initialTab === 'capability' ? '配置员工的模型、工具、技能与 MCP。' : '查看员工基本信息。') : scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <div className="employee-management-header-actions">
             {communicationMode && (
@@ -1383,11 +1380,11 @@ export function EmployeeManagementPanel({
             {!selectedEmployee && !groupChatSelected && <div className="team-empty-state">请选择一个员工。</div>}
             {(selectedEmployee || groupChatSelected) && (
               <>
-                <nav className="employee-detail-tabs" aria-label="员工详情页签">
+                {!detailOnly && <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
                   {!scopeConversationId && <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>}
                   <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
-                </nav>
+                </nav>}
                 {groupChatSelected && activeTab === 'basic' && (
                   <div className="employee-basic-panel">
                     <section className="employee-basic-profile group-chat-profile" aria-label="群聊基本信息">

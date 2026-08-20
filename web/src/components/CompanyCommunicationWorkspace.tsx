@@ -93,6 +93,7 @@ export function CompanyCommunicationWorkspace({
     typeof window === 'undefined' || window.innerWidth > 960
   ));
   const [teamMenuId, setTeamMenuId] = useState<string | null>(null);
+  const [memberMenuId, setMemberMenuId] = useState<string | null>(null);
   const [renamingTeamId, setRenamingTeamId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [renameSaving, setRenameSaving] = useState(false);
@@ -167,6 +168,23 @@ export function CompanyCommunicationWorkspace({
     };
   }, [teamMenuId]);
 
+  useEffect(() => {
+    if (!memberMenuId) return;
+    const closeMenu = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(`[data-member-actions="${memberMenuId}"]`)) setMemberMenuId(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMemberMenuId(null);
+    };
+    document.addEventListener('pointerdown', closeMenu);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [memberMenuId]);
+
   function selectAssistant() {
     if (!assistantConversation || !assistant) return;
     onCommunicationScopeChange('internal');
@@ -209,7 +227,13 @@ export function CompanyCommunicationWorkspace({
 
   function selectMember(agentId: string) {
     if (!teamConversation) return;
+    setMemberMenuId(null);
     onSelectConversationTarget(teamConversation.id, agentId);
+  }
+
+  function openEmployeeDetail(agentId: string, tab: 'basic' | 'capability') {
+    setMemberMenuId(null);
+    onOpenEmployeeDetail(agentId, tab);
   }
 
   return (
@@ -452,9 +476,22 @@ export function CompanyCommunicationWorkspace({
                               </span>
                               <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
                             </button>
-                            <div className="communication-member-actions">
-                              <button type="button" onClick={() => onOpenEmployeeDetail(member.id, 'basic')}>查看资料</button>
-                              <button type="button" onClick={() => onOpenEmployeeDetail(member.id, 'capability')}>编辑能力</button>
+                            <div className="communication-member-actions" data-member-actions={member.id}>
+                              <button
+                                type="button"
+                                className="communication-team-actions-trigger"
+                                aria-label={`更多员工操作：${member.name || member.id}`}
+                                aria-expanded={memberMenuId === member.id}
+                                onClick={() => setMemberMenuId((current) => current === member.id ? null : member.id)}
+                              >
+                                ⋯
+                              </button>
+                              {memberMenuId === member.id && (
+                                <div className="communication-team-actions-menu" role="menu">
+                                  <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'basic')}>查看资料</button>
+                                  <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'capability')}>编辑能力</button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         ))}

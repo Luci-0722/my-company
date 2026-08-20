@@ -84,8 +84,12 @@ if (!appShellCssSource.includes('.team-delete-backdrop {\n  z-index: 1600;')) {
 
 if (!employeeManagementPanelSource.includes('detailOnly')
   || !employeeManagementPanelSource.includes('employee-detail-only-page')
-  || !employeeManagementPanelSource.includes('查看员工信息并编辑独立能力。')) {
-  throw new Error('员工详情应支持从成员列表打开资料和能力编辑抽屉，不再依赖独立团队设置页');
+  || !employeeManagementPanelSource.includes("initialTab === 'capability' ? '编辑能力' : '员工资料'")
+  || !employeeManagementPanelSource.includes("initialTab === 'capability' ? '配置员工的模型、工具、技能与 MCP。' : '查看员工基本信息。'")
+  || !employeeManagementPanelSource.includes('!detailOnly && <nav className="employee-detail-tabs"')
+  || !teamHomeCssSource.includes('width: min(1440px, calc(100% - 28px));')
+  || teamHomeCssSource.includes('width: min(720px, 100vw);')) {
+  throw new Error('员工资料与能力编辑应分别打开全屏页面，不能共用页签或显示为右侧半屏抽屉');
 }
 
 if (!employeeManagementPanelSource.includes('scopeConversationId')
