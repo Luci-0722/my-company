@@ -139,7 +139,10 @@ async function cropCustomAppearanceImage(src: string, crop: CustomAppearanceCrop
 type Props = {
   onClose: () => void;
   onCreateTeam: () => void;
+  onCreateEmployee?: () => void;
   initialTab?: EmployeeDetailTab;
+  scopeConversationId?: string;
+  scopeTitle?: string;
   communicationMode?: boolean;
   communicationScope?: 'internal' | 'external';
   externalCommunicationPanel?: (actions: ExternalCommunicationActions) => ReactNode;
@@ -183,7 +186,10 @@ function NoticeBadge({ count }: { count: number }) {
 export function EmployeeManagementPanel({
   onClose,
   onCreateTeam,
+  onCreateEmployee,
   initialTab = 'basic',
+  scopeConversationId = '',
+  scopeTitle = '',
   communicationMode = false,
   communicationScope = 'internal',
   externalCommunicationPanel,
@@ -355,10 +361,13 @@ export function EmployeeManagementPanel({
       .then((items) => {
         if (cancelled) return;
         const next = items || [];
+        const selectable = scopeConversationId
+          ? next.filter((employee) => employee.conversationId === scopeConversationId)
+          : next;
         setEmployees(next);
         setSelectedEmployeeId((current) => {
-          if (current && next.some((employee) => employee.id === current)) return current;
-          const preferred = employeePreferredSelectionId(next, selectedConversationId, selectedAgentId);
+          if (current && selectable.some((employee) => employee.id === current)) return current;
+          const preferred = employeePreferredSelectionId(selectable, selectedConversationId, selectedAgentId);
           return preferred || '';
         });
       })
@@ -371,7 +380,7 @@ export function EmployeeManagementPanel({
     return () => {
       cancelled = true;
     };
-  }, [directoryRefreshVersion]);
+  }, [directoryRefreshVersion, scopeConversationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -431,8 +440,12 @@ export function EmployeeManagementPanel({
   }, []);
 
   const visibleEmployees = useMemo(
-    () => (communicationMode ? employeeCommunicationDirectoryEmployees(employees, communicationConversations) : employees),
-    [communicationConversations, communicationMode, employees],
+    () => scopeConversationId
+      ? employees.filter((employee) => employee.conversationId === scopeConversationId)
+      : communicationMode
+        ? employeeCommunicationDirectoryEmployees(employees, communicationConversations)
+        : employees,
+    [communicationConversations, communicationMode, employees, scopeConversationId],
   );
   const selectedEmployee = visibleEmployees.find((employee) => employee.id === selectedEmployeeId) || null;
   const defaultModelLabel = employeeDefaultModelLabel(companyDefaultModel);
@@ -1135,8 +1148,8 @@ export function EmployeeManagementPanel({
       <section className="settings-panel employee-management-shell">
         <header className="settings-header">
           <div className="settings-header-left">
-            <h2>{communicationMode ? '公司通讯' : '公司成员详情'}</h2>
-            <span>{communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
+            <h2>{scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
+            <span>{scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <div className="employee-management-header-actions">
             {communicationMode && (
@@ -1145,7 +1158,7 @@ export function EmployeeManagementPanel({
                 <button type="button" className={communicationScope === 'external' ? 'active' : ''} aria-label="切换到公司外通讯" title="公司外：好友与群聊" aria-pressed={communicationScope === 'external'} onClick={() => onCommunicationScopeChange?.('external')}>公司外<NoticeBadge count={externalUnreadCount} /></button>
               </div>
             )}
-            <button className="ghost-button" type="button" onClick={onClose}>返回办公室</button>
+            <button className="ghost-button" type="button" onClick={onClose}>{scopeConversationId ? '关闭设置' : '返回办公室'}</button>
           </div>
         </header>
         <div className={communicationMode ? 'employee-communication-layout' : 'employee-management-content'}>
@@ -1167,13 +1180,14 @@ export function EmployeeManagementPanel({
           <aside className={employeeDirectoryCollapsed ? 'employee-directory-pane collapsed' : 'employee-directory-pane'}>
             <div className="team-panel-header">
               <div className="employee-directory-heading">
-                <strong>公司成员</strong>
+                <strong>{scopeConversationId ? '团队成员' : '公司成员'}</strong>
                 <button
                   type="button"
                   className="employee-directory-create-team"
-                  onClick={onCreateTeam}
-                  aria-label="新建团队"
-                  title="新建团队"
+                  onClick={scopeConversationId ? onCreateEmployee : onCreateTeam}
+                  aria-label={scopeConversationId ? '添加员工' : '新建团队'}
+                  title={scopeConversationId ? '添加员工' : '新建团队'}
+                  disabled={scopeConversationId ? !onCreateEmployee : false}
                 >
                   <svg className="employee-directory-create-team-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <circle cx="8" cy="8" r="3.25" />
@@ -1184,9 +1198,9 @@ export function EmployeeManagementPanel({
                   </svg>
                 </button>
               </div>
-              <span>{visibleEmployees.length} / {employees.length}</span>
+              <span>{scopeConversationId ? `${visibleEmployees.length} 人` : `${visibleEmployees.length} / ${employees.length}`}</span>
             </div>
-            {clearNoticeButton.visible && (
+            {!scopeConversationId && clearNoticeButton.visible && (
               <div className="employee-directory-actions">
                 <button
                   type="button"
@@ -1199,7 +1213,25 @@ export function EmployeeManagementPanel({
                 </button>
               </div>
             )}
-            <div className="employee-directory-list" role="list" aria-label="公司成员">
+            <div className="employee-directory-list" role="list" aria-label={scopeConversationId ? '团队成员' : '公司成员'}>
+              {scopeConversationId && visibleEmployees.slice().sort(employeeDirectorySort).map((employee) => (
+                <button
+                  key={employee.id}
+                  type="button"
+                  className={employee.id === selectedEmployeeId ? 'employee-directory-person active' : 'employee-directory-person'}
+                  onClick={() => selectDirectoryEmployee(employee)}
+                >
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    className="employee-directory-avatar"
+                    src={employeeDirectoryAvatarSrc(employee, Math.max(1, employees.findIndex((item) => item.id === employee.id) + 1))}
+                  />
+                  <strong>{employee.name || employee.id}</strong>
+                  <span>{employeeMeta(employee)}</span>
+                </button>
+              ))}
+              {!scopeConversationId && <>
               {pinnedDirectoryEmployees.length > 0 && (
                 <div className="employee-directory-pinned" role="group" aria-label="董事长办公室">
                   {pinnedDirectoryEmployees.map((employee) => (
@@ -1299,6 +1331,7 @@ export function EmployeeManagementPanel({
                   </section>
                 );
               })}
+              </>}
               {loading && <div className="team-empty-state">正在读取员工目录...</div>}
               {!loading && error && <div className="team-empty-state">读取员工目录失败：{error}</div>}
               {!loading && !error && employees.length === 0 && <div className="team-empty-state">公司员工目录还没有员工。</div>}
@@ -1308,7 +1341,7 @@ export function EmployeeManagementPanel({
               <div
                 className="employee-directory-resizer"
                 role="separator"
-                aria-label="调整公司成员列表宽度"
+                aria-label={scopeConversationId ? '调整团队成员列表宽度' : '调整公司成员列表宽度'}
                 aria-orientation="vertical"
                 aria-valuemin={EMPLOYEE_DIRECTORY_MIN_WIDTH}
                 aria-valuemax={employeeDirectoryPanelWidth(EMPLOYEE_DIRECTORY_MAX_WIDTH, window.innerWidth)}
@@ -1344,7 +1377,7 @@ export function EmployeeManagementPanel({
               <>
                 <nav className="employee-detail-tabs" aria-label="员工详情页签">
                   <button type="button" className={activeTab === 'basic' ? 'active' : ''} onClick={() => setActiveTab('basic')}>基本信息</button>
-                  <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>
+                  {!scopeConversationId && <button type="button" className={activeTab === 'chat' ? 'active' : ''} onClick={openChatTab}>聊天</button>}
                   <button type="button" className={activeTab === 'capability' ? 'active' : ''} onClick={() => setActiveTab('capability')}>能力配置</button>
                 </nav>
                 {groupChatSelected && activeTab === 'basic' && (

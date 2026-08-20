@@ -98,9 +98,9 @@ if (!boardSource.includes("variant?: 'modal' | 'embedded'")
 }
 
 if (!boardSource.includes('listTeamTasks(scopeConversationId, scopedTeamId ? { teamId: scopedTeamId } : {})')
-  || !appSource.includes('accessScope="company"')
+  || !appSource.includes('accessScope="auto"')
   || !pixelOfficeSource.includes('accessScope="company"')) {
-  throw new Error('右侧通讯看板和团队办公室全屏看板必须按当前团队过滤任务，并显式使用公司操作作用域');
+  throw new Error('通讯工作区看板必须使用当前团队作用域，团队办公室仍可保留公司操作作用域');
 }
 
 if (!boardSource.includes('team-task-card-quick-action')

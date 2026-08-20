@@ -45,6 +45,8 @@ import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
 import { OfficeSpeechToggle } from './components/OfficeSpeechToggle';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
+import { CompanyCommunicationWorkspace } from './components/CompanyCommunicationWorkspace';
+import { communicationTeamLeader, type TeamWorkspaceTab } from './components/CompanyCommunicationWorkspace.helpers';
 import { CreateEmployeeDialog } from './components/CreateEmployeeDialog';
 import { InterfaceSoundEffects } from './components/InterfaceSoundEffects';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
@@ -58,7 +60,7 @@ import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
 import { chairmanAppearanceLabel } from './components/settings/companyInfo';
 import { teamUserVisible } from './components/settings/settingsHelpers';
-import { TeamContextPanel, TeamHome, type TeamContextTab } from './components/TeamHome';
+import { TeamContextPanel, TeamHome } from './components/TeamHome';
 import { TeamTaskBoard } from './components/TeamTaskBoard';
 import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
@@ -1233,7 +1235,8 @@ function App() {
   const [employeePanelMode, setEmployeePanelMode] = useState<'management' | 'communication'>('management');
   const [employeeDirectoryRefreshVersion, setEmployeeDirectoryRefreshVersion] = useState(0);
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
-  const [companyTeamContextTab, setCompanyTeamContextTab] = useState<TeamContextTab>('overview');
+  const [communicationWorkspaceTab, setCommunicationWorkspaceTab] = useState<TeamWorkspaceTab>('chat');
+  const [communicationTeamSettingsOpen, setCommunicationTeamSettingsOpen] = useState(false);
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [messageNoticeSummary, setMessageNoticeSummary] = useState<MessageNoticeSummary | null>(null);
@@ -3322,6 +3325,11 @@ function App() {
         setOfficeWorkspaceDialogOpen(false);
         return;
       }
+      if (communicationTeamSettingsOpen) {
+        event.preventDefault();
+        setCommunicationTeamSettingsOpen(false);
+        return;
+      }
       if (page === 'employees') {
         event.preventDefault();
         const target = employeePanelReturnTarget;
@@ -3340,7 +3348,7 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
+  }, [communicationTeamSettingsOpen, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -3358,6 +3366,7 @@ function App() {
   function openEmployeeManagement() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setOfficeChatTarget(null);
+    setCommunicationTeamSettingsOpen(false);
     setEmployeePanelMode('management');
     setEmployeePanelInitialTab('basic');
     setPage('employees');
@@ -3372,9 +3381,15 @@ function App() {
     setEmployeePanelReturnTarget(activeId ? { conversationId: activeId, agentId: agentSelectValue } : null);
     setEmployeePanelMode('communication');
     setCommunicationScope('internal');
+    setCommunicationWorkspaceTab('chat');
+    setCommunicationTeamSettingsOpen(false);
     setEmployeePanelInitialTab('chat');
     if (conversationId) {
-      selectConversation(conversationId, agentId);
+      const targetConversation = conversations.find((conversation) => conversation.id === conversationId) || null;
+      const defaultTargetAgentId = targetConversation?.kind !== 'company'
+        ? communicationTeamLeader(targetConversation)?.id || ''
+        : agentId;
+      selectConversation(conversationId, defaultTargetAgentId);
     }
     setPage('employees');
     markNoticeTargetRead({
@@ -3530,44 +3545,39 @@ function App() {
     />
   );
 
-  const employeeManagementPanel = page === 'employees' && (
-    <EmployeeManagementPanel
-      onClose={() => {
-        const target = employeePanelReturnTarget;
-        setPage('chat');
-        setSessionView('office');
-        setEmployeePanelReturnTarget(null);
-        if (target?.conversationId) {
-          selectConversation(target.conversationId, target.agentId);
-        }
-      }}
-      onCreateTeam={() => setNewConversationOpen(true)}
-      initialTab={employeePanelInitialTab}
-      communicationMode={employeePanelMode === 'communication'}
-      communicationScope={communicationScope}
-      externalCommunicationPanel={externalCommunicationPanel}
-      externalUnreadCount={totalFriendUnread(friendUnreadState.counts)}
-      onCommunicationScopeChange={setCommunicationScope}
-      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
-      communicationConversations={conversations}
-      directoryRefreshVersion={employeeDirectoryRefreshVersion}
-      selectedConversationId={activeId || ''}
-      selectedAgentId={agentSelectValue}
-      messageNoticeSummary={messageNoticeSummary}
-      chatPanel={companyMemberChatPanel}
-      teamContextAvailable={Boolean(activeConversation && activeConversation.kind !== 'company')}
-      teamContextActiveTab={companyTeamContextTab}
-      onTeamContextActiveTabChange={setCompanyTeamContextTab}
-      teamContextPanel={activeConversation && activeConversation.kind !== 'company' ? (
-        companyTeamContextTab === 'board' ? (
-          <TeamTaskBoard
-            open
-            variant="embedded"
-            accessScope="company"
-            conversation={activeConversation}
-            conversations={conversations}
-          />
-        ) : <TeamContextPanel
+  const closeEmployeePanel = () => {
+    const target = employeePanelReturnTarget;
+    setCommunicationTeamSettingsOpen(false);
+    setPage('chat');
+    setSessionView('office');
+    setEmployeePanelReturnTarget(null);
+    if (target?.conversationId) {
+      selectConversation(target.conversationId, target.agentId);
+    }
+  };
+
+  const communicationPendingPermissionByAgent = pendingPermissions.reduce<Record<string, number>>((counts, permission) => {
+    const conversationId = permission.request.conversationId || permission.context.conversationId || '';
+    const agentId = permission.request.agentId || permission.context.agentId || '';
+    if (permission.status === 'pending' && activeConversation?.id === conversationId && agentId) {
+      counts[agentId] = (counts[agentId] || 0) + 1;
+    }
+    return counts;
+  }, {});
+
+  const communicationToolPanel = activeConversation && activeConversation.kind !== 'company' && communicationWorkspaceTab !== 'chat'
+    ? communicationWorkspaceTab === 'board'
+      ? (
+        <TeamTaskBoard
+          open
+          variant="embedded"
+          accessScope="auto"
+          conversation={activeConversation}
+          conversations={conversations}
+        />
+      )
+      : (
+        <TeamContextPanel
           conversation={activeConversation}
           items={items}
           runningRunByAgent={runningRunByAgent}
@@ -3577,16 +3587,82 @@ function App() {
           pendingPermissionCount={permissionRecordsForTarget(pendingPermissions, activeConversation.id, GROUP_CHAT_ID).length}
           workspacePath={activeConversation.workspacePath || defaultConversationWorkspacePath}
           decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
-          activeTab={companyTeamContextTab}
+          activeTab={communicationWorkspaceTab === 'git' ? 'changes' : communicationWorkspaceTab}
+          showHeader={false}
           onCreateEmployee={openCreateEmployee}
           onOpenApprovalCenter={openApprovalCenter}
         />
-      ) : undefined}
+      )
+    : undefined;
+
+  const teamSettingsPanel = communicationTeamSettingsOpen && activeConversation && activeConversation.kind !== 'company' ? (
+    <EmployeeManagementPanel
+      onClose={() => setCommunicationTeamSettingsOpen(false)}
+      onCreateTeam={() => setNewConversationOpen(true)}
+      onCreateEmployee={openCreateEmployee}
+      initialTab="basic"
+      scopeConversationId={activeConversation.id}
+      scopeTitle={appTeamName(activeConversation)}
+      decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+      communicationConversations={conversations}
+      directoryRefreshVersion={employeeDirectoryRefreshVersion}
+      selectedConversationId={activeConversation.id}
+      selectedAgentId={agentSelectValue}
+      messageNoticeSummary={messageNoticeSummary}
       onEmployeeUpdated={handleEmployeeUpdated}
-      onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
-      onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
-      onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
     />
+  ) : undefined;
+
+  const employeeManagementPanel = page === 'employees' && (
+    employeePanelMode === 'communication' ? (
+      <CompanyCommunicationWorkspace
+        conversations={conversations}
+        activeConversation={activeConversation}
+        selectedAgentId={agentSelectValue}
+        activeTab={communicationWorkspaceTab}
+        communicationScope={communicationScope}
+        messageNoticeSummary={messageNoticeSummary}
+        externalUnreadCount={totalFriendUnread(friendUnreadState.counts)}
+        runningRunByAgent={runningRunByAgent}
+        pendingPermissionByAgent={communicationPendingPermissionByAgent}
+        decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+        chatPanel={companyMemberChatPanel}
+        teamToolPanel={communicationToolPanel}
+        externalPanel={externalCommunicationPanel({
+          onOpenOwnSecretaryChat: () => {
+            const assistantAgent = assistantConversation?.participants.find((participant) => participant.role === 'executive_assistant')
+              || assistantConversation?.participants[0];
+            if (!assistantConversation || !assistantAgent) return;
+            setCommunicationScope('internal');
+            selectCompanyMemberChat(assistantConversation.id, assistantAgent.id);
+          },
+        })}
+        teamSettingsPanel={teamSettingsPanel}
+        onClose={closeEmployeePanel}
+        onCreateTeam={() => setNewConversationOpen(true)}
+        onActiveTabChange={setCommunicationWorkspaceTab}
+        onCommunicationScopeChange={setCommunicationScope}
+        onSelectConversationTarget={selectCompanyMemberChat}
+        onOpenTeamSettings={() => setCommunicationTeamSettingsOpen(true)}
+        onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
+      />
+    ) : (
+      <EmployeeManagementPanel
+        onClose={closeEmployeePanel}
+        onCreateTeam={() => setNewConversationOpen(true)}
+        initialTab={employeePanelInitialTab}
+        decorationTheme={normalizeCompanyDecorationTheme(companySettings?.decorationTheme)}
+        communicationConversations={conversations}
+        directoryRefreshVersion={employeeDirectoryRefreshVersion}
+        selectedConversationId={activeId || ''}
+        selectedAgentId={agentSelectValue}
+        messageNoticeSummary={messageNoticeSummary}
+        onEmployeeUpdated={handleEmployeeUpdated}
+        onSelectEmployeeChat={(employee) => selectCompanyMemberChat(employee.conversationId, employee.participantId || employee.id)}
+        onSelectGroupChat={(conversationId) => selectCompanyMemberChat(conversationId, GROUP_CHAT_ID)}
+        onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
+      />
+    )
   );
 
   const ownerSetupPanel = showOwnerSetup && (

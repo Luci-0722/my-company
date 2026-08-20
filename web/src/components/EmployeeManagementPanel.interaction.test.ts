@@ -43,7 +43,7 @@ if (!employeeDirectoryShouldCollapse(176)
 if (!employeeManagementPanelSource.includes('className="employee-directory-resizer"')
   || !employeeManagementPanelSource.includes('onPointerDown={startEmployeeDirectoryResize}')
   || !employeeManagementPanelSource.includes('onKeyDown={handleEmployeeDirectoryResizeKeyDown}')
-  || !employeeManagementPanelSource.includes('aria-label="调整公司成员列表宽度"')
+  || !employeeManagementPanelSource.includes("aria-label={scopeConversationId ? '调整团队成员列表宽度' : '调整公司成员列表宽度'}")
   || !employeeManagementPanelSource.includes('aria-label="展开公司成员列表"')
   || !employeeManagementPanelSource.includes('employeeDirectoryShouldCollapse(requestedWidth)')
   || !teamHomeCssSource.includes('grid-template-columns: var(--employee-directory-width, 260px) minmax(0, 1fr);')) {
@@ -51,11 +51,11 @@ if (!employeeManagementPanelSource.includes('className="employee-directory-resiz
 }
 
 if (!employeeManagementPanelSource.includes('className="employee-directory-create-team"')
-  || !employeeManagementPanelSource.includes('onClick={onCreateTeam}')
-  || !employeeManagementPanelSource.includes('aria-label="新建团队"')
+  || !employeeManagementPanelSource.includes('onClick={scopeConversationId ? onCreateEmployee : onCreateTeam}')
+  || !employeeManagementPanelSource.includes("aria-label={scopeConversationId ? '添加员工' : '新建团队'}")
   || !employeeManagementPanelSource.includes('employee-directory-create-team-icon')
   || !employeeManagementPanelSource.includes('M19 4.75v6.5M15.75 8h6.5')) {
-  throw new Error('公司成员标题旁应提供带新增语义的线性团队图标按钮');
+  throw new Error('公司成员与团队设置标题旁应提供对应的新建团队或添加员工按钮');
 }
 
 if (!appSource.includes('onCreateTeam={() => setNewConversationOpen(true)}')) {
@@ -70,19 +70,11 @@ if (!newConversationDialogSource.includes('modal-backdrop new-conversation-backd
   throw new Error('创建团队弹窗必须覆盖公司成员页，不能被页面内容遮挡');
 }
 
-if (!employeeManagementPanelSource.includes('employee-team-context-pane')
-  || !employeeManagementPanelSource.includes('employee-team-context-resizer')
-  || !employeeManagementPanelSource.includes('employee-team-context-rail')) {
-  throw new Error('公司通讯应提供可拖动、可收起和可重新展开的团队右侧栏');
-}
-
-if (!employeeManagementPanelSource.includes('TEAM_CONTEXT_TOOL_ITEMS')
-  || !employeeManagementPanelSource.includes('toggleTeamContextTab')) {
-  throw new Error('团队窄栏应通过统一工具定义提供看板、状态、Git、文件和终端入口');
-}
-
-if (!employeeManagementPanelSource.includes('teamContextAvailable && teamContextPanel')) {
-  throw new Error('公司通讯右侧栏必须挂载当前团队的真实工作区内容，不能只展示静态摘要');
+if (!employeeManagementPanelSource.includes('scopeConversationId')
+  || !employeeManagementPanelSource.includes("employees.filter((employee) => employee.conversationId === scopeConversationId)")
+  || !employeeManagementPanelSource.includes("scopeConversationId ? '团队成员' : '公司成员'")
+  || !employeeManagementPanelSource.includes("scopeConversationId ? `${scopeTitle || '团队'}设置`")) {
+  throw new Error('团队设置覆盖层必须按当前会话过滤员工，并使用团队级标题和成员列表');
 }
 
 if (APPEARANCE_GENDER_MANIFEST_SOURCE !== 'web/public/assets/office-sprites/appearance-genders') {

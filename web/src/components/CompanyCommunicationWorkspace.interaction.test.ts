@@ -1,0 +1,119 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
+import {
+  TEAM_WORKSPACE_TABS,
+  communicationAgentUnread,
+  communicationMemberStatus,
+  communicationProjectName,
+  communicationTeamLeader,
+  communicationTeamMembers,
+  communicationTeamUnread,
+  communicationTeams,
+} from './CompanyCommunicationWorkspace.helpers';
+
+const workspaceSource = readFileSync(new URL('./CompanyCommunicationWorkspace.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const stylesSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+
+const base = {
+  threadId: 'thread',
+  team: { teamTemplateId: 'dev', name: '', leaderAgentType: '', agentTypes: [] },
+  workspacePath: '/workspace/project',
+  reasoningEffort: '',
+  createdAt: '2026-08-20T00:00:00Z',
+};
+
+const leaderByRole = { id: 'leader-role', type: 'lead', name: '负责人', role: 'team_leader', joinedAt: '' };
+const leaderByFlag = { id: 'leader-flag', type: 'lead', name: '主管', role: 'employee', isLeader: true, joinedAt: '' };
+const worker = { id: 'worker', employeeId: 'employee-worker', type: 'worker', name: '成员', role: 'employee', joinedAt: '' };
+const older = {
+  ...base,
+  id: 'older',
+  kind: 'team',
+  title: '旧团队',
+  teamId: 'T1',
+  team: { ...base.team, name: '旧团队' },
+  participants: [leaderByRole, worker],
+  updatedAt: '2026-08-20T01:00:00Z',
+};
+const newer = {
+  ...base,
+  id: 'newer',
+  kind: 'team',
+  title: '新团队',
+  teamId: 'T2',
+  team: { ...base.team, name: '新团队' },
+  workspacePath: '/workspace/nocode_go/',
+  participants: [worker, leaderByRole],
+  updatedAt: '2026-08-20T02:00:00Z',
+};
+const company = { ...older, id: 'company', kind: 'company', title: '董事长办公室' };
+
+if (TEAM_WORKSPACE_TABS.map((tab) => tab.id).join(',') !== 'chat,board,git,files,terminal') {
+  throw new Error('团队工作区一级页签必须固定为聊天、看板、Git、文件和终端');
+}
+
+if (communicationTeams([older, company, newer]).map((item) => item.id).join(',') !== 'newer,older') {
+  throw new Error('左栏必须过滤公司会话，并按最近活动排列普通团队');
+}
+
+if (communicationProjectName(newer) !== 'nocode_go') {
+  throw new Error('团队副标题应使用工作路径的项目目录名');
+}
+
+if (communicationTeamLeader({ ...newer, participants: [leaderByRole, leaderByFlag] })?.id !== leaderByFlag.id) {
+  throw new Error('负责人选择必须优先使用 isLeader 标记');
+}
+
+if (communicationTeamLeader({ ...newer, participants: [worker, leaderByRole] })?.id !== leaderByRole.id
+  || communicationTeamLeader({ ...newer, participants: [worker] })?.id !== worker.id
+  || communicationTeamLeader({ ...newer, participants: [] }) !== null) {
+  throw new Error('负责人选择必须按角色、首位成员和空团队依次回退');
+}
+
+if (communicationTeamMembers({ ...newer, participants: [worker, leaderByRole] })[0]?.id !== leaderByRole.id) {
+  throw new Error('聊天对象列表必须把负责人置顶');
+}
+
+const summary = {
+  totalUnread: 6,
+  byConversation: {},
+  byTarget: [],
+  companyCommunicationUnread: 6,
+  teamManagementUnread: 0,
+  conversationTargetUnread: { newer: 2 },
+  conversationAgentTargetUnread: { newer: { 'leader-role': 1, 'employee-worker': 3 } },
+};
+
+if (communicationAgentUnread(summary, newer.id, worker) !== 3 || communicationTeamUnread(summary, newer) !== 6) {
+  throw new Error('团队未读数必须汇总群聊和每名员工会话');
+}
+
+if (communicationMemberStatus(false, 1) !== '待审批'
+  || communicationMemberStatus(true, 0) !== '处理中'
+  || communicationMemberStatus(false, 0) !== '空闲') {
+  throw new Error('成员状态必须优先显示待审批，其次显示运行状态');
+}
+
+if (!workspaceSource.includes('<span>董事长助理</span>')
+  || !workspaceSource.includes('<strong>公司外通讯</strong>')
+  || !workspaceSource.includes('communicationTeams(conversations)')
+  || !workspaceSource.includes('TEAM_WORKSPACE_TABS.map')
+  || !workspaceSource.includes('communicationTeamLeader(conversation)')) {
+  throw new Error('通讯工作区必须提供两个固定入口、扁平团队列表、五个页签和负责人默认选择');
+}
+
+if (!workspaceSource.includes('ref={memberPickerRef}')
+  || !workspaceSource.includes('团队群聊')
+  || !workspaceSource.includes('onOpenTeamSettings')
+  || !appSource.includes('scopeConversationId={activeConversation.id}')
+  || !appSource.includes('defaultTargetAgentId = targetConversation?.kind')
+  || !appSource.includes('accessScope="auto"')) {
+  throw new Error('默认负责人、聊天对象折叠列表、次级群聊、团队设置和团队作用域看板必须完成接线');
+}
+
+if (!stylesSource.includes('grid-template-columns: 248px minmax(0, 1fr)')
+  || !stylesSource.includes('.communication-navigation.open')
+  || !stylesSource.includes('overflow-x: auto')) {
+  throw new Error('通讯工作区必须使用固定简洁侧栏、窄屏会话抽屉和可横向滚动页签');
+}

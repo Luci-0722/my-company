@@ -3602,6 +3602,537 @@ body.employee-directory-resizing {
   color: var(--office-ui-text);
   outline: 0;
 }
+
+/* 公司通讯采用团队优先的信息架构：左侧只负责选会话，右侧只负责当前工作。 */
+.company-communication-page {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 58px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--team-theme-canvas);
+  color: var(--team-theme-ink);
+}
+.company-communication-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  border-bottom: 1px solid var(--team-theme-line-strong);
+  background: var(--team-theme-panel);
+  padding: 0 18px;
+}
+.company-communication-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.company-communication-title h1 {
+  margin: 0;
+  color: var(--team-theme-ink);
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+}
+.communication-navigation-toggle {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  background: var(--team-theme-panel-soft);
+  cursor: pointer;
+  padding: 8px;
+}
+.communication-navigation-toggle span {
+  display: block;
+  height: 2px;
+  margin: 3px 0;
+  background: var(--team-theme-ink);
+}
+.company-communication-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.communication-navigation {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--team-theme-line-strong);
+  background: var(--team-theme-wall);
+}
+.communication-fixed-list {
+  display: grid;
+  gap: 2px;
+  border-bottom: 1px solid var(--team-theme-line-strong);
+  padding: 10px 8px;
+}
+.communication-navigation-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  padding: 6px 8px;
+  text-align: left;
+}
+.communication-navigation-item:hover,
+.communication-navigation-item:focus-visible {
+  border-color: var(--team-theme-line);
+  background: color-mix(in srgb, var(--team-theme-panel-soft) 66%, transparent);
+  outline: 0;
+}
+.communication-navigation-item.active {
+  border-color: var(--team-theme-line-strong);
+  background: var(--team-theme-panel-soft);
+  box-shadow: inset 3px 0 0 var(--team-theme-accent);
+}
+.communication-navigation-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.communication-navigation-avatar {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--team-theme-line);
+  border-radius: 4px;
+  background: var(--team-theme-panel-warm);
+  color: var(--team-theme-accent-dark);
+  font-size: 13px;
+  font-weight: 900;
+}
+.communication-navigation-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.communication-navigation-avatar.external {
+  background: var(--team-theme-highlight);
+}
+.communication-navigation-avatar.team {
+  border: 0;
+  background: transparent;
+}
+.communication-navigation-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.communication-navigation-copy strong,
+.communication-navigation-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-navigation-copy strong {
+  font-size: 13px;
+  font-weight: 900;
+}
+.communication-navigation-copy span {
+  color: var(--team-theme-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.communication-unread-badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--team-theme-accent);
+  color: var(--team-theme-panel-soft);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 0 5px;
+}
+.communication-team-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  border-bottom: 1px solid var(--team-theme-line);
+  padding: 0 12px 0 16px;
+}
+.communication-team-list-header strong {
+  font-size: 12px;
+  font-weight: 900;
+}
+.communication-team-list-header button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-size: 19px;
+  line-height: 1;
+}
+.communication-team-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px 12px;
+}
+.communication-navigation-item.team {
+  margin-bottom: 2px;
+}
+.communication-navigation-footer {
+  border-top: 1px solid var(--team-theme-line);
+  padding: 8px;
+}
+.communication-navigation-footer button {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+}
+.communication-navigation-footer button:hover:not(:disabled),
+.communication-navigation-footer button:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  outline: 0;
+}
+.communication-navigation-footer button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.communication-team-empty,
+.communication-no-selection,
+.communication-empty-team {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--team-theme-muted);
+  padding: 28px 16px;
+  text-align: center;
+}
+.communication-team-empty button,
+.communication-empty-team button {
+  min-height: 34px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-weight: 800;
+  padding: 0 12px;
+}
+.communication-workspace {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--team-theme-panel);
+}
+.communication-workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 58px;
+  border-bottom: 1px solid var(--team-theme-line);
+  background: var(--team-theme-panel);
+  padding: 8px 18px;
+}
+.communication-workspace-header.assistant {
+  grid-row: 1 / span 2;
+}
+.communication-workspace-header > div,
+.communication-workspace-identity {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.communication-workspace-header strong {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-workspace-header span {
+  overflow: hidden;
+  color: var(--team-theme-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-team-settings-button {
+  min-height: 34px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 5px;
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 12px;
+}
+.communication-team-settings-button:hover,
+.communication-team-settings-button:focus-visible {
+  background: var(--team-theme-highlight);
+  outline: 0;
+}
+.communication-workspace-tabs {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--team-theme-line-strong);
+  background: var(--team-theme-panel-warm);
+  padding: 0 14px;
+  scrollbar-width: thin;
+}
+.communication-workspace-tabs button {
+  flex: 0 0 auto;
+  min-width: 72px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 850;
+  padding: 0 14px;
+}
+.communication-workspace-tabs button:hover,
+.communication-workspace-tabs button:focus-visible {
+  background: color-mix(in srgb, var(--team-theme-panel-soft) 52%, transparent);
+  color: var(--team-theme-ink);
+  outline: 0;
+}
+.communication-workspace-tabs button.active {
+  border-bottom-color: var(--team-theme-accent);
+  color: var(--team-theme-ink);
+}
+.communication-team-chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.communication-member-picker {
+  position: relative;
+  z-index: 10;
+  border-bottom: 1px solid var(--team-theme-line);
+  background: var(--team-theme-panel-soft);
+}
+.communication-member-picker > summary {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  min-width: 250px;
+  min-height: 54px;
+  cursor: pointer;
+  list-style: none;
+  padding: 6px 16px;
+}
+.communication-member-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.communication-member-picker > summary img,
+.communication-member-menu button > img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.communication-member-picker > summary > span,
+.communication-member-menu button > span:not(.communication-group-chat-icon) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.communication-member-picker strong,
+.communication-member-menu strong {
+  overflow: hidden;
+  color: var(--team-theme-ink);
+  font-size: 12px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-member-picker em,
+.communication-member-menu em {
+  overflow: hidden;
+  color: var(--team-theme-muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-member-picker > summary b {
+  color: var(--team-theme-muted);
+  font-size: 16px;
+}
+.communication-member-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 12px;
+  display: grid;
+  width: min(340px, calc(100vw - 40px));
+  max-height: min(440px, calc(100vh - 190px));
+  overflow: auto;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 6px;
+  background: var(--team-theme-panel-soft);
+  box-shadow: 0 4px 8px var(--team-theme-shadow);
+  padding: 6px;
+}
+.communication-member-menu button {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  padding: 5px 7px;
+}
+.communication-member-menu button:hover,
+.communication-member-menu button:focus-visible,
+.communication-member-menu button.active {
+  border-color: var(--team-theme-line);
+  background: var(--team-theme-panel-warm);
+  outline: 0;
+}
+.communication-member-menu .communication-group-chat-option {
+  margin-top: 5px;
+  border-top-color: var(--team-theme-line-strong);
+}
+.communication-group-chat-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  background: var(--team-theme-highlight);
+  font-size: 12px;
+  font-weight: 900;
+}
+.communication-chat-content {
+  min-width: 0;
+  min-height: 0;
+}
+.communication-chat-content.employee-chat-panel {
+  padding: 10px 14px 12px;
+}
+.communication-tool-content,
+.communication-external-content {
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.communication-tool-content {
+  grid-row: auto;
+}
+.communication-tool-content > *,
+.communication-external-content > * {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.team-context-panel.without-header {
+  grid-template-rows: minmax(0, 1fr);
+}
+.communication-navigation-scrim {
+  display: none;
+}
+
+@media (max-width: 840px) {
+  .communication-navigation-toggle {
+    display: block;
+  }
+  .company-communication-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .communication-navigation {
+    position: absolute;
+    z-index: 20;
+    inset: 0 auto 0 0;
+    display: none;
+    width: min(320px, 88vw);
+    box-shadow: 4px 0 8px rgb(35 31 24 / 16%);
+  }
+  .communication-navigation.open {
+    display: grid;
+  }
+  .communication-navigation-scrim {
+    position: absolute;
+    z-index: 19;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgb(35 31 24 / 34%);
+  }
+  .communication-workspace-tabs {
+    padding-inline: 4px;
+  }
+  .communication-workspace-tabs button {
+    min-width: 68px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  .company-communication-header {
+    padding-inline: 10px;
+  }
+  .company-communication-title h1 {
+    font-size: 17px;
+  }
+  .communication-workspace-header {
+    padding-inline: 12px;
+  }
+  .communication-member-picker > summary {
+    width: 100%;
+    min-width: 0;
+  }
+  .communication-chat-content.employee-chat-panel {
+    padding: 8px;
+  }
+}
 .employee-management-page[data-decoration-theme] .employee-chat-panel .message,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .tool-card,
 .employee-management-page[data-decoration-theme] .employee-chat-panel .file-card,

@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Conversation, MessageNoticeSummary } from '../types/events';
+import { teamAgentAvatarSrc } from './TeamHome.helpers';
+import {
+  TEAM_WORKSPACE_TABS,
+  communicationAgentUnread,
+  communicationMemberStatus,
+  communicationProjectName,
+  communicationTeamLeader,
+  communicationTeamMembers,
+  communicationTeamName,
+  communicationTeamUnread,
+  communicationTeams,
+  type TeamWorkspaceTab,
+} from './CompanyCommunicationWorkspace.helpers';
+
+const GROUP_CHAT_ID = 'group';
+
+type Props = {
+  conversations: Conversation[];
+  activeConversation: Conversation | null;
+  selectedAgentId: string;
+  activeTab: TeamWorkspaceTab;
+  communicationScope: 'internal' | 'external';
+  messageNoticeSummary?: MessageNoticeSummary | null;
+  externalUnreadCount?: number;
+  runningRunByAgent: Record<string, string>;
+  pendingPermissionByAgent: Record<string, number>;
+  decorationTheme?: string;
+  chatPanel?: ReactNode;
+  teamToolPanel?: ReactNode;
+  externalPanel?: ReactNode;
+  teamSettingsPanel?: ReactNode;
+  onClose: () => void;
+  onCreateTeam: () => void;
+  onActiveTabChange: (tab: TeamWorkspaceTab) => void;
+  onCommunicationScopeChange: (scope: 'internal' | 'external') => void;
+  onSelectConversationTarget: (conversationId: string, agentId: string) => void;
+  onOpenTeamSettings: () => void;
+  onClearMessageNotices?: () => void;
+};
+
+function NoticeBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <span className="communication-unread-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
+}
+
+export function CompanyCommunicationWorkspace({
+  conversations,
+  activeConversation,
+  selectedAgentId,
+  activeTab,
+  communicationScope,
+  messageNoticeSummary,
+  externalUnreadCount = 0,
+  runningRunByAgent,
+  pendingPermissionByAgent,
+  decorationTheme = 'classic',
+  chatPanel,
+  teamToolPanel,
+  externalPanel,
+  teamSettingsPanel,
+  onClose,
+  onCreateTeam,
+  onActiveTabChange,
+  onCommunicationScopeChange,
+  onSelectConversationTarget,
+  onOpenTeamSettings,
+  onClearMessageNotices,
+}: Props) {
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const memberPickerRef = useRef<HTMLDetailsElement | null>(null);
+  const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
+  const teams = useMemo(() => communicationTeams(conversations), [conversations]);
+  const teamConversation = activeConversation?.kind !== 'company' ? activeConversation : null;
+  const target = communicationScope === 'external'
+    ? 'external'
+    : activeConversation?.kind === 'company'
+      ? 'assistant'
+      : 'team';
+  const assistant = assistantConversation?.participants.find((member) => member.role === 'executive_assistant')
+    || assistantConversation?.participants[0]
+    || null;
+  const teamMembers = communicationTeamMembers(teamConversation);
+  const leader = communicationTeamLeader(teamConversation);
+  const groupSelected = selectedAgentId === GROUP_CHAT_ID;
+  const selectedMember = groupSelected ? null : teamMembers.find((member) => member.id === selectedAgentId) || leader;
+  const selectedMemberIndex = Math.max(0, teamMembers.findIndex((member) => member.id === selectedMember?.id));
+  const groupUnread = teamConversation
+    ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
+    : 0;
+  const clearNoticeCount = Math.max(0, messageNoticeSummary?.totalUnread || 0);
+
+  useEffect(() => {
+    memberPickerRef.current?.removeAttribute('open');
+  }, [activeTab, activeConversation?.id]);
+
+  function selectAssistant() {
+    if (!assistantConversation || !assistant) return;
+    onCommunicationScopeChange('internal');
+    onSelectConversationTarget(assistantConversation.id, assistant.id);
+    setNavigationOpen(false);
+  }
+
+  function selectTeam(conversation: Conversation) {
+    const nextLeader = communicationTeamLeader(conversation);
+    onCommunicationScopeChange('internal');
+    onActiveTabChange('chat');
+    onSelectConversationTarget(conversation.id, nextLeader?.id || '');
+    setNavigationOpen(false);
+  }
+
+  function selectMember(agentId: string) {
+    if (!teamConversation) return;
+    onSelectConversationTarget(teamConversation.id, agentId);
+    memberPickerRef.current?.removeAttribute('open');
+  }
+
+  return (
+    <main className="company-communication-page employee-management-page" data-decoration-theme={decorationTheme}>
+      <header className="company-communication-header">
+        <div className="company-communication-title">
+          <button
+            type="button"
+            className="communication-navigation-toggle"
+            aria-label="打开会话列表"
+            aria-expanded={navigationOpen}
+            onClick={() => setNavigationOpen((current) => !current)}
+          >
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+          </button>
+          <h1>公司通讯</h1>
+        </div>
+        <button type="button" className="ghost-button" onClick={onClose}>返回办公室</button>
+      </header>
+
+      <div className="company-communication-layout">
+        {navigationOpen && <button type="button" className="communication-navigation-scrim" aria-label="关闭会话列表" onClick={() => setNavigationOpen(false)} />}
+        <aside className={`communication-navigation ${navigationOpen ? 'open' : ''}`} aria-label="全部会话">
+          <div className="communication-fixed-list">
+            <button
+              type="button"
+              className={target === 'assistant' ? 'communication-navigation-item active' : 'communication-navigation-item'}
+              disabled={!assistantConversation || !assistant}
+              onClick={selectAssistant}
+            >
+              <span className="communication-navigation-avatar">
+                {assistant && <img src={teamAgentAvatarSrc(assistant, 0)} alt="" aria-hidden="true" />}
+              </span>
+              <span className="communication-navigation-copy">
+                <strong>{assistant?.name || '董事长助理'}</strong>
+                <span>董事长助理</span>
+              </span>
+              {assistantConversation && <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, assistantConversation)} />}
+            </button>
+            <button
+              type="button"
+              className={target === 'external' ? 'communication-navigation-item active' : 'communication-navigation-item'}
+              onClick={() => {
+                onCommunicationScopeChange('external');
+                setNavigationOpen(false);
+              }}
+            >
+              <span className="communication-navigation-avatar external" aria-hidden="true">外</span>
+              <span className="communication-navigation-copy">
+                <strong>公司外通讯</strong>
+                <span>好友与外部群聊</span>
+              </span>
+              <NoticeBadge count={externalUnreadCount} />
+            </button>
+          </div>
+
+          <div className="communication-team-list-header">
+            <strong>团队</strong>
+            <button type="button" onClick={onCreateTeam} aria-label="新建团队" title="新建团队">＋</button>
+          </div>
+          <div className="communication-team-list" role="list" aria-label="团队会话">
+            {teams.map((conversation) => (
+              <button
+                type="button"
+                role="listitem"
+                key={conversation.id}
+                className={target === 'team' && teamConversation?.id === conversation.id ? 'communication-navigation-item team active' : 'communication-navigation-item team'}
+                onClick={() => selectTeam(conversation)}
+              >
+                <span className="communication-navigation-avatar team" aria-hidden="true">
+                  <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" />
+                </span>
+                <span className="communication-navigation-copy">
+                  <strong>{communicationTeamName(conversation)}</strong>
+                  <span>{communicationProjectName(conversation)} · {conversation.participants.length} 人</span>
+                </span>
+                <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
+              </button>
+            ))}
+            {teams.length === 0 && (
+              <div className="communication-team-empty">
+                <span>还没有团队</span>
+                <button type="button" onClick={onCreateTeam}>创建团队</button>
+              </div>
+            )}
+          </div>
+          <div className="communication-navigation-footer">
+            <button type="button" onClick={onClearMessageNotices} disabled={!clearNoticeCount || !onClearMessageNotices}>
+              {clearNoticeCount ? `清空 ${clearNoticeCount} 条提醒` : '暂无未读提醒'}
+            </button>
+          </div>
+        </aside>
+
+        <section className="communication-workspace">
+          {target === 'external' && (
+            <div className="communication-external-content">{externalPanel}</div>
+          )}
+
+          {target === 'assistant' && (
+            <>
+              <header className="communication-workspace-header assistant">
+                <div>
+                  <strong>{assistant?.name || '董事长助理'}</strong>
+                  <span>董事长助理会话</span>
+                </div>
+              </header>
+              <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
+            </>
+          )}
+
+          {target === 'team' && teamConversation && (
+            <>
+              <header className="communication-workspace-header">
+                <div className="communication-workspace-identity">
+                  <strong>{communicationTeamName(teamConversation)}</strong>
+                  <span>{communicationProjectName(teamConversation)} · {teamConversation.participants.length} 位成员</span>
+                </div>
+                <button type="button" className="communication-team-settings-button" onClick={onOpenTeamSettings}>团队设置</button>
+              </header>
+              <nav className="communication-workspace-tabs" aria-label="团队工作区分类">
+                {TEAM_WORKSPACE_TABS.map((tab) => (
+                  <button
+                    type="button"
+                    key={tab.id}
+                    className={activeTab === tab.id ? 'active' : ''}
+                    aria-current={activeTab === tab.id ? 'page' : undefined}
+                    onClick={() => onActiveTabChange(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+
+              {activeTab === 'chat' ? (
+                <div className="communication-team-chat">
+                  {selectedMember || groupSelected ? (
+                    <details ref={memberPickerRef} className="communication-member-picker">
+                      <summary>
+                        {selectedMember
+                          ? <img src={teamAgentAvatarSrc(selectedMember, selectedMemberIndex)} alt="" aria-hidden="true" />
+                          : <span className="communication-group-chat-icon" aria-hidden="true">群</span>}
+                        <span>
+                          <strong>{selectedMember ? selectedMember.name || selectedMember.id : '团队群聊'}</strong>
+                          <em>{selectedMember
+                            ? `${selectedMember.title || (selectedMember.id === leader?.id ? '团队负责人' : '团队成员')} · ${communicationMemberStatus(Boolean(runningRunByAgent[selectedMember.id]), pendingPermissionByAgent[selectedMember.id] || 0)}`
+                            : '向所有成员同步消息'}</em>
+                        </span>
+                        <b aria-hidden="true">⌄</b>
+                      </summary>
+                      <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
+                        {teamMembers.map((member, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selectedAgentId === member.id}
+                            key={member.id}
+                            className={selectedAgentId === member.id ? 'active' : ''}
+                            onClick={() => selectMember(member.id)}
+                          >
+                            <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
+                            <span>
+                              <strong>{member.name || member.id}{member.id === leader?.id ? ' · 负责人' : ''}</strong>
+                              <em>{member.title || '团队成员'} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
+                            </span>
+                            <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedAgentId === GROUP_CHAT_ID}
+                          className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
+                          onClick={() => selectMember(GROUP_CHAT_ID)}
+                        >
+                          <span className="communication-group-chat-icon" aria-hidden="true">群</span>
+                          <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
+                          <NoticeBadge count={groupUnread} />
+                        </button>
+                      </div>
+                    </details>
+                  ) : (
+                    <div className="communication-empty-team">
+                      <strong>团队暂无负责人</strong>
+                      <span>请先在团队设置中添加负责人，再开始聊天。</span>
+                      <button type="button" onClick={onOpenTeamSettings}>打开团队设置</button>
+                    </div>
+                  )}
+                  {selectedMember || selectedAgentId === GROUP_CHAT_ID ? <div className="communication-chat-content employee-chat-panel">{chatPanel}</div> : null}
+                </div>
+              ) : (
+                <div className={`communication-tool-content ${activeTab}`}>{teamToolPanel}</div>
+              )}
+            </>
+          )}
+
+          {target === 'team' && !teamConversation && (
+            <div className="communication-no-selection">
+              <strong>选择一个团队</strong>
+              <span>聊天、看板、Git、文件和终端都会显示在这里。</span>
+            </div>
+          )}
+        </section>
+      </div>
+      {teamSettingsPanel}
+    </main>
+  );
+}

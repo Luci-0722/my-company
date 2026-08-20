@@ -49,6 +49,7 @@ type Props = {
 
 type TeamContextPanelProps = Omit<Props, 'activeTab' | 'onActiveTabChange' | 'onEnterOffice'> & {
   activeTab: TeamContextTab;
+  showHeader?: boolean;
 };
 
 function projectNameFromPath(path: string) {
@@ -1206,6 +1207,7 @@ export function TeamContextPanel({
   workspacePath,
   decorationTheme,
   activeTab,
+  showHeader = true,
   onCreateEmployee,
   onOpenApprovalCenter,
 }: TeamContextPanelProps) {
@@ -1238,14 +1240,14 @@ export function TeamContextPanel({
   }, [conversation?.workspacePath]);
 
   return (
-    <section className="team-context-panel" data-decoration-theme={decorationTheme} aria-label={`${teamName}团队工作区`}>
-      <header className="team-context-header">
-        <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
-        <div>
-          <strong>{teamName}</strong>
-          <span>{projectName}</span>
-        </div>
-      </header>
+    <section className={`team-context-panel ${showHeader ? '' : 'without-header'}`} data-decoration-theme={decorationTheme} aria-label={`${teamName}团队工作区`}>
+      {showHeader && <header className="team-context-header">
+          <img src="/assets/ui-icons/pixel-office-actions/project-management.png" alt="" aria-hidden="true" />
+          <div>
+            <strong>{teamName}</strong>
+            <span>{projectName}</span>
+          </div>
+        </header>}
       <div className={`team-context-content ${activeTab}`}>
         {activeTab === 'overview' && (
           <TeamContextOverview
