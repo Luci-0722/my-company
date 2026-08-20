@@ -4,6 +4,13 @@ export type CommunicationTarget = 'assistant' | 'external' | 'team';
 
 export type TeamWorkspaceTab = 'chat' | 'board' | 'git' | 'files' | 'terminal';
 
+export type CommunicationProjectGroup = {
+  key: string;
+  name: string;
+  workspacePath: string;
+  teams: Conversation[];
+};
+
 export const TEAM_WORKSPACE_TABS: ReadonlyArray<{ id: TeamWorkspaceTab; label: string }> = [
   { id: 'chat', label: '聊天' },
   { id: 'board', label: '看板' },
@@ -36,9 +43,34 @@ export function communicationTeamName(conversation: Conversation) {
 }
 
 export function communicationProjectName(conversation: Conversation) {
-  const path = conversation.workspacePath?.trim().replace(/[\\/]+$/, '') || '';
+  const path = communicationProjectPath(conversation);
   if (!path) return '未选择项目';
   return path.split(/[\\/]+/).filter(Boolean).at(-1) || path;
+}
+
+export function communicationProjectPath(conversation: Conversation) {
+  return conversation.workspacePath?.trim().replace(/[\\/]+$/, '') || '';
+}
+
+// 先保持团队的最近活动顺序，再按完整工作目录聚合，避免同名项目互相合并。
+export function communicationProjectGroups(conversations: readonly Conversation[]): CommunicationProjectGroup[] {
+  const groups = new Map<string, CommunicationProjectGroup>();
+  communicationTeams(conversations).forEach((conversation) => {
+    const workspacePath = communicationProjectPath(conversation);
+    const key = workspacePath || '__unassigned_project__';
+    const current = groups.get(key);
+    if (current) {
+      current.teams.push(conversation);
+      return;
+    }
+    groups.set(key, {
+      key,
+      name: communicationProjectName(conversation),
+      workspacePath,
+      teams: [conversation],
+    });
+  });
+  return [...groups.values()];
 }
 
 export function communicationTeamLeader(conversation: Conversation | null | undefined) {

@@ -3638,6 +3638,43 @@ body.employee-directory-resizing {
   font-weight: 900;
   line-height: 1;
 }
+.company-communication-scope {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  margin-left: 6px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--team-theme-panel-warm);
+}
+.company-communication-scope button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-right: 1px solid var(--team-theme-line-strong);
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 13px;
+}
+.company-communication-scope button:last-child {
+  border-right: 0;
+}
+.company-communication-scope button:hover,
+.company-communication-scope button:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  outline: 0;
+}
+.company-communication-scope button.active {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-accent-dark);
+  box-shadow: inset 0 -2px 0 var(--team-theme-accent);
+}
 .communication-navigation-toggle {
   display: none;
   width: 36px;
@@ -3661,6 +3698,9 @@ body.employee-directory-resizing {
   min-width: 0;
   min-height: 0;
 }
+.company-communication-layout.external {
+  grid-template-columns: minmax(0, 1fr);
+}
 .communication-navigation {
   position: relative;
   z-index: 2;
@@ -3681,17 +3721,17 @@ body.employee-directory-resizing {
 .communication-navigation-item {
   position: relative;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 52px;
+  min-height: 46px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   color: var(--team-theme-ink);
   cursor: pointer;
-  padding: 6px 8px;
+  padding: 7px 10px;
   text-align: left;
 }
 .communication-navigation-item:hover,
@@ -3708,32 +3748,6 @@ body.employee-directory-resizing {
 .communication-navigation-item:disabled {
   cursor: not-allowed;
   opacity: 0.55;
-}
-.communication-navigation-avatar {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid var(--team-theme-line);
-  border-radius: 4px;
-  background: var(--team-theme-panel-warm);
-  color: var(--team-theme-accent-dark);
-  font-size: 13px;
-  font-weight: 900;
-}
-.communication-navigation-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-.communication-navigation-avatar.external {
-  background: var(--team-theme-highlight);
-}
-.communication-navigation-avatar.team {
-  border: 0;
-  background: transparent;
 }
 .communication-navigation-copy {
   display: grid;
@@ -3780,23 +3794,56 @@ body.employee-directory-resizing {
   font-weight: 900;
 }
 .communication-team-list-header button {
-  width: 28px;
-  height: 28px;
+  min-height: 28px;
   border: 1px solid var(--team-theme-line-strong);
   border-radius: 4px;
   background: var(--team-theme-panel-soft);
   color: var(--team-theme-ink);
   cursor: pointer;
-  font-size: 19px;
-  line-height: 1;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 8px;
 }
 .communication-team-list {
   min-height: 0;
   overflow: auto;
   padding: 6px 8px 12px;
 }
+.communication-project-group {
+  margin-bottom: 8px;
+}
+.communication-project-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 6px 0 9px;
+}
+.communication-project-group > header strong {
+  overflow: hidden;
+  color: var(--team-theme-muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-project-group > header span {
+  flex: 0 0 auto;
+  color: var(--team-theme-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+.communication-project-group > div {
+  margin-left: 9px;
+  border-left: 1px solid var(--team-theme-line-strong);
+  padding-left: 5px;
+}
 .communication-navigation-item.team {
-  margin-bottom: 2px;
+  min-height: 44px;
+  margin-bottom: 1px;
+  border-radius: 3px;
+  padding-left: 9px;
 }
 .communication-navigation-footer {
   border-top: 1px solid var(--team-theme-line);
@@ -3936,48 +3983,48 @@ body.employee-directory-resizing {
   color: var(--team-theme-ink);
 }
 .communication-team-chat {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 238px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.communication-team-chat.members-collapsed {
+  grid-template-columns: minmax(0, 1fr) 42px;
+}
+.communication-team-chat-main {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.communication-member-picker {
-  position: relative;
-  z-index: 10;
-  border-bottom: 1px solid var(--team-theme-line);
-  background: var(--team-theme-panel-soft);
-}
-.communication-member-picker > summary {
+.communication-chat-target {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 24px;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
-  width: fit-content;
-  min-width: 250px;
   min-height: 54px;
-  cursor: pointer;
-  list-style: none;
+  border-bottom: 1px solid var(--team-theme-line);
+  background: var(--team-theme-panel-soft);
   padding: 6px 16px;
 }
-.communication-member-picker > summary::-webkit-details-marker {
-  display: none;
-}
-.communication-member-picker > summary img,
+.communication-chat-target > img,
 .communication-member-menu button > img {
   width: 38px;
   height: 38px;
   object-fit: contain;
   image-rendering: pixelated;
 }
-.communication-member-picker > summary > span,
+.communication-chat-target > span:not(.communication-group-chat-icon),
 .communication-member-menu button > span:not(.communication-group-chat-icon) {
   display: grid;
   gap: 2px;
   min-width: 0;
   text-align: left;
 }
-.communication-member-picker strong,
+.communication-chat-target strong,
 .communication-member-menu strong {
   overflow: hidden;
   color: var(--team-theme-ink);
@@ -3986,7 +4033,7 @@ body.employee-directory-resizing {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communication-member-picker em,
+.communication-chat-target em,
 .communication-member-menu em {
   overflow: hidden;
   color: var(--team-theme-muted);
@@ -3996,36 +4043,70 @@ body.employee-directory-resizing {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communication-member-picker > summary b {
+.communication-member-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--team-theme-line-strong);
+  background: var(--team-theme-wall);
+}
+.communication-member-panel > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: 7px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--team-theme-line);
+  padding: 0 8px 0 12px;
+}
+.communication-member-panel > header strong {
+  font-size: 12px;
+  font-weight: 900;
+}
+.communication-member-panel > header span {
   color: var(--team-theme-muted);
-  font-size: 16px;
+  font-size: 10px;
+  font-weight: 750;
+}
+.communication-member-panel > header button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 1;
+}
+.communication-member-panel > header button:hover,
+.communication-member-panel > header button:focus-visible {
+  border-color: var(--team-theme-line);
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  outline: 0;
 }
 .communication-member-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 12px;
   display: grid;
-  width: min(340px, calc(100vw - 40px));
-  max-height: min(440px, calc(100vh - 190px));
+  align-content: start;
+  min-height: 0;
   overflow: auto;
-  border: 1px solid var(--team-theme-line-strong);
-  border-radius: 6px;
-  background: var(--team-theme-panel-soft);
-  box-shadow: 0 4px 8px var(--team-theme-shadow);
-  padding: 6px;
+  padding: 7px 6px 10px;
 }
 .communication-member-menu button {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
-  min-height: 50px;
+  min-height: 48px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 3px;
   background: transparent;
   color: var(--team-theme-ink);
   cursor: pointer;
-  padding: 5px 7px;
+  padding: 5px 6px;
 }
 .communication-member-menu button:hover,
 .communication-member-menu button:focus-visible,
@@ -4035,8 +4116,39 @@ body.employee-directory-resizing {
   outline: 0;
 }
 .communication-member-menu .communication-group-chat-option {
-  margin-top: 5px;
-  border-top-color: var(--team-theme-line-strong);
+  margin-top: 7px;
+  border-top: 1px solid var(--team-theme-line-strong);
+  border-radius: 0 0 3px 3px;
+  padding-top: 8px;
+}
+.communication-member-panel-expand {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  padding: 15px 0;
+}
+.communication-member-panel-expand:hover,
+.communication-member-panel-expand:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  outline: 0;
+}
+.communication-member-panel-expand span {
+  font-size: 19px;
+  line-height: 1;
+}
+.communication-member-panel-expand strong {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  writing-mode: vertical-rl;
 }
 .communication-group-chat-icon {
   display: grid;
@@ -4115,19 +4227,48 @@ body.employee-directory-resizing {
   }
 }
 
+@media (max-width: 620px) {
+  .communication-team-chat,
+  .communication-team-chat.members-collapsed {
+    display: block;
+  }
+  .communication-team-chat-main {
+    height: 100%;
+  }
+  .communication-member-panel {
+    position: absolute;
+    z-index: 12;
+    inset: 0 0 0 auto;
+    width: min(260px, 78vw);
+    box-shadow: -3px 0 7px var(--team-theme-shadow);
+  }
+  .communication-team-chat.members-collapsed .communication-member-panel {
+    width: 42px;
+    box-shadow: none;
+  }
+  .communication-team-chat.members-collapsed .communication-chat-target {
+    padding-right: 52px;
+  }
+}
+
 @media (max-width: 560px) {
   .company-communication-header {
     padding-inline: 10px;
   }
+  .company-communication-title {
+    gap: 6px;
+  }
   .company-communication-title h1 {
     font-size: 17px;
   }
+  .company-communication-scope {
+    margin-left: 0;
+  }
+  .company-communication-scope button {
+    padding-inline: 9px;
+  }
   .communication-workspace-header {
     padding-inline: 12px;
-  }
-  .communication-member-picker > summary {
-    width: 100%;
-    min-width: 0;
   }
   .communication-chat-content.employee-chat-panel {
     padding: 8px;

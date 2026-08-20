@@ -4,6 +4,7 @@ import {
   TEAM_WORKSPACE_TABS,
   communicationAgentUnread,
   communicationMemberStatus,
+  communicationProjectGroups,
   communicationProjectName,
   communicationTeamLeader,
   communicationTeamMembers,
@@ -61,6 +62,22 @@ if (communicationProjectName(newer) !== 'nocode_go') {
   throw new Error('团队副标题应使用工作路径的项目目录名');
 }
 
+const sameProject = {
+  ...older,
+  id: 'same-project',
+  title: '同项目团队',
+  team: { ...older.team, name: '同项目团队' },
+  workspacePath: newer.workspacePath,
+  updatedAt: '2026-08-20T01:30:00Z',
+};
+const projectGroups = communicationProjectGroups([older, sameProject, company, newer]);
+if (projectGroups.length !== 2
+  || projectGroups[0]?.name !== 'nocode_go'
+  || projectGroups[0]?.teams.map((item) => item.id).join(',') !== 'newer,same-project'
+  || projectGroups[1]?.teams[0]?.id !== 'older') {
+  throw new Error('左栏必须按完整项目路径分组，并保持项目和组内团队的最近活动顺序');
+}
+
 if (communicationTeamLeader({ ...newer, participants: [leaderByRole, leaderByFlag] })?.id !== leaderByFlag.id) {
   throw new Error('负责人选择必须优先使用 isLeader 标记');
 }
@@ -96,24 +113,34 @@ if (communicationMemberStatus(false, 1) !== '待审批'
 }
 
 if (!workspaceSource.includes('<span>董事长助理</span>')
-  || !workspaceSource.includes('<strong>公司外通讯</strong>')
-  || !workspaceSource.includes('communicationTeams(conversations)')
+  || !workspaceSource.includes('aria-label="通讯范围"')
+  || !workspaceSource.includes('公司内')
+  || !workspaceSource.includes('公司外')
+  || !workspaceSource.includes('communicationProjectGroups(conversations)')
+  || !workspaceSource.includes('communication-project-group')
+  || workspaceSource.includes('communication-navigation-avatar')
   || !workspaceSource.includes('TEAM_WORKSPACE_TABS.map')
   || !workspaceSource.includes('communicationTeamLeader(conversation)')) {
-  throw new Error('通讯工作区必须提供两个固定入口、扁平团队列表、五个页签和负责人默认选择');
+  throw new Error('通讯工作区必须提供顶部内外切换、无图标项目团队目录、五个页签和负责人默认选择');
 }
 
-if (!workspaceSource.includes('ref={memberPickerRef}')
+if (!workspaceSource.includes('memberPanelOpen')
+  || !workspaceSource.includes('communication-member-panel')
+  || !workspaceSource.includes('收起团队成员')
+  || !workspaceSource.includes('展开团队成员')
   || !workspaceSource.includes('团队群聊')
   || !workspaceSource.includes('onOpenTeamSettings')
   || !appSource.includes('scopeConversationId={activeConversation.id}')
   || !appSource.includes('defaultTargetAgentId = targetConversation?.kind')
   || !appSource.includes('accessScope="auto"')) {
-  throw new Error('默认负责人、聊天对象折叠列表、次级群聊、团队设置和团队作用域看板必须完成接线');
+  throw new Error('默认负责人、右侧可折叠成员列表、次级群聊、团队设置和团队作用域看板必须完成接线');
 }
 
 if (!stylesSource.includes('grid-template-columns: 248px minmax(0, 1fr)')
   || !stylesSource.includes('.communication-navigation.open')
+  || !stylesSource.includes('.communication-project-group > header')
+  || !stylesSource.includes('grid-template-columns: minmax(0, 1fr) 238px')
+  || !stylesSource.includes('.communication-team-chat.members-collapsed')
   || !stylesSource.includes('overflow-x: auto')) {
-  throw new Error('通讯工作区必须使用固定简洁侧栏、窄屏会话抽屉和可横向滚动页签');
+  throw new Error('通讯工作区必须使用项目侧栏、右侧成员列、窄屏会话抽屉和可横向滚动页签');
 }
