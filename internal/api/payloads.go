@@ -55,6 +55,7 @@ func conversationPayload(conversation domain.Conversation) map[string]any {
 		"team":            conversation.Team,
 		"defaultAgentId":  conversationDefaultAgentID(conversation),
 		"workspacePath":   conversation.WorkspacePath,
+		"sidebarOrder":    conversation.SidebarOrder,
 		"reasoningEffort": conversation.ReasoningEffort,
 		"participants":    participants,
 		"agents":          participants,

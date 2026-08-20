@@ -772,6 +772,14 @@ export async function renameConversation(conversationId: string, title: string):
   return payload.conversation;
 }
 
+export async function updateConversationSidebarOrder(conversationIds: string[]): Promise<Conversation[]> {
+  const payload = await request<{ conversations: Conversation[] }>('/api/conversations/sidebar-order', {
+    method: 'PUT',
+    body: JSON.stringify({ conversationIds }),
+  });
+  return payload.conversations;
+}
+
 export async function loadConversation(conversationId: string, options: LoadConversationOptions = { turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT }): Promise<LoadConversationPayload> {
   const turnLimit = options.turnLimit ?? DEFAULT_CONVERSATION_TURN_LIMIT;
   return request(conversationRequestPath(conversationId, { ...options, turnLimit }));

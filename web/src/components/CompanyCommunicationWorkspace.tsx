@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Conversation, MessageNoticeSummary } from '../types/events';
 import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import {
@@ -7,15 +7,29 @@ import {
   communicationMemberStatus,
   communicationProjectGroups,
   communicationProjectName,
+  communicationSidebarConversationIDs,
   communicationTeamLeader,
   communicationTeamMembers,
   communicationTeamName,
   communicationTeamUnread,
   communicationTeams,
+  reorderCommunicationProjects,
+  reorderCommunicationTeams,
   type TeamWorkspaceTab,
 } from './CompanyCommunicationWorkspace.helpers';
 
 const GROUP_CHAT_ID = 'group';
+
+type PointerReorderState = {
+  kind: 'project' | 'team';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  projectKey: string;
+  conversationId?: string;
+  targetKey?: string;
+};
 
 type Props = {
   conversations: Conversation[];
@@ -40,6 +54,7 @@ type Props = {
   onCreateEmployee: () => void;
   onOpenEmployeeDetail: (agentId: string, tab: 'basic' | 'capability') => void;
   onRenameTeam: (conversationId: string, name: string) => Promise<void>;
+  onReorderConversations: (conversationIds: string[]) => Promise<void>;
   onDeleteTeam: (conversationId: string) => void;
   onTeamOperationError: (error: unknown) => void;
   onClearMessageNotices?: () => void;
@@ -84,6 +99,7 @@ export function CompanyCommunicationWorkspace({
   onCreateEmployee,
   onOpenEmployeeDetail,
   onRenameTeam,
+  onReorderConversations,
   onDeleteTeam,
   onTeamOperationError,
   onClearMessageNotices,
@@ -97,9 +113,22 @@ export function CompanyCommunicationWorkspace({
   const [renamingTeamId, setRenamingTeamId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [renameSaving, setRenameSaving] = useState(false);
+  const [reorderSaving, setReorderSaving] = useState(false);
+  const [pendingSidebarOrder, setPendingSidebarOrder] = useState<string[] | null>(null);
+  const [draggedProjectKey, setDraggedProjectKey] = useState<string | null>(null);
+  const [draggedTeam, setDraggedTeam] = useState<{ projectKey: string; conversationId: string } | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const teamChatRef = useRef<HTMLDivElement | null>(null);
-  const teams = useMemo(() => communicationTeams(conversations), [conversations]);
-  const projectGroups = useMemo(() => communicationProjectGroups(conversations), [conversations]);
+  const pointerReorderRef = useRef<PointerReorderState | null>(null);
+  const orderedConversations = useMemo(() => {
+    if (!pendingSidebarOrder) return conversations;
+    const order = new Map(pendingSidebarOrder.map((conversationId, index) => [conversationId, index]));
+    return conversations.map((conversation) => (
+      order.has(conversation.id) ? { ...conversation, sidebarOrder: order.get(conversation.id) } : conversation
+    ));
+  }, [conversations, pendingSidebarOrder]);
+  const teams = useMemo(() => communicationTeams(orderedConversations), [orderedConversations]);
+  const projectGroups = useMemo(() => communicationProjectGroups(orderedConversations), [orderedConversations]);
   const teamConversation = activeConversation;
   const companyOfficeSelected = teamConversation?.kind === 'company';
   const target = communicationScope === 'external'
@@ -189,6 +218,132 @@ export function CompanyCommunicationWorkspace({
     setTeamMenuId(null);
   }
 
+  function clearDragState() {
+    setDraggedProjectKey(null);
+    setDraggedTeam(null);
+    setDropTarget(null);
+  }
+
+  async function saveSidebarOrder(conversationIds: string[]) {
+    const current = communicationSidebarConversationIDs(projectGroups);
+    if (reorderSaving || conversationIds.join(',') === current.join(',')) {
+      clearDragState();
+      return;
+    }
+    setPendingSidebarOrder(conversationIds);
+    setReorderSaving(true);
+    clearDragState();
+    try {
+      await onReorderConversations(conversationIds);
+    } catch (error) {
+      onTeamOperationError(error);
+    } finally {
+      setPendingSidebarOrder(null);
+      setReorderSaving(false);
+    }
+  }
+
+  function startPointerReorder(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    kind: PointerReorderState['kind'],
+    projectKey: string,
+    conversationId?: string,
+  ) {
+    if (reorderSaving || event.button !== 0) return;
+    event.currentTarget.closest<HTMLElement>('.communication-team-list')?.setPointerCapture(event.pointerId);
+    pointerReorderRef.current = {
+      kind,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      projectKey,
+      conversationId,
+    };
+    setTeamMenuId(null);
+  }
+
+  function updatePointerReorder(event: ReactPointerEvent<HTMLElement>) {
+    const drag = pointerReorderRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
+    drag.active = true;
+    event.preventDefault();
+    if (drag.kind === 'project') {
+      setDraggedProjectKey(drag.projectKey);
+      setDraggedTeam(null);
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-project-sort-key]');
+      const targetKey = target?.dataset.projectSortKey || '';
+      drag.targetKey = targetKey && target?.dataset.projectSortPinned !== 'true' && targetKey !== drag.projectKey
+        ? targetKey
+        : undefined;
+      setDropTarget(drag.targetKey ? `project:${drag.targetKey}` : null);
+      return;
+    }
+    setDraggedProjectKey(null);
+    setDraggedTeam({ projectKey: drag.projectKey, conversationId: drag.conversationId || '' });
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-team-sort-id]');
+    const targetID = target?.dataset.teamSortId || '';
+    drag.targetKey = targetID
+      && target?.dataset.projectSortKey === drag.projectKey
+      && target?.dataset.teamSortPinned !== 'true'
+      && targetID !== drag.conversationId
+      ? targetID
+      : undefined;
+    setDropTarget(drag.targetKey ? `team:${drag.targetKey}` : null);
+  }
+
+  function finishPointerReorder(event: ReactPointerEvent<HTMLElement>) {
+    const drag = pointerReorderRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    pointerReorderRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (!drag.active || !drag.targetKey) {
+      clearDragState();
+      return;
+    }
+    if (drag.kind === 'project') {
+      saveSidebarOrder(reorderCommunicationProjects(projectGroups, drag.projectKey, drag.targetKey));
+      return;
+    }
+    saveSidebarOrder(reorderCommunicationTeams(
+      projectGroups,
+      drag.projectKey,
+      drag.conversationId || '',
+      drag.targetKey,
+    ));
+  }
+
+  function cancelPointerReorder(event: ReactPointerEvent<HTMLElement>) {
+    if (pointerReorderRef.current?.pointerId !== event.pointerId) return;
+    pointerReorderRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    clearDragState();
+  }
+
+  function moveProjectWithKeyboard(event: ReactKeyboardEvent<HTMLButtonElement>, projectKey: string) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const sourceIndex = projectGroups.findIndex((project) => project.key === projectKey);
+    const target = projectGroups[sourceIndex + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (!target) return;
+    saveSidebarOrder(reorderCommunicationProjects(projectGroups, projectKey, target.key));
+  }
+
+  function moveTeamWithKeyboard(event: ReactKeyboardEvent<HTMLButtonElement>, projectKey: string, conversationId: string) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const project = projectGroups.find((group) => group.key === projectKey);
+    const sourceIndex = project?.teams.findIndex((conversation) => conversation.id === conversationId) ?? -1;
+    const target = project?.teams[sourceIndex + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (!target || target.kind === 'company') return;
+    saveSidebarOrder(reorderCommunicationTeams(projectGroups, projectKey, conversationId, target.id));
+  }
+
   function startRenamingTeam(conversation: Conversation) {
     setTeamMenuId(null);
     setRenamingTeamId(conversation.id);
@@ -275,19 +430,49 @@ export function CompanyCommunicationWorkspace({
             <strong>项目与团队</strong>
             <button type="button" onClick={onCreateTeam}>新建团队</button>
           </div>
-          <div className="communication-team-list" aria-label="项目和团队会话">
-            {projectGroups.map((project) => (
-              <section className="communication-project-group" key={project.key}>
-                <header title={project.workspacePath || '未选择项目'}>
+          <div
+            className="communication-team-list"
+            aria-label="项目和团队会话"
+            onPointerMove={updatePointerReorder}
+            onPointerUp={finishPointerReorder}
+            onPointerCancel={cancelPointerReorder}
+          >
+            {projectGroups.map((project) => {
+              const projectPinned = project.teams.some((conversation) => conversation.kind === 'company');
+              return (
+              <section
+                className={`communication-project-group${draggedProjectKey === project.key ? ' dragging' : ''}${dropTarget === `project:${project.key}` ? ' drop-target' : ''}`}
+                key={project.key}
+              >
+                <header
+                  title={project.workspacePath || '未选择项目'}
+                  data-project-sort-key={project.key}
+                  data-project-sort-pinned={projectPinned}
+                >
+                  {projectPinned ? (
+                    <span className="communication-sort-pin" title="董事长办公室所在项目固定置顶">↑</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="communication-sort-handle project"
+                      aria-label={`拖动项目排序：${project.name}`}
+                      title="拖动排序，或使用上下方向键"
+                      onPointerDown={(event) => startPointerReorder(event, 'project', project.key)}
+                      onKeyDown={(event) => moveProjectWithKeyboard(event, project.key)}
+                    >⋮⋮</button>
+                  )}
                   <strong>{project.name}</strong>
-                  <span>{project.teams.length} 个团队</span>
+                  <span className="communication-project-count">{project.teams.length} 个团队</span>
                 </header>
                 <div role="list" aria-label={`${project.name}的团队`}>
                   {project.teams.map((conversation) => (
                     <div
                       role="listitem"
                       key={conversation.id}
-                      className="communication-team-row"
+                      className={`communication-team-row${draggedTeam?.conversationId === conversation.id ? ' dragging' : ''}${dropTarget === `team:${conversation.id}` ? ' drop-target' : ''}`}
+                      data-project-sort-key={project.key}
+                      data-team-sort-id={conversation.id}
+                      data-team-sort-pinned={conversation.kind === 'company'}
                     >
                       {renamingTeamId === conversation.id ? (
                         <form className="communication-team-rename" onSubmit={(event) => { event.preventDefault(); submitTeamRename(conversation); }}>
@@ -310,6 +495,18 @@ export function CompanyCommunicationWorkspace({
                         </form>
                       ) : (
                         <>
+                          {conversation.kind === 'company' ? (
+                            <span className="communication-sort-pin team" title="董事长办公室固定置顶">↑</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="communication-sort-handle team"
+                              aria-label={`拖动团队排序：${communicationTeamName(conversation)}`}
+                              title="拖动排序，或使用上下方向键"
+                              onPointerDown={(event) => startPointerReorder(event, 'team', project.key, conversation.id)}
+                              onKeyDown={(event) => moveTeamWithKeyboard(event, project.key, conversation.id)}
+                            >⋮⋮</button>
+                          )}
                           <button
                             type="button"
                             className={target === 'team' && teamConversation?.id === conversation.id ? 'communication-navigation-item team active' : 'communication-navigation-item team'}
@@ -356,7 +553,8 @@ export function CompanyCommunicationWorkspace({
                   ))}
                 </div>
               </section>
-            ))}
+              );
+            })}
             {teams.length === 0 && (
               <div className="communication-team-empty">
                 <span>还没有团队</span>

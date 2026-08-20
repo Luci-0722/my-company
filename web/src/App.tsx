@@ -37,6 +37,7 @@ import {
   saveCompanySettings,
   saveTextToSpeechSettings,
   updateChairmanTodo,
+  updateConversationSidebarOrder,
   type ConversationCreationMode,
   type ReminderTaskCreateInput,
 } from './api/client';
@@ -2184,6 +2185,12 @@ function App() {
     );
   }
 
+  async function reorderConversationSidebar(conversationIds: string[]) {
+    const updated = await updateConversationSidebarOrder(conversationIds);
+    const updatedByID = new Map(updated.map((conversation) => [conversation.id, conversation]));
+    setConversations((current) => current.map((conversation) => updatedByID.get(conversation.id) || conversation));
+  }
+
   const setItemsWithWindow: typeof setItems = (value) => {
     setItems((current) => {
       const next = typeof value === 'function'
@@ -3683,6 +3690,7 @@ function App() {
         onCreateEmployee={openCreateEmployee}
         onOpenEmployeeDetail={(agentId, tab) => setCommunicationEmployeeDetail({ agentId, tab })}
         onRenameTeam={renameConversationById}
+        onReorderConversations={reorderConversationSidebar}
         onDeleteTeam={setDeleteTeamConfirmationId}
         onTeamOperationError={(caught) => setError(errorMessage(caught))}
         onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}

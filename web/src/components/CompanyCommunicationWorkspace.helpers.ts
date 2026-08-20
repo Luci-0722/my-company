@@ -27,7 +27,11 @@ function timestamp(value: string | undefined) {
 export function communicationTeams(conversations: readonly Conversation[]) {
   return [...conversations]
     .sort((left, right) => (
-      timestamp(right.updatedAt) - timestamp(left.updatedAt)
+      Number(right.kind === 'company') - Number(left.kind === 'company')
+      || (left.sidebarOrder == null && right.sidebarOrder != null ? -1 : 0)
+      || (left.sidebarOrder != null && right.sidebarOrder == null ? 1 : 0)
+      || (left.sidebarOrder != null && right.sidebarOrder != null ? left.sidebarOrder - right.sidebarOrder : 0)
+      || timestamp(right.updatedAt) - timestamp(left.updatedAt)
       || timestamp(right.createdAt) - timestamp(left.createdAt)
       || communicationTeamName(left).localeCompare(communicationTeamName(right), 'zh-Hans-CN')
       || left.id.localeCompare(right.id)
@@ -70,6 +74,51 @@ export function communicationProjectGroups(conversations: readonly Conversation[
     });
   });
   return [...groups.values()];
+}
+
+export function communicationSidebarConversationIDs(groups: readonly CommunicationProjectGroup[]) {
+  return groups.flatMap((group) => group.teams.map((conversation) => conversation.id));
+}
+
+export function reorderCommunicationProjects(
+  groups: readonly CommunicationProjectGroup[],
+  sourceKey: string,
+  targetKey: string,
+) {
+  const sourceIndex = groups.findIndex((group) => group.key === sourceKey);
+  const targetIndex = groups.findIndex((group) => group.key === targetKey);
+  const source = groups[sourceIndex];
+  const target = groups[targetIndex];
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex
+    || source?.teams.some((conversation) => conversation.kind === 'company')
+    || target?.teams.some((conversation) => conversation.kind === 'company')) {
+    return communicationSidebarConversationIDs(groups);
+  }
+  const next = [...groups];
+  const [moved] = next.splice(sourceIndex, 1);
+  next.splice(targetIndex, 0, moved);
+  return communicationSidebarConversationIDs(next);
+}
+
+export function reorderCommunicationTeams(
+  groups: readonly CommunicationProjectGroup[],
+  projectKey: string,
+  sourceID: string,
+  targetID: string,
+) {
+  const next = groups.map((group) => ({ ...group, teams: [...group.teams] }));
+  const project = next.find((group) => group.key === projectKey);
+  const sourceIndex = project?.teams.findIndex((conversation) => conversation.id === sourceID) ?? -1;
+  const targetIndex = project?.teams.findIndex((conversation) => conversation.id === targetID) ?? -1;
+  const source = project?.teams[sourceIndex];
+  const target = project?.teams[targetIndex];
+  if (!project || sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex
+    || source?.kind === 'company' || target?.kind === 'company') {
+    return communicationSidebarConversationIDs(groups);
+  }
+  const [moved] = project.teams.splice(sourceIndex, 1);
+  project.teams.splice(targetIndex, 0, moved);
+  return communicationSidebarConversationIDs(next);
 }
 
 export function communicationTeamLeader(conversation: Conversation | null | undefined) {

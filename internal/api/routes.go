@@ -152,6 +152,7 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 func (s *Server) registerCompatConversationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/conversations", s.handleCompatListConversations)
 	mux.HandleFunc("POST /api/conversations", s.handleCompatCreateConversation)
+	mux.HandleFunc("PUT /api/conversations/sidebar-order", s.handleCompatUpdateConversationSidebarOrder)
 	mux.HandleFunc("GET /api/conversations/", s.handleCompatConversationAction)
 	mux.HandleFunc("POST /api/conversations/", s.handleCompatConversationAction)
 	mux.HandleFunc("PATCH /api/conversations/", s.handleCompatConversationAction)

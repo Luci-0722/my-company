@@ -3832,12 +3832,13 @@ body.employee-directory-resizing {
   margin-bottom: 8px;
 }
 .communication-project-group > header {
-  display: flex;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 3px;
   align-items: center;
-  justify-content: space-between;
   min-width: 0;
   min-height: 30px;
-  padding: 0 6px 0 9px;
+  padding: 0 6px 0 3px;
 }
 .communication-project-group > header strong {
   overflow: hidden;
@@ -3847,7 +3848,7 @@ body.employee-directory-resizing {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communication-project-group > header span {
+.communication-project-count {
   flex: 0 0 auto;
   color: var(--team-theme-muted);
   font-size: 10px;
@@ -3867,19 +3868,72 @@ body.employee-directory-resizing {
 .communication-team-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 26px;
+  grid-template-columns: 24px minmax(0, 1fr) 26px;
   align-items: center;
   min-width: 0;
 }
 .communication-team-row > .communication-navigation-item.team {
   grid-column: 1 / -1;
   grid-row: 1;
+  padding-left: 30px;
   padding-right: 32px;
+}
+.communication-sort-handle,
+.communication-sort-pin {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  width: 20px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+.communication-sort-handle {
+  cursor: grab;
+  letter-spacing: -3px;
+  opacity: 0.55;
+  touch-action: none;
+  user-select: none;
+}
+.communication-sort-handle:hover,
+.communication-sort-handle:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  opacity: 1;
+  outline: 1px solid var(--team-theme-line);
+}
+.communication-sort-handle:active {
+  cursor: grabbing;
+}
+.communication-sort-handle.team,
+.communication-sort-pin.team {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+}
+.communication-sort-pin {
+  color: var(--team-theme-accent);
+  cursor: default;
+  font-size: 13px;
+}
+.communication-project-group.dragging,
+.communication-team-row.dragging {
+  opacity: 0.45;
+}
+.communication-project-group.drop-target > header,
+.communication-team-row.drop-target {
+  box-shadow: inset 0 2px 0 var(--team-theme-accent);
 }
 .communication-team-actions {
   position: relative;
   z-index: 4;
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
 }
 .communication-team-actions-trigger {
@@ -3939,6 +3993,7 @@ body.employee-directory-resizing {
 }
 .communication-team-rename {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) 26px 26px;
   gap: 3px;
   min-width: 0;

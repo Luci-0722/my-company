@@ -6,10 +6,13 @@ import {
   communicationMemberStatus,
   communicationProjectGroups,
   communicationProjectName,
+  communicationSidebarConversationIDs,
   communicationTeamLeader,
   communicationTeamMembers,
   communicationTeamUnread,
   communicationTeams,
+  reorderCommunicationProjects,
+  reorderCommunicationTeams,
 } from './CompanyCommunicationWorkspace.helpers';
 
 const workspaceSource = readFileSync(new URL('./CompanyCommunicationWorkspace.tsx', import.meta.url), 'utf8');
@@ -65,7 +68,15 @@ if (TEAM_WORKSPACE_TABS.map((tab) => tab.id).join(',') !== 'chat,board,git,files
 }
 
 if (communicationTeams([older, company, newer]).map((item) => item.id).join(',') !== 'company,newer,older') {
-  throw new Error('左栏必须同时显示董事长办公室和普通团队，并按最近活动排序');
+  throw new Error('左栏必须始终置顶董事长办公室，其余团队按最近活动排序');
+}
+
+if (communicationTeams([
+  { ...older, sidebarOrder: 0 },
+  { ...newer, sidebarOrder: 1 },
+  { ...company, sidebarOrder: 99, updatedAt: '2026-08-19T00:00:00Z' },
+]).map((item) => item.id).join(',') !== 'company,older,newer') {
+  throw new Error('手工排序必须覆盖普通团队活跃时间，但不能移动董事长办公室');
 }
 
 if (communicationProjectName(newer) !== 'nocode_go') {
@@ -88,6 +99,16 @@ if (projectGroups.length !== 3
   || projectGroups[1]?.teams.map((item) => item.id).join(',') !== 'newer,same-project'
   || projectGroups[2]?.teams[0]?.id !== 'older') {
   throw new Error('左栏必须把董事长办公室和普通团队按完整项目路径分组，并保持最近活动顺序');
+}
+
+if (reorderCommunicationProjects(projectGroups, projectGroups[2].key, projectGroups[1].key).join(',') !== 'company,older,newer,same-project'
+  || reorderCommunicationProjects(projectGroups, projectGroups[0].key, projectGroups[1].key).join(',') !== communicationSidebarConversationIDs(projectGroups).join(',')) {
+  throw new Error('普通项目必须支持调整顺序，董事长办公室所在项目必须固定置顶');
+}
+
+if (reorderCommunicationTeams(projectGroups, projectGroups[1].key, 'same-project', 'newer').join(',') !== 'company,same-project,newer,older'
+  || reorderCommunicationTeams(projectGroups, projectGroups[0].key, 'company', 'company').join(',') !== communicationSidebarConversationIDs(projectGroups).join(',')) {
+  throw new Error('同项目普通团队必须支持调整顺序，董事长办公室本身必须固定置顶');
 }
 
 if (communicationTeamLeader(company)?.id !== assistant.id) {
@@ -131,7 +152,7 @@ if (communicationMemberStatus(false, 1) !== '待审批'
 if (!workspaceSource.includes('aria-label="通讯范围"')
   || !workspaceSource.includes('公司内')
   || !workspaceSource.includes('公司外')
-  || !workspaceSource.includes('communicationProjectGroups(conversations)')
+  || !workspaceSource.includes('communicationProjectGroups(orderedConversations)')
   || !workspaceSource.includes('communication-project-group')
   || workspaceSource.includes('communication-fixed-list')
   || workspaceSource.includes("target === 'assistant'")
@@ -143,6 +164,19 @@ if (!workspaceSource.includes('aria-label="通讯范围"')
   || !workspaceSource.includes('解散团队')
   || !workspaceSource.includes('communication-team-rename')) {
   throw new Error('通讯工作区必须统一董事长办公室与普通团队目录、五个页签和默认成员选择');
+}
+
+if (!workspaceSource.includes('startPointerReorder')
+  || !workspaceSource.includes('updatePointerReorder')
+  || !workspaceSource.includes('onPointerCancel={cancelPointerReorder}')
+  || !workspaceSource.includes('reorderCommunicationProjects')
+  || !workspaceSource.includes('reorderCommunicationTeams')
+  || !workspaceSource.includes('董事长办公室固定置顶')
+  || !appSource.includes('onReorderConversations={reorderConversationSidebar}')
+  || !stylesSource.includes('.communication-sort-handle')
+  || !stylesSource.includes('touch-action: none')
+  || !stylesSource.includes('.communication-project-group.drop-target > header')) {
+  throw new Error('项目和团队必须支持拖动及键盘排序，并保持董事长办公室固定置顶');
 }
 
 if (!workspaceSource.includes("conversation.kind !== 'company' && (")

@@ -60,6 +60,57 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
 }
 
+func (s *Server) handleCompatUpdateConversationSidebarOrder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ConversationIDs []domain.ID `json:"conversationIds"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("排序请求格式无效"))
+		return
+	}
+	if len(req.ConversationIDs) == 0 || len(req.ConversationIDs) > 1000 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请选择需要排序的团队"))
+		return
+	}
+
+	conversations, err := s.store.ListConversations(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	byID := make(map[domain.ID]domain.Conversation, len(conversations))
+	for _, conversation := range conversations {
+		byID[conversation.ID] = conversation
+	}
+	seen := make(map[domain.ID]struct{}, len(req.ConversationIDs))
+	ordered := make([]domain.Conversation, 0, len(req.ConversationIDs))
+	for index, conversationID := range req.ConversationIDs {
+		if _, duplicated := seen[conversationID]; duplicated {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("排序列表包含重复团队"))
+			return
+		}
+		conversation, ok := byID[conversationID]
+		if !ok {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("排序中的团队已不存在"))
+			return
+		}
+		seen[conversationID] = struct{}{}
+		order := index
+		conversation.SidebarOrder = &order
+		ordered = append(ordered, conversation)
+	}
+
+	items := make([]map[string]any, 0, len(ordered))
+	for _, conversation := range ordered {
+		if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		items = append(items, conversationPayload(conversation))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": items})
+}
+
 func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
 	if rest == r.URL.Path || rest == "" {

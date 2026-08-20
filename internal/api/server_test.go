@@ -5304,6 +5304,56 @@ func TestRestoreWeixinConnectionCompletesPendingQRCodeLogin(t *testing.T) {
 	poller.Stop()
 }
 
+func TestHandleUpdateConversationSidebarOrder(t *testing.T) {
+	server := newTestServer()
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, conversation := range []domain.Conversation{
+		{ID: "sidebar-company", Kind: domain.ConversationKindCompany, Title: "董事长办公室", ThreadID: "thread-company", WorkspacePath: "/workspace/company", CreatedAt: now, UpdatedAt: now},
+		{ID: "sidebar-team-a", Kind: domain.ConversationKindTeam, Title: "团队甲", ThreadID: "thread-a", WorkspacePath: "/workspace/a", CreatedAt: now, UpdatedAt: now.Add(-time.Hour)},
+		{ID: "sidebar-team-b", Kind: domain.ConversationKindTeam, Title: "团队乙", ThreadID: "thread-b", WorkspacePath: "/workspace/b", CreatedAt: now, UpdatedAt: now.Add(-2 * time.Hour)},
+	} {
+		if err := server.store.CreateConversation(t.Context(), conversation); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPut, "/api/conversations/sidebar-order", map[string]any{
+		"conversationIds": []string{"sidebar-team-b", "sidebar-company", "sidebar-team-a"},
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body.String())
+	}
+	var payload struct {
+		Conversations []domain.Conversation `json:"conversations"`
+	}
+	decodeBody(t, response, &payload)
+	if len(payload.Conversations) != 3 ||
+		payload.Conversations[0].SidebarOrder == nil || *payload.Conversations[0].SidebarOrder != 0 ||
+		payload.Conversations[2].SidebarOrder == nil || *payload.Conversations[2].SidebarOrder != 2 {
+		t.Fatalf("conversations = %#v", payload.Conversations)
+	}
+	reloaded, err := server.store.GetConversation(t.Context(), "sidebar-team-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.SidebarOrder == nil || *reloaded.SidebarOrder != 0 || !reloaded.UpdatedAt.Equal(now.Add(-2*time.Hour)) {
+		t.Fatalf("reloaded = %#v", reloaded)
+	}
+
+	duplicate := performJSON(t, server.Routes(), http.MethodPut, "/api/conversations/sidebar-order", map[string]any{
+		"conversationIds": []string{"sidebar-team-a", "sidebar-team-a"},
+	})
+	if duplicate.Code != http.StatusBadRequest || !strings.Contains(duplicate.Body.String(), "重复团队") {
+		t.Fatalf("duplicate status = %d body = %s", duplicate.Code, duplicate.Body.String())
+	}
+	missing := performJSON(t, server.Routes(), http.MethodPut, "/api/conversations/sidebar-order", map[string]any{
+		"conversationIds": []string{"missing-team"},
+	})
+	if missing.Code != http.StatusBadRequest || !strings.Contains(missing.Body.String(), "已不存在") {
+		t.Fatalf("missing status = %d body = %s", missing.Code, missing.Body.String())
+	}
+}
+
 func TestHandleUpdateConversationTeam_Success(t *testing.T) {
 	server := newTestServer()
 	ctx := context.Background()

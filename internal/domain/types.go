@@ -371,6 +371,8 @@ type Conversation struct {
 	Participants []ConversationAgent `json:"participants,omitempty"`
 	// WorkspacePath 是工具执行所在的项目根目录。
 	WorkspacePath string `json:"workspacePath"`
+	// SidebarOrder 是公司通讯左侧项目与团队的手工排序值；未设置时继续按最近活动排序。
+	SidebarOrder *int `json:"sidebarOrder,omitempty"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
 	// CreatedAt 记录会话创建时间。
