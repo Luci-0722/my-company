@@ -75,6 +75,7 @@ import {
   conversationsWithEmployeeProfile,
   incrementFriendUnread,
   normalizeFriendUnreadCounts,
+  nextDefaultTeamName,
   officeSpeechFailureNotice,
   permissionRecordsForTarget,
   shouldCountIncomingFriendMessage,
@@ -3863,6 +3864,7 @@ function App() {
         open={newConversationOpen}
         workspaceOptions={conversationWorkspaceOptions}
         defaultWorkspacePath={defaultConversationWorkspacePath}
+        defaultTeamName={nextDefaultTeamName(conversations)}
         teams={teamOptions}
         defaultTeamTemplateId={defaultTeamTemplateId}
         onCancel={() => setNewConversationOpen(false)}

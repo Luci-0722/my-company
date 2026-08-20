@@ -11,6 +11,7 @@ const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagement
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const newConversationDialogSource = readFileSync(new URL('./NewConversationDialog.tsx', import.meta.url), 'utf8');
 const teamHomeCssSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+const appShellCssSource = readFileSync(new URL('../styles/app-shell.css', import.meta.url), 'utf8');
 
 const reminderSystemTool = {
   name: 'register_reminder',
@@ -70,10 +71,15 @@ if (!newConversationDialogSource.includes('modal-backdrop new-conversation-backd
   throw new Error('创建团队弹窗必须覆盖公司成员页，不能被页面内容遮挡');
 }
 
-if (!newConversationDialogSource.includes('团队名称（可选）')
-  || !newConversationDialogSource.includes('留空后根据第一条消息自动生成')
-  || newConversationDialogSource.includes('selectedTeamName.length > 0')) {
-  throw new Error('创建团队时名称必须可留空，并明确说明会根据第一条消息自动生成');
+if (!newConversationDialogSource.includes('defaultTeamName')
+  || !newConversationDialogSource.includes('setTeamName(defaultTeamName)')
+  || !newConversationDialogSource.includes('placeholder="例如：团队4"')
+  || !appSource.includes('defaultTeamName={nextDefaultTeamName(conversations)}')) {
+  throw new Error('创建团队时必须预填下一个顺序团队名称，并允许用户继续修改');
+}
+
+if (!appShellCssSource.includes('.team-delete-backdrop {\n  z-index: 1600;')) {
+  throw new Error('公司通讯中的解散团队确认弹窗必须显示在通讯页面之上');
 }
 
 if (!employeeManagementPanelSource.includes('detailOnly')

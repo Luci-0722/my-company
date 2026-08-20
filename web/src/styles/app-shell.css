@@ -739,7 +739,8 @@ body.resizing-sidebar {
   padding: 24px;
 }
 
-.new-conversation-backdrop {
+.new-conversation-backdrop,
+.team-delete-backdrop {
   z-index: 1600;
 }
 

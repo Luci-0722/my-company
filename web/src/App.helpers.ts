@@ -95,6 +95,18 @@ export function agentSelectValueForConversation(activeAgentId: string, conversat
   return agents[0]?.id || activeAgentId;
 }
 
+export function nextDefaultTeamName(conversations: Conversation[]) {
+  const teamNames = conversations
+    .filter((conversation) => conversation.kind !== 'company')
+    .map((conversation) => conversation.team.name.trim() || conversation.title.trim());
+  const usedNames = new Set(teamNames);
+  let number = teamNames.length + 1;
+  while (usedNames.has(`团队${number}`)) {
+    number += 1;
+  }
+  return `团队${number}`;
+}
+
 export function conversationHistoryAgentId(agentId: string) {
   return agentId && agentId !== GROUP_CHAT_ID ? agentId : undefined;
 }

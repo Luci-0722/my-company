@@ -5,6 +5,7 @@ import {
   conversationHistoryAgentId,
   conversationsWithEmployeeProfile,
   incrementFriendUnread,
+  nextDefaultTeamName,
   normalizeFriendUnreadCounts,
   officeSpeechFailureNotice,
   permissionRecordsForTarget,
@@ -70,6 +71,13 @@ const conversations: Conversation[] = [
     updatedAt: '',
   },
 ];
+
+if (nextDefaultTeamName([
+  { ...conversations[0], team: { ...conversations[0].team, name: '团队1' } },
+  { ...conversations[1], team: { ...conversations[1].team, name: '团队3' } },
+]) !== '团队4') {
+  throw new Error('新建团队应预填未占用的下一个顺序名称');
+}
 
 function pendingPermission(id: string, conversationId?: string, agentId?: string): PermissionRecord {
   return {
