@@ -19,6 +19,7 @@ import {
 } from './CompanyCommunicationWorkspace.helpers';
 
 const GROUP_CHAT_ID = 'group';
+const COLLAPSED_PROJECTS_STORAGE_KEY = 'nocode.companyCommunication.collapsedProjects';
 
 type PointerReorderState = {
   kind: 'project' | 'team';
@@ -118,6 +119,15 @@ export function CompanyCommunicationWorkspace({
   const [draggedProjectKey, setDraggedProjectKey] = useState<string | null>(null);
   const [draggedTeam, setDraggedTeam] = useState<{ projectKey: string; conversationId: string } | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [collapsedProjectKeys, setCollapsedProjectKeys] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_PROJECTS_STORAGE_KEY) || '[]');
+      return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  });
   const teamChatRef = useRef<HTMLDivElement | null>(null);
   const pointerReorderRef = useRef<PointerReorderState | null>(null);
   const orderedConversations = useMemo(() => {
@@ -142,6 +152,14 @@ export function CompanyCommunicationWorkspace({
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
   const clearNoticeCount = Math.max(0, messageNoticeSummary?.totalUnread || 0);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(COLLAPSED_PROJECTS_STORAGE_KEY, JSON.stringify([...collapsedProjectKeys]));
+    } catch {
+      // 浏览器禁用本地存储时，当前页面内的折叠状态仍然有效。
+    }
+  }, [collapsedProjectKeys]);
 
   useEffect(() => {
     const chat = teamChatRef.current;
@@ -216,6 +234,15 @@ export function CompanyCommunicationWorkspace({
     onSelectConversationTarget(conversation.id, nextLeader?.id || '');
     setNavigationOpen(false);
     setTeamMenuId(null);
+  }
+
+  function toggleProjectCollapsed(projectKey: string) {
+    setCollapsedProjectKeys((current) => {
+      const next = new Set(current);
+      if (next.has(projectKey)) next.delete(projectKey);
+      else next.add(projectKey);
+      return next;
+    });
   }
 
   function clearDragState() {
@@ -439,6 +466,7 @@ export function CompanyCommunicationWorkspace({
           >
             {projectGroups.map((project) => {
               const projectPinned = project.teams.some((conversation) => conversation.kind === 'company');
+              const projectCollapsed = collapsedProjectKeys.has(project.key);
               return (
               <section
                 className={`communication-project-group${draggedProjectKey === project.key ? ' dragging' : ''}${dropTarget === `project:${project.key}` ? ' drop-target' : ''}`}
@@ -461,10 +489,25 @@ export function CompanyCommunicationWorkspace({
                       onKeyDown={(event) => moveProjectWithKeyboard(event, project.key)}
                     >⋮⋮</button>
                   )}
-                  <strong>{project.name}</strong>
+                  <button
+                    type="button"
+                    className="communication-project-toggle"
+                    aria-expanded={!projectCollapsed}
+                    aria-controls={`communication-project-teams-${encodeURIComponent(project.key)}`}
+                    onClick={() => toggleProjectCollapsed(project.key)}
+                    title={projectCollapsed ? `展开 ${project.name}` : `收起 ${project.name}`}
+                  >
+                    <span aria-hidden="true">{projectCollapsed ? '▸' : '▾'}</span>
+                    <strong>{project.name}</strong>
+                  </button>
                   <span className="communication-project-count">{project.teams.length} 个团队</span>
                 </header>
-                <div role="list" aria-label={`${project.name}的团队`}>
+                <div
+                  id={`communication-project-teams-${encodeURIComponent(project.key)}`}
+                  role="list"
+                  aria-label={`${project.name}的团队`}
+                  hidden={projectCollapsed}
+                >
                   {project.teams.map((conversation) => (
                     <div
                       role="listitem"

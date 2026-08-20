@@ -179,6 +179,15 @@ if (!workspaceSource.includes('startPointerReorder')
   throw new Error('项目和团队必须支持拖动及键盘排序，并保持董事长办公室固定置顶');
 }
 
+if (!workspaceSource.includes('COLLAPSED_PROJECTS_STORAGE_KEY')
+  || !workspaceSource.includes('collapsedProjectKeys.has(project.key)')
+  || !workspaceSource.includes('toggleProjectCollapsed(project.key)')
+  || !workspaceSource.includes('aria-expanded={!projectCollapsed}')
+  || !workspaceSource.includes('hidden={projectCollapsed}')
+  || !stylesSource.includes('.communication-project-toggle')) {
+  throw new Error('每个项目必须支持展开和收起团队列表，并在浏览器本地记住折叠状态');
+}
+
 if (!workspaceSource.includes("conversation.kind !== 'company' && (")
   || !workspaceSource.includes("const companyOfficeSelected = teamConversation?.kind === 'company'")
   || !workspaceSource.includes('!companyOfficeSelected && (')

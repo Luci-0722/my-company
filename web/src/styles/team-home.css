@@ -3840,9 +3840,33 @@ body.employee-directory-resizing {
   min-height: 30px;
   padding: 0 6px 0 3px;
 }
-.communication-project-group > header strong {
-  overflow: hidden;
+.communication-project-toggle {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
   color: var(--team-theme-muted);
+  cursor: pointer;
+  padding: 0 3px;
+  text-align: left;
+}
+.communication-project-toggle:hover,
+.communication-project-toggle:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-ink);
+  outline: 1px solid var(--team-theme-line);
+}
+.communication-project-toggle > span {
+  flex: 0 0 9px;
+  font-size: 10px;
+  line-height: 1;
+}
+.communication-project-toggle strong {
+  overflow: hidden;
   font-size: 11px;
   font-weight: 900;
   text-overflow: ellipsis;
