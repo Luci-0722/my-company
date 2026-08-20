@@ -3902,8 +3902,7 @@ body.employee-directory-resizing {
   padding-left: 30px;
   padding-right: 32px;
 }
-.communication-sort-handle,
-.communication-sort-pin {
+.communication-sort-handle {
   position: relative;
   z-index: 3;
   display: grid;
@@ -3936,15 +3935,15 @@ body.employee-directory-resizing {
   cursor: grabbing;
 }
 .communication-sort-handle.team,
-.communication-sort-pin.team {
+.communication-sort-spacer.team {
   grid-column: 1;
   grid-row: 1;
   justify-self: center;
 }
-.communication-sort-pin {
-  color: var(--team-theme-accent);
-  cursor: default;
-  font-size: 13px;
+.communication-sort-spacer {
+  display: block;
+  width: 20px;
+  height: 24px;
 }
 .communication-project-group.dragging,
 .communication-team-row.dragging {

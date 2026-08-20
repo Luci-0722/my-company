@@ -478,7 +478,7 @@ export function CompanyCommunicationWorkspace({
                   data-project-sort-pinned={projectPinned}
                 >
                   {projectPinned ? (
-                    <span className="communication-sort-pin" title="董事长办公室所在项目固定置顶">↑</span>
+                    <span className="communication-sort-spacer" aria-hidden="true" />
                   ) : (
                     <button
                       type="button"
@@ -539,7 +539,7 @@ export function CompanyCommunicationWorkspace({
                       ) : (
                         <>
                           {conversation.kind === 'company' ? (
-                            <span className="communication-sort-pin team" title="董事长办公室固定置顶">↑</span>
+                            <span className="communication-sort-spacer team" aria-hidden="true" />
                           ) : (
                             <button
                               type="button"
