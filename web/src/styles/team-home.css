@@ -1361,12 +1361,22 @@ body.employee-directory-resizing {
   box-shadow: none;
 }
 .team-context-content .team-files-layout {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .team-context-content .team-file-tree {
-  border-right: 0;
-  border-bottom: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-right: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-bottom: 0;
+}
+@media (max-width: 620px) {
+  .team-context-content .team-files-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
+  }
+  .team-context-content .team-file-tree {
+    border-right: 0;
+    border-bottom: 2px solid var(--office-ui-border, var(--pixel-ink));
+  }
 }
 .team-context-content .team-file-preview {
   min-height: 0;

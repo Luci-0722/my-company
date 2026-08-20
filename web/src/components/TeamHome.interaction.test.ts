@@ -49,6 +49,13 @@ if (!teamHomeSource.includes('loadProjectFileReference')
   throw new Error('文件面板应读取代码引用上下文、定位高亮目标行，并用应用内中文弹窗处理失效引用');
 }
 
+if (!teamHomeCss.includes('grid-template-columns: 320px minmax(0, 1fr);')
+  || !teamHomeCss.includes('grid-template-rows: minmax(0, 1fr);')
+  || !teamHomeCss.includes('@media (max-width: 620px)')
+  || !teamHomeCss.includes('grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);')) {
+  throw new Error('内嵌文件面板必须在桌面使用左侧目录、右侧内容布局，并在窄屏回到上下布局');
+}
+
 if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分员工'")
   || !teamHomeSource.includes('disabled={!supportsAgentFilter}')) {
   throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');
