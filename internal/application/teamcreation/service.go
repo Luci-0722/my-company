@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/agentmanager"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/employees"
 	"nocode_go/internal/groups"
@@ -75,7 +76,6 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 	}
 	manager := teammanager.New(st)
 	var conversationTeam domain.ConversationTeam
-	var participants []domain.ConversationAgent
 	if mode == CreationModeTemplate {
 		teamTemplateID := strings.TrimSpace(input.TeamTemplateID)
 		if teamTemplateID == "" {
@@ -95,23 +95,28 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 		if err != nil {
 			return domain.Conversation{}, err
 		}
-		participants, err = manager.InitialParticipants(ctx, conversationTeam, now)
-		if err != nil {
-			return domain.Conversation{}, err
-		}
 	} else {
 		settings, err := st.GetSettings(ctx)
 		if err != nil {
 			return domain.Conversation{}, err
 		}
-		agentTypes := make([]domain.TeamAgentConfig, 0, len(settings.Agents.Items))
+		agentTypes := make([]domain.TeamAgentConfig, 0, len(settings.Agents.Items)+1)
 		for _, config := range settings.Agents.Items {
-			if !config.Enabled || !domain.AgentUserVisible(config) || strings.TrimSpace(config.ID) == "" {
+			agentType := strings.TrimSpace(config.ID)
+			if !domain.AgentRecruitableByTeamLeader(config) {
 				continue
 			}
-			agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: strings.TrimSpace(config.ID)})
+			agentTypes = append(agentTypes, domain.TeamAgentConfig{Type: agentType})
 		}
 		conversationTeam = domain.ConversationTeam{Name: teamName, AgentTypes: agentTypes}
+	}
+	if _, err := agentmanager.New(st).FindEnabled(ctx, domain.BuiltInTeamLeaderAgentID); err != nil {
+		return domain.Conversation{}, fmt.Errorf("内置负责人岗位当前不可用")
+	}
+	conversationTeam = withMandatoryTeamLeader(conversationTeam)
+	participants, err := manager.InitialParticipants(ctx, conversationTeam, now)
+	if err != nil {
+		return domain.Conversation{}, err
 	}
 
 	conversationTeam.Name = teamName
@@ -143,6 +148,28 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 		return domain.Conversation{}, err
 	}
 	return conversation, nil
+}
+
+// withMandatoryTeamLeader 把内置负责人固定为唯一负责人，并保留其他岗位的招聘配置。
+func withMandatoryTeamLeader(team domain.ConversationTeam) domain.ConversationTeam {
+	agentTypes := make([]domain.TeamAgentConfig, 0, len(team.AgentTypes)+1)
+	agentTypes = append(agentTypes, domain.TeamAgentConfig{
+		Type:         domain.BuiltInTeamLeaderAgentID,
+		MaxCount:     1,
+		InitialCount: 1,
+		AutoJoin:     true,
+	})
+	for _, item := range team.AgentTypes {
+		agentType := strings.TrimSpace(item.Type)
+		if agentType == "" || agentType == domain.BuiltInTeamLeaderAgentID || agentType == domain.BuiltInExecutiveAssistantAgentID {
+			continue
+		}
+		item.Type = agentType
+		agentTypes = append(agentTypes, item)
+	}
+	team.LeaderAgentType = domain.BuiltInTeamLeaderAgentID
+	team.AgentTypes = agentTypes
+	return team
 }
 
 // NextAutomaticTeamName 按当前普通团队数量生成全公司不重复的临时名称。

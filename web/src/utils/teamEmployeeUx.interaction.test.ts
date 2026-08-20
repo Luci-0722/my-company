@@ -11,11 +11,15 @@ if (!isEmptyTeamConversation(emptyTeam)) {
   throw new Error('空团队应该显示创建第一名员工入口');
 }
 
-if (teamAgentTemplateVisible({ builtInKey: '005', enabled: true })) {
+if (teamAgentTemplateVisible({ id: '005', builtInKey: '005', enabled: true })) {
   throw new Error('历史配置缺少 userVisible 时，普通团队也不应展示董事长助理岗位');
 }
 
-if (!teamAgentTemplateVisible({ builtInKey: '004', enabled: true })) {
+if (teamAgentTemplateVisible({ id: '001', builtInKey: '001', enabled: true })) {
+  throw new Error('内置负责人岗位由系统自动创建，不应出现在自由招聘岗位中');
+}
+
+if (!teamAgentTemplateVisible({ id: '004', builtInKey: '004', enabled: true })) {
   throw new Error('普通可用岗位应该显示在团队员工创建入口');
 }
 

@@ -129,14 +129,14 @@ func TestCreateTeamUsesTemplateWithoutCallerIdentityCheck(t *testing.T) {
 		t.Fatalf("conversations = %#v", conversations)
 	}
 	conversation := conversations[0]
-	if conversation.GroupID == "" || len(conversation.Participants) != 1 || !conversation.Participants[0].IsLeader || conversation.Participants[0].EmployeeID == "" {
+	if conversation.GroupID == "" || len(conversation.Participants) != 2 || conversation.Participants[0].Type != domain.BuiltInTeamLeaderAgentID || !conversation.Participants[0].IsLeader || conversation.Participants[0].EmployeeID == "" || conversation.Participants[1].IsLeader {
 		t.Fatalf("conversation = %#v", conversation)
 	}
 	employees, err := st.ListEmployees(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(employees) != 1 || employees[0].TeamID != conversation.TeamID || employees[0].Role != domain.EmployeeRoleTeamLeader {
+	if len(employees) != 2 || employees[0].TeamID != conversation.TeamID || employees[0].Role != domain.EmployeeRoleTeamLeader || employees[1].Role != domain.EmployeeRoleEmployee {
 		t.Fatalf("employees = %#v", employees)
 	}
 }

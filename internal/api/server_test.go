@@ -2336,7 +2336,7 @@ func TestConversationMessageAndRun(t *testing.T) {
 	}
 }
 
-func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
+func TestCreateFreeTeamWithLeaderAndHireIndependentEmployees(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()
 	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
@@ -2347,46 +2347,51 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 	if created.Code != http.StatusOK {
 		t.Fatalf("create empty team status = %d body=%s", created.Code, created.Body.String())
 	}
-	if strings.Contains(created.Body.String(), `"participants":null`) || !strings.Contains(created.Body.String(), `"participants":[]`) {
-		t.Fatalf("空团队参与者必须编码为空数组，body=%s", created.Body.String())
-	}
 	var createdBody struct {
 		Conversation domain.Conversation `json:"conversation"`
 	}
 	decodeBody(t, created, &createdBody)
 	conversation := createdBody.Conversation
-	if conversation.Team.TemplateID != "" || len(conversation.Participants) != 0 {
-		t.Fatalf("empty team = %#v", conversation)
+	if conversation.Team.TemplateID != "" || len(conversation.Participants) != 1 {
+		t.Fatalf("free team = %#v", conversation)
+	}
+	leader := conversation.Participants[0]
+	if leader.Type != domain.BuiltInTeamLeaderAgentID || !leader.IsLeader || leader.Role != domain.EmployeeRoleTeamLeader || leader.EmployeeID == "" {
+		t.Fatalf("automatic leader = %#v", leader)
 	}
 	if conversation.TeamID == "" || conversation.GroupID == "" {
 		t.Fatalf("empty team ids = team:%q group:%q", conversation.TeamID, conversation.GroupID)
 	}
-	if len(conversation.Team.AgentTypes) < 1 || conversation.Team.AgentTypes[0].Type != "001" {
-		t.Fatalf("empty team recruitable positions = %#v", conversation.Team.AgentTypes)
+	if len(conversation.Team.AgentTypes) < 1 || conversation.Team.AgentTypes[0].Type != domain.BuiltInTeamLeaderAgentID || conversation.Team.AgentTypes[0].MaxCount != 1 {
+		t.Fatalf("free team positions = %#v", conversation.Team.AgentTypes)
 	}
 	listed := performJSON(t, handler, http.MethodGet, "/api/conversations", nil)
-	if listed.Code != http.StatusOK || strings.Contains(listed.Body.String(), `"participants":null`) || !strings.Contains(listed.Body.String(), `"participants":[]`) {
-		t.Fatalf("空团队列表参与者必须编码为空数组，status=%d body=%s", listed.Code, listed.Body.String())
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"role":"team_leader"`) {
+		t.Fatalf("自由团队列表必须包含负责人，status=%d body=%s", listed.Code, listed.Body.String())
 	}
 	for _, position := range conversation.Team.AgentTypes {
-		if position.Type == "005" {
+		if position.Type == domain.BuiltInExecutiveAssistantAgentID {
 			t.Fatalf("董事长助理不应进入普通团队岗位池: %#v", conversation.Team.AgentTypes)
 		}
 	}
+	systemRoleDraft := performJSON(t, handler, http.MethodGet, "/api/conversations/"+string(conversation.ID)+"/employees/draft?template_id=001", nil)
+	if systemRoleDraft.Code != http.StatusBadRequest {
+		t.Fatalf("负责人岗位不应允许重复招聘，status=%d body=%s", systemRoleDraft.Code, systemRoleDraft.Body.String())
+	}
 
-	draft := performJSON(t, handler, http.MethodGet, "/api/conversations/"+string(conversation.ID)+"/employees/draft?template_id=001", nil)
-	if draft.Code != http.StatusOK || !strings.Contains(draft.Body.String(), `"role":"team_leader"`) || !strings.Contains(draft.Body.String(), `"runtimeConfig"`) {
+	draft := performJSON(t, handler, http.MethodGet, "/api/conversations/"+string(conversation.ID)+"/employees/draft?template_id=004", nil)
+	if draft.Code != http.StatusOK || !strings.Contains(draft.Body.String(), `"role":"employee"`) || !strings.Contains(draft.Body.String(), `"runtimeConfig"`) {
 		t.Fatalf("employee draft status = %d body=%s", draft.Code, draft.Body.String())
 	}
 
 	first := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
 		"source":      "template",
-		"template_id": "001",
+		"template_id": "004",
 		"name":        "林舟",
 		"gender":      "male",
 		"appearance":  "style-01",
-		"title":       "产品主管",
-		"description": "负责拆解目标和组织协作。",
+		"title":       "研发工程师",
+		"description": "负责核心功能实现。",
 		"personality": "专业稳重，先给结论再解释依据。",
 	})
 	if first.Code != http.StatusCreated {
@@ -2398,10 +2403,10 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 		Conversation domain.Conversation      `json:"conversation"`
 	}
 	decodeBody(t, first, &firstBody)
-	if firstBody.Employee.Role != domain.EmployeeRoleTeamLeader || !firstBody.Participant.IsLeader {
+	if firstBody.Employee.Role != domain.EmployeeRoleEmployee || firstBody.Participant.IsLeader {
 		t.Fatalf("first employee role = %#v / %#v", firstBody.Employee, firstBody.Participant)
 	}
-	if firstBody.Employee.RuntimeConfig == nil || firstBody.Employee.RuntimeConfig.SystemPrompt != "你是负责人。" {
+	if firstBody.Employee.RuntimeConfig == nil || firstBody.Employee.RuntimeConfig.SystemPrompt == "" {
 		t.Fatalf("first employee runtime config = %#v", firstBody.Employee.RuntimeConfig)
 	}
 	if firstBody.Employee.Personality != "专业稳重，先给结论再解释依据。" {
@@ -2444,7 +2449,7 @@ func TestCreateEmptyTeamAndHireIndependentEmployees(t *testing.T) {
 
 	duplicate := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
 		"source":      "template",
-		"template_id": "001",
+		"template_id": "004",
 		"name":        "沈禾",
 		"gender":      "female",
 		"appearance":  "style-02",

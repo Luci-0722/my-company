@@ -60,6 +60,9 @@ func (RecruitEmployeeTool) Execute(ctx context.Context, exec Execution) (domain.
 	if err != nil {
 		return domain.ToolResult{}, fmt.Errorf("岗位类型 %s 当前不可用", agentType)
 	}
+	if !domain.AgentRecruitableByTeamLeader(config) {
+		return domain.ToolResult{}, fmt.Errorf("岗位类型 %s 不能由团队负责人招聘", agentType)
+	}
 	now := time.Now().UTC()
 	participant, _, _, err := employees.HireEmployee(ctx, exec.Store, exec.Conversation.ID, employees.HireInput{
 		Config:           config,
@@ -391,11 +394,11 @@ func listTeamRecruitablePositions(ctx context.Context, exec Execution) (domain.T
 	lines := make([]string, 0, len(conversation.Team.AgentTypes))
 	for _, item := range conversation.Team.AgentTypes {
 		agentType := strings.TrimSpace(item.Type)
-		if agentType == "" {
+		if agentType == "" || agentType == domain.BuiltInTeamLeaderAgentID || agentType == domain.BuiltInExecutiveAssistantAgentID {
 			continue
 		}
 		config, err := manager.FindEnabled(ctx, agentType)
-		if err != nil {
+		if err != nil || !domain.AgentRecruitableByTeamLeader(config) {
 			continue
 		}
 		title := strings.TrimSpace(config.Name)

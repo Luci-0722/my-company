@@ -17,6 +17,28 @@ func TestAgentUserVisibleKeepsExecutiveAssistantOutOfTeamEntrances(t *testing.T)
 	}
 }
 
+func TestAgentRecruitableByTeamLeaderExcludesSystemRoles(t *testing.T) {
+	tests := []struct {
+		name  string
+		agent AgentConfig
+		want  bool
+	}{
+		{name: "负责人", agent: AgentConfig{ID: "001", Enabled: true}, want: false},
+		{name: "改名后的负责人", agent: AgentConfig{ID: "custom-leader", BuiltInKey: "001", Enabled: true}, want: false},
+		{name: "董事长助理", agent: AgentConfig{ID: "005", Enabled: true}, want: false},
+		{name: "普通岗位", agent: AgentConfig{ID: "004", Enabled: true}, want: true},
+		{name: "自定义岗位", agent: AgentConfig{ID: "custom-expert", Enabled: true}, want: true},
+		{name: "停用岗位", agent: AgentConfig{ID: "004", Enabled: false}, want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := AgentRecruitableByTeamLeader(test.agent); got != test.want {
+				t.Fatalf("AgentRecruitableByTeamLeader() = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
 func TestAssistantPersonalityDescriptionKeepsGeneratedProfile(t *testing.T) {
 	description := AssistantPersonalityDescription(AssistantPersonality{
 		Summary:       "冷静可靠。",

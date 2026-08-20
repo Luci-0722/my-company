@@ -444,6 +444,26 @@ func TestRecruitEmployeeAndListEmployeesShowsRecruitedEmployee(t *testing.T) {
 	}
 }
 
+func TestRecruitEmployeeRejectsSystemManagedPositions(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := testConversation(now, []domain.ConversationAgent{{ID: "main", EmployeeID: "emp-main", Type: "001", Name: "Main", IsLeader: true, JoinedAt: now}})
+	if err := mem.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.CreateEmployee(ctx, testEmployee("emp-main", "main", conversation.ID, conversation.Team.TemplateID, conversation.Team.Name, "Main", "团队负责人", domain.EmployeeRoleTeamLeader)); err != nil {
+		t.Fatal(err)
+	}
+	exec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "main", Name: "Main"}, RunID: "run-1", Store: mem}
+	for _, positionType := range []string{domain.BuiltInTeamLeaderAgentID, domain.BuiltInExecutiveAssistantAgentID} {
+		_, err := RecruitEmployeeTool{}.Execute(ctx, withCall(exec, domain.NewID("call"), RecruitEmployeeToolName, map[string]any{"position_type": positionType}))
+		if err == nil || !strings.Contains(err.Error(), "不能由团队负责人招聘") {
+			t.Fatalf("position %s err = %v", positionType, err)
+		}
+	}
+}
+
 func TestRecruitEmployeeAllowsMultipleInstancesOfSameType(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()
@@ -962,12 +982,12 @@ func TestListPositionsLeaderSeesTeamRecruitablePositions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"position_type=001", "position_type=004", "position_type=002", "position_type=003"} {
+	for _, want := range []string{"position_type=004", "position_type=002", "position_type=003"} {
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("leader positions missing %q in %q", want, result.Content)
 		}
 	}
-	for _, notWant := range []string{"董事长助理", "其他团队负责人", "role=team_leader"} {
+	for _, notWant := range []string{"position_type=001", "董事长助理", "其他团队负责人", "role=team_leader"} {
 		if strings.Contains(result.Content, notWant) {
 			t.Fatalf("leader positions should not include %q in %q", notWant, result.Content)
 		}

@@ -1,7 +1,9 @@
 import type { AgentConfig, Conversation, ConversationAgent } from '../types/events';
 
-export function teamAgentTemplateVisible(agent: Pick<AgentConfig, 'builtInKey' | 'enabled' | 'userVisible'>) {
-  return agent.enabled && agent.userVisible !== false && agent.builtInKey?.trim() !== '005';
+export function teamAgentTemplateVisible(agent: Pick<AgentConfig, 'id' | 'builtInKey' | 'enabled' | 'userVisible'>) {
+  const builtInKey = agent.builtInKey?.trim() || agent.id.trim();
+  const id = agent.id.trim();
+  return agent.enabled && agent.userVisible !== false && id !== '001' && id !== '005' && builtInKey !== '001' && builtInKey !== '005';
 }
 
 export function isEmptyTeamConversation(conversation: Conversation | null | undefined) {

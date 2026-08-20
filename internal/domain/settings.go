@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+const (
+	// BuiltInTeamLeaderAgentID 是所有普通团队必须使用的内置负责人岗位。
+	BuiltInTeamLeaderAgentID = "001"
+	// BuiltInExecutiveAssistantAgentID 是只属于董事长办公室的内置助理岗位。
+	BuiltInExecutiveAssistantAgentID = "005"
+)
+
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
 	Model         ModelSettings         `json:"model" yaml:"model"`
@@ -389,10 +396,21 @@ type AgentConfig struct {
 // AgentUserVisible 返回岗位是否应该展示给普通团队用户。
 func AgentUserVisible(agent AgentConfig) bool {
 	// 董事长助理是公司级岗位，不能因为历史配置缺少 userVisible 字段而进入普通团队入口。
-	if strings.TrimSpace(agent.BuiltInKey) == "005" || (agent.BuiltIn && strings.TrimSpace(agent.ID) == "005") {
+	if strings.TrimSpace(agent.BuiltInKey) == BuiltInExecutiveAssistantAgentID || (agent.BuiltIn && strings.TrimSpace(agent.ID) == BuiltInExecutiveAssistantAgentID) {
 		return false
 	}
 	return agent.UserVisible == nil || *agent.UserVisible
+}
+
+// AgentRecruitableByTeamLeader 判断岗位是否可由普通团队负责人自由招聘。
+func AgentRecruitableByTeamLeader(agent AgentConfig) bool {
+	id := strings.TrimSpace(agent.ID)
+	builtInKey := strings.TrimSpace(agent.BuiltInKey)
+	if !agent.Enabled || !AgentUserVisible(agent) || id == "" {
+		return false
+	}
+	return id != BuiltInTeamLeaderAgentID && id != BuiltInExecutiveAssistantAgentID &&
+		builtInKey != BuiltInTeamLeaderAgentID && builtInKey != BuiltInExecutiveAssistantAgentID
 }
 
 // PromptSource 描述需要合并进系统提示词的 Markdown 文件。

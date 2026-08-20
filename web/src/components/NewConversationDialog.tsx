@@ -116,7 +116,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
             <div className="conversation-creation-modes" role="radiogroup" aria-label="团队创建方式">
               <label className={creationMode === 'empty' ? 'active' : ''}>
                 <input type="radio" name="conversation-creation-mode" checked={creationMode === 'empty'} onChange={() => setCreationMode('empty')} />
-                <span><strong>空团队</strong><em>先创建团队，再添加主管和员工</em></span>
+                <span><strong>自由组建</strong><em>自动创建负责人，再由负责人自由招聘</em></span>
               </label>
               <label className={creationMode === 'template' ? 'active' : ''}>
                 <input type="radio" name="conversation-creation-mode" checked={creationMode === 'template'} onChange={() => setCreationMode('template')} />

@@ -43,7 +43,7 @@ func (s *Server) handleConversationEmployeeDraft(w http.ResponseWriter, r *http.
 	config := customEmployeeDefaultConfig()
 	if templateID != "" {
 		loaded, err := agentmanager.New(s.store).FindEnabled(r.Context(), templateID)
-		if err != nil || !domain.AgentUserVisible(loaded) {
+		if err != nil || !domain.AgentRecruitableByTeamLeader(loaded) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("所选岗位模版当前不可用"))
 			return
 		}
@@ -101,7 +101,7 @@ func (s *Server) handleCreateConversationEmployee(w http.ResponseWriter, r *http
 	case employeeCreationSourceTemplate:
 		sourceTemplateID = strings.TrimSpace(req.TemplateID)
 		loaded, err := agentmanager.New(s.store).FindEnabled(r.Context(), sourceTemplateID)
-		if err != nil || !domain.AgentUserVisible(loaded) {
+		if err != nil || !domain.AgentRecruitableByTeamLeader(loaded) {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("所选岗位模版当前不可用"))
 			return
 		}
