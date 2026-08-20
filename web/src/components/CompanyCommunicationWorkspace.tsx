@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Conversation, MessageNoticeSummary } from '../types/events';
 import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import {
@@ -84,6 +84,7 @@ export function CompanyCommunicationWorkspace({
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
     typeof window === 'undefined' || window.innerWidth > 960
   ));
+  const teamChatRef = useRef<HTMLDivElement | null>(null);
   const assistantConversation = conversations.find((conversation) => conversation.kind === 'company') || null;
   const teams = useMemo(() => communicationTeams(conversations), [conversations]);
   const projectGroups = useMemo(() => communicationProjectGroups(conversations), [conversations]);
@@ -104,6 +105,38 @@ export function CompanyCommunicationWorkspace({
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
   const clearNoticeCount = Math.max(0, messageNoticeSummary?.totalUnread || 0);
+
+  useEffect(() => {
+    const chat = teamChatRef.current;
+    if (!chat || activeTab !== 'chat') return;
+    let observedTimeline: HTMLElement | null = null;
+    const updateTogglePosition = () => {
+      const timeline = chat.querySelector<HTMLElement>('.timeline');
+      if (!timeline) {
+        chat.style.removeProperty('--communication-member-toggle-top');
+        return;
+      }
+      if (timeline !== observedTimeline) {
+        if (observedTimeline) resizeObserver.unobserve(observedTimeline);
+        observedTimeline = timeline;
+        resizeObserver.observe(timeline);
+      }
+      const chatRect = chat.getBoundingClientRect();
+      const timelineRect = timeline.getBoundingClientRect();
+      const timelineCenter = timelineRect.top - chatRect.top + timelineRect.height / 2;
+      chat.style.setProperty('--communication-member-toggle-top', `${timelineCenter}px`);
+    };
+    const resizeObserver = new ResizeObserver(updateTogglePosition);
+    const mutationObserver = new MutationObserver(updateTogglePosition);
+    resizeObserver.observe(chat);
+    mutationObserver.observe(chat, { childList: true, subtree: true });
+    updateTogglePosition();
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      chat.style.removeProperty('--communication-member-toggle-top');
+    };
+  }, [activeTab, teamConversation?.id]);
 
   function selectAssistant() {
     if (!assistantConversation || !assistant) return;
@@ -272,7 +305,7 @@ export function CompanyCommunicationWorkspace({
               </nav>
 
               {activeTab === 'chat' ? (
-                <div className={`communication-team-chat ${memberPanelOpen ? 'members-open' : 'members-collapsed'}`}>
+                <div ref={teamChatRef} className={`communication-team-chat ${memberPanelOpen ? 'members-open' : 'members-collapsed'}`}>
                   {selectedMember || groupSelected ? (
                     <>
                       <div className="communication-team-chat-main">

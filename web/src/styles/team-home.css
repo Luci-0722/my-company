@@ -4097,7 +4097,7 @@ body.employee-directory-resizing {
 .communication-member-panel-toggle {
   position: absolute;
   z-index: 4;
-  top: 50%;
+  top: var(--communication-member-toggle-top, 50%);
   left: -14px;
   display: grid;
   width: 28px;
