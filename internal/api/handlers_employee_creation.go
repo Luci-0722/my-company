@@ -173,8 +173,13 @@ func (s *Server) handleCreateConversationEmployee(w http.ResponseWriter, r *http
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"employee":     employeePayload(employee),
+		"employee":     employeePayload(employee, settings.Plugins),
 		"participant":  participant,
 		"conversation": conversationPayload(updated),
 	})

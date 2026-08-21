@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, PluginSettings, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -1162,12 +1162,4 @@ export async function importPlugin(file: File): Promise<PluginInstallation> {
   form.append('file', file);
   const payload = await request<{ installation: PluginInstallation }>('/api/plugins/import', { method: 'POST', body: form });
   return payload.installation;
-}
-
-export async function setPluginGrant(pluginId: string, subjectType: 'position' | 'employee', subjectId: string, enabled: boolean | null): Promise<PluginSettings> {
-  const payload = await request<{ settings: PluginSettings }>(`/api/plugins/${encodeURIComponent(pluginId)}/grant`, {
-    method: 'PUT',
-    body: JSON.stringify({ subjectType, subjectId, enabled }),
-  });
-  return payload.settings;
 }

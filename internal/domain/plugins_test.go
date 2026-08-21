@@ -2,32 +2,28 @@ package domain
 
 import "testing"
 
-func TestApplyPluginCapabilitiesUsesEmployeeOverride(t *testing.T) {
+func TestApplyPluginCapabilitiesAppliesEnabledPluginsCompanyWide(t *testing.T) {
 	settings := PluginSettings{
 		Installations: []PluginInstallation{{
 			ID: "fixture-plugin", Enabled: true,
 			Skills: []string{"fixture-plugin:workflow"}, MCPServers: []string{"fixture-plugin__service"},
 			MCPToolNames: []string{"fixture-plugin__service__status"},
 		}},
-		Grants: []PluginGrant{{PluginID: "fixture-plugin", SubjectType: PluginSubjectPosition, SubjectID: "engineer", Enabled: true}},
 	}
 
-	inherited := ApplyPluginCapabilities(AgentToolboxConfig{
+	effective := ApplyPluginCapabilities(AgentToolboxConfig{
 		ToolGroups: []string{"all"},
 		Tools:      []string{"fixture-plugin__service__status"},
-	}, settings, "engineer", "E001")
-	assertPluginString(t, inherited.Skills, "fixture-plugin:workflow")
-	assertPluginString(t, inherited.Tools, "fixture-plugin__service__status")
-	assertPluginStringAbsent(t, inherited.DisabledTools, "fixture-plugin__service__status")
+	}, settings)
+	assertPluginString(t, effective.Skills, "fixture-plugin:workflow")
+	assertPluginString(t, effective.Tools, "fixture-plugin__service__status")
+	assertPluginString(t, effective.MCPServers, "fixture-plugin__service")
+	assertPluginStringAbsent(t, effective.DisabledTools, "fixture-plugin__service__status")
 
-	settings.Grants = append(settings.Grants, PluginGrant{PluginID: "fixture-plugin", SubjectType: PluginSubjectEmployee, SubjectID: "E001", Enabled: false})
-	disabled := ApplyPluginCapabilities(AgentToolboxConfig{}, settings, "engineer", "E001")
+	settings.Installations[0].Enabled = false
+	disabled := ApplyPluginCapabilities(AgentToolboxConfig{}, settings)
 	assertPluginString(t, disabled.DisabledTools, "fixture-plugin__service__status")
 	assertPluginStringAbsent(t, disabled.Skills, "fixture-plugin:workflow")
-
-	settings.Grants[1].Enabled = true
-	direct := ApplyPluginCapabilities(AgentToolboxConfig{}, settings, "other", "E001")
-	assertPluginString(t, direct.Skills, "fixture-plugin:workflow")
 }
 
 func assertPluginStringAbsent(t *testing.T, values []string, unexpected string) {

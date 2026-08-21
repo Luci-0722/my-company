@@ -25,6 +25,11 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	sort.Slice(employees, func(i, j int) bool {
 		if employees[i].TeamName == employees[j].TeamName {
 			return employees[i].Name < employees[j].Name
@@ -33,12 +38,12 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 	})
 	items := make([]map[string]any, 0, len(employees))
 	for _, employee := range employees {
-		items = append(items, employeePayload(employee))
+		items = append(items, employeePayload(employee, settings.Plugins))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"employees": items})
 }
 
-func employeePayload(employee domain.Employee) map[string]any {
+func employeePayload(employee domain.Employee, pluginSettings domain.PluginSettings) map[string]any {
 	var modelName string
 	var toolbox *domain.AgentToolboxConfig
 	configuredToolbox := domain.AgentToolboxConfig{}
@@ -48,6 +53,7 @@ func employeePayload(employee domain.Employee) map[string]any {
 		toolbox = &cloned
 		configuredToolbox = cloned
 	}
+	configuredToolbox = domain.ApplyPluginCapabilities(configuredToolbox, pluginSettings)
 	effectiveToolbox := roletools.EffectiveToolbox(configuredToolbox, employee.Role)
 	return map[string]any{
 		"id":                    employee.ID,
@@ -239,7 +245,12 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee, settings.Plugins)})
 }
 
 func normalizeEmployeePersonality(value string) (string, error) {
@@ -386,7 +397,12 @@ func (s *Server) handleFireEmployee(w http.ResponseWriter, r *http.Request, id d
 	if s.runtime != nil {
 		s.runtime.DeleteSession(employee.ConversationID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee)})
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee, settings.Plugins)})
 }
 
 func protectedEmployeeRole(role domain.EmployeeRole) bool {

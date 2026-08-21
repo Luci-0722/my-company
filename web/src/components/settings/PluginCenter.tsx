@@ -1,8 +1,8 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
-import { importPlugin, installOfficialPlugin, listEmployees, loadAgentSettings, loadPlugins, setPluginGrant, uninstallPlugin } from '../../api/client';
-import type { AgentConfig, Employee, OfficialPlugin, PluginGrant, PluginInstallation, PluginSettings } from '../../types/events';
+import { importPlugin, installOfficialPlugin, loadPlugins, uninstallPlugin } from '../../api/client';
+import type { OfficialPlugin, PluginInstallation, PluginSettings } from '../../types/events';
 
-const EMPTY_SETTINGS: PluginSettings = { installations: [], grants: [] };
+const EMPTY_SETTINGS: PluginSettings = { installations: [] };
 
 function userFacingPluginError(reason: unknown) {
   const message = reason instanceof Error ? reason.message.trim() : '';
@@ -12,43 +12,26 @@ function userFacingPluginError(reason: unknown) {
   return message;
 }
 
-function explicitGrant(grants: PluginGrant[], pluginId: string, subjectType: PluginGrant['subjectType'], subjectId: string) {
-  return grants.find((grant) => grant.pluginId === pluginId && grant.subjectType === subjectType && grant.subjectId === subjectId);
-}
-
-function employeePluginState(settings: PluginSettings, pluginId: string, employee: Employee) {
-  const direct = explicitGrant(settings.grants, pluginId, 'employee', employee.id);
-  const inherited = explicitGrant(settings.grants, pluginId, 'position', employee.sourceTemplateId || '');
-  return { enabled: direct ? direct.enabled : Boolean(inherited?.enabled), direct, inherited: Boolean(inherited?.enabled) };
-}
-
 function permissionName(value: string) {
   if (value === 'screen-recording') return '读取屏幕画面';
   if (value === 'accessibility') return '控制鼠标与键盘';
   return value;
 }
 
-type PendingGrant = { subjectType: PluginGrant['subjectType']; subjectId: string };
-
 export function PluginCenter() {
   const [settings, setSettings] = useState<PluginSettings>(EMPTY_SETTINGS);
   const [official, setOfficial] = useState<OfficialPlugin[]>([]);
-  const [positions, setPositions] = useState<AgentConfig[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [removeTarget, setRemoveTarget] = useState<PluginInstallation | null>(null);
-  const [pendingGrant, setPendingGrant] = useState<PendingGrant | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function refresh(preferredId = '') {
-    const [plugins, agentSettings, employeeItems] = await Promise.all([loadPlugins(), loadAgentSettings(), listEmployees()]);
+    const plugins = await loadPlugins();
     setSettings(plugins.settings);
     setOfficial(plugins.official);
-    setPositions(agentSettings.items.filter((item) => item.enabled && item.userVisible !== false));
-    setEmployees(employeeItems.filter((item) => item.status === 'active'));
     const nextId = preferredId || selectedId || plugins.official[0]?.id || plugins.settings.installations[0]?.id || '';
     setSelectedId(nextId);
   }
@@ -78,7 +61,7 @@ export function PluginCenter() {
       await uninstallPlugin(item.id);
       setRemoveTarget(null);
       await refresh();
-      setNotice(`${item.name} 已卸载，插件程序、数据和授权均已删除。`);
+      setNotice(`${item.name} 已卸载，插件程序和独立数据均已删除。`);
     });
   }
 
@@ -86,25 +69,8 @@ export function PluginCenter() {
     run(`install:${item.id}`, async () => {
       const installation = await installOfficialPlugin(item.id);
       await refresh(installation.id);
-      setNotice(`${installation.name} 已作为官方插件安装，默认尚未授权。`);
+      setNotice(`${installation.name} 已安装，并应用到全公司员工。`);
     });
-  }
-
-  function updateGrant(subjectType: PluginGrant['subjectType'], subjectId: string, enabled: boolean | null) {
-    if (!selectedId) return;
-    run(`grant:${subjectType}:${subjectId}`, async () => {
-      const next = await setPluginGrant(selectedId, subjectType, subjectId, enabled);
-      setSettings(next);
-      setPendingGrant(null);
-    });
-  }
-
-  function requestGrant(subjectType: PluginGrant['subjectType'], subjectId: string, enabled: boolean) {
-    if (enabled && selectedInstallation?.permissions.length) {
-      setPendingGrant({ subjectType, subjectId });
-      return;
-    }
-    updateGrant(subjectType, subjectId, enabled);
   }
 
   function importSelected(event: ChangeEvent<HTMLInputElement>) {
@@ -114,7 +80,7 @@ export function PluginCenter() {
     run('import', async () => {
       const installation = await importPlugin(file);
       await refresh(installation.id);
-      setNotice(`${installation.name} 已通过签名验证并安装，默认尚未授权。`);
+      setNotice(`${installation.name} 已通过签名验证，并应用到全公司员工。`);
     });
   }
 
@@ -123,7 +89,7 @@ export function PluginCenter() {
       <header className="plugin-center-header">
         <div>
           <h3 className="settings-section-title">插件中心</h3>
-          <p className="settings-section-desc">插件通过独立 Skill 和 MCP 程序提供能力，不读取 NoCode 内部代码与业务存储。</p>
+          <p className="settings-section-desc">安装后的 Skill 和 MCP 工具自动应用到全公司员工，新任务无需逐一配置。</p>
         </div>
         <button className="secondary-button" type="button" onClick={() => fileRef.current?.click()} disabled={busyKey === 'import'}>{busyKey === 'import' ? '验证并安装中…' : '导入签名 ZIP'}</button>
         <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={importSelected} />
@@ -174,47 +140,29 @@ export function PluginCenter() {
                 <span><b>{selectedInstallation.platforms.join('、')}</b> 平台</span>
               </div>
 
-              <section className="plugin-grants-section">
-                <div className="plugin-section-heading"><div><h5>MCP 工具</h5><p>以下工具由插件进程独立提供，只能通过插件授权启用。</p></div></div>
-                <div className="plugin-grant-grid">
-                  {selectedInstallation.mcpToolNames.map((toolName) => <div className="plugin-grant-row" key={toolName}><span><strong>{toolName}</strong></span></div>)}
+              <section className="plugin-capability-section">
+                <div className="plugin-section-heading"><div><h5>适用范围</h5><p>公司安装的插件会自动进入所有员工的新任务运行时。</p></div></div>
+                <div className="plugin-scope-row">
+                  <span><strong>全公司员工</strong><em>安装即生效，无需按岗位或员工重复分配</em></span>
+                  <b>已启用</b>
+                </div>
+              </section>
+
+              <section className="plugin-capability-section">
+                <div className="plugin-section-heading"><div><h5>MCP 工具</h5><p>以下工具由插件进程独立提供，员工可在相关任务中调用。</p></div></div>
+                <div className="plugin-capability-grid">
+                  {selectedInstallation.mcpToolNames.map((toolName) => <div className="plugin-capability-row" key={toolName}><span><strong>{toolName}</strong></span></div>)}
                 </div>
               </section>
 
               {selectedInstallation.permissions.length > 0 && (
-                <section className="plugin-grants-section">
-                  <div className="plugin-section-heading"><div><h5>系统权限</h5><p>启用员工授权后，插件可能请求以下 macOS 系统权限。</p></div></div>
-                  <div className="plugin-grant-grid">
-                    {selectedInstallation.permissions.map((permission) => <div className="plugin-grant-row" key={permission}><span><strong>{permissionName(permission)}</strong><em>{permission}</em></span></div>)}
+                <section className="plugin-capability-section">
+                  <div className="plugin-section-heading"><div><h5>系统权限</h5><p>插件首次实际调用相关能力时，由 macOS 请求确认。</p></div></div>
+                  <div className="plugin-capability-grid">
+                    {selectedInstallation.permissions.map((permission) => <div className="plugin-capability-row" key={permission}><span><strong>{permissionName(permission)}</strong><em>{permission}</em></span></div>)}
                   </div>
                 </section>
               )}
-
-              <section className="plugin-grants-section">
-                <div className="plugin-section-heading"><div><h5>岗位授权</h5><p>授权会动态应用到该岗位的所有员工。</p></div></div>
-                <div className="plugin-grant-grid">
-                  {positions.map((position) => {
-                    const grant = explicitGrant(settings.grants, selectedId, 'position', position.id);
-                    return <label key={position.id} className="plugin-grant-row"><span><strong>{position.name}</strong><em>{position.description || position.id}</em></span><input type="checkbox" checked={Boolean(grant?.enabled)} disabled={busyKey === `grant:position:${position.id}`} onChange={(event) => requestGrant('position', position.id, event.target.checked)} /></label>;
-                  })}
-                </div>
-              </section>
-
-              <section className="plugin-grants-section">
-                <div className="plugin-section-heading"><div><h5>员工例外</h5><p>员工可覆盖岗位授权，也可以恢复为继承岗位。</p></div></div>
-                <div className="plugin-grant-grid">
-                  {employees.map((employee) => {
-                    const state = employeePluginState(settings, selectedId, employee);
-                    return (
-                      <div key={employee.id} className="plugin-grant-row employee">
-                        <span><strong>{employee.name}</strong><em>{employee.title} · {state.direct ? '员工自定义' : state.inherited ? '继承岗位' : '未启用'}</em></span>
-                        {state.direct && <button type="button" disabled={busyKey === `grant:employee:${employee.id}`} onClick={() => updateGrant('employee', employee.id, null)}>恢复继承</button>}
-                        <input type="checkbox" checked={state.enabled} disabled={busyKey === `grant:employee:${employee.id}`} onChange={(event) => requestGrant('employee', employee.id, event.target.checked)} />
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
             </>
           ) : selectedOfficial ? (
             <>
@@ -235,29 +183,16 @@ export function PluginCenter() {
                 <span><b>{selectedOfficial.platforms.join('、')}</b> 平台</span>
               </div>
 
-              <section className="plugin-grants-section">
-                <div className="plugin-section-heading"><div><h5>系统权限</h5><p>安装后默认不授权，首次为岗位或员工启用时仍需确认。</p></div></div>
-                <div className="plugin-grant-grid">
-                  {selectedOfficial.permissions.map((permission) => <div className="plugin-grant-row" key={permission}><span><strong>{permissionName(permission)}</strong><em>{permission}</em></span></div>)}
+              <section className="plugin-capability-section">
+                <div className="plugin-section-heading"><div><h5>安装范围与系统权限</h5><p>安装后自动应用到全公司员工；系统权限在首次实际调用时由 macOS 确认。</p></div></div>
+                <div className="plugin-capability-grid">
+                  {selectedOfficial.permissions.map((permission) => <div className="plugin-capability-row" key={permission}><span><strong>{permissionName(permission)}</strong><em>{permission}</em></span></div>)}
                 </div>
               </section>
             </>
           ) : <div className="plugin-empty">选择一个插件查看详情。</div>}
         </section>
       </div>
-
-      {pendingGrant && selectedInstallation && (
-        <div className="dialog-backdrop" role="presentation">
-          <section className="dialog-card plugin-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="plugin-grant-title">
-            <h3 id="plugin-grant-title">确认启用 {selectedInstallation.name}？</h3>
-            <p>授权后，员工调用插件工具时将直接执行。该插件可能{selectedInstallation.permissions.map(permissionName).join('、')}，请只授权给可信岗位或员工。</p>
-            <div className="settings-actions">
-              <button className="secondary-button" type="button" onClick={() => setPendingGrant(null)}>取消</button>
-              <button className="primary-button" type="button" onClick={() => updateGrant(pendingGrant.subjectType, pendingGrant.subjectId, true)}>确认授权</button>
-            </div>
-          </section>
-        </div>
-      )}
 
       {error && (
         <div className="dialog-backdrop" role="presentation">
@@ -273,7 +208,7 @@ export function PluginCenter() {
         <div className="dialog-backdrop" role="presentation">
           <section className="dialog-card plugin-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="plugin-remove-title">
             <h3 id="plugin-remove-title">卸载 {removeTarget.name}？</h3>
-            <p>插件程序、独立数据目录以及岗位和员工授权都会删除，员工将立即失去相关能力。</p>
+            <p>插件程序和独立数据目录都会删除，全公司员工将立即失去相关能力。</p>
             <div className="settings-actions">
               <button className="secondary-button" type="button" onClick={() => setRemoveTarget(null)}>取消</button>
               <button className="primary-button danger" type="button" disabled={busyKey === `remove:${removeTarget.id}`} onClick={() => remove(removeTarget)}>{busyKey === `remove:${removeTarget.id}` ? '卸载中…' : '确认卸载'}</button>

@@ -639,16 +639,8 @@ export type PluginInstallation = {
   mcpToolNames: string[];
 };
 
-export type PluginGrant = {
-  pluginId: string;
-  subjectType: 'position' | 'employee';
-  subjectId: string;
-  enabled: boolean;
-};
-
 export type PluginSettings = {
   installations: PluginInstallation[];
-  grants: PluginGrant[];
 };
 
 export type OfficialPlugin = {

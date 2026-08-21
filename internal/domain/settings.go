@@ -371,10 +371,9 @@ type McpSettings struct {
 	Servers []McpServerSettings `json:"servers" yaml:"servers"`
 }
 
-// PluginSettings 保存公司已经安装的插件及其岗位、员工授权。
+// PluginSettings 保存公司已经安装并启用的插件。
 type PluginSettings struct {
 	Installations []PluginInstallation `json:"installations" yaml:"installations"`
-	Grants        []PluginGrant        `json:"grants" yaml:"grants"`
 }
 
 // PluginInstallation 是一个已安装插件的可执行能力快照。
@@ -397,20 +396,6 @@ type PluginInstallation struct {
 	Skills            []string `json:"skills" yaml:"skills"`
 	MCPServers        []string `json:"mcpServers" yaml:"mcpServers"`
 	MCPToolNames      []string `json:"mcpToolNames" yaml:"mcpToolNames"`
-}
-
-const (
-	PluginSubjectPosition = "position"
-	PluginSubjectEmployee = "employee"
-)
-
-// PluginGrant 记录一个插件对岗位或员工的显式授权。
-// 员工授权存在时覆盖岗位授权，因此既能单独增加，也能单独关闭继承能力。
-type PluginGrant struct {
-	PluginID    string `json:"pluginId" yaml:"pluginId"`
-	SubjectType string `json:"subjectType" yaml:"subjectType"`
-	SubjectID   string `json:"subjectId" yaml:"subjectId"`
-	Enabled     bool   `json:"enabled" yaml:"enabled"`
 }
 
 // AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
@@ -622,7 +607,6 @@ func DefaultSettings() Settings {
 		MCP: McpSettings{Servers: []McpServerSettings{}},
 		Plugins: PluginSettings{
 			Installations: []PluginInstallation{},
-			Grants:        []PluginGrant{},
 		},
 		Channels: ChannelSettings{
 			Connections:          []ChannelConnection{},

@@ -53,7 +53,7 @@ type Server struct {
 	launchDesktopPet func(context.Context, string) error
 }
 
-// SetPluginService 注入插件安装与授权服务。
+// SetPluginService 注入插件安装与公司级启用服务。
 func (s *Server) SetPluginService(service *plugins.Service) {
 	s.plugins = service
 }

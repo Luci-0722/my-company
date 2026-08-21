@@ -1,4 +1,4 @@
-// Package plugins 实现 NoCode 真插件的签名安装、授权和 MCP 装载。
+// Package plugins 实现 NoCode 真插件的签名安装、公司级启用和 MCP 装载。
 package plugins
 
 import (
@@ -127,7 +127,7 @@ func newService(statePath string, appStore store.Store, trusted map[string]ed255
 // InstalledRoot 返回插件安装目录。
 func (s *Service) InstalledRoot() string { return s.installedRoot }
 
-// List 返回当前公司的插件安装和授权状态。
+// List 返回当前公司的插件安装状态。
 func (s *Service) List(ctx context.Context) (domain.PluginSettings, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
@@ -222,7 +222,7 @@ func (s *Service) installZip(ctx context.Context, raw []byte, source string) (do
 	return installation, loadedTools, nil
 }
 
-// Uninstall 卸载插件，并清理它的授权、程序文件和独立数据目录。
+// Uninstall 卸载插件，并清理程序文件和独立数据目录。
 func (s *Service) Uninstall(ctx context.Context, pluginID string) error {
 	pluginID, err := validPluginID(pluginID)
 	if err != nil {
@@ -241,14 +241,7 @@ func (s *Service) Uninstall(ctx context.Context, pluginID string) error {
 		if !found {
 			return settings, fmt.Errorf("插件尚未安装")
 		}
-		grants := make([]domain.PluginGrant, 0, len(settings.Plugins.Grants))
-		for _, grant := range settings.Plugins.Grants {
-			if grant.PluginID != pluginID {
-				grants = append(grants, grant)
-			}
-		}
 		settings.Plugins.Installations = installations
-		settings.Plugins.Grants = grants
 		return settings, nil
 	}); err != nil {
 		return err
@@ -257,57 +250,6 @@ func (s *Service) Uninstall(ctx context.Context, pluginID string) error {
 		return err
 	}
 	return os.RemoveAll(filepath.Join(s.dataRoot, pluginID))
-}
-
-// SetGrant 设置岗位或员工的插件授权。
-func (s *Service) SetGrant(ctx context.Context, grant domain.PluginGrant) (domain.PluginSettings, error) {
-	grant.PluginID = strings.TrimSpace(grant.PluginID)
-	grant.SubjectType = strings.TrimSpace(grant.SubjectType)
-	grant.SubjectID = strings.TrimSpace(grant.SubjectID)
-	if grant.PluginID == "" || grant.SubjectID == "" || (grant.SubjectType != domain.PluginSubjectPosition && grant.SubjectType != domain.PluginSubjectEmployee) {
-		return domain.PluginSettings{}, fmt.Errorf("插件授权目标无效")
-	}
-	settings, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		installed := false
-		for _, item := range settings.Plugins.Installations {
-			if item.ID == grant.PluginID {
-				installed = true
-				break
-			}
-		}
-		if !installed {
-			return settings, fmt.Errorf("插件尚未安装")
-		}
-		for index := range settings.Plugins.Grants {
-			item := &settings.Plugins.Grants[index]
-			if item.PluginID == grant.PluginID && item.SubjectType == grant.SubjectType && item.SubjectID == grant.SubjectID {
-				*item = grant
-				return settings, nil
-			}
-		}
-		settings.Plugins.Grants = append(settings.Plugins.Grants, grant)
-		return settings, nil
-	})
-	return settings.Plugins, err
-}
-
-// ClearGrant 删除员工显式授权，使其重新继承岗位设置。
-func (s *Service) ClearGrant(ctx context.Context, pluginID string, subjectType string, subjectID string) (domain.PluginSettings, error) {
-	pluginID = strings.TrimSpace(pluginID)
-	subjectType = strings.TrimSpace(subjectType)
-	subjectID = strings.TrimSpace(subjectID)
-	settings, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		grants := make([]domain.PluginGrant, 0, len(settings.Plugins.Grants))
-		for _, grant := range settings.Plugins.Grants {
-			if grant.PluginID == pluginID && grant.SubjectType == subjectType && grant.SubjectID == subjectID {
-				continue
-			}
-			grants = append(grants, grant)
-		}
-		settings.Plugins.Grants = grants
-		return settings, nil
-	})
-	return settings.Plugins, err
 }
 
 // RuntimeTools 加载当前所有已安装插件的 MCP 工具。

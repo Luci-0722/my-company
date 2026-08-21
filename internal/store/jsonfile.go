@@ -1900,9 +1900,6 @@ func normalizeSettings(settings domain.Settings) domain.Settings {
 	if settings.Plugins.Installations == nil {
 		settings.Plugins.Installations = []domain.PluginInstallation{}
 	}
-	if settings.Plugins.Grants == nil {
-		settings.Plugins.Grants = []domain.PluginGrant{}
-	}
 	if settings.Channels.Connections == nil {
 		settings.Channels.Connections = []domain.ChannelConnection{}
 	}

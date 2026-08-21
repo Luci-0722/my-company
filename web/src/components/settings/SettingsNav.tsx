@@ -14,7 +14,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { tab: 'speech', label: '语音设置', description: '转写、播报和播放方式', artworkSrc: '/assets/settings-nav/speech.png' },
   { tab: 'agents', label: '岗位配置', description: '岗位职责和工具箱', artworkSrc: '/assets/settings-nav/agents.png' },
   { tab: 'teams', label: '团队模版', description: '项目团队默认编制', artworkSrc: '/assets/settings-nav/teams.png' },
-  { tab: 'plugins', label: '插件中心', description: '安装并授权能力包', artworkSrc: '/assets/settings-nav/plugins.png' },
+  { tab: 'plugins', label: '插件中心', description: '安装全公司能力包', artworkSrc: '/assets/settings-nav/plugins.png' },
   { tab: 'skillMarket', label: '技能市场', description: '采购和管理技能', artworkSrc: '/assets/settings-nav/skill-market.png' },
   { tab: 'proxy', label: '公司网络', description: '代理和联网出口', artworkSrc: '/assets/settings-nav/proxy.png' },
   { tab: 'channels', label: '远程办公', description: '微信等外部通道', artworkSrc: '/assets/settings-nav/channels.png' },

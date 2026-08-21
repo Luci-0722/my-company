@@ -39,7 +39,7 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 	}
 	config := employee.RuntimeConfig.AgentConfig(participant.ID, participant.Name, participant.Description)
 	if settings, settingsErr := b.store.GetSettings(ctx); settingsErr == nil {
-		config.Toolbox = domain.ApplyPluginCapabilities(config.Toolbox, settings.Plugins, employee.AgentType, string(employee.ID))
+		config.Toolbox = domain.ApplyPluginCapabilities(config.Toolbox, settings.Plugins)
 	}
 	config.Toolbox = roletools.EffectiveToolbox(config.Toolbox, employee.Role)
 	return applyParticipant(config, conversation, *participant, &employee), nil

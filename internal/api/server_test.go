@@ -4755,6 +4755,18 @@ func TestUpdateEmployeeAppearanceRejectsDifferentGenderAppearance(t *testing.T) 
 
 func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	server := newTestServer()
+	_, err := server.store.UpdateSettings(context.Background(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Plugins.Installations = []domain.PluginInstallation{{
+			ID: "company-plugin", Enabled: true,
+			MCPToolNames: []string{"company_plugin_tool"},
+			Skills:       []string{"company-plugin-skill"},
+			MCPServers:   []string{"company-plugin-mcp"},
+		}}
+		return settings, nil
+	})
+	if err != nil {
+		t.Fatalf("配置公司插件: %v", err)
+	}
 	now := time.Now().UTC()
 	employee := domain.Employee{
 		ID:            "emp-toolbox",
@@ -4810,6 +4822,9 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_claim") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "register_reminder") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "archive_reminder") {
 		t.Fatalf("effective toolbox should restore employee tools: %#v", updated.Employee.EffectiveToolbox)
 	}
+	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_plugin_tool") || !sliceHas(updated.Employee.EffectiveToolbox.Skills, "company-plugin-skill") || !sliceHas(updated.Employee.EffectiveToolbox.MCPServers, "company-plugin-mcp") {
+		t.Fatalf("effective toolbox should include company plugin capabilities: %#v", updated.Employee.EffectiveToolbox)
+	}
 	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_accept") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
 		t.Fatalf("effective toolbox should reject elevated tools: %#v", updated.Employee.EffectiveToolbox)
 	}
@@ -4839,7 +4854,7 @@ func TestMobileCompanyMemberPayloadIncludesLockedReminderTools(t *testing.T) {
 		ID: "employee-mobile", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
 		RuntimeConfig: &domain.EmployeeRuntimeConfig{Toolbox: domain.AgentToolboxConfig{DisabledTools: []string{"register_reminder", "archive_reminder"}}},
 	}
-	payload := mobileCompanyMemberPayload(employee)
+	payload := mobileCompanyMemberPayload(employee, domain.PluginSettings{})
 	for _, name := range []string{"register_reminder", "list_reminders", "cancel_reminder", "pause_reminder", "resume_reminder", "archive_reminder"} {
 		if !sliceHas(payload.EffectiveToolbox.Tools, name) || !sliceHas(payload.LockedToolNames, name) {
 			t.Fatalf("mobile payload missing locked reminder tool %s: %#v", name, payload)

@@ -15,7 +15,7 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestPluginRoutesListGrantAndUninstall(t *testing.T) {
+func TestPluginRoutesListAndUninstall(t *testing.T) {
 	memory := store.NewMemoryStore()
 	_, err := memory.UpdateSettings(context.Background(), func(settings domain.Settings) (domain.Settings, error) {
 		settings.Plugins.Installations = []domain.PluginInstallation{{
@@ -32,29 +32,22 @@ func TestPluginRoutesListGrantAndUninstall(t *testing.T) {
 	server.SetPluginService(pluginservice.New(t.TempDir(), memory))
 	handler := server.Routes()
 
-	granted := performJSON(t, handler, http.MethodPut, "/api/plugins/fixture-plugin/grant", map[string]any{
-		"subjectType": "position", "subjectId": "004", "enabled": true,
-	})
-	if granted.Code != http.StatusOK {
-		t.Fatalf("授权状态 = %d body=%s", granted.Code, granted.Body.String())
-	}
-	settings, err := memory.GetSettings(context.Background())
-	if err != nil || len(settings.Plugins.Grants) != 1 || !settings.Plugins.Grants[0].Enabled {
-		t.Fatalf("授权没有持久化: %#v err=%v", settings.Plugins, err)
-	}
-
 	listed := httptest.NewRecorder()
 	handler.ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/api/plugins", nil))
 	if listed.Code != http.StatusOK {
 		t.Fatalf("列表状态 = %d body=%s", listed.Code, listed.Body.String())
+	}
+	obsoleteGrant := performJSON(t, handler, http.MethodPut, "/api/plugins/fixture-plugin/grant", map[string]any{})
+	if obsoleteGrant.Code != http.StatusNotFound {
+		t.Fatalf("旧员工授权接口状态 = %d body=%s", obsoleteGrant.Code, obsoleteGrant.Body.String())
 	}
 
 	removed := performJSON(t, handler, http.MethodDelete, "/api/plugins/fixture-plugin/install", map[string]any{})
 	if removed.Code != http.StatusOK {
 		t.Fatalf("卸载状态 = %d body=%s", removed.Code, removed.Body.String())
 	}
-	settings, err = memory.GetSettings(context.Background())
-	if err != nil || len(settings.Plugins.Installations) != 0 || len(settings.Plugins.Grants) != 0 {
+	settings, err := memory.GetSettings(context.Background())
+	if err != nil || len(settings.Plugins.Installations) != 0 {
 		t.Fatalf("卸载没有清理状态: %#v err=%v", settings.Plugins, err)
 	}
 }
@@ -105,7 +98,7 @@ func TestOfficialPluginRouteInstallsSignedPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.Plugins.Grants) != 0 {
-		t.Fatalf("官方插件不应默认授权: %#v", settings.Plugins.Grants)
+	if len(settings.Plugins.Installations) != 1 || !settings.Plugins.Installations[0].Enabled {
+		t.Fatalf("官方插件安装后应对公司启用: %#v", settings.Plugins.Installations)
 	}
 }

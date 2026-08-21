@@ -142,7 +142,7 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 		if employee.Status != domain.EmployeeStatusActive || employee.ConversationID == "" || strings.TrimSpace(employee.ParticipantID) == "" {
 			continue
 		}
-		members = append(members, mobileCompanyMemberPayload(employee))
+		members = append(members, mobileCompanyMemberPayload(employee, settings.Plugins))
 		membersByConversation[employee.ConversationID] = append(membersByConversation[employee.ConversationID], string(employee.ID))
 	}
 	sort.Slice(members, func(i, j int) bool {
@@ -198,7 +198,7 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 	})
 }
 
-func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
+func mobileCompanyMemberPayload(employee domain.Employee, pluginSettings domain.PluginSettings) mobileCompanyMember {
 	var modelName string
 	var toolbox *domain.AgentToolboxConfig
 	if employee.RuntimeConfig != nil {
@@ -222,7 +222,7 @@ func mobileCompanyMemberPayload(employee domain.Employee) mobileCompanyMember {
 		AvatarURL:        mobileEmployeeAvatarURL(employee.ID),
 		ModelName:        modelName,
 		Toolbox:          toolbox,
-		EffectiveToolbox: roletools.EffectiveToolbox(configuredEmployeeToolbox(employee), employee.Role),
+		EffectiveToolbox: roletools.EffectiveToolbox(domain.ApplyPluginCapabilities(configuredEmployeeToolbox(employee), pluginSettings), employee.Role),
 		LockedToolNames:  roletools.LockedToolNames(employee.Role),
 		Description:      employee.Description,
 		Personality:      employee.Personality,
@@ -569,7 +569,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 	if employee.RuntimeConfig == nil {
 		return mobileEmployeeConfigurationResponse{}, fmt.Errorf("员工运行配置缺失")
 	}
-	toolbox := roletools.EffectiveToolbox(employee.RuntimeConfig.Toolbox, employee.Role)
+	toolbox := roletools.EffectiveToolbox(domain.ApplyPluginCapabilities(employee.RuntimeConfig.Toolbox, settings.Plugins), employee.Role)
 
 	models := []modelcatalog.Option{}
 	if settings.Model.DefaultModel != "" {
@@ -595,7 +595,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 	sort.Slice(mcpServers, func(i, j int) bool { return mcpServers[i].Name < mcpServers[j].Name })
 
 	return mobileEmployeeConfigurationResponse{
-		Employee:           mobileCompanyMemberPayload(employee),
+		Employee:           mobileCompanyMemberPayload(employee, settings.Plugins),
 		DefaultModelName:   "",
 		UsesDefaultToolbox: false,
 		Toolbox:            toolbox,

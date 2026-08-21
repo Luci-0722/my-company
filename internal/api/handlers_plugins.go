@@ -11,7 +11,7 @@ import (
 func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	if s.plugins == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}, Grants: []domain.PluginGrant{}},
+			"settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}},
 			"official": []any{},
 		})
 		return
@@ -60,31 +60,6 @@ func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
 			s.refreshRuntimeTools(r.Context(), settings.MCP)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"removed": true})
-	case r.Method == http.MethodPut && action == "grant":
-		var req struct {
-			SubjectType string `json:"subjectType"`
-			SubjectID   string `json:"subjectId"`
-			Enabled     *bool  `json:"enabled"`
-		}
-		if err := readJSON(r, &req); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		var settings domain.PluginSettings
-		var err error
-		if req.Enabled == nil {
-			settings, err = s.plugins.ClearGrant(r.Context(), pluginID, req.SubjectType, req.SubjectID)
-		} else {
-			settings, err = s.plugins.SetGrant(r.Context(), domain.PluginGrant{PluginID: pluginID, SubjectType: req.SubjectType, SubjectID: req.SubjectID, Enabled: *req.Enabled})
-		}
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		if current, loadErr := s.store.GetSettings(r.Context()); loadErr == nil {
-			s.refreshRuntimeTools(r.Context(), current.MCP)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 	default:
 		writeError(w, http.StatusNotFound, errServiceUnavailable("插件操作不存在"))
 	}

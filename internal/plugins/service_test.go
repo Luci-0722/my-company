@@ -17,12 +17,11 @@ import (
 	"strings"
 	"testing"
 
-	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
 )
 
-func TestSignedPluginInstallGrantAndUninstall(t *testing.T) {
+func TestSignedPluginInstallAndUninstall(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
@@ -41,7 +40,7 @@ func TestSignedPluginInstallGrantAndUninstall(t *testing.T) {
 		t.Fatalf("安装结果错误: %#v", installation)
 	}
 	if installation.ApprovalMode != approvalModeGrant || installation.Digest == "" {
-		t.Fatalf("签名或授权快照缺失: %#v", installation)
+		t.Fatalf("签名或执行模式快照缺失: %#v", installation)
 	}
 	if _, err := os.Stat(filepath.Join(service.InstalledRoot(), installation.ID, manifestPath)); err != nil {
 		t.Fatalf("插件文件未落盘: %v", err)
@@ -61,14 +60,6 @@ func TestSignedPluginInstallGrantAndUninstall(t *testing.T) {
 		t.Fatalf("未发现插件 Skill: %#v", entries)
 	}
 
-	pluginSettings, err := service.SetGrant(ctx, domain.PluginGrant{PluginID: installation.ID, SubjectType: domain.PluginSubjectPosition, SubjectID: "001", Enabled: true})
-	if err != nil || len(pluginSettings.Grants) != 1 {
-		t.Fatalf("保存授权失败: settings=%#v err=%v", pluginSettings, err)
-	}
-	pluginSettings, err = service.ClearGrant(ctx, installation.ID, domain.PluginSubjectPosition, "001")
-	if err != nil || len(pluginSettings.Grants) != 0 {
-		t.Fatalf("清除授权失败: settings=%#v err=%v", pluginSettings, err)
-	}
 	dataPath := filepath.Join(service.dataRoot, installation.ID)
 	if err := os.MkdirAll(dataPath, 0o700); err != nil {
 		t.Fatal(err)
@@ -86,7 +77,7 @@ func TestSignedPluginInstallGrantAndUninstall(t *testing.T) {
 		}
 	}
 	settings, err := memory.GetSettings(ctx)
-	if err != nil || len(settings.Plugins.Installations) != 0 || len(settings.Plugins.Grants) != 0 {
+	if err != nil || len(settings.Plugins.Installations) != 0 {
 		t.Fatalf("插件状态未清理: %#v err=%v", settings.Plugins, err)
 	}
 }
@@ -217,8 +208,8 @@ func TestEmbeddedOfficialCatalogAndInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.Plugins.Grants) != 0 {
-		t.Fatalf("官方插件安装后不应自动授权: %#v", settings.Plugins.Grants)
+	if len(settings.Plugins.Installations) != 1 || !settings.Plugins.Installations[0].Enabled {
+		t.Fatalf("官方插件安装后应对公司启用: %#v", settings.Plugins.Installations)
 	}
 	if _, _, err := service.InstallOfficial(ctx, "missing-official-plugin"); err == nil || !strings.Contains(err.Error(), "不存在") {
 		t.Fatalf("不存在的官方插件没有被拒绝: %v", err)
