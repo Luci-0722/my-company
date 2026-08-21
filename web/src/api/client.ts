@@ -1152,6 +1152,11 @@ export async function uninstallPlugin(pluginId: string): Promise<void> {
   await request<{ removed: boolean }>(`/api/plugins/${encodeURIComponent(pluginId)}/install`, { method: 'DELETE' });
 }
 
+export async function installOfficialPlugin(pluginId: string): Promise<PluginInstallation> {
+  const payload = await request<{ installation: PluginInstallation }>(`/api/plugins/${encodeURIComponent(pluginId)}/install`, { method: 'POST' });
+  return payload.installation;
+}
+
 export async function importPlugin(file: File): Promise<PluginInstallation> {
   const form = new FormData();
   form.append('file', file);

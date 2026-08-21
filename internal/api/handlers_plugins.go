@@ -10,7 +10,10 @@ import (
 
 func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	if s.plugins == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}, Grants: []domain.PluginGrant{}}})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}, Grants: []domain.PluginGrant{}},
+			"official": []any{},
+		})
 		return
 	}
 	settings, err := s.plugins.List(r.Context())
@@ -18,7 +21,12 @@ func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
+	official, err := s.plugins.OfficialCatalog()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings, "official": official})
 }
 
 func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +41,16 @@ func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
 	}
 	pluginID, action := parts[0], parts[1]
 	switch {
+	case r.Method == http.MethodPost && action == "install":
+		installation, _, err := s.plugins.InstallOfficial(r.Context(), pluginID)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		if settings, err := s.store.GetSettings(r.Context()); err == nil {
+			s.refreshRuntimeTools(r.Context(), settings.MCP)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"installation": installation})
 	case r.Method == http.MethodDelete && action == "install":
 		if err := s.plugins.Uninstall(r.Context(), pluginID); err != nil {
 			writeError(w, http.StatusBadRequest, err)

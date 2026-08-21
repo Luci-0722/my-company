@@ -651,8 +651,24 @@ export type PluginSettings = {
   grants: PluginGrant[];
 };
 
+export type OfficialPlugin = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author?: string;
+  publisherKeyId: string;
+  signatureVerified: boolean;
+  digest: string;
+  platforms: string[];
+  permissions: string[];
+  approvalMode: 'plugin-grant';
+  supported: boolean;
+};
+
 export type PluginCenterPayload = {
   settings: PluginSettings;
+  official: OfficialPlugin[];
 };
 
 export type PromptSource = {

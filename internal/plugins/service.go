@@ -82,21 +82,43 @@ type Service struct {
 	installedRoot string
 	dataRoot      string
 	trustedKeys   map[string]ed25519.PublicKey
+	official      map[string][]byte
+}
+
+// OfficialPlugin 是经过签名验证、可由插件中心直接安装的官方插件。
+type OfficialPlugin struct {
+	ID                string   `json:"id"`
+	Name              string   `json:"name"`
+	Version           string   `json:"version"`
+	Description       string   `json:"description"`
+	Author            string   `json:"author,omitempty"`
+	PublisherKeyID    string   `json:"publisherKeyId"`
+	SignatureVerified bool     `json:"signatureVerified"`
+	Digest            string   `json:"digest"`
+	Platforms         []string `json:"platforms"`
+	Permissions       []string `json:"permissions"`
+	ApprovalMode      string   `json:"approvalMode"`
+	Supported         bool     `json:"supported"`
 }
 
 // New 创建插件服务，并加载程序内置的受信任发布者公钥。
 func New(statePath string, appStore store.Store) *Service {
-	return NewWithTrustStore(statePath, appStore, defaultTrustedPublishers())
+	return newService(statePath, appStore, defaultTrustedPublishers(), embeddedOfficialPackages())
 }
 
 // NewWithTrustStore 创建可注入信任根的插件服务，供测试和受控发行使用。
 func NewWithTrustStore(statePath string, appStore store.Store, trusted map[string]ed25519.PublicKey) *Service {
+	return newService(statePath, appStore, trusted, nil)
+}
+
+func newService(statePath string, appStore store.Store, trusted map[string]ed25519.PublicKey, official map[string][]byte) *Service {
 	root := filepath.Join(strings.TrimSpace(statePath), "plugins")
 	service := &Service{
 		store:         appStore,
 		installedRoot: filepath.Join(root, "installed"),
 		dataRoot:      filepath.Join(root, "data"),
 		trustedKeys:   cloneTrustStore(trusted),
+		official:      cloneOfficialPackages(official),
 	}
 	resources.SetPluginSkillRoot(service.installedRoot)
 	return service
@@ -114,16 +136,56 @@ func (s *Service) List(ctx context.Context) (domain.PluginSettings, error) {
 	return settings.Plugins, nil
 }
 
+// OfficialCatalog 返回内置官方签名包的验证后目录。
+func (s *Service) OfficialCatalog() ([]OfficialPlugin, error) {
+	result := make([]OfficialPlugin, 0, len(s.official))
+	for _, raw := range s.official {
+		verified, err := s.verifyRawPackage(raw, false)
+		if err != nil {
+			return nil, fmt.Errorf("官方插件包校验失败")
+		}
+		item := verified.manifest
+		result = append(result, OfficialPlugin{
+			ID: item.Name, Name: displayName(item), Version: item.Version,
+			Description: item.Description, Author: item.Author.Name,
+			PublisherKeyID: item.NoCode.PublisherKeyID, SignatureVerified: true, Digest: verified.digest,
+			Platforms: unique(item.NoCode.Platforms), Permissions: unique(item.NoCode.Permissions),
+			ApprovalMode: item.NoCode.ApprovalMode,
+			Supported:    contains(item.NoCode.Platforms, runtime.GOOS+"-"+runtime.GOARCH),
+		})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
+}
+
+// InstallOfficial 安装插件中心中指定的官方签名包。
+func (s *Service) InstallOfficial(ctx context.Context, pluginID string) (domain.PluginInstallation, []tools.Tool, error) {
+	pluginID, err := validPluginID(pluginID)
+	if err != nil {
+		return domain.PluginInstallation{}, nil, err
+	}
+	for _, raw := range s.official {
+		verified, verifyErr := s.verifyRawPackage(raw, false)
+		if verifyErr != nil {
+			return domain.PluginInstallation{}, nil, fmt.Errorf("官方插件包校验失败")
+		}
+		if verified.manifest.Name == pluginID {
+			return s.installZip(ctx, raw, "official")
+		}
+	}
+	return domain.PluginInstallation{}, nil, fmt.Errorf("官方插件不存在")
+}
+
 // InstallZip 校验并安装一个签名插件 ZIP。
 func (s *Service) InstallZip(ctx context.Context, raw []byte) (domain.PluginInstallation, []tools.Tool, error) {
+	return s.installZip(ctx, raw, "zip")
+}
+
+func (s *Service) installZip(ctx context.Context, raw []byte, source string) (domain.PluginInstallation, []tools.Tool, error) {
 	if len(raw) == 0 || len(raw) > maxPluginSize {
 		return domain.PluginInstallation{}, nil, fmt.Errorf("插件包为空或超过 64MB")
 	}
-	reader, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil {
-		return domain.PluginInstallation{}, nil, fmt.Errorf("插件包不是有效 ZIP")
-	}
-	verified, err := s.verifyPackage(reader)
+	verified, err := s.verifyRawPackage(raw, true)
 	if err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
@@ -142,7 +204,7 @@ func (s *Service) InstallZip(ctx context.Context, raw []byte) (domain.PluginInst
 	if err := extractVerifiedPackage(verified, staging); err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
-	installation, loadedTools, err := s.inspectInstalled(ctx, verified, staging)
+	installation, loadedTools, err := s.inspectInstalled(ctx, verified, staging, source)
 	if err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
@@ -277,7 +339,7 @@ func (s *Service) RuntimeTools(ctx context.Context) ([]tools.Tool, error) {
 	return result, nil
 }
 
-func (s *Service) inspectInstalled(ctx context.Context, verified verifiedPackage, root string) (domain.PluginInstallation, []tools.Tool, error) {
+func (s *Service) inspectInstalled(ctx context.Context, verified verifiedPackage, root string, source string) (domain.PluginInstallation, []tools.Tool, error) {
 	servers, err := s.readMCPSettings(root, verified.manifest)
 	if err != nil {
 		return domain.PluginInstallation{}, nil, err
@@ -297,7 +359,7 @@ func (s *Service) inspectInstalled(ctx context.Context, verified verifiedPackage
 	}
 	return domain.PluginInstallation{
 		ID: verified.manifest.Name, Name: displayName(verified.manifest), Version: verified.manifest.Version,
-		Description: verified.manifest.Description, Author: verified.manifest.Author.Name, Source: "zip",
+		Description: verified.manifest.Description, Author: verified.manifest.Author.Name, Source: source,
 		Enabled: true, InstalledAt: time.Now().UTC().Format(time.RFC3339),
 		PublisherKeyID: verified.manifest.NoCode.PublisherKeyID, SignatureVerified: true, Digest: verified.digest,
 		Platforms: unique(verified.manifest.NoCode.Platforms), Permissions: unique(verified.manifest.NoCode.Permissions),
@@ -306,7 +368,18 @@ func (s *Service) inspectInstalled(ctx context.Context, verified verifiedPackage
 	}, loadedTools, nil
 }
 
-func (s *Service) verifyPackage(reader *zip.Reader) (verifiedPackage, error) {
+func (s *Service) verifyRawPackage(raw []byte, requireCurrentPlatform bool) (verifiedPackage, error) {
+	if len(raw) == 0 || len(raw) > maxPluginSize {
+		return verifiedPackage{}, fmt.Errorf("插件包为空或超过 64MB")
+	}
+	reader, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return verifiedPackage{}, fmt.Errorf("插件包不是有效 ZIP")
+	}
+	return s.verifyPackage(reader, requireCurrentPlatform)
+}
+
+func (s *Service) verifyPackage(reader *zip.Reader, requireCurrentPlatform bool) (verifiedPackage, error) {
 	prefix, pluginManifest, err := manifestFromZip(reader)
 	if err != nil {
 		return verifiedPackage{}, err
@@ -344,11 +417,19 @@ func (s *Service) verifyPackage(reader *zip.Reader) (verifiedPackage, error) {
 		return verifiedPackage{}, err
 	}
 	currentPlatform := runtime.GOOS + "-" + runtime.GOARCH
-	if !contains(pluginManifest.NoCode.Platforms, currentPlatform) {
+	if requireCurrentPlatform && !contains(pluginManifest.NoCode.Platforms, currentPlatform) {
 		return verifiedPackage{}, fmt.Errorf("插件不支持当前系统 %s", currentPlatform)
 	}
 	digest := sha256.Sum256(checksumsRaw)
 	return verifiedPackage{prefix: prefix, manifest: pluginManifest, checksumsRaw: checksumsRaw, files: files, digest: hex.EncodeToString(digest[:])}, nil
+}
+
+func cloneOfficialPackages(source map[string][]byte) map[string][]byte {
+	result := make(map[string][]byte, len(source))
+	for name, raw := range source {
+		result[name] = append([]byte(nil), raw...)
+	}
+	return result
 }
 
 func verifyChecksums(files map[string]*zip.File, checksums checksumManifest) error {

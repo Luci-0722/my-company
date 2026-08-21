@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
-import { importPlugin, listEmployees, loadAgentSettings, loadPlugins, setPluginGrant, uninstallPlugin } from '../../api/client';
-import type { AgentConfig, Employee, PluginGrant, PluginInstallation, PluginSettings } from '../../types/events';
+import { importPlugin, installOfficialPlugin, listEmployees, loadAgentSettings, loadPlugins, setPluginGrant, uninstallPlugin } from '../../api/client';
+import type { AgentConfig, Employee, OfficialPlugin, PluginGrant, PluginInstallation, PluginSettings } from '../../types/events';
 
 const EMPTY_SETTINGS: PluginSettings = { installations: [], grants: [] };
 
@@ -32,6 +32,7 @@ type PendingGrant = { subjectType: PluginGrant['subjectType']; subjectId: string
 
 export function PluginCenter() {
   const [settings, setSettings] = useState<PluginSettings>(EMPTY_SETTINGS);
+  const [official, setOfficial] = useState<OfficialPlugin[]>([]);
   const [positions, setPositions] = useState<AgentConfig[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -45,9 +46,10 @@ export function PluginCenter() {
   async function refresh(preferredId = '') {
     const [plugins, agentSettings, employeeItems] = await Promise.all([loadPlugins(), loadAgentSettings(), listEmployees()]);
     setSettings(plugins.settings);
+    setOfficial(plugins.official);
     setPositions(agentSettings.items.filter((item) => item.enabled && item.userVisible !== false));
     setEmployees(employeeItems.filter((item) => item.status === 'active'));
-    const nextId = preferredId || selectedId || plugins.settings.installations[0]?.id || '';
+    const nextId = preferredId || selectedId || plugins.official[0]?.id || plugins.settings.installations[0]?.id || '';
     setSelectedId(nextId);
   }
 
@@ -56,6 +58,8 @@ export function PluginCenter() {
   }, []);
 
   const selectedInstallation = settings.installations.find((item) => item.id === selectedId);
+  const selectedOfficial = official.find((item) => item.id === selectedId);
+  const localOnlyInstallations = settings.installations.filter((item) => !official.some((catalogItem) => catalogItem.id === item.id));
 
   async function run(key: string, action: () => Promise<void>) {
     setBusyKey(key);
@@ -75,6 +79,14 @@ export function PluginCenter() {
       setRemoveTarget(null);
       await refresh();
       setNotice(`${item.name} 已卸载，插件程序、数据和授权均已删除。`);
+    });
+  }
+
+  function installOfficial(item: OfficialPlugin) {
+    run(`install:${item.id}`, async () => {
+      const installation = await installOfficialPlugin(item.id);
+      await refresh(installation.id);
+      setNotice(`${installation.name} 已作为官方插件安装，默认尚未授权。`);
     });
   }
 
@@ -120,16 +132,27 @@ export function PluginCenter() {
       {notice && <div className="plugin-notice" role="status">{notice}</div>}
 
       <div className="plugin-layout">
-        <section className="plugin-catalog" aria-label="已安装插件">
-          <div className="plugin-list-heading"><strong>已安装插件</strong><span>{settings.installations.length} 个</span></div>
-          {settings.installations.map((item) => (
+        <section className="plugin-catalog" aria-label="插件目录">
+          <div className="plugin-list-heading"><strong>官方插件</strong><span>{official.length} 个</span></div>
+          {official.map((item) => {
+            const installed = settings.installations.some((installation) => installation.id === item.id);
+            return (
+              <button key={item.id} className={`plugin-list-item${selectedId === item.id ? ' active' : ''}`} type="button" onClick={() => setSelectedId(item.id)}>
+                <span className="plugin-monogram">{item.name.slice(0, 1)}</span>
+                <span className="plugin-list-copy"><strong>{item.name}</strong><em>官方插件 · v{item.version}</em></span>
+                <b className={installed ? 'installed' : 'official'}>{installed ? '已安装' : '官方'}</b>
+              </button>
+            );
+          })}
+          {localOnlyInstallations.length > 0 && <div className="plugin-list-heading secondary"><strong>本地安装</strong><span>{localOnlyInstallations.length} 个</span></div>}
+          {localOnlyInstallations.map((item) => (
             <button key={item.id} className={`plugin-list-item${selectedId === item.id ? ' active' : ''}`} type="button" onClick={() => setSelectedId(item.id)}>
               <span className="plugin-monogram">{item.name.slice(0, 1)}</span>
               <span className="plugin-list-copy"><strong>{item.name}</strong><em>本地签名包 · v{item.version}</em></span>
               <b className="installed">已安装</b>
             </button>
           ))}
-          {!settings.installations.length && <div className="plugin-empty">尚未安装插件，请导入经过签名的 ZIP 插件包。</div>}
+          {!official.length && !localOnlyInstallations.length && <div className="plugin-empty">暂无可用插件，也可以导入经过签名的 ZIP 插件包。</div>}
         </section>
 
         <section className="plugin-detail" aria-live="polite">
@@ -193,7 +216,33 @@ export function PluginCenter() {
                 </div>
               </section>
             </>
-          ) : <div className="plugin-empty">选择一个已安装插件查看详情。</div>}
+          ) : selectedOfficial ? (
+            <>
+              <div className="plugin-detail-hero">
+                <div className="plugin-detail-title">
+                  <span className="plugin-monogram large">{selectedOfficial.name.slice(0, 1)}</span>
+                  <div><h4>{selectedOfficial.name}</h4><p>{selectedOfficial.description}</p></div>
+                </div>
+                <button className="primary-button" type="button" disabled={!selectedOfficial.supported || busyKey === `install:${selectedOfficial.id}`} onClick={() => installOfficial(selectedOfficial)}>
+                  {!selectedOfficial.supported ? '当前平台不可安装' : busyKey === `install:${selectedOfficial.id}` ? '验证并安装中…' : '安装官方插件'}
+                </button>
+              </div>
+
+              <div className="plugin-facts">
+                <span><b>v{selectedOfficial.version}</b> 版本</span>
+                <span><b>{selectedOfficial.signatureVerified ? '已验证' : '未验证'}</b> 签名</span>
+                <span><b>{selectedOfficial.publisherKeyId}</b> 发布者</span>
+                <span><b>{selectedOfficial.platforms.join('、')}</b> 平台</span>
+              </div>
+
+              <section className="plugin-grants-section">
+                <div className="plugin-section-heading"><div><h5>系统权限</h5><p>安装后默认不授权，首次为岗位或员工启用时仍需确认。</p></div></div>
+                <div className="plugin-grant-grid">
+                  {selectedOfficial.permissions.map((permission) => <div className="plugin-grant-row" key={permission}><span><strong>{permissionName(permission)}</strong><em>{permission}</em></span></div>)}
+                </div>
+              </section>
+            </>
+          ) : <div className="plugin-empty">选择一个插件查看详情。</div>}
         </section>
       </div>
 

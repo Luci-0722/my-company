@@ -71,6 +71,12 @@
   color: #8a8377;
 }
 
+.plugin-list-heading.secondary {
+  position: static;
+  margin-top: 8px;
+  border-top: 1px solid var(--settings-border, #d8d4ca);
+}
+
 .plugin-list-item {
   display: grid;
   width: calc(100% - 12px);
@@ -149,6 +155,10 @@
 
 .plugin-list-item > b.installed {
   color: #2f7553;
+}
+
+.plugin-list-item > b.official {
+  color: #8a5b24;
 }
 
 .plugin-detail {

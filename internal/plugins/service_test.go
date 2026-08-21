@@ -180,6 +180,51 @@ func TestExternalSignedPackageWhenProvided(t *testing.T) {
 	}
 }
 
+func TestEmbeddedOfficialCatalogAndInstall(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	service := New(t.TempDir(), memory)
+
+	catalog, err := service.OfficialCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) == 0 {
+		t.Fatal("官方插件目录为空")
+	}
+	var supported *OfficialPlugin
+	for index := range catalog {
+		item := &catalog[index]
+		if !item.SignatureVerified || item.PublisherKeyID == "" || item.Digest == "" {
+			t.Fatalf("官方插件缺少签名信息: %#v", item)
+		}
+		if item.Supported && supported == nil {
+			supported = item
+		}
+	}
+	if supported == nil {
+		t.Skipf("官方插件暂不支持测试平台 %s-%s", runtime.GOOS, runtime.GOARCH)
+	}
+
+	installation, loadedTools, err := service.InstallOfficial(ctx, supported.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installation.Source != "official" || !installation.SignatureVerified || len(loadedTools) == 0 {
+		t.Fatalf("官方插件安装结果错误: %#v tools=%d", installation, len(loadedTools))
+	}
+	settings, err := memory.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Plugins.Grants) != 0 {
+		t.Fatalf("官方插件安装后不应自动授权: %#v", settings.Plugins.Grants)
+	}
+	if _, _, err := service.InstallOfficial(ctx, "missing-official-plugin"); err == nil || !strings.Contains(err.Error(), "不存在") {
+		t.Fatalf("不存在的官方插件没有被拒绝: %v", err)
+	}
+}
+
 type pluginFixture struct {
 	ID              string
 	Platform        string
