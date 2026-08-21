@@ -5951,6 +5951,39 @@ body.employee-directory-resizing {
   min-height: 0;
   background: var(--team-ui-panel, #fbfbf9);
 }
+.team-changes-panel.git-loading {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  background: var(--team-ui-panel, #fbfbf9);
+}
+.team-git-loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--team-ui-muted, #6d5d49);
+  font-size: 13px;
+}
+.team-git-loading-state > span {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--team-ui-line, #d8d8d1);
+  border-top-color: var(--team-ui-accent, #76583a);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+.team-git-loading-state button {
+  min-height: 32px;
+  border: 1px solid var(--team-ui-border, #b9a78e);
+  border-radius: 6px;
+  background: var(--team-ui-panel-2, #fffdf8);
+  color: var(--team-ui-text, #27313d);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 12px;
+}
 .team-git-toolbar {
   display: grid;
   grid-template-columns: minmax(210px, 280px) minmax(180px, 1fr) auto auto auto;

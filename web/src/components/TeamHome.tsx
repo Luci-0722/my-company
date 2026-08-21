@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { commitProjectGitChanges, createProjectFile, deleteProjectFile, loadProjectFileReference, loadProjectFiles, loadProjectStatus, pushProjectGitBranch, runProjectTerminalCommandStream, saveProjectFile, switchProjectGitBranch, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
+import { commitProjectGitChanges, createProjectFile, deleteProjectFile, loadProjectFileReference, loadProjectFiles, loadProjectGitCommit, loadProjectStatus, pushProjectGitBranch, runProjectTerminalCommandStream, saveProjectFile, switchProjectGitBranch, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { diffSyntaxTokens, projectFileHasUnsavedChanges, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFileReferencePayload, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, WorkspaceFileReference } from '../types/events';
@@ -481,15 +481,23 @@ function gitCommitTime(value: string) {
   }).format(date);
 }
 
+function normalizedWorkspacePath(value: string) {
+  return value.trim().replace(/[\\/]+$/, '');
+}
+
 function ChangesTab({
   conversation,
   items,
   projectStatus,
+  projectStatusLoading,
+  projectStatusUnavailable,
   onProjectStatusChange,
 }: {
   conversation: Conversation | null;
   items: TimelineItem[];
   projectStatus: ProjectStatus | null;
+  projectStatusLoading: boolean;
+  projectStatusUnavailable: boolean;
   onProjectStatusChange: (status: ProjectStatus) => void;
 }) {
   const agents = conversation?.participants || [];
@@ -498,9 +506,14 @@ function ChangesTab({
   const [reviewSource, setReviewSource] = useState('uncommitted');
   const [commitMessage, setCommitMessage] = useState('');
   const [gitAction, setGitAction] = useState<'refresh' | 'switch' | 'commit' | 'push' | ''>('');
+  const [commitLoadingHash, setCommitLoadingHash] = useState('');
   const [gitError, setGitError] = useState('');
   const [gitNotice, setGitNotice] = useState('');
-  const git = currentStatus?.git;
+  const statusForWorkspace = currentStatus
+    && normalizedWorkspacePath(currentStatus.workspace.path) === normalizedWorkspacePath(workspacePath)
+    ? currentStatus
+    : null;
+  const git = statusForWorkspace?.git;
   const activeReviewSource = git?.available ? reviewSource : 'runtime';
   const fileItems = activeReviewSource === 'runtime' ? teamReviewFileItems(items) : projectGitReviewItems(currentStatus, activeReviewSource);
   const supportsAgentFilter = activeReviewSource === 'runtime';
@@ -544,7 +557,7 @@ function ChangesTab({
 
   function applyGitStatus(nextGit: NonNullable<ProjectStatus['git']>) {
     const nextStatus: ProjectStatus = {
-      workspace: currentStatus?.workspace || {
+      workspace: statusForWorkspace?.workspace || {
         path: workspacePath,
         name: projectNameFromPath(workspacePath),
       },
@@ -552,6 +565,26 @@ function ChangesTab({
     };
     setCurrentStatus(nextStatus);
     onProjectStatusChange(nextStatus);
+  }
+
+  async function selectReviewSource(source: string) {
+    setReviewSource(source);
+    if (!source.startsWith('commit:') || !git?.available || !workspacePath) return;
+    const hash = source.slice('commit:'.length);
+    const selectedCommit = git.commits?.find((commit) => commit.hash === hash);
+    if (!selectedCommit || selectedCommit.changesLoaded) return;
+    setCommitLoadingHash(hash);
+    try {
+      const commit = await loadProjectGitCommit(workspacePath, hash);
+      applyGitStatus({
+        ...git,
+        commits: (git.commits || []).map((item) => item.hash === hash ? commit : item),
+      });
+    } catch (caught) {
+      setGitError(caught instanceof Error ? caught.message : '暂时无法读取这个提交，请稍后重试。');
+    } finally {
+      setCommitLoadingHash('');
+    }
   }
 
   async function refreshGitStatus() {
@@ -595,8 +628,7 @@ function ChangesTab({
       const payload = await commitProjectGitChanges(workspacePath, message);
       applyGitStatus(payload.git);
       setCommitMessage('');
-      const latestCommit = payload.git.commits?.[0];
-      setReviewSource(latestCommit ? `commit:${latestCommit.hash}` : 'uncommitted');
+      setReviewSource('uncommitted');
       setGitNotice('修改已提交');
     } catch (caught) {
       setGitError(caught instanceof Error ? caught.message : '提交失败，请稍后重试。');
@@ -623,6 +655,22 @@ function ChangesTab({
   const pushDisabled = Boolean(gitAction)
     || !git?.remote
     || Boolean((git.upstream && (git.ahead || 0) === 0) || (git.behind || 0) > 0);
+
+  if (!statusForWorkspace) {
+    return (
+      <section className="team-panel team-changes-panel git-loading">
+        <div className="team-git-loading-state" role="status">
+          {!projectStatusUnavailable && <span aria-hidden="true" />}
+          <strong>{projectStatusUnavailable ? '暂时无法读取 Git 状态' : '正在读取 Git 状态…'}</strong>
+          {projectStatusUnavailable && (
+            <button type="button" disabled={projectStatusLoading || gitAction === 'refresh'} onClick={() => void refreshGitStatus()}>
+              {gitAction === 'refresh' ? '重试中' : '重新读取'}
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className={`team-panel team-changes-panel ${git?.available ? 'git-available' : 'git-unavailable'}`}>
@@ -683,7 +731,7 @@ function ChangesTab({
             </form>
           )}
       <div className="team-change-filters">
-        <select value={activeReviewSource} onChange={(event) => setReviewSource(event.target.value)} aria-label="按修改来源过滤">
+        <select value={activeReviewSource} onChange={(event) => void selectReviewSource(event.target.value)} aria-label="按修改来源过滤">
           {sourceOptions.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
@@ -780,7 +828,11 @@ function ChangesTab({
         })}
         {fileItems.length === 0 && activeReviewSource === 'runtime' && <div className="team-empty-state">这个团队还没有可审查的运行时修改。</div>}
         {fileItems.length === 0 && activeReviewSource === 'uncommitted' && <div className="team-empty-state">工作区很干净，没有未提交修改。</div>}
-        {fileItems.length === 0 && activeReviewSource.startsWith('commit:') && <div className="team-empty-state">这个提交没有可审查的文件修改。</div>}
+        {fileItems.length === 0 && activeReviewSource.startsWith('commit:') && (
+          <div className="team-empty-state">
+            {commitLoadingHash === activeReviewSource.slice('commit:'.length) ? '正在读取提交 Diff…' : '这个提交没有可审查的文件修改。'}
+          </div>
+        )}
         {fileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的审查文件。</div>}
       </div>
         </div>
@@ -796,10 +848,10 @@ function ChangesTab({
                   key={commit.hash}
                   className={activeReviewSource === `commit:${commit.hash}` ? 'active' : ''}
                   type="button"
-                  onClick={() => setReviewSource(`commit:${commit.hash}`)}
+                  onClick={() => void selectReviewSource(`commit:${commit.hash}`)}
                 >
                   <strong>{commit.title}</strong>
-                  <span><code>{commit.shortHash}</code>{gitCommitTime(commit.authoredAt)}</span>
+                  <span><code>{commit.shortHash}</code>{commitLoadingHash === commit.hash ? '读取中…' : gitCommitTime(commit.authoredAt)}</span>
                 </button>
               ))}
               {(git.commits || []).length === 0 && <div className="team-empty-state">还没有提交记录。</div>}
@@ -1519,6 +1571,7 @@ export function TeamContextPanel({
   onOpenApprovalCenter,
 }: TeamContextPanelProps) {
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
+  const [projectStatusLoading, setProjectStatusLoading] = useState(false);
   const [projectStatusUnavailable, setProjectStatusUnavailable] = useState(false);
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || '当前团队';
   const projectName = projectNameFromPath(conversation?.workspacePath || workspacePath);
@@ -1526,19 +1579,25 @@ export function TeamContextPanel({
   useEffect(() => {
     if (!conversation?.workspacePath) {
       setProjectStatus(null);
+      setProjectStatusLoading(false);
       setProjectStatusUnavailable(false);
       return;
     }
+    setProjectStatus(null);
+    setProjectStatusLoading(true);
+    setProjectStatusUnavailable(false);
     let cancelled = false;
     loadProjectStatus(conversation.workspacePath)
       .then((status) => {
         if (cancelled) return;
         setProjectStatus(status);
+        setProjectStatusLoading(false);
         setProjectStatusUnavailable(false);
       })
       .catch(() => {
         if (cancelled) return;
         setProjectStatus(null);
+        setProjectStatusLoading(false);
         setProjectStatusUnavailable(true);
       });
     return () => {
@@ -1576,7 +1635,13 @@ export function TeamContextPanel({
             conversation={conversation}
             items={items}
             projectStatus={projectStatus}
-            onProjectStatusChange={setProjectStatus}
+            projectStatusLoading={projectStatusLoading}
+            projectStatusUnavailable={projectStatusUnavailable}
+            onProjectStatusChange={(status) => {
+              setProjectStatus(status);
+              setProjectStatusLoading(false);
+              setProjectStatusUnavailable(false);
+            }}
           />
         )}
         {activeTab === 'files' && <FilesTab conversationId={conversation?.id || ''} fileReference={fileReference} workspacePath={workspacePath} />}
@@ -1604,6 +1669,7 @@ export function TeamHome({
   onOpenApprovalCenter,
 }: Props) {
   const [projectStatus, setProjectStatus] = useState<ProjectStatus | null>(null);
+  const [projectStatusLoading, setProjectStatusLoading] = useState(false);
   const [projectStatusError, setProjectStatusError] = useState('');
   const teamName = conversation?.team?.name?.trim() || conversation?.team?.teamTemplateId || '暂无团队';
   const subtitle = conversation
@@ -1613,19 +1679,25 @@ export function TeamHome({
   useEffect(() => {
     if (!conversation?.workspacePath) {
       setProjectStatus(null);
+      setProjectStatusLoading(false);
       setProjectStatusError('');
       return;
     }
+    setProjectStatus(null);
+    setProjectStatusLoading(true);
+    setProjectStatusError('');
     let cancelled = false;
     loadProjectStatus(conversation.workspacePath)
       .then((status) => {
         if (cancelled) return;
         setProjectStatus(status);
+        setProjectStatusLoading(false);
         setProjectStatusError('');
       })
       .catch((caught) => {
         if (cancelled) return;
         setProjectStatus(null);
+        setProjectStatusLoading(false);
         setProjectStatusError(caught instanceof Error ? caught.message : String(caught));
       });
     return () => {
@@ -1670,7 +1742,13 @@ export function TeamHome({
             conversation={conversation}
             items={items}
             projectStatus={projectStatus}
-            onProjectStatusChange={setProjectStatus}
+            projectStatusLoading={projectStatusLoading}
+            projectStatusUnavailable={Boolean(projectStatusError)}
+            onProjectStatusChange={(status) => {
+              setProjectStatus(status);
+              setProjectStatusLoading(false);
+              setProjectStatusError('');
+            }}
           />
         )}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}

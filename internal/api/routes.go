@@ -122,6 +122,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspace-options", s.handleCompatWorkspaceOptions)
 	mux.HandleFunc("POST /api/workspace-options/pick-directory", s.handleCompatPickWorkspace)
 	mux.HandleFunc("GET /api/project-status", s.handleCompatProjectStatus)
+	mux.HandleFunc("GET /api/project-git/commit", s.handleCompatProjectGitCommitDetails)
 	mux.HandleFunc("POST /api/project-git/switch", s.handleCompatProjectGitSwitch)
 	mux.HandleFunc("POST /api/project-git/commit", s.handleCompatProjectGitCommit)
 	mux.HandleFunc("POST /api/project-git/push", s.handleCompatProjectGitPush)

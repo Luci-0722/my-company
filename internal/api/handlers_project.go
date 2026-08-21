@@ -267,6 +267,25 @@ func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func (s *Server) handleCompatProjectGitCommitDetails(w http.ResponseWriter, r *http.Request) {
+	workspace, err := cleanWorkspacePath(r.URL.Query().Get("workspace_path"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前项目目录不可用"))
+		return
+	}
+	hash := strings.TrimSpace(r.URL.Query().Get("hash"))
+	if !validGitCommitHash(hash) {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("提交标识无效，请刷新后重试"))
+		return
+	}
+	commit, err := readGitCommitDetails(r.Context(), workspace, hash)
+	if err != nil {
+		writeError(w, http.StatusNotFound, fmt.Errorf("找不到这个提交，请刷新后重试"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"commit": commit})
+}
+
 func (s *Server) handleCompatProjectGitSwitch(w http.ResponseWriter, r *http.Request) {
 	var payload projectGitSwitchRequest
 	if err := readJSON(r, &payload); err != nil {
@@ -1082,16 +1101,48 @@ func readGitRecentCommits(ctx context.Context, workspace string) []map[string]an
 		shortHash := parts[1]
 		timestamp, _ := strconv.ParseInt(parts[2], 10, 64)
 		title := parts[3]
-		changes := readGitCommitChanges(ctx, workspace, hash, shortHash, title)
 		commits = append(commits, map[string]any{
-			"hash":       hash,
-			"shortHash":  shortHash,
-			"title":      title,
-			"authoredAt": time.Unix(timestamp, 0).UTC(),
-			"changes":    changes,
+			"hash":          hash,
+			"shortHash":     shortHash,
+			"title":         title,
+			"authoredAt":    time.Unix(timestamp, 0).UTC(),
+			"changes":       []map[string]any{},
+			"changesLoaded": false,
 		})
 	}
 	return commits
+}
+
+func validGitCommitHash(hash string) bool {
+	if len(hash) < 7 || len(hash) > 40 {
+		return false
+	}
+	for _, item := range hash {
+		if (item < '0' || item > '9') && (item < 'a' || item > 'f') && (item < 'A' || item > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+func readGitCommitDetails(ctx context.Context, workspace string, hash string) (map[string]any, error) {
+	output, err := runGit(ctx, workspace, "show", "-s", "--format=%H%x1f%h%x1f%ct%x1f%s", hash)
+	if err != nil {
+		return nil, err
+	}
+	parts := strings.SplitN(strings.TrimSpace(output), "\x1f", 4)
+	if len(parts) != 4 {
+		return nil, fmt.Errorf("invalid git commit metadata")
+	}
+	timestamp, _ := strconv.ParseInt(parts[2], 10, 64)
+	return map[string]any{
+		"hash":          parts[0],
+		"shortHash":     parts[1],
+		"title":         parts[3],
+		"authoredAt":    time.Unix(timestamp, 0).UTC(),
+		"changes":       readGitCommitChanges(ctx, workspace, parts[0], parts[1], parts[3]),
+		"changesLoaded": true,
+	}, nil
 }
 
 func readGitCommitChanges(ctx context.Context, workspace string, hash string, shortHash string, title string) []map[string]any {

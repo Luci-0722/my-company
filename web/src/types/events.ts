@@ -279,6 +279,7 @@ export type ProjectGitCommit = {
   title: string;
   authoredAt: string;
   changes: ProjectGitChange[];
+  changesLoaded?: boolean;
 };
 
 export type ProjectStatus = {

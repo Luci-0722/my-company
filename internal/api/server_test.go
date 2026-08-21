@@ -3221,8 +3221,25 @@ func TestCompatProjectStatusIncludesGitReviewChanges(t *testing.T) {
 		t.Fatalf("latest commit title = %#v", latestCommit["title"])
 	}
 	changes, ok := latestCommit["changes"].([]any)
-	if !ok || len(changes) != 1 {
+	if !ok || len(changes) != 0 || latestCommit["changesLoaded"] != false {
 		t.Fatalf("latest commit changes = %#v", latestCommit["changes"])
+	}
+	commitHash, _ := latestCommit["hash"].(string)
+	detailResponse := httptest.NewRecorder()
+	detailRequest := httptest.NewRequest(http.MethodGet, "/api/project-git/commit?workspace_path="+workspace+"&hash="+commitHash, nil)
+	server.Routes().ServeHTTP(detailResponse, detailRequest)
+	if detailResponse.Code != http.StatusOK {
+		t.Fatalf("commit detail status = %d body=%s", detailResponse.Code, detailResponse.Body.String())
+	}
+	var detailBody map[string]any
+	decodeBody(t, detailResponse, &detailBody)
+	detailCommit, ok := detailBody["commit"].(map[string]any)
+	if !ok || detailCommit["changesLoaded"] != true {
+		t.Fatalf("commit detail = %#v", detailBody["commit"])
+	}
+	changes, ok = detailCommit["changes"].([]any)
+	if !ok || len(changes) != 1 {
+		t.Fatalf("commit detail changes = %#v", detailCommit["changes"])
 	}
 	commitChange, ok := changes[0].(map[string]any)
 	if !ok {

@@ -70,6 +70,13 @@ if (!teamHomeSource.includes('switchProjectGitBranch')
   throw new Error('Git 工作区必须支持显示和切换分支、提交全部修改、推送当前分支并浏览提交记录');
 }
 
+if (!teamHomeSource.includes('loadProjectGitCommit')
+  || !teamHomeSource.includes('正在读取 Git 状态…')
+  || !teamHomeSource.includes('正在读取提交 Diff…')
+  || !teamHomeCss.includes('.team-git-loading-state')) {
+  throw new Error('Git 首屏应展示明确加载态，历史提交 Diff 必须在用户选择后按需读取');
+}
+
 if (!teamHomeSource.includes('team-file-error-dialog')
   || !teamHomeSource.includes('Git 操作失败')
   || !teamHomeSource.includes('role="alertdialog"')) {
