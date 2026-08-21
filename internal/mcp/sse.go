@@ -44,10 +44,10 @@ func (c sseClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	return result.Tools, nil
 }
 
-func (c sseClient) callTool(ctx context.Context, name string, arguments map[string]any) (string, error) {
+func (c sseClient) callTool(ctx context.Context, name string, arguments map[string]any) (toolCallResult, error) {
 	session, err := c.start(ctx)
 	if err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	defer session.close()
 	if _, err := session.request(ctx, "initialize", map[string]any{
@@ -55,14 +55,14 @@ func (c sseClient) callTool(ctx context.Context, name string, arguments map[stri
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 	}); err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	raw, err := session.request(ctx, "tools/call", map[string]any{
 		"name":      name,
 		"arguments": arguments,
 	})
 	if err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	return parseToolCallResult(raw)
 }

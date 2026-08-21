@@ -1148,11 +1148,6 @@ export async function loadPlugins(): Promise<PluginCenterPayload> {
   return request<PluginCenterPayload>('/api/plugins');
 }
 
-export async function installPlugin(pluginId: string): Promise<PluginInstallation> {
-  const payload = await request<{ installation: PluginInstallation }>(`/api/plugins/${encodeURIComponent(pluginId)}/install`, { method: 'POST', body: '{}' });
-  return payload.installation;
-}
-
 export async function uninstallPlugin(pluginId: string): Promise<void> {
   await request<{ removed: boolean }>(`/api/plugins/${encodeURIComponent(pluginId)}/install`, { method: 'DELETE' });
 }

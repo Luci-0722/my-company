@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
 	"nocode_go/internal/permissions"
 	pluginservice "nocode_go/internal/plugins"
@@ -13,19 +14,24 @@ import (
 	"nocode_go/internal/store"
 )
 
-func TestPluginRoutesInstallGrantAndUninstall(t *testing.T) {
+func TestPluginRoutesListGrantAndUninstall(t *testing.T) {
 	memory := store.NewMemoryStore()
+	_, err := memory.UpdateSettings(context.Background(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Plugins.Installations = []domain.PluginInstallation{{
+			ID: "fixture-plugin", Name: "测试插件", Version: "0.1.0", Enabled: true,
+			SignatureVerified: true, ApprovalMode: "plugin-grant",
+		}}
+		return settings, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	rt := &runtime.Runtime{Store: memory}
 	server := NewServer(memory, events.NewMemoryBus(), rt, permissions.NewInteractiveService())
 	server.SetPluginService(pluginservice.New(t.TempDir(), memory))
 	handler := server.Routes()
 
-	installed := performJSON(t, handler, http.MethodPost, "/api/plugins/developer-tools/install", map[string]any{})
-	if installed.Code != http.StatusOK {
-		t.Fatalf("安装状态 = %d body=%s", installed.Code, installed.Body.String())
-	}
-
-	granted := performJSON(t, handler, http.MethodPut, "/api/plugins/developer-tools/grant", map[string]any{
+	granted := performJSON(t, handler, http.MethodPut, "/api/plugins/fixture-plugin/grant", map[string]any{
 		"subjectType": "position", "subjectId": "004", "enabled": true,
 	})
 	if granted.Code != http.StatusOK {
@@ -42,7 +48,7 @@ func TestPluginRoutesInstallGrantAndUninstall(t *testing.T) {
 		t.Fatalf("列表状态 = %d body=%s", listed.Code, listed.Body.String())
 	}
 
-	removed := performJSON(t, handler, http.MethodDelete, "/api/plugins/developer-tools/install", map[string]any{})
+	removed := performJSON(t, handler, http.MethodDelete, "/api/plugins/fixture-plugin/install", map[string]any{})
 	if removed.Code != http.StatusOK {
 		t.Fatalf("卸载状态 = %d body=%s", removed.Code, removed.Body.String())
 	}

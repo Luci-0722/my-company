@@ -516,6 +516,17 @@ func (s *Server) handleSaveTeamSettings(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 	var items []toolOptionPayload
+	pluginToolNames := map[string]bool{}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	for _, installation := range settings.Plugins.Installations {
+		for _, name := range installation.MCPToolNames {
+			pluginToolNames[strings.TrimSpace(name)] = true
+		}
+	}
 	groupsByID := map[string]toolcatalog.ToolGroup{}
 	for _, group := range toolcatalog.Groups() {
 		groupsByID[group.ID] = group
@@ -526,6 +537,9 @@ func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 			return specs[i].Name < specs[j].Name
 		})
 		for _, spec := range specs {
+			if pluginToolNames[spec.Name] {
+				continue
+			}
 			items = append(items, toolOptionFromSpec(spec, groupsByID))
 		}
 	} else {

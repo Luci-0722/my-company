@@ -6,20 +6,19 @@ import (
 	"strings"
 
 	"nocode_go/internal/domain"
-	"nocode_go/internal/tools"
 )
 
 func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	if s.plugins == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"catalog": []any{}, "settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}, Grants: []domain.PluginGrant{}}})
+		writeJSON(w, http.StatusOK, map[string]any{"settings": domain.PluginSettings{Installations: []domain.PluginInstallation{}, Grants: []domain.PluginGrant{}}})
 		return
 	}
-	catalog, settings, err := s.plugins.List(r.Context())
+	settings, err := s.plugins.List(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"catalog": catalog, "settings": settings})
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
 
 func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
@@ -34,18 +33,13 @@ func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
 	}
 	pluginID, action := parts[0], parts[1]
 	switch {
-	case r.Method == http.MethodPost && action == "install":
-		installation, loadedTools, err := s.plugins.InstallBundled(r.Context(), pluginID)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-		s.addPluginRuntimeTools(loadedTools)
-		writeJSON(w, http.StatusOK, map[string]any{"installation": installation})
 	case r.Method == http.MethodDelete && action == "install":
 		if err := s.plugins.Uninstall(r.Context(), pluginID); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
+		}
+		if settings, err := s.store.GetSettings(r.Context()); err == nil {
+			s.refreshRuntimeTools(r.Context(), settings.MCP)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"removed": true})
 	case r.Method == http.MethodPut && action == "grant":
@@ -68,6 +62,9 @@ func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
+		}
+		if current, loadErr := s.store.GetSettings(r.Context()); loadErr == nil {
+			s.refreshRuntimeTools(r.Context(), current.MCP)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 	default:
@@ -98,22 +95,15 @@ func (s *Server) handlePluginImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errServiceUnavailable("读取插件包失败"))
 		return
 	}
-	installation, loadedTools, err := s.plugins.InstallZip(r.Context(), raw)
+	installation, _, err := s.plugins.InstallZip(r.Context(), raw)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.addPluginRuntimeTools(loadedTools)
+	if settings, err := s.store.GetSettings(r.Context()); err == nil {
+		s.refreshRuntimeTools(r.Context(), settings.MCP)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"installation": installation})
-}
-
-func (s *Server) addPluginRuntimeTools(items []tools.Tool) {
-	if s.runtime == nil || len(items) == 0 {
-		return
-	}
-	if registry, ok := s.runtime.Tools.(tools.StaticRegistry); ok {
-		s.runtime.Tools = registry.With(items...)
-	}
 }
 
 type serviceUnavailableError string

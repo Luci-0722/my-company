@@ -1538,7 +1538,19 @@ func (r *Runtime) publish(ctx context.Context, eventType domain.EventType, runID
 }
 
 func (r *Runtime) publishToolImagePreview(ctx context.Context, state *domain.AgentState, call domain.ToolCall, result domain.ToolResult) error {
-	if result.IsError || strings.TrimSpace(result.TransientImageURL) == "" || r.Events == nil {
+	if result.IsError || r.Events == nil {
+		return nil
+	}
+	images := make([]string, 0, len(result.TransientContentBlocks)+1)
+	if imageURL := strings.TrimSpace(result.TransientImageURL); imageURL != "" {
+		images = append(images, imageURL)
+	}
+	for _, block := range result.TransientContentBlocks {
+		if block.Type == domain.ContentImageURL && strings.TrimSpace(block.ImageURL) != "" {
+			images = append(images, strings.TrimSpace(block.ImageURL))
+		}
+	}
+	if len(images) == 0 {
 		return nil
 	}
 	publisher, ok := r.Events.(events.LivePublisher)
@@ -1549,19 +1561,26 @@ func (r *Runtime) publishToolImagePreview(ctx context.Context, state *domain.Age
 	if toolName == "" {
 		toolName = call.Name
 	}
-	return publisher.PublishLive(ctx, domain.Event{
-		ID:             domain.NewID("evt"),
-		Type:           domain.EventToolImage,
-		RunID:          state.Run.ID,
-		ConversationID: state.Conversation.ID,
-		Payload: map[string]any{
-			"toolCallId": result.ToolCallID,
-			"name":       toolName,
-			"imageUrl":   result.TransientImageURL,
-			"agentId":    state.AgentConfig.ID,
-		},
-		CreatedAt: time.Now().UTC(),
-	})
+	for index, imageURL := range images {
+		if err := publisher.PublishLive(ctx, domain.Event{
+			ID:             domain.NewID("evt"),
+			Type:           domain.EventToolImage,
+			RunID:          state.Run.ID,
+			ConversationID: state.Conversation.ID,
+			Payload: map[string]any{
+				"toolCallId": result.ToolCallID,
+				"name":       toolName,
+				"imageUrl":   imageURL,
+				"imageIndex": index,
+				"imageCount": len(images),
+				"agentId":    state.AgentConfig.ID,
+			},
+			CreatedAt: time.Now().UTC(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func persistEvent(eventType domain.EventType) bool {

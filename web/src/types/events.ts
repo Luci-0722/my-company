@@ -619,18 +619,6 @@ export type McpSettings = {
   servers: McpServerSettings[];
 };
 
-export type PluginCatalogItem = {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  author?: string;
-  category?: string;
-  capabilities: string[];
-  source: string;
-  installed: boolean;
-};
-
 export type PluginInstallation = {
   id: string;
   name: string;
@@ -640,10 +628,14 @@ export type PluginInstallation = {
   source: string;
   enabled: boolean;
   installedAt: string;
+  publisherKeyId: string;
+  signatureVerified: boolean;
+  digest: string;
+  platforms: string[];
+  permissions: string[];
+  approvalMode: 'plugin-grant';
   skills: string[];
   mcpServers: string[];
-  tools: string[];
-  toolGroups: string[];
   mcpToolNames: string[];
 };
 
@@ -660,7 +652,6 @@ export type PluginSettings = {
 };
 
 export type PluginCenterPayload = {
-  catalog: PluginCatalogItem[];
   settings: PluginSettings;
 };
 

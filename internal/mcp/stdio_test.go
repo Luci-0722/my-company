@@ -17,6 +17,26 @@ import (
 	"nocode_go/internal/tools"
 )
 
+func TestParseToolCallResultSupportsStructuredContentAndImages(t *testing.T) {
+	raw := json.RawMessage(`{
+		"content":[
+			{"type":"text","text":"操作完成"},
+			{"type":"image","mimeType":"image/png","data":"aW1hZ2U="}
+		],
+		"structuredContent":{"width":1440,"height":900}
+	}`)
+	result, err := parseToolCallResult(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Text, "操作完成") || !strings.Contains(result.Text, `"width": 1440`) {
+		t.Fatalf("文本或结构化结果丢失: %q", result.Text)
+	}
+	if len(result.Images) != 1 || result.Images[0].ImageURL != "data:image/png;base64,aW1hZ2U=" {
+		t.Fatalf("图片结果错误: %#v", result.Images)
+	}
+}
+
 func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	command := os.Args[0]
 	args := []string{"-test.run=TestMCPHelperProcess", "--"}
@@ -260,5 +280,21 @@ func writeHelperResponse(id int64, result any) {
 func TestCommandContextAvailable(t *testing.T) {
 	if _, err := exec.LookPath(os.Args[0]); err != nil {
 		t.Fatalf("test binary missing: %v", err)
+	}
+}
+
+func TestIsolatedCommandEnvironmentDoesNotInheritHostValues(t *testing.T) {
+	t.Setenv("NOCODE_MCP_TEST_SECRET", "host-secret")
+	server := domain.McpServerSettings{
+		Isolated: true,
+		Env:      []domain.McpEnvItem{{Name: "PLUGIN_ROOT", Value: "/plugin"}, {Name: "PLUGIN_DATA", Value: "/data"}},
+		PassEnv:  []string{"NOCODE_MCP_TEST_SECRET"},
+	}
+	got := commandEnvironment(server)
+	if strings.Contains(strings.Join(got, "\n"), "NOCODE_MCP_TEST_SECRET") {
+		t.Fatalf("隔离 MCP 继承了宿主环境变量: %#v", got)
+	}
+	if strings.Join(got, "\n") != "PLUGIN_ROOT=/plugin\nPLUGIN_DATA=/data" {
+		t.Fatalf("隔离 MCP 环境变量错误: %#v", got)
 	}
 }

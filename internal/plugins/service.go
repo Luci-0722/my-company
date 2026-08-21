@@ -1,19 +1,22 @@
-// Package plugins 实现 NoCode 插件包的发现、安装、授权和运行时装载。
+// Package plugins 实现 NoCode 真插件的签名安装、授权和 MCP 装载。
 package plugins
 
 import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"embed"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -25,23 +28,13 @@ import (
 	"nocode_go/internal/tools"
 )
 
-//go:embed all:bundled
-var bundledFS embed.FS
-
-const manifestPath = ".codex-plugin/plugin.json"
-
-// CatalogItem 是插件中心展示的可安装插件。
-type CatalogItem struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	Description  string   `json:"description"`
-	Author       string   `json:"author,omitempty"`
-	Category     string   `json:"category,omitempty"`
-	Capabilities []string `json:"capabilities"`
-	Source       string   `json:"source"`
-	Installed    bool     `json:"installed"`
-}
+const (
+	manifestPath      = ".codex-plugin/plugin.json"
+	checksumsPath     = "checksums.json"
+	signaturePath     = "signature.ed25519"
+	approvalModeGrant = "plugin-grant"
+	maxPluginSize     = 64 << 20
+)
 
 type manifest struct {
 	Name        string `json:"name"`
@@ -58,134 +51,107 @@ type manifest struct {
 		Capabilities []string `json:"capabilities"`
 	} `json:"interface"`
 	NoCode struct {
-		Tools      []string `json:"tools"`
-		ToolGroups []string `json:"toolGroups"`
+		Platforms      []string `json:"platforms"`
+		Permissions    []string `json:"permissions"`
+		ApprovalMode   string   `json:"approvalMode"`
+		PublisherKeyID string   `json:"publisherKeyId"`
 	} `json:"nocode"`
 }
 
-// Service 管理公司插件。安装状态由 Store 持久化，插件文件位于独立目录。
+type checksumManifest struct {
+	Algorithm string         `json:"algorithm"`
+	Files     []checksumFile `json:"files"`
+}
+
+type checksumFile struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+type verifiedPackage struct {
+	prefix       string
+	manifest     manifest
+	checksumsRaw []byte
+	files        map[string]*zip.File
+	digest       string
+}
+
+// Service 管理公司插件。插件实现只通过 MCP 与 NoCode 通信。
 type Service struct {
 	store         store.Store
 	installedRoot string
+	dataRoot      string
+	trustedKeys   map[string]ed25519.PublicKey
 }
 
-// New 创建插件服务，并把插件技能目录接入资源发现。
-func New(statePath string, store store.Store) *Service {
-	root := filepath.Join(strings.TrimSpace(statePath), "plugins", "installed")
-	service := &Service{store: store, installedRoot: root}
-	resources.SetPluginSkillRoot(root)
+// New 创建插件服务，并加载程序内置的受信任发布者公钥。
+func New(statePath string, appStore store.Store) *Service {
+	return NewWithTrustStore(statePath, appStore, defaultTrustedPublishers())
+}
+
+// NewWithTrustStore 创建可注入信任根的插件服务，供测试和受控发行使用。
+func NewWithTrustStore(statePath string, appStore store.Store, trusted map[string]ed25519.PublicKey) *Service {
+	root := filepath.Join(strings.TrimSpace(statePath), "plugins")
+	service := &Service{
+		store:         appStore,
+		installedRoot: filepath.Join(root, "installed"),
+		dataRoot:      filepath.Join(root, "data"),
+		trustedKeys:   cloneTrustStore(trusted),
+	}
+	resources.SetPluginSkillRoot(service.installedRoot)
 	return service
 }
 
-// InstalledRoot 返回插件包安装目录。
+// InstalledRoot 返回插件安装目录。
 func (s *Service) InstalledRoot() string { return s.installedRoot }
 
-// List 返回内置市场与当前安装、授权状态。
-func (s *Service) List(ctx context.Context) ([]CatalogItem, domain.PluginSettings, error) {
+// List 返回当前公司的插件安装和授权状态。
+func (s *Service) List(ctx context.Context) (domain.PluginSettings, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
-		return nil, domain.PluginSettings{}, err
+		return domain.PluginSettings{}, err
 	}
-	installed := make(map[string]bool, len(settings.Plugins.Installations))
-	for _, item := range settings.Plugins.Installations {
-		installed[item.ID] = true
-	}
-	entries, err := fs.ReadDir(bundledFS, "bundled")
-	if err != nil {
-		return nil, domain.PluginSettings{}, err
-	}
-	items := make([]CatalogItem, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		pluginManifest, err := readManifestFS(bundledFS, path.Join("bundled", entry.Name(), manifestPath))
-		if err != nil {
-			continue
-		}
-		items = append(items, catalogItem(pluginManifest, "bundled", installed[pluginManifest.Name]))
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	return items, settings.Plugins, nil
+	return settings.Plugins, nil
 }
 
-// InstallBundled 安装一个随 NoCode 发布的插件。
-func (s *Service) InstallBundled(ctx context.Context, pluginID string) (domain.PluginInstallation, []tools.Tool, error) {
-	pluginID, err := validPluginID(pluginID)
-	if err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	sourceRoot := path.Join("bundled", pluginID)
-	pluginManifest, err := readManifestFS(bundledFS, path.Join(sourceRoot, manifestPath))
-	if err != nil || pluginManifest.Name != pluginID {
-		return domain.PluginInstallation{}, nil, fmt.Errorf("插件不存在")
-	}
-	if err := s.ensureNotInstalled(ctx, pluginID); err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	target := filepath.Join(s.installedRoot, pluginID)
-	if err := os.MkdirAll(s.installedRoot, 0o755); err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	if err := os.RemoveAll(target); err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	if err := copyEmbeddedDir(bundledFS, sourceRoot, target); err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	installation, loadedTools, err := s.inspectInstalled(ctx, pluginManifest, target, "bundled")
-	if err != nil {
-		_ = os.RemoveAll(target)
-		return domain.PluginInstallation{}, nil, err
-	}
-	if _, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		settings.Plugins.Installations = replaceInstallation(settings.Plugins.Installations, installation)
-		return settings, nil
-	}); err != nil {
-		_ = os.RemoveAll(target)
-		return domain.PluginInstallation{}, nil, err
-	}
-	return installation, loadedTools, nil
-}
-
-// InstallZip 从本地 ZIP 安装一个 Codex 结构插件包。
+// InstallZip 校验并安装一个签名插件 ZIP。
 func (s *Service) InstallZip(ctx context.Context, raw []byte) (domain.PluginInstallation, []tools.Tool, error) {
-	if len(raw) == 0 || len(raw) > 64<<20 {
+	if len(raw) == 0 || len(raw) > maxPluginSize {
 		return domain.PluginInstallation{}, nil, fmt.Errorf("插件包为空或超过 64MB")
 	}
 	reader, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		return domain.PluginInstallation{}, nil, fmt.Errorf("插件包不是有效 ZIP")
 	}
-	prefix, pluginManifest, err := manifestFromZip(reader)
+	verified, err := s.verifyPackage(reader)
 	if err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
-	pluginID, err := validPluginID(pluginManifest.Name)
-	if err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
+	pluginID := verified.manifest.Name
 	if err := s.ensureNotInstalled(ctx, pluginID); err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
-	target := filepath.Join(s.installedRoot, pluginID)
 	if err := os.MkdirAll(s.installedRoot, 0o755); err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
-	if err := os.RemoveAll(target); err != nil {
-		return domain.PluginInstallation{}, nil, err
-	}
-	if err := extractPluginZip(reader, prefix, target); err != nil {
-		_ = os.RemoveAll(target)
-		return domain.PluginInstallation{}, nil, err
-	}
-	installation, loadedTools, err := s.inspectInstalled(ctx, pluginManifest, target, "zip")
+	staging, err := os.MkdirTemp(s.installedRoot, ".install-"+pluginID+"-")
 	if err != nil {
-		_ = os.RemoveAll(target)
+		return domain.PluginInstallation{}, nil, err
+	}
+	defer os.RemoveAll(staging)
+	if err := extractVerifiedPackage(verified, staging); err != nil {
+		return domain.PluginInstallation{}, nil, err
+	}
+	installation, loadedTools, err := s.inspectInstalled(ctx, verified, staging)
+	if err != nil {
+		return domain.PluginInstallation{}, nil, err
+	}
+	target := filepath.Join(s.installedRoot, pluginID)
+	if err := os.Rename(staging, target); err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
 	if _, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		settings.Plugins.Installations = replaceInstallation(settings.Plugins.Installations, installation)
+		settings.Plugins.Installations = append(settings.Plugins.Installations, installation)
 		return settings, nil
 	}); err != nil {
 		_ = os.RemoveAll(target)
@@ -194,20 +160,26 @@ func (s *Service) InstallZip(ctx context.Context, raw []byte) (domain.PluginInst
 	return installation, loadedTools, nil
 }
 
-// Uninstall 卸载插件并删除它的全部授权。
+// Uninstall 卸载插件，并清理它的授权、程序文件和独立数据目录。
 func (s *Service) Uninstall(ctx context.Context, pluginID string) error {
 	pluginID, err := validPluginID(pluginID)
 	if err != nil {
 		return err
 	}
+	found := false
 	if _, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		installations := settings.Plugins.Installations[:0]
+		installations := make([]domain.PluginInstallation, 0, len(settings.Plugins.Installations))
 		for _, item := range settings.Plugins.Installations {
-			if item.ID != pluginID {
-				installations = append(installations, item)
+			if item.ID == pluginID {
+				found = true
+				continue
 			}
+			installations = append(installations, item)
 		}
-		grants := settings.Plugins.Grants[:0]
+		if !found {
+			return settings, fmt.Errorf("插件尚未安装")
+		}
+		grants := make([]domain.PluginGrant, 0, len(settings.Plugins.Grants))
 		for _, grant := range settings.Plugins.Grants {
 			if grant.PluginID != pluginID {
 				grants = append(grants, grant)
@@ -219,10 +191,13 @@ func (s *Service) Uninstall(ctx context.Context, pluginID string) error {
 	}); err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(s.installedRoot, pluginID))
+	if err := os.RemoveAll(filepath.Join(s.installedRoot, pluginID)); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(s.dataRoot, pluginID))
 }
 
-// SetGrant 设置岗位或员工的插件开关。
+// SetGrant 设置岗位或员工的插件授权。
 func (s *Service) SetGrant(ctx context.Context, grant domain.PluginGrant) (domain.PluginSettings, error) {
 	grant.PluginID = strings.TrimSpace(grant.PluginID)
 	grant.SubjectType = strings.TrimSpace(grant.SubjectType)
@@ -241,30 +216,26 @@ func (s *Service) SetGrant(ctx context.Context, grant domain.PluginGrant) (domai
 		if !installed {
 			return settings, fmt.Errorf("插件尚未安装")
 		}
-		updated := false
 		for index := range settings.Plugins.Grants {
 			item := &settings.Plugins.Grants[index]
 			if item.PluginID == grant.PluginID && item.SubjectType == grant.SubjectType && item.SubjectID == grant.SubjectID {
 				*item = grant
-				updated = true
-				break
+				return settings, nil
 			}
 		}
-		if !updated {
-			settings.Plugins.Grants = append(settings.Plugins.Grants, grant)
-		}
+		settings.Plugins.Grants = append(settings.Plugins.Grants, grant)
 		return settings, nil
 	})
 	return settings.Plugins, err
 }
 
-// ClearGrant 删除一个员工显式开关，使其重新继承岗位授权。
+// ClearGrant 删除员工显式授权，使其重新继承岗位设置。
 func (s *Service) ClearGrant(ctx context.Context, pluginID string, subjectType string, subjectID string) (domain.PluginSettings, error) {
 	pluginID = strings.TrimSpace(pluginID)
 	subjectType = strings.TrimSpace(subjectType)
 	subjectID = strings.TrimSpace(subjectID)
 	settings, err := s.store.UpdateSettings(ctx, func(settings domain.Settings) (domain.Settings, error) {
-		grants := settings.Plugins.Grants[:0]
+		grants := make([]domain.PluginGrant, 0, len(settings.Plugins.Grants))
 		for _, grant := range settings.Plugins.Grants {
 			if grant.PluginID == pluginID && grant.SubjectType == subjectType && grant.SubjectID == subjectID {
 				continue
@@ -277,7 +248,7 @@ func (s *Service) ClearGrant(ctx context.Context, pluginID string, subjectType s
 	return settings.Plugins, err
 }
 
-// RuntimeTools 加载当前所有已启用插件的 MCP 工具。
+// RuntimeTools 加载当前所有已安装插件的 MCP 工具。
 func (s *Service) RuntimeTools(ctx context.Context) ([]tools.Tool, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
@@ -288,33 +259,34 @@ func (s *Service) RuntimeTools(ctx context.Context) ([]tools.Tool, error) {
 		if !installation.Enabled {
 			continue
 		}
-		pluginManifest, err := readManifestFile(filepath.Join(s.installedRoot, installation.ID, manifestPath))
+		root := filepath.Join(s.installedRoot, installation.ID)
+		pluginManifest, err := readManifestFile(filepath.Join(root, manifestPath))
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("插件 %s 的清单不可用", installation.Name)
 		}
-		servers, err := readMCPSettings(filepath.Join(s.installedRoot, installation.ID), pluginManifest)
+		servers, err := s.readMCPSettings(root, pluginManifest)
 		if err != nil {
 			return nil, err
 		}
-		loaded, err := mcp.LoadTools(ctx, domain.McpSettings{Servers: servers})
+		loaded, err := mcp.LoadToolsWithPermission(ctx, domain.McpSettings{Servers: servers}, tools.PermissionNone)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("连接插件 %s 失败", installation.Name)
 		}
 		result = append(result, loaded...)
 	}
 	return result, nil
 }
 
-func (s *Service) inspectInstalled(ctx context.Context, pluginManifest manifest, root string, source string) (domain.PluginInstallation, []tools.Tool, error) {
-	servers, err := readMCPSettings(root, pluginManifest)
+func (s *Service) inspectInstalled(ctx context.Context, verified verifiedPackage, root string) (domain.PluginInstallation, []tools.Tool, error) {
+	servers, err := s.readMCPSettings(root, verified.manifest)
 	if err != nil {
 		return domain.PluginInstallation{}, nil, err
 	}
-	loadedTools, err := mcp.LoadTools(ctx, domain.McpSettings{Servers: servers})
+	loadedTools, err := mcp.LoadToolsWithPermission(ctx, domain.McpSettings{Servers: servers}, tools.PermissionNone)
 	if err != nil {
-		return domain.PluginInstallation{}, nil, fmt.Errorf("连接插件 MCP 失败: %w", err)
+		return domain.PluginInstallation{}, nil, fmt.Errorf("连接插件 MCP 失败，请确认插件程序可以在本机运行")
 	}
-	skills := discoverPluginSkillNames(root, pluginManifest.Name)
+	skills := discoverPluginSkillNames(root, verified.manifest.Name)
 	toolNames := make([]string, 0, len(loadedTools))
 	for _, tool := range loadedTools {
 		toolNames = append(toolNames, tool.Spec().Name)
@@ -324,115 +296,168 @@ func (s *Service) inspectInstalled(ctx context.Context, pluginManifest manifest,
 		serverNames = append(serverNames, server.Name)
 	}
 	return domain.PluginInstallation{
-		ID: pluginManifest.Name, Name: displayName(pluginManifest), Version: pluginManifest.Version,
-		Description: pluginManifest.Description, Author: pluginManifest.Author.Name, Source: source,
-		Enabled: true, InstalledAt: time.Now().UTC().Format(time.RFC3339), Skills: skills,
-		MCPServers: serverNames, Tools: unique(pluginManifest.NoCode.Tools), ToolGroups: unique(pluginManifest.NoCode.ToolGroups),
-		MCPToolNames: unique(toolNames),
+		ID: verified.manifest.Name, Name: displayName(verified.manifest), Version: verified.manifest.Version,
+		Description: verified.manifest.Description, Author: verified.manifest.Author.Name, Source: "zip",
+		Enabled: true, InstalledAt: time.Now().UTC().Format(time.RFC3339),
+		PublisherKeyID: verified.manifest.NoCode.PublisherKeyID, SignatureVerified: true, Digest: verified.digest,
+		Platforms: unique(verified.manifest.NoCode.Platforms), Permissions: unique(verified.manifest.NoCode.Permissions),
+		ApprovalMode: verified.manifest.NoCode.ApprovalMode, Skills: skills,
+		MCPServers: unique(serverNames), MCPToolNames: unique(toolNames),
 	}, loadedTools, nil
 }
 
-func catalogItem(item manifest, source string, installed bool) CatalogItem {
-	capabilities := append([]string(nil), item.Interface.Capabilities...)
-	if item.Skills != "" {
-		capabilities = append(capabilities, "Skills")
-	}
-	if item.MCPServers != "" {
-		capabilities = append(capabilities, "MCP")
-	}
-	if len(item.NoCode.Tools)+len(item.NoCode.ToolGroups) > 0 {
-		capabilities = append(capabilities, "NoCode Tools")
-	}
-	return CatalogItem{ID: item.Name, Name: displayName(item), Version: item.Version, Description: item.Description, Author: item.Author.Name, Category: item.Interface.Category, Capabilities: unique(capabilities), Source: source, Installed: installed}
-}
-
-func displayName(item manifest) string {
-	if value := strings.TrimSpace(item.Interface.DisplayName); value != "" {
-		return value
-	}
-	return item.Name
-}
-
-func readManifestFS(source fs.FS, name string) (manifest, error) {
-	raw, err := fs.ReadFile(source, name)
+func (s *Service) verifyPackage(reader *zip.Reader) (verifiedPackage, error) {
+	prefix, pluginManifest, err := manifestFromZip(reader)
 	if err != nil {
-		return manifest{}, err
+		return verifiedPackage{}, err
 	}
-	return parseManifest(raw)
-}
-
-func readManifestFile(name string) (manifest, error) {
-	raw, err := os.ReadFile(name)
+	files, err := collectZipFiles(reader, prefix)
 	if err != nil {
-		return manifest{}, err
+		return verifiedPackage{}, err
 	}
-	return parseManifest(raw)
+	checksumsFile := files[checksumsPath]
+	signatureFile := files[signaturePath]
+	if checksumsFile == nil || signatureFile == nil {
+		return verifiedPackage{}, fmt.Errorf("插件包缺少 checksums.json 或 signature.ed25519")
+	}
+	checksumsRaw, err := readZipFile(checksumsFile, 1<<20)
+	if err != nil {
+		return verifiedPackage{}, fmt.Errorf("无法读取插件校验清单")
+	}
+	signatureRaw, err := readZipFile(signatureFile, 1<<20)
+	if err != nil {
+		return verifiedPackage{}, fmt.Errorf("无法读取插件签名")
+	}
+	publicKey, ok := s.trustedKeys[strings.TrimSpace(pluginManifest.NoCode.PublisherKeyID)]
+	if !ok {
+		return verifiedPackage{}, fmt.Errorf("插件发布者不受信任")
+	}
+	signature, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(signatureRaw)))
+	if err != nil || len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey, checksumsRaw, signature) {
+		return verifiedPackage{}, fmt.Errorf("插件签名验证失败")
+	}
+	var checksums checksumManifest
+	if err := json.Unmarshal(checksumsRaw, &checksums); err != nil || strings.ToLower(strings.TrimSpace(checksums.Algorithm)) != "sha256" {
+		return verifiedPackage{}, fmt.Errorf("插件校验清单格式无效")
+	}
+	if err := verifyChecksums(files, checksums); err != nil {
+		return verifiedPackage{}, err
+	}
+	currentPlatform := runtime.GOOS + "-" + runtime.GOARCH
+	if !contains(pluginManifest.NoCode.Platforms, currentPlatform) {
+		return verifiedPackage{}, fmt.Errorf("插件不支持当前系统 %s", currentPlatform)
+	}
+	digest := sha256.Sum256(checksumsRaw)
+	return verifiedPackage{prefix: prefix, manifest: pluginManifest, checksumsRaw: checksumsRaw, files: files, digest: hex.EncodeToString(digest[:])}, nil
 }
 
-func parseManifest(raw []byte) (manifest, error) {
-	var item manifest
-	if err := json.Unmarshal(raw, &item); err != nil {
-		return manifest{}, fmt.Errorf("plugin.json 格式无效")
+func verifyChecksums(files map[string]*zip.File, checksums checksumManifest) error {
+	expected := make(map[string]string, len(checksums.Files))
+	for _, item := range checksums.Files {
+		clean, err := cleanPackagePath(item.Path)
+		if err != nil || clean == checksumsPath || clean == signaturePath || expected[clean] != "" {
+			return fmt.Errorf("插件校验清单包含无效路径")
+		}
+		if len(item.SHA256) != sha256.Size*2 {
+			return fmt.Errorf("插件校验值格式无效")
+		}
+		expected[clean] = strings.ToLower(item.SHA256)
 	}
-	if _, err := validPluginID(item.Name); err != nil || strings.TrimSpace(item.Version) == "" || strings.TrimSpace(item.Description) == "" {
-		return manifest{}, fmt.Errorf("plugin.json 缺少有效的 name、version 或 description")
+	for name, file := range files {
+		if name == checksumsPath || name == signaturePath {
+			continue
+		}
+		want, ok := expected[name]
+		if !ok {
+			return fmt.Errorf("插件包包含未签名文件")
+		}
+		raw, err := readZipFile(file, maxPluginSize)
+		if err != nil {
+			return fmt.Errorf("无法读取插件文件")
+		}
+		digest := sha256.Sum256(raw)
+		if hex.EncodeToString(digest[:]) != want {
+			return fmt.Errorf("插件文件校验失败")
+		}
+		delete(expected, name)
 	}
-	return item, nil
+	if len(expected) != 0 {
+		return fmt.Errorf("插件校验清单引用了不存在的文件")
+	}
+	return nil
 }
 
-func validPluginID(value string) (string, error) {
-	value = strings.TrimSpace(value)
-	if value == "" || value == "." || value == ".." || strings.ContainsAny(value, `/\\`) {
-		return "", fmt.Errorf("插件 ID 无效")
-	}
-	for _, char := range value {
-		if !((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '-' || char == '_') {
-			return "", fmt.Errorf("插件 ID 只能包含小写字母、数字、横线和下划线")
+func collectZipFiles(reader *zip.Reader, prefix string) (map[string]*zip.File, error) {
+	result := map[string]*zip.File{}
+	var totalSize uint64
+	for _, file := range reader.File {
+		name, include, err := relativeZipPath(file.Name, prefix)
+		if err != nil {
+			return nil, err
 		}
+		if !include || name == "" || file.FileInfo().IsDir() {
+			continue
+		}
+		if file.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("插件包不能包含符号链接")
+		}
+		if file.UncompressedSize64 > maxPluginSize-totalSize {
+			return nil, fmt.Errorf("插件解压后超过 64MB")
+		}
+		totalSize += file.UncompressedSize64
+		if _, exists := result[name]; exists {
+			return nil, fmt.Errorf("插件包包含重复文件")
+		}
+		result[name] = file
 	}
-	return value, nil
+	if result[manifestPath] == nil {
+		return nil, fmt.Errorf("插件包缺少 .codex-plugin/plugin.json")
+	}
+	return result, nil
 }
 
-func copyEmbeddedDir(source fs.FS, sourceRoot string, targetRoot string) error {
-	return fs.WalkDir(source, sourceRoot, func(name string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+func extractVerifiedPackage(pkg verifiedPackage, target string) error {
+	names := make([]string, 0, len(pkg.files))
+	for name := range pkg.files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		file := pkg.files[name]
+		destination := filepath.Join(target, filepath.FromSlash(name))
+		if !pathInside(target, destination) {
+			return fmt.Errorf("插件包包含越界路径")
 		}
-		relative := strings.TrimPrefix(strings.TrimPrefix(name, sourceRoot), "/")
-		if relative == "" {
-			return nil
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			return err
 		}
-		target := filepath.Join(targetRoot, filepath.FromSlash(relative))
-		if entry.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		raw, err := fs.ReadFile(source, name)
+		stream, err := file.Open()
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		mode := os.FileMode(0o644)
+		if file.Mode()&0o111 != 0 {
+			mode = 0o755
+		}
+		output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		if err != nil {
+			_ = stream.Close()
 			return err
 		}
-		return os.WriteFile(target, raw, 0o644)
-	})
-}
-
-func discoverPluginSkillNames(root string, pluginID string) []string {
-	entries, err := os.ReadDir(filepath.Join(root, "skills"))
-	if err != nil {
-		return []string{}
-	}
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			names = append(names, pluginID+":"+entry.Name())
+		_, copyErr := io.Copy(output, io.LimitReader(stream, maxPluginSize+1))
+		closeErr := output.Close()
+		_ = stream.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 	}
-	sort.Strings(names)
-	return unique(names)
+	return nil
 }
 
-func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSettings, error) {
+func (s *Service) readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSettings, error) {
 	configured := strings.TrimSpace(pluginManifest.MCPServers)
 	if configured == "" {
 		if _, err := os.Stat(filepath.Join(root, ".mcp.json")); errors.Is(err, os.ErrNotExist) {
@@ -440,13 +465,13 @@ func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSe
 		}
 		configured = ".mcp.json"
 	}
-	filePath := filepath.Join(root, filepath.Clean(configured))
-	if relative, err := filepath.Rel(root, filePath); err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return nil, fmt.Errorf("插件 MCP 路径越界")
+	filePath, err := resolvePluginPath(root, configured)
+	if err != nil {
+		return nil, fmt.Errorf("插件 MCP 配置路径无效")
 	}
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("插件 MCP 配置不可用")
 	}
 	var envelope struct {
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`
@@ -472,6 +497,7 @@ func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSe
 			Command string            `json:"command"`
 			Args    []string          `json:"args"`
 			Env     map[string]string `json:"env"`
+			PassEnv []string          `json:"env_vars"`
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
 			CWD     string            `json:"cwd"`
@@ -479,7 +505,24 @@ func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSe
 		if err := json.Unmarshal(serversRaw[name], &config); err != nil {
 			return nil, fmt.Errorf("MCP %s 配置无效", name)
 		}
-		server := domain.McpServerSettings{Name: pluginManifest.Name + "__" + name, Type: config.Type, Command: config.Command, Args: config.Args, URL: config.URL, Enabled: true}
+		server := domain.McpServerSettings{Name: pluginManifest.Name + "__" + name, Type: config.Type, Args: config.Args, URL: strings.TrimSpace(config.URL), Enabled: true, Isolated: true}
+		if strings.TrimSpace(config.Command) != "" {
+			if filepath.IsAbs(config.Command) || !strings.HasPrefix(filepath.ToSlash(config.Command), "./") {
+				return nil, fmt.Errorf("插件 MCP 命令必须位于插件目录内")
+			}
+			commandPath, err := resolvePluginPath(root, config.Command)
+			if err != nil {
+				return nil, fmt.Errorf("插件 MCP 命令路径无效")
+			}
+			info, err := os.Lstat(commandPath)
+			if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Mode()&0o111 == 0 {
+				return nil, fmt.Errorf("插件 MCP 命令不可执行")
+			}
+			server.Command = commandPath
+		}
+		if server.Command == "" && server.URL == "" {
+			return nil, fmt.Errorf("插件 MCP %s 缺少可用连接", name)
+		}
 		if server.Type == "" {
 			if server.URL != "" {
 				server.Type = "http"
@@ -489,11 +532,25 @@ func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSe
 		}
 		server.CWD = root
 		if strings.TrimSpace(config.CWD) != "" {
-			server.CWD = filepath.Join(root, filepath.Clean(config.CWD))
+			server.CWD, err = resolvePluginPath(root, config.CWD)
+			if err != nil {
+				return nil, fmt.Errorf("插件 MCP 工作目录无效")
+			}
 		}
+		dataPath := filepath.Join(s.dataRoot, pluginManifest.Name)
+		if err := os.MkdirAll(dataPath, 0o700); err != nil {
+			return nil, err
+		}
+		if config.Env == nil {
+			config.Env = map[string]string{}
+		}
+		config.Env["PLUGIN_ROOT"] = root
+		config.Env["PLUGIN_DATA"] = dataPath
 		for key, value := range config.Env {
 			server.Env = append(server.Env, domain.McpEnvItem{Name: key, Value: value})
 		}
+		// 插件进程不能请求透传 NoCode 的宿主环境变量。
+		server.PassEnv = nil
 		for key, value := range config.Headers {
 			server.Headers = append(server.Headers, domain.McpEnvItem{Name: key, Value: value})
 		}
@@ -502,14 +559,79 @@ func readMCPSettings(root string, pluginManifest manifest) ([]domain.McpServerSe
 	return servers, nil
 }
 
-func replaceInstallation(items []domain.PluginInstallation, next domain.PluginInstallation) []domain.PluginInstallation {
-	for index := range items {
-		if items[index].ID == next.ID {
-			items[index] = next
-			return items
+func manifestFromZip(reader *zip.Reader) (string, manifest, error) {
+	var found *zip.File
+	var prefix string
+	for _, file := range reader.File {
+		clean, err := safeZipEntryPath(file.Name)
+		if err != nil {
+			return "", manifest{}, err
+		}
+		if clean != manifestPath && !strings.HasSuffix(clean, "/"+manifestPath) {
+			continue
+		}
+		if found != nil {
+			return "", manifest{}, fmt.Errorf("插件包包含多个 plugin.json")
+		}
+		found = file
+		prefix = strings.TrimSuffix(clean, manifestPath)
+	}
+	if found == nil {
+		return "", manifest{}, fmt.Errorf("插件包缺少 .codex-plugin/plugin.json")
+	}
+	raw, err := readZipFile(found, 1<<20)
+	if err != nil {
+		return "", manifest{}, err
+	}
+	item, err := parseManifest(raw)
+	return prefix, item, err
+}
+
+func readManifestFile(name string) (manifest, error) {
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		return manifest{}, err
+	}
+	return parseManifest(raw)
+}
+
+func parseManifest(raw []byte) (manifest, error) {
+	var item manifest
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return manifest{}, fmt.Errorf("plugin.json 格式无效")
+	}
+	if _, err := validPluginID(item.Name); err != nil || strings.TrimSpace(item.Version) == "" || strings.TrimSpace(item.Description) == "" {
+		return manifest{}, fmt.Errorf("plugin.json 缺少有效的 name、version 或 description")
+	}
+	if strings.TrimSpace(item.NoCode.PublisherKeyID) == "" || item.NoCode.ApprovalMode != approvalModeGrant || len(item.NoCode.Platforms) == 0 {
+		return manifest{}, fmt.Errorf("plugin.json 缺少有效的 NoCode 平台、发布者或授权模式")
+	}
+	if strings.TrimSpace(item.Skills) == "" && strings.TrimSpace(item.MCPServers) == "" {
+		return manifest{}, fmt.Errorf("插件至少需要一个 Skill 或 MCP server")
+	}
+	return item, nil
+}
+
+func discoverPluginSkillNames(root string, pluginID string) []string {
+	entries, err := os.ReadDir(filepath.Join(root, "skills"))
+	if err != nil {
+		return []string{}
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, pluginID+":"+entry.Name())
 		}
 	}
-	return append(items, next)
+	sort.Strings(names)
+	return unique(names)
+}
+
+func displayName(item manifest) string {
+	if value := strings.TrimSpace(item.Interface.DisplayName); value != "" {
+		return value
+	}
+	return item.Name
 }
 
 func (s *Service) ensureNotInstalled(ctx context.Context, pluginID string) error {
@@ -525,6 +647,99 @@ func (s *Service) ensureNotInstalled(ctx context.Context, pluginID string) error
 	return nil
 }
 
+func validPluginID(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || value == "." || value == ".." || strings.ContainsAny(value, `/\\`) {
+		return "", fmt.Errorf("插件 ID 无效")
+	}
+	for _, char := range value {
+		if !((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '-' || char == '_') {
+			return "", fmt.Errorf("插件 ID 只能包含小写字母、数字、横线和下划线")
+		}
+	}
+	return value, nil
+}
+
+func relativeZipPath(name string, prefix string) (string, bool, error) {
+	clean, err := safeZipEntryPath(name)
+	if err != nil {
+		return "", false, err
+	}
+	if clean == "." || clean == "" {
+		return "", false, nil
+	}
+	if prefix != "" {
+		root := strings.TrimSuffix(prefix, "/")
+		if clean == root {
+			return "", false, nil
+		}
+		if !strings.HasPrefix(clean, prefix) {
+			return "", false, fmt.Errorf("插件包包含根目录外的文件")
+		}
+		clean = strings.TrimPrefix(clean, prefix)
+	}
+	clean = strings.TrimPrefix(clean, "/")
+	if clean == "" {
+		return "", false, nil
+	}
+	clean, err = cleanPackagePath(clean)
+	return clean, true, err
+}
+
+func safeZipEntryPath(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if strings.HasPrefix(value, "./") {
+		value = strings.TrimPrefix(value, "./")
+	}
+	if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") || strings.ContainsRune(value, '\x00') {
+		return "", fmt.Errorf("插件包包含越界路径")
+	}
+	for _, component := range strings.Split(value, "/") {
+		if component == ".." || component == "." {
+			return "", fmt.Errorf("插件包包含越界路径")
+		}
+	}
+	return path.Clean(value), nil
+}
+
+func cleanPackagePath(value string) (string, error) {
+	clean := path.Clean(strings.TrimPrefix(strings.TrimSpace(value), "./"))
+	if clean == "" || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") || strings.Contains(clean, "\\") {
+		return "", fmt.Errorf("插件包包含越界路径")
+	}
+	return clean, nil
+}
+
+func resolvePluginPath(root string, requested string) (string, error) {
+	requested = filepath.FromSlash(strings.TrimSpace(strings.TrimPrefix(requested, "./")))
+	target := filepath.Join(root, requested)
+	if !pathInside(root, target) {
+		return "", fmt.Errorf("路径越界")
+	}
+	return target, nil
+}
+
+func pathInside(root string, target string) bool {
+	relative, err := filepath.Rel(root, target)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func readZipFile(file *zip.File, limit int64) ([]byte, error) {
+	stream, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	raw, err := io.ReadAll(io.LimitReader(stream, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("插件文件过大")
+	}
+	return raw, nil
+}
+
 func unique(values []string) []string {
 	seen := map[string]bool{}
 	result := make([]string, 0, len(values))
@@ -538,78 +753,19 @@ func unique(values []string) []string {
 	return result
 }
 
-func manifestFromZip(reader *zip.Reader) (string, manifest, error) {
-	for _, file := range reader.File {
-		clean := path.Clean(strings.TrimPrefix(file.Name, "./"))
-		if clean != manifestPath && !strings.HasSuffix(clean, "/"+manifestPath) {
-			continue
+func contains(values []string, expected string) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) == expected {
+			return true
 		}
-		stream, err := file.Open()
-		if err != nil {
-			return "", manifest{}, err
-		}
-		raw, readErr := io.ReadAll(io.LimitReader(stream, 1<<20))
-		_ = stream.Close()
-		if readErr != nil {
-			return "", manifest{}, readErr
-		}
-		item, err := parseManifest(raw)
-		if err != nil {
-			return "", manifest{}, err
-		}
-		return strings.TrimSuffix(clean, manifestPath), item, nil
 	}
-	return "", manifest{}, fmt.Errorf("插件包缺少 .codex-plugin/plugin.json")
+	return false
 }
 
-func extractPluginZip(reader *zip.Reader, prefix string, target string) error {
-	for _, file := range reader.File {
-		clean := path.Clean(strings.TrimPrefix(file.Name, "./"))
-		if prefix != "" {
-			if !strings.HasPrefix(clean, prefix) {
-				continue
-			}
-			clean = strings.TrimPrefix(clean, prefix)
-		}
-		clean = strings.TrimPrefix(clean, "/")
-		if clean == "" || clean == "." {
-			continue
-		}
-		destination := filepath.Join(target, filepath.FromSlash(clean))
-		relative, err := filepath.Rel(target, destination)
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("插件包包含越界路径")
-		}
-		if file.FileInfo().IsDir() {
-			if err := os.MkdirAll(destination, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if file.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("插件包不能包含符号链接")
-		}
-		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-			return err
-		}
-		stream, err := file.Open()
-		if err != nil {
-			return err
-		}
-		output, err := os.OpenFile(destination, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
-		if err != nil {
-			_ = stream.Close()
-			return err
-		}
-		_, copyErr := io.Copy(output, io.LimitReader(stream, 64<<20))
-		closeErr := output.Close()
-		_ = stream.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
+func cloneTrustStore(source map[string]ed25519.PublicKey) map[string]ed25519.PublicKey {
+	result := make(map[string]ed25519.PublicKey, len(source))
+	for key, value := range source {
+		result[key] = append(ed25519.PublicKey(nil), value...)
 	}
-	return nil
+	return result
 }

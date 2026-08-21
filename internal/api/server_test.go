@@ -1454,6 +1454,34 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 	}
 }
 
+func TestToolOptionsHideInstalledPluginTools(t *testing.T) {
+	server := newTestServer()
+	server.runtime.Tools = tools.NewStaticRegistry(tools.EchoTool{}, apiAskEchoTool{})
+	_, err := server.store.UpdateSettings(context.Background(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Plugins.Installations = []domain.PluginInstallation{{
+			ID:           "fixture-plugin",
+			Enabled:      true,
+			MCPToolNames: []string{"ask_echo"},
+		}}
+		return settings, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response := httptest.NewRecorder()
+	server.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/tools", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), `"name":"ask_echo"`) {
+		t.Fatalf("插件工具不应出现在普通工具编辑器中: %s", response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"name":"echo"`) {
+		t.Fatalf("内建工具应继续展示: %s", response.Body.String())
+	}
+}
+
 func TestTeamDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	server := newTestServer()
 	response := httptest.NewRecorder()

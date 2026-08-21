@@ -1,96 +1,63 @@
 # NoCode 插件机制 v0.1
 
-## 目标
+## 定义
 
-插件是一个可安装、可卸载、可授权的员工能力包。它负责组合能力，不替代 Skill 市场：
-
-- Skill 市场继续采购单个 Skill。
-- 插件可以同时携带 Skills、MCP 服务和 NoCode 内置工具组。
-- 插件安装到公司能力库后，默认不授权给任何人。
-- 岗位授权动态作用于该岗位员工；员工可以显式开启或关闭，也可以恢复继承岗位。
-
-## 包结构
-
-NoCode 兼容 Codex 插件的核心目录结构：
+插件是经过签名、可安装、可卸载、可授权的独立能力包。插件可以携带 Skill 和 MCP server，但不能引用 NoCode 内建工具组，也不能导入 NoCode 内部代码。
 
 ```text
 my-plugin/
 ├── .codex-plugin/
 │   └── plugin.json
 ├── skills/
-│   └── example/
-│       └── SKILL.md
-└── .mcp.json
+│   └── example/SKILL.md
+├── .mcp.json
+├── checksums.json
+└── signature.ed25519
 ```
 
-`plugin.json` 至少需要 `name`、`version` 和 `description`。NoCode 增加可选的 `nocode` 字段，用来组合程序内已经注册的工具：
+插件安装后默认不授权。岗位授权动态作用于该岗位员工；员工显式授权覆盖岗位设置。插件 MCP 工具只有在员工获得插件授权后才会进入该员工的运行时工具箱。
+
+## NoCode 扩展字段
 
 ```json
 {
-  "name": "developer-tools",
-  "version": "0.1.0",
-  "description": "开发能力包",
-  "skills": "./skills/",
   "nocode": {
-    "toolGroups": ["workspace_read", "workspace_write", "command"],
-    "tools": []
+    "platforms": ["darwin-arm64"],
+    "permissions": ["screen-recording", "accessibility"],
+    "approvalMode": "plugin-grant",
+    "publisherKeyId": "nocode-official-1"
   }
 }
 ```
 
-插件 Skill 在运行时使用 `<plugin-id>:<skill-name>` 命名，避免不同插件之间名称冲突。插件 MCP 服务使用 `<plugin-id>__<server-name>` 命名，其工具继续使用 MCP 的 `<server>__<tool>` 规则。
+- `platforms`：插件支持的操作系统与架构。
+- `permissions`：安装和授权页面需要展示的敏感系统权限。
+- `approvalMode`：首版固定为 `plugin-grant`，表示管理员授予插件后，其工具调用不再逐次询问。
+- `publisherKeyId`：用于验证 `signature.ed25519` 的受信任发布者公钥 ID。
+
+## 安全边界
+
+1. `checksums.json` 必须覆盖除签名和校验清单自身以外的全部文件。
+2. `signature.ed25519` 是对 `checksums.json` 原始字节的 Ed25519 签名，使用 Base64 编码。
+3. ZIP 不允许未签名文件、重复路径、越界路径或符号链接。
+4. 本地 MCP 命令必须以 `./` 开头，并指向插件目录内已经签名的可执行文件。
+5. NoCode 只向插件注入通用的 `PLUGIN_ROOT` 和 `PLUGIN_DATA`，不提供业务数据库或内部服务。
+6. MCP 返回的图片只参与当前 run 的下一轮模型输入，不持久化到会话历史。
 
 ## 生命周期
 
 ```mermaid
 flowchart LR
-    A[内置市场或本地 ZIP] --> B[校验 plugin.json 和路径]
-    B --> C[解压到独立插件目录]
+    A[本地签名 ZIP] --> B[签名/文件/平台校验]
+    B --> C[独立插件目录]
     C --> D[发现 Skills]
-    C --> E[加载 MCP 工具]
-    C --> F[记录 NoCode 工具组]
-    D --> G[公司能力库]
-    E --> G
-    F --> G
-    G --> H[岗位授权]
-    G --> I[员工例外]
-    H --> J[每次运行动态合并]
-    I --> J
+    C --> E[启动 MCP 并发现工具]
+    D --> F[公司插件库]
+    E --> F
+    F --> G[岗位授权]
+    F --> H[员工例外]
+    G --> I[员工运行时工具箱]
+    H --> I
 ```
 
-安装记录保存在公司配置中，插件文件放在状态目录的 `plugins/installed/<plugin-id>`。卸载时同时删除安装记录、包文件和全部授权。
-
-## 授权计算
-
-一次员工运行按下面顺序生成最终工具箱：
-
-1. 读取员工入职时冻结的岗位运行配置。
-2. 读取当前公司的插件安装与授权状态。
-3. 员工存在显式插件开关时使用员工值，否则使用岗位值。
-4. 合并插件的工具组、工具、Skill 和 MCP 工具名。
-5. 最后应用负责人、普通员工、董事长助理等系统权限策略。
-
-因此岗位插件授权不会被员工入职快照冻结，同时插件也不能绕过系统角色策略。`invoke_skill` 执行时会再次检查员工的 Skill 白名单，避免模型直接填写未授权 Skill 名称绕过授权。
-
-## v0.1 已实现
-
-- 内置插件市场和三个示例插件：开发工具、联网研究、本机视觉。
-- 本地 ZIP 导入。
-- 安装、卸载和安装状态持久化。
-- 岗位授权、员工显式覆盖、恢复岗位继承。
-- 插件 Skills 的自动发现与命名空间。
-- 插件 MCP 的启动加载和安装后热加载。
-- NoCode 内置工具及工具组的插件化组合。
-- 公司管理中的插件中心。
-
-## 后续边界
-
-以下能力不在 v0.1：
-
-- 在线插件市场、签名、版本更新和依赖解析。
-- OAuth/App 连接管理。
-- Windows 与 macOS 的 Computer Use 专用宿主。
-- 插件 MCP 进程的长期托管、健康检查和自动重启。
-- 把现有工具配置入口立即删除；当前先支持通过插件增量授权，再分批迁移。
-
-迁移现有工具时，应先建立对应插件并验证岗位授权结果，再从岗位默认工具箱中移除直接配置，避免同一版本同时改变安装机制和员工既有行为。
+卸载会删除插件程序、独立数据目录以及全部岗位和员工授权，并立即重建运行时工具注册表。

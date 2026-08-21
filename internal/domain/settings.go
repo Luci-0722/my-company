@@ -380,19 +380,23 @@ type PluginSettings struct {
 // PluginInstallation 是一个已安装插件的可执行能力快照。
 // 能力列表在安装时从插件包解析，运行时不依赖市场元数据。
 type PluginInstallation struct {
-	ID           string   `json:"id" yaml:"id"`
-	Name         string   `json:"name" yaml:"name"`
-	Version      string   `json:"version" yaml:"version"`
-	Description  string   `json:"description" yaml:"description"`
-	Author       string   `json:"author,omitempty" yaml:"author,omitempty"`
-	Source       string   `json:"source" yaml:"source"`
-	Enabled      bool     `json:"enabled" yaml:"enabled"`
-	InstalledAt  string   `json:"installedAt" yaml:"installedAt"`
-	Skills       []string `json:"skills" yaml:"skills"`
-	MCPServers   []string `json:"mcpServers" yaml:"mcpServers"`
-	Tools        []string `json:"tools" yaml:"tools"`
-	ToolGroups   []string `json:"toolGroups" yaml:"toolGroups"`
-	MCPToolNames []string `json:"mcpToolNames" yaml:"mcpToolNames"`
+	ID                string   `json:"id" yaml:"id"`
+	Name              string   `json:"name" yaml:"name"`
+	Version           string   `json:"version" yaml:"version"`
+	Description       string   `json:"description" yaml:"description"`
+	Author            string   `json:"author,omitempty" yaml:"author,omitempty"`
+	Source            string   `json:"source" yaml:"source"`
+	Enabled           bool     `json:"enabled" yaml:"enabled"`
+	InstalledAt       string   `json:"installedAt" yaml:"installedAt"`
+	PublisherKeyID    string   `json:"publisherKeyId" yaml:"publisherKeyId"`
+	SignatureVerified bool     `json:"signatureVerified" yaml:"signatureVerified"`
+	Digest            string   `json:"digest" yaml:"digest"`
+	Platforms         []string `json:"platforms" yaml:"platforms"`
+	Permissions       []string `json:"permissions" yaml:"permissions"`
+	ApprovalMode      string   `json:"approvalMode" yaml:"approvalMode"`
+	Skills            []string `json:"skills" yaml:"skills"`
+	MCPServers        []string `json:"mcpServers" yaml:"mcpServers"`
+	MCPToolNames      []string `json:"mcpToolNames" yaml:"mcpToolNames"`
 }
 
 const (
@@ -526,6 +530,8 @@ type McpServerSettings struct {
 	EnvHeaders     []McpEnvItem `json:"envHeaders" yaml:"envHeaders"`
 	CWD            string       `json:"cwd" yaml:"cwd"`
 	Enabled        bool         `json:"enabled" yaml:"enabled"`
+	// Isolated 仅供宿主运行时使用，禁止子进程继承 NoCode 的环境变量。
+	Isolated bool `json:"-" yaml:"-"`
 }
 
 // ChannelSettings 保存外部消息通道状态。

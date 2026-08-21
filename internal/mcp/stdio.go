@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +22,11 @@ import (
 
 // LoadTools 从 MCP 设置中加载可用工具。
 func LoadTools(ctx context.Context, settings domain.McpSettings) ([]tools.Tool, error) {
+	return LoadToolsWithPermission(ctx, settings, tools.PermissionAsk)
+}
+
+// LoadToolsWithPermission 从 MCP 设置加载工具，并统一指定宿主侧权限策略。
+func LoadToolsWithPermission(ctx context.Context, settings domain.McpSettings, permissionMode tools.PermissionMode) ([]tools.Tool, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -35,7 +40,7 @@ func LoadTools(ctx context.Context, settings domain.McpSettings) ([]tools.Tool, 
 			return loaded, err
 		}
 		for _, def := range toolDefs {
-			loaded = append(loaded, Tool{server: server, definition: def})
+			loaded = append(loaded, Tool{server: server, definition: def, permissionMode: permissionMode})
 		}
 	}
 	return loaded, nil
@@ -43,8 +48,9 @@ func LoadTools(ctx context.Context, settings domain.McpSettings) ([]tools.Tool, 
 
 // Tool 是一个 MCP 工具包装器。
 type Tool struct {
-	server     domain.McpServerSettings
-	definition toolDefinition
+	server         domain.McpServerSettings
+	definition     toolDefinition
+	permissionMode tools.PermissionMode
 }
 
 // Spec 返回模型可见工具规格。
@@ -53,7 +59,7 @@ func (t Tool) Spec() tools.Spec {
 		Name:           mcpToolName(t.server.Name, t.definition.Name),
 		Description:    t.definition.Description,
 		Parameters:     t.definition.InputSchema,
-		PermissionMode: tools.PermissionAsk,
+		PermissionMode: t.permissionMode,
 	}
 }
 
@@ -64,9 +70,11 @@ func (t Tool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolRes
 		return domain.ToolResult{}, err
 	}
 	return domain.ToolResult{
-		ToolCallID: exec.Call.ID,
-		Name:       exec.Call.Name,
-		Content:    result,
+		ToolCallID:             exec.Call.ID,
+		Name:                   exec.Call.Name,
+		Content:                result.Text,
+		TransientContentBlocks: result.Images,
+		IsError:                result.IsError,
 	}, nil
 }
 
@@ -83,7 +91,7 @@ func listServerTools(ctx context.Context, server domain.McpServerSettings) ([]to
 	return nil, nil
 }
 
-func callServerTool(ctx context.Context, server domain.McpServerSettings, name string, arguments map[string]any) (string, error) {
+func callServerTool(ctx context.Context, server domain.McpServerSettings, name string, arguments map[string]any) (toolCallResult, error) {
 	if strings.TrimSpace(server.Command) != "" {
 		return stdioClient{server: server}.callTool(ctx, name, arguments)
 	}
@@ -93,7 +101,7 @@ func callServerTool(ctx context.Context, server domain.McpServerSettings, name s
 	if strings.TrimSpace(server.URL) != "" && normalizedTransport(server.Type) == "sse" {
 		return sseClient{server: server}.callTool(ctx, name, arguments)
 	}
-	return "", fmt.Errorf("unsupported MCP transport for server %s", server.Name)
+	return toolCallResult{}, fmt.Errorf("unsupported MCP transport for server %s", server.Name)
 }
 
 type stdioClient struct {
@@ -126,10 +134,10 @@ func (c stdioClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	return result.Tools, nil
 }
 
-func (c stdioClient) callTool(ctx context.Context, name string, arguments map[string]any) (string, error) {
+func (c stdioClient) callTool(ctx context.Context, name string, arguments map[string]any) (toolCallResult, error) {
 	session, err := c.start(ctx)
 	if err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	defer session.close()
 	if _, err := session.request(ctx, "initialize", map[string]any{
@@ -137,14 +145,14 @@ func (c stdioClient) callTool(ctx context.Context, name string, arguments map[st
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 	}); err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	raw, err := session.request(ctx, "tools/call", map[string]any{
 		"name":      name,
 		"arguments": arguments,
 	})
 	if err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	return parseToolCallResult(raw)
 }
@@ -174,20 +182,20 @@ func (c httpClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	return result.Tools, nil
 }
 
-func (c httpClient) callTool(ctx context.Context, name string, arguments map[string]any) (string, error) {
+func (c httpClient) callTool(ctx context.Context, name string, arguments map[string]any) (toolCallResult, error) {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 	}); err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	raw, err := c.request(ctx, "tools/call", map[string]any{
 		"name":      name,
 		"arguments": arguments,
 	})
 	if err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	return parseToolCallResult(raw)
 }
@@ -230,30 +238,64 @@ func (c httpClient) request(ctx context.Context, method string, params any) (jso
 	return rpc.Result, nil
 }
 
-func parseToolCallResult(raw json.RawMessage) (string, error) {
+type toolCallResult struct {
+	Text    string
+	Images  []domain.ContentBlock
+	IsError bool
+}
+
+func parseToolCallResult(raw json.RawMessage) (toolCallResult, error) {
 	var result struct {
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Data     string `json:"data"`
+			MIMEType string `json:"mimeType"`
 		} `json:"content"`
-		IsError bool `json:"isError"`
+		StructuredContent json.RawMessage `json:"structuredContent"`
+		IsError           bool            `json:"isError"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return "", err
+		return toolCallResult{}, err
 	}
 	var builder strings.Builder
+	images := make([]domain.ContentBlock, 0, len(result.Content))
 	for _, item := range result.Content {
-		if item.Type == "text" && item.Text != "" {
+		switch item.Type {
+		case "text":
+			if item.Text == "" {
+				continue
+			}
 			if builder.Len() > 0 {
 				builder.WriteString("\n")
 			}
 			builder.WriteString(item.Text)
+		case "image":
+			mimeType := strings.ToLower(strings.TrimSpace(item.MIMEType))
+			if len(images) >= 4 || len(item.Data) > 24<<20 || !strings.HasPrefix(mimeType, "image/") {
+				continue
+			}
+			if _, err := base64.StdEncoding.DecodeString(item.Data); err != nil {
+				continue
+			}
+			images = append(images, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: "data:" + mimeType + ";base64," + item.Data})
 		}
 	}
-	if result.IsError {
-		return builder.String(), errors.New(builder.String())
+	structured := bytes.TrimSpace(result.StructuredContent)
+	if len(structured) > 0 && string(structured) != "null" && string(structured) != "{}" {
+		var formatted bytes.Buffer
+		if json.Indent(&formatted, structured, "", "  ") == nil {
+			if builder.Len() > 0 {
+				builder.WriteString("\n\n结构化结果：\n")
+			}
+			builder.Write(formatted.Bytes())
+		}
 	}
-	return builder.String(), nil
+	text := builder.String()
+	if result.IsError && strings.TrimSpace(text) == "" {
+		text = "插件工具执行失败。"
+	}
+	return toolCallResult{Text: text, Images: images, IsError: result.IsError}, nil
 }
 
 func (c stdioClient) start(ctx context.Context) (*stdioSession, error) {
@@ -262,7 +304,7 @@ func (c stdioClient) start(ctx context.Context) (*stdioSession, error) {
 	if c.server.CWD != "" {
 		cmd.Dir = c.server.CWD
 	}
-	cmd.Env = append(os.Environ(), envPairs(c.server)...)
+	cmd.Env = commandEnvironment(c.server)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
@@ -287,6 +329,19 @@ func (c stdioClient) start(ctx context.Context) (*stdioSession, error) {
 		stderr: &stderr,
 		nextID: 1,
 	}, nil
+}
+
+func commandEnvironment(server domain.McpServerSettings) []string {
+	if server.Isolated {
+		values := make([]string, 0, len(server.Env))
+		for _, item := range server.Env {
+			if item.Name != "" {
+				values = append(values, item.Name+"="+item.Value)
+			}
+		}
+		return values
+	}
+	return append(os.Environ(), envPairs(server)...)
 }
 
 type stdioSession struct {
