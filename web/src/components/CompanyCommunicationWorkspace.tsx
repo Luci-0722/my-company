@@ -292,7 +292,6 @@ export function CompanyCommunicationWorkspace({
     conversationId?: string,
   ) {
     if (reorderSaving || event.button !== 0) return;
-    event.currentTarget.closest<HTMLElement>('.communication-team-list')?.setPointerCapture(event.pointerId);
     pointerReorderRef.current = {
       kind,
       pointerId: event.pointerId,
@@ -308,8 +307,11 @@ export function CompanyCommunicationWorkspace({
   function updatePointerReorder(event: ReactPointerEvent<HTMLElement>) {
     const drag = pointerReorderRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
-    drag.active = true;
+    if (!drag.active) {
+      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
+      drag.active = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     event.preventDefault();
     if (drag.kind === 'project') {
       setDraggedProjectKey(drag.projectKey);

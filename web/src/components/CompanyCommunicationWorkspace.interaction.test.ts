@@ -18,6 +18,14 @@ import {
 const workspaceSource = readFileSync(new URL('./CompanyCommunicationWorkspace.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const stylesSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
+const pointerStartSource = workspaceSource.slice(
+  workspaceSource.indexOf('function startPointerReorder'),
+  workspaceSource.indexOf('function updatePointerReorder'),
+);
+const pointerUpdateSource = workspaceSource.slice(
+  workspaceSource.indexOf('function updatePointerReorder'),
+  workspaceSource.indexOf('function finishPointerReorder'),
+);
 
 const base = {
   threadId: 'thread',
@@ -177,13 +185,15 @@ if (!workspaceSource.includes('startPointerReorder')
   || !workspaceSource.includes("(event) => startPointerReorder(event, 'team', project.key, conversation.id)")
   || workspaceSource.includes('communication-sort-handle')
   || workspaceSource.includes('communication-sort-spacer')
+  || pointerStartSource.includes('setPointerCapture')
+  || !pointerUpdateSource.includes('event.currentTarget.setPointerCapture(event.pointerId)')
   || !appSource.includes('onReorderConversations={reorderConversationSidebar}')
   || stylesSource.includes('.communication-sort-handle')
   || !stylesSource.includes('.communication-project-group > header.sortable')
   || !stylesSource.includes('.communication-team-row.sortable > .communication-navigation-item.team')
   || !stylesSource.includes('.communication-team-row.sortable.dragging > .communication-navigation-item.team')
   || !stylesSource.includes('.communication-project-group.drop-target > header')) {
-  throw new Error('普通项目和普通团队必须直接拖动整行，并保持董事长办公室固定置顶');
+  throw new Error('普通项目和团队必须整行拖动，单击不能被指针捕获吞掉，并保持董事长办公室固定置顶');
 }
 
 if (!workspaceSource.includes('COLLAPSED_PROJECTS_STORAGE_KEY')
