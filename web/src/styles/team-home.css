@@ -2523,19 +2523,28 @@ body.employee-directory-resizing {
   stroke-width: 2;
 }
 .employee-model-menu {
-  position: absolute;
-  z-index: 12;
-  top: calc(100% + 5px);
-  right: 0;
-  left: 0;
+  position: fixed;
+  z-index: 1800;
   display: grid;
-  max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--office-ui-line, #caa96f) transparent;
   border: 2px solid var(--office-ui-border, var(--pixel-ink));
   border-radius: 4px;
   background: var(--office-ui-panel-soft, #fff7df);
   box-shadow: 3px 3px 0 var(--office-ui-shadow, rgb(126 101 73 / 28%));
   padding: 4px;
+}
+.employee-model-menu::-webkit-scrollbar {
+  width: 9px;
+}
+.employee-model-menu::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--office-ui-line, #caa96f);
+  background-clip: padding-box;
 }
 .employee-model-menu button {
   min-width: 0;

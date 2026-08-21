@@ -124,6 +124,38 @@ export function employeeModelOptionValue(option: ModelOption) {
     : modelName;
 }
 
+export type EmployeeModelMenuLayout = {
+  top?: number;
+  bottom?: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+};
+
+export function employeeModelMenuLayout(
+  trigger: { top: number; right: number; bottom: number; left: number; width: number },
+  viewportWidth: number,
+  viewportHeight: number,
+  preferredHeight: number,
+): EmployeeModelMenuLayout {
+  const viewportPadding = 8;
+  const triggerGap = 5;
+  const availableBelow = Math.max(0, viewportHeight - trigger.bottom - triggerGap - viewportPadding);
+  const availableAbove = Math.max(0, trigger.top - triggerGap - viewportPadding);
+  const openAbove = availableBelow < preferredHeight && availableAbove > availableBelow;
+  const availableHeight = openAbove ? availableAbove : availableBelow;
+  const width = Math.min(trigger.width, Math.max(0, viewportWidth - viewportPadding * 2));
+  const left = Math.min(
+    Math.max(viewportPadding, trigger.left),
+    Math.max(viewportPadding, viewportWidth - viewportPadding - width),
+  );
+  const maxHeight = Math.min(preferredHeight, availableHeight);
+
+  return openAbove
+    ? { bottom: viewportHeight - trigger.top + triggerGap, left, width, maxHeight }
+    : { top: trigger.bottom + triggerGap, left, width, maxHeight };
+}
+
 export function employeeDirectoryAvatarSrc(employee: Employee, index: number) {
   if (employee.customAppearanceImage?.trim()) return employee.customAppearanceImage;
   const appearance = agentOfficeAppearance({

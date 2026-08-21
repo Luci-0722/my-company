@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
@@ -18,6 +19,7 @@ import {
   employeeDefaultModelLabel,
   employeeDirectoryAvatarSrc,
   employeeModelOptionValue,
+  employeeModelMenuLayout,
   employeeNoticeClearButtonState,
   employeePreferredSelectionId,
   employeeGenderChangeButtonLabel,
@@ -230,6 +232,7 @@ export function EmployeeManagementPanel({
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [modelDraft, setModelDraft] = useState('');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelMenuStyle, setModelMenuStyle] = useState<CSSProperties | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [personalityDialogOpen, setPersonalityDialogOpen] = useState(false);
@@ -256,6 +259,7 @@ export function EmployeeManagementPanel({
   const teamContextResizeCleanupRef = useRef<(() => void) | null>(null);
   const employeeDirectoryResizeCleanupRef = useRef<(() => void) | null>(null);
   const employeeModelPickerRef = useRef<HTMLDivElement | null>(null);
+  const employeeModelMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => () => {
     teamContextResizeCleanupRef.current?.();
@@ -479,9 +483,48 @@ export function EmployeeManagementPanel({
     setModelMenuOpen(false);
   }, [selectedEmployee?.id, selectedEmployee?.modelName]);
 
+  useLayoutEffect(() => {
+    if (!modelMenuOpen) {
+      setModelMenuStyle(null);
+      return;
+    }
+    function updateModelMenuPosition() {
+      const trigger = employeeModelPickerRef.current?.querySelector<HTMLElement>('.employee-model-trigger');
+      if (!trigger) return;
+      const preferredHeight = Math.min(640, (modelOptions.length + 1) * 32 + 12);
+      const layout = employeeModelMenuLayout(
+        trigger.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+        preferredHeight,
+      );
+      const triggerStyle = window.getComputedStyle(trigger);
+      const themeVariables = [
+        '--office-ui-border',
+        '--office-ui-shadow',
+        '--office-ui-panel-soft',
+        '--office-ui-hover',
+        '--office-ui-text',
+        '--office-ui-line',
+      ].reduce<Record<string, string>>((variables, name) => {
+        variables[name] = triggerStyle.getPropertyValue(name);
+        return variables;
+      }, {});
+      setModelMenuStyle({ ...layout, ...themeVariables } as CSSProperties);
+    }
+    updateModelMenuPosition();
+    window.addEventListener('resize', updateModelMenuPosition);
+    window.addEventListener('scroll', updateModelMenuPosition, true);
+    return () => {
+      window.removeEventListener('resize', updateModelMenuPosition);
+      window.removeEventListener('scroll', updateModelMenuPosition, true);
+    };
+  }, [modelMenuOpen, modelOptions.length]);
+
   useEffect(() => {
     function closeModelMenu(event: MouseEvent) {
-      if (!employeeModelPickerRef.current?.contains(event.target as Node)) {
+      if (!employeeModelPickerRef.current?.contains(event.target as Node)
+        && !employeeModelMenuRef.current?.contains(event.target as Node)) {
         setModelMenuOpen(false);
       }
     }
@@ -1595,8 +1638,8 @@ export function EmployeeManagementPanel({
                             <path d="M4 6l4 4 4-4" />
                           </svg>
                         </button>
-                        {modelMenuOpen && (
-                          <div className="employee-model-menu" role="listbox" aria-label="可用模型">
+                        {modelMenuOpen && modelMenuStyle && createPortal(
+                          <div ref={employeeModelMenuRef} className="employee-model-menu" role="listbox" aria-label="可用模型" style={modelMenuStyle}>
                             <button
                               className={!modelDraft ? 'active' : ''}
                               type="button"
@@ -1638,7 +1681,8 @@ export function EmployeeManagementPanel({
                                 {selectedEmployee.modelName}
                               </button>
                             )}
-                          </div>
+                          </div>,
+                          document.body,
                         )}
                       </div>
                       <button

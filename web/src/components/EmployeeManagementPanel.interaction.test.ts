@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelMenuLayout, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH, EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryShouldCollapse, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
@@ -129,8 +129,27 @@ if (!employeeManagementPanelSource.includes('loadModelSettings()')
 if (!employeeManagementPanelSource.includes('className="employee-model-trigger"')
   || !employeeManagementPanelSource.includes('onClick={() => setModelMenuOpen((current) => !current)}')
   || !employeeManagementPanelSource.includes('className="employee-model-menu" role="listbox"')
+  || !employeeManagementPanelSource.includes('createPortal(')
+  || !teamHomeCssSource.includes('position: fixed;\n  z-index: 1800;')
   || !teamHomeCssSource.includes('.employee-model-menu button.active')) {
-  throw new Error('员工模型选择必须使用点击结束后才展开的菜单，避免同一次鼠标动作误选第一项');
+  throw new Error('员工模型选择必须使用点击结束后才展开的顶层菜单，避免误选并防止被页面裁剪');
+}
+
+const modelMenuBelow = employeeModelMenuLayout(
+  { top: 120, right: 620, bottom: 154, left: 340, width: 280 },
+  1280,
+  900,
+  620,
+);
+const modelMenuAbove = employeeModelMenuLayout(
+  { top: 700, right: 1240, bottom: 734, left: 960, width: 280 },
+  1200,
+  800,
+  620,
+);
+if (modelMenuBelow.top !== 159 || modelMenuBelow.bottom !== undefined || modelMenuBelow.maxHeight !== 620
+  || modelMenuAbove.top !== undefined || modelMenuAbove.bottom !== 105 || modelMenuAbove.left !== 912 || modelMenuAbove.maxHeight !== 620) {
+  throw new Error('员工模型菜单应优先使用空间更充足的方向，并始终限制在可见视口内');
 }
 
 const clearNoticeButton = employeeNoticeClearButtonState({ totalUnread: 41 });
