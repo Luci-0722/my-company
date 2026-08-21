@@ -70,6 +70,12 @@ if (!teamHomeSource.includes('switchProjectGitBranch')
   throw new Error('Git 工作区必须支持显示和切换分支、提交全部修改、推送当前分支并浏览提交记录');
 }
 
+if (!teamHomeSource.includes('team-git-commit-toggle')
+  || !teamHomeSource.includes('aria-expanded={commitPanelOpen}')
+  || !teamHomeSource.includes('git?.available && commitPanelOpen')) {
+  throw new Error('提交入口应位于 Git 工具栏，并且只在用户点击后展开提交说明区域');
+}
+
 if (!teamHomeSource.includes('loadProjectGitCommit')
   || !teamHomeSource.includes('正在读取 Git 状态…')
   || !teamHomeSource.includes('正在读取提交 Diff…')

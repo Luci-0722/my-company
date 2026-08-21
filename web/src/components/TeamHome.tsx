@@ -505,6 +505,7 @@ function ChangesTab({
   const [currentStatus, setCurrentStatus] = useState(projectStatus);
   const [reviewSource, setReviewSource] = useState('uncommitted');
   const [commitMessage, setCommitMessage] = useState('');
+  const [commitPanelOpen, setCommitPanelOpen] = useState(false);
   const [gitAction, setGitAction] = useState<'refresh' | 'switch' | 'commit' | 'push' | ''>('');
   const [commitLoadingHash, setCommitLoadingHash] = useState('');
   const [gitError, setGitError] = useState('');
@@ -610,6 +611,7 @@ function ChangesTab({
       const payload = await switchProjectGitBranch(workspacePath, branch);
       applyGitStatus(payload.git);
       setReviewSource('uncommitted');
+      setCommitPanelOpen(false);
       setGitNotice(`已切换到 ${branch}`);
     } catch (caught) {
       setGitError(caught instanceof Error ? caught.message : '分支切换失败，请稍后重试。');
@@ -628,6 +630,7 @@ function ChangesTab({
       const payload = await commitProjectGitChanges(workspacePath, message);
       applyGitStatus(payload.git);
       setCommitMessage('');
+      setCommitPanelOpen(false);
       setReviewSource('uncommitted');
       setGitNotice('修改已提交');
     } catch (caught) {
@@ -710,15 +713,27 @@ function ChangesTab({
           >
             {gitAction === 'push' ? '推送中' : (git.ahead || 0) > 0 ? `推送 ${git.ahead}` : '推送'}
           </button>
+          <button
+            className="team-git-commit-toggle"
+            type="button"
+            aria-controls="team-git-commit-panel"
+            aria-expanded={commitPanelOpen}
+            disabled={Boolean(gitAction) || (git.dirtyFiles || 0) === 0}
+            title={(git.dirtyFiles || 0) === 0 ? '当前工作区没有修改' : '填写提交说明'}
+            onClick={() => setCommitPanelOpen((current) => !current)}
+          >
+            提交
+          </button>
         </header>
       )}
       <div className={git?.available ? 'team-git-layout' : 'team-git-layout without-git'}>
-        <div className="team-git-main">
-          {git?.available && (
-            <form className="team-git-commit-form" onSubmit={submitCommit}>
+        <div className={`team-git-main ${commitPanelOpen ? 'commit-open' : ''}`}>
+          {git?.available && commitPanelOpen && (
+            <form className="team-git-commit-form" id="team-git-commit-panel" onSubmit={submitCommit}>
               <label htmlFor="team-git-commit-message">提交说明</label>
               <input
                 id="team-git-commit-message"
+                autoFocus
                 value={commitMessage}
                 maxLength={200}
                 placeholder={(git.dirtyFiles || 0) > 0 ? '说明这次修改的内容' : '当前工作区没有修改'}

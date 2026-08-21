@@ -5986,7 +5986,7 @@ body.employee-directory-resizing {
 }
 .team-git-toolbar {
   display: grid;
-  grid-template-columns: minmax(210px, 280px) minmax(180px, 1fr) auto auto auto;
+  grid-template-columns: minmax(210px, 280px) minmax(180px, 1fr) minmax(0, auto) auto auto auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -6087,6 +6087,10 @@ body.employee-directory-resizing {
   background: var(--team-ui-accent, #76583a);
   color: var(--team-ui-accent-text, #fffaf0);
 }
+.team-git-toolbar .team-git-commit-toggle[aria-expanded="true"] {
+  border-color: var(--team-ui-accent-dark, var(--team-ui-accent, #76583a));
+  background: var(--team-ui-highlight, #f3dfb6);
+}
 .team-git-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
@@ -6099,9 +6103,12 @@ body.employee-directory-resizing {
 }
 .team-git-main {
   display: grid;
-  grid-template-rows: 54px 50px minmax(0, 1fr);
+  grid-template-rows: 50px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+.team-git-main.commit-open {
+  grid-template-rows: 54px 50px minmax(0, 1fr);
 }
 .team-git-layout.without-git .team-git-main {
   grid-template-rows: 50px minmax(0, 1fr);
@@ -6196,7 +6203,7 @@ body.employee-directory-resizing {
 
 @media (max-width: 980px) {
   .team-git-toolbar {
-    grid-template-columns: minmax(190px, 1fr) auto auto;
+    grid-template-columns: minmax(190px, 1fr) auto auto auto;
   }
   .team-git-sync-state,
   .team-git-notice {
@@ -6210,6 +6217,9 @@ body.employee-directory-resizing {
     min-height: 86px;
   }
   .team-git-main {
+    grid-template-rows: 86px minmax(0, 1fr);
+  }
+  .team-git-main.commit-open {
     grid-template-rows: 54px 86px minmax(0, 1fr);
   }
 }
@@ -6219,7 +6229,7 @@ body.employee-directory-resizing {
     grid-template-rows: auto minmax(0, 1fr);
   }
   .team-git-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
   .team-git-branch-select {
     grid-template-columns: minmax(0, 1fr);
