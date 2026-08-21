@@ -61,6 +61,21 @@ if (!teamHomeSource.includes("supportsAgentFilter ? '全部员工' : '不区分�
   throw new Error('Git 变更没有员工归属时，应明确显示不区分员工并禁用筛选');
 }
 
+if (!teamHomeSource.includes('switchProjectGitBranch')
+  || !teamHomeSource.includes('commitProjectGitChanges')
+  || !teamHomeSource.includes('pushProjectGitBranch')
+  || !teamHomeSource.includes('切换 Git 分支')
+  || !teamHomeSource.includes('提交全部')
+  || !teamHomeSource.includes('team-git-history')) {
+  throw new Error('Git 工作区必须支持显示和切换分支、提交全部修改、推送当前分支并浏览提交记录');
+}
+
+if (!teamHomeSource.includes('team-file-error-dialog')
+  || !teamHomeSource.includes('Git 操作失败')
+  || !teamHomeSource.includes('role="alertdialog"')) {
+  throw new Error('Git 操作错误必须使用可关闭的中文弹窗展示');
+}
+
 if (!teamHomeSource.includes("expanded ? '收起' : 'Diff'")
   || !teamHomeCss.includes('grid-row: 1 / span 2;')
   || !teamHomeCss.includes('white-space: nowrap;')) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { createProjectFile, deleteProjectFile, loadProjectFileReference, loadProjectFiles, loadProjectStatus, runProjectTerminalCommandStream, saveProjectFile, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
+import { commitProjectGitChanges, createProjectFile, deleteProjectFile, loadProjectFileReference, loadProjectFiles, loadProjectStatus, pushProjectGitBranch, runProjectTerminalCommandStream, saveProjectFile, switchProjectGitBranch, updateConversationTeamInfo, restoreConversationTeam } from '../api/client';
 import type { ContextUsage } from './Composer';
 import { diffSyntaxTokens, projectFileHasUnsavedChanges, projectFileIconKind, projectFileTreeRows, projectGitReviewItems, renderUnifiedDiff, teamAgentAvatarSrc, teamHomeVisibleTabs, teamReviewAgentOptions, teamReviewFileItems, type TeamContextTab, type TeamHomeTab, type TeamReviewItem } from './TeamHome.helpers';
 import type { Conversation, ConversationAgent, ConversationTeam, ProjectFileEntry, ProjectFileReferencePayload, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, TimelineItem, WorkspaceFileReference } from '../types/events';
@@ -470,25 +470,56 @@ function gitChangeSourceLabel(item: TeamReviewItem) {
   return item.commitTitle || item.commitHash || 'Git 提交';
 }
 
-function ChangesTab({ conversation, items, projectStatus }: { conversation: Conversation | null; items: TimelineItem[]; projectStatus: ProjectStatus | null }) {
+function gitCommitTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function ChangesTab({
+  conversation,
+  items,
+  projectStatus,
+  onProjectStatusChange,
+}: {
+  conversation: Conversation | null;
+  items: TimelineItem[];
+  projectStatus: ProjectStatus | null;
+  onProjectStatusChange: (status: ProjectStatus) => void;
+}) {
   const agents = conversation?.participants || [];
-  const [reviewSource, setReviewSource] = useState('runtime');
-  const fileItems = reviewSource === 'runtime' ? teamReviewFileItems(items) : projectGitReviewItems(projectStatus, reviewSource);
-  const supportsAgentFilter = reviewSource === 'runtime';
+  const workspacePath = conversation?.workspacePath || '';
+  const [currentStatus, setCurrentStatus] = useState(projectStatus);
+  const [reviewSource, setReviewSource] = useState('uncommitted');
+  const [commitMessage, setCommitMessage] = useState('');
+  const [gitAction, setGitAction] = useState<'refresh' | 'switch' | 'commit' | 'push' | ''>('');
+  const [gitError, setGitError] = useState('');
+  const [gitNotice, setGitNotice] = useState('');
+  const git = currentStatus?.git;
+  const activeReviewSource = git?.available ? reviewSource : 'runtime';
+  const fileItems = activeReviewSource === 'runtime' ? teamReviewFileItems(items) : projectGitReviewItems(currentStatus, activeReviewSource);
+  const supportsAgentFilter = activeReviewSource === 'runtime';
   const agentOptions = supportsAgentFilter ? teamReviewAgentOptions(agents, fileItems) : [];
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [agentFilter, setAgentFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
   const [diffOnly, setDiffOnly] = useState(false);
-  const git = projectStatus?.git;
   const sourceOptions = [
-    { value: 'runtime', label: '运行时修改' },
-    ...(git?.available ? [{ value: 'uncommitted', label: `Git 未提交 (${git.dirtyFiles || 0})` }] : []),
+    ...(git?.available ? [{ value: 'uncommitted', label: `工作区修改 (${git.dirtyFiles || 0})` }] : []),
+    { value: 'runtime', label: '员工运行时修改' },
     ...((git?.commits || []).map((commit) => ({
       value: `commit:${commit.hash}`,
       label: `${commit.shortHash} ${commit.title}`,
     }))),
   ];
+  useEffect(() => {
+    setCurrentStatus(projectStatus);
+  }, [projectStatus]);
   useEffect(() => {
     setAgentFilter('all');
     setKindFilter('all');
@@ -511,10 +542,148 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
     });
   }
 
+  function applyGitStatus(nextGit: NonNullable<ProjectStatus['git']>) {
+    const nextStatus: ProjectStatus = {
+      workspace: currentStatus?.workspace || {
+        path: workspacePath,
+        name: projectNameFromPath(workspacePath),
+      },
+      git: nextGit,
+    };
+    setCurrentStatus(nextStatus);
+    onProjectStatusChange(nextStatus);
+  }
+
+  async function refreshGitStatus() {
+    if (!workspacePath || gitAction) return;
+    setGitAction('refresh');
+    setGitNotice('');
+    try {
+      const status = await loadProjectStatus(workspacePath);
+      setCurrentStatus(status);
+      onProjectStatusChange(status);
+    } catch {
+      setGitError('暂时无法刷新 Git 状态，请稍后重试。');
+    } finally {
+      setGitAction('');
+    }
+  }
+
+  async function switchBranch(branch: string) {
+    if (!workspacePath || !branch || branch === git?.branch || gitAction) return;
+    setGitAction('switch');
+    setGitNotice('');
+    try {
+      const payload = await switchProjectGitBranch(workspacePath, branch);
+      applyGitStatus(payload.git);
+      setReviewSource('uncommitted');
+      setGitNotice(`已切换到 ${branch}`);
+    } catch (caught) {
+      setGitError(caught instanceof Error ? caught.message : '分支切换失败，请稍后重试。');
+    } finally {
+      setGitAction('');
+    }
+  }
+
+  async function submitCommit(event: FormEvent) {
+    event.preventDefault();
+    const message = commitMessage.trim();
+    if (!workspacePath || !message || gitAction) return;
+    setGitAction('commit');
+    setGitNotice('');
+    try {
+      const payload = await commitProjectGitChanges(workspacePath, message);
+      applyGitStatus(payload.git);
+      setCommitMessage('');
+      const latestCommit = payload.git.commits?.[0];
+      setReviewSource(latestCommit ? `commit:${latestCommit.hash}` : 'uncommitted');
+      setGitNotice('修改已提交');
+    } catch (caught) {
+      setGitError(caught instanceof Error ? caught.message : '提交失败，请稍后重试。');
+    } finally {
+      setGitAction('');
+    }
+  }
+
+  async function pushBranch() {
+    if (!workspacePath || gitAction) return;
+    setGitAction('push');
+    setGitNotice('');
+    try {
+      const payload = await pushProjectGitBranch(workspacePath);
+      applyGitStatus(payload.git);
+      setGitNotice(`已推送 ${payload.git.branch || '当前分支'}`);
+    } catch (caught) {
+      setGitError(caught instanceof Error ? caught.message : '推送失败，请稍后重试。');
+    } finally {
+      setGitAction('');
+    }
+  }
+
+  const pushDisabled = Boolean(gitAction)
+    || !git?.remote
+    || Boolean((git.upstream && (git.ahead || 0) === 0) || (git.behind || 0) > 0);
+
   return (
-    <section className="team-panel team-changes-panel">
+    <section className={`team-panel team-changes-panel ${git?.available ? 'git-available' : 'git-unavailable'}`}>
+      {git?.available && (
+        <header className="team-git-toolbar">
+          <label className="team-git-branch-select">
+            <span>当前分支</span>
+            <select
+              aria-label="切换 Git 分支"
+              value={git.branch || ''}
+              disabled={Boolean(gitAction) || (git.dirtyFiles || 0) > 0}
+              title={(git.dirtyFiles || 0) > 0 ? '请先提交当前修改，再切换分支' : '切换分支'}
+              onChange={(event) => void switchBranch(event.target.value)}
+            >
+              {!git.branch && <option value="">detached HEAD</option>}
+              {(git.branches || []).map((branch) => <option key={branch} value={branch}>{branch}</option>)}
+            </select>
+          </label>
+          <div className="team-git-sync-state">
+            <strong>{git.upstream || (git.remote ? `${git.remote} · 未建立跟踪` : '未配置远程仓库')}</strong>
+            <span>
+              {git.upstream
+                ? `领先 ${git.ahead || 0} · 落后 ${git.behind || 0}`
+                : `${git.branches?.length || 0} 个本地分支`}
+            </span>
+          </div>
+          {gitNotice && <span className="team-git-notice" role="status">{gitNotice}</span>}
+          <button className="team-git-refresh" type="button" disabled={Boolean(gitAction)} onClick={() => void refreshGitStatus()}>
+            {gitAction === 'refresh' ? '刷新中' : '刷新'}
+          </button>
+          <button
+            className="team-git-push"
+            type="button"
+            disabled={pushDisabled}
+            title={(git.behind || 0) > 0 ? '请先拉取远程更新' : !git.remote ? '请先配置远程仓库' : '推送当前分支'}
+            onClick={() => void pushBranch()}
+          >
+            {gitAction === 'push' ? '推送中' : (git.ahead || 0) > 0 ? `推送 ${git.ahead}` : '推送'}
+          </button>
+        </header>
+      )}
+      <div className={git?.available ? 'team-git-layout' : 'team-git-layout without-git'}>
+        <div className="team-git-main">
+          {git?.available && (
+            <form className="team-git-commit-form" onSubmit={submitCommit}>
+              <label htmlFor="team-git-commit-message">提交说明</label>
+              <input
+                id="team-git-commit-message"
+                value={commitMessage}
+                maxLength={200}
+                placeholder={(git.dirtyFiles || 0) > 0 ? '说明这次修改的内容' : '当前工作区没有修改'}
+                disabled={Boolean(gitAction) || (git.dirtyFiles || 0) === 0}
+                onChange={(event) => setCommitMessage(event.target.value)}
+              />
+              <button type="submit" disabled={Boolean(gitAction) || (git.dirtyFiles || 0) === 0 || !commitMessage.trim()}>
+                {gitAction === 'commit' ? '提交中' : `提交全部 ${git.dirtyFiles || 0} 个文件`}
+              </button>
+            </form>
+          )}
       <div className="team-change-filters">
-        <select value={reviewSource} onChange={(event) => setReviewSource(event.target.value)} aria-label="按修改来源过滤">
+        <select value={activeReviewSource} onChange={(event) => setReviewSource(event.target.value)} aria-label="按修改来源过滤">
           {sourceOptions.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
@@ -609,10 +778,44 @@ function ChangesTab({ conversation, items, projectStatus }: { conversation: Conv
             </article>
           );
         })}
-        {fileItems.length === 0 && reviewSource === 'runtime' && <div className="team-empty-state">这个团队还没有可审查的文件修改。</div>}
-        {fileItems.length === 0 && reviewSource !== 'runtime' && <div className="team-empty-state">这个 Git 来源没有可审查的文件修改。</div>}
+        {fileItems.length === 0 && activeReviewSource === 'runtime' && <div className="team-empty-state">这个团队还没有可审查的运行时修改。</div>}
+        {fileItems.length === 0 && activeReviewSource === 'uncommitted' && <div className="team-empty-state">工作区很干净，没有未提交修改。</div>}
+        {fileItems.length === 0 && activeReviewSource.startsWith('commit:') && <div className="team-empty-state">这个提交没有可审查的文件修改。</div>}
         {fileItems.length > 0 && visibleItems.length === 0 && <div className="team-empty-state">没有符合当前过滤条件的审查文件。</div>}
       </div>
+        </div>
+        {git?.available && (
+          <aside className="team-git-history" aria-label="Git 提交记录">
+            <div className="team-git-history-header">
+              <strong>提交记录</strong>
+              <span>{git.head || '-'}</span>
+            </div>
+            <div className="team-git-commit-list">
+              {(git.commits || []).map((commit) => (
+                <button
+                  key={commit.hash}
+                  className={activeReviewSource === `commit:${commit.hash}` ? 'active' : ''}
+                  type="button"
+                  onClick={() => setReviewSource(`commit:${commit.hash}`)}
+                >
+                  <strong>{commit.title}</strong>
+                  <span><code>{commit.shortHash}</code>{gitCommitTime(commit.authoredAt)}</span>
+                </button>
+              ))}
+              {(git.commits || []).length === 0 && <div className="team-empty-state">还没有提交记录。</div>}
+            </div>
+          </aside>
+        )}
+      </div>
+      {gitError && (
+        <div className="team-file-dialog-backdrop" role="presentation">
+          <div className="team-file-dialog team-file-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-git-error-title">
+            <strong id="team-git-error-title">Git 操作失败</strong>
+            <p>{gitError}</p>
+            <div><button type="button" onClick={() => setGitError('')}>知道了</button></div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -1368,7 +1571,14 @@ export function TeamContextPanel({
         {activeTab === 'overview' && projectStatusUnavailable && (
           <div className="team-context-status-notice">暂时无法读取项目状态，成员运行情况仍可正常查看。</div>
         )}
-        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
+        {activeTab === 'changes' && (
+          <ChangesTab
+            conversation={conversation}
+            items={items}
+            projectStatus={projectStatus}
+            onProjectStatusChange={setProjectStatus}
+          />
+        )}
         {activeTab === 'files' && <FilesTab conversationId={conversation?.id || ''} fileReference={fileReference} workspacePath={workspacePath} />}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
       </div>
@@ -1455,7 +1665,14 @@ export function TeamHome({
           />
         )}
         {activeTab === 'overview' && projectStatusError && <div className="team-floating-panel-error">{projectStatusError}</div>}
-        {activeTab === 'changes' && <ChangesTab conversation={conversation} items={items} projectStatus={projectStatus} />}
+        {activeTab === 'changes' && (
+          <ChangesTab
+            conversation={conversation}
+            items={items}
+            projectStatus={projectStatus}
+            onProjectStatusChange={setProjectStatus}
+          />
+        )}
         {activeTab === 'terminal' && <TerminalTab workspacePath={workspacePath} />}
         {activeTab === 'files' && <FilesTab conversationId={conversation?.id || ''} fileReference={fileReference} workspacePath={workspacePath} />}
         {activeTab === 'positions' && <PositionsTab conversation={conversation} />}

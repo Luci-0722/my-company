@@ -245,10 +245,19 @@ export type WorkspaceOption = {
 export type ProjectGitStatus = {
   available: boolean;
   branch?: string;
+  branches?: string[];
+  remote?: string;
+  upstream?: string;
+  ahead?: number;
+  behind?: number;
   head?: string;
   dirtyFiles?: number;
   uncommittedChanges?: ProjectGitChange[];
   commits?: ProjectGitCommit[];
+};
+
+export type ProjectGitActionPayload = {
+  git: ProjectGitStatus;
 };
 
 export type ProjectGitReviewSource = 'uncommitted' | 'commit';

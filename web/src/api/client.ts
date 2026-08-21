@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, ProjectFileReferencePayload, ProjectFilesPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -396,6 +396,27 @@ export async function listWorkspaceOptions(): Promise<WorkspaceOption[]> {
 
 export async function loadProjectStatus(workspacePath: string): Promise<ProjectStatus> {
   return request<ProjectStatus>(`/api/project-status?workspace_path=${encodeURIComponent(workspacePath)}`);
+}
+
+export async function switchProjectGitBranch(workspacePath: string, branch: string): Promise<ProjectGitActionPayload> {
+  return request<ProjectGitActionPayload>('/api/project-git/switch', {
+    method: 'POST',
+    body: JSON.stringify({ workspace_path: workspacePath, branch }),
+  });
+}
+
+export async function commitProjectGitChanges(workspacePath: string, message: string): Promise<ProjectGitActionPayload> {
+  return request<ProjectGitActionPayload>('/api/project-git/commit', {
+    method: 'POST',
+    body: JSON.stringify({ workspace_path: workspacePath, message }),
+  });
+}
+
+export async function pushProjectGitBranch(workspacePath: string): Promise<ProjectGitActionPayload> {
+  return request<ProjectGitActionPayload>('/api/project-git/push', {
+    method: 'POST',
+    body: JSON.stringify({ workspace_path: workspacePath }),
+  });
 }
 
 export async function loadProjectFiles(workspacePath: string, path = '.'): Promise<ProjectFilesPayload> {

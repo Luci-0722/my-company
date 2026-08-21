@@ -3234,6 +3234,75 @@ func TestCompatProjectStatusIncludesGitReviewChanges(t *testing.T) {
 	if diff, _ := commitChange["diff"].(string); !strings.Contains(diff, "+第二版") {
 		t.Fatalf("commit diff = %q", diff)
 	}
+	branches, ok := git["branches"].([]any)
+	if !ok || len(branches) == 0 {
+		t.Fatalf("branches = %#v", git["branches"])
+	}
+}
+
+func TestCompatProjectGitCanCommitSwitchAndPush(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	workspace := t.TempDir()
+	runGitCommand(t, workspace, "init")
+	runGitCommand(t, workspace, "config", "user.email", "test@example.com")
+	runGitCommand(t, workspace, "config", "user.name", "测试用户")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("初始内容\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	runGitCommand(t, workspace, "add", "notes.txt")
+	runGitCommand(t, workspace, "commit", "-m", "初始提交")
+	initialBranch := strings.TrimSpace(runGitCommand(t, workspace, "branch", "--show-current"))
+	runGitCommand(t, workspace, "branch", "feature")
+
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("初始内容\n待提交内容\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	blockedSwitch := performJSON(t, handler, http.MethodPost, "/api/project-git/switch", map[string]any{
+		"workspace_path": workspace,
+		"branch":         "feature",
+	})
+	if blockedSwitch.Code != http.StatusConflict || !strings.Contains(blockedSwitch.Body.String(), "请先提交当前修改") {
+		t.Fatalf("blocked switch status=%d body=%s", blockedSwitch.Code, blockedSwitch.Body.String())
+	}
+
+	commit := performJSON(t, handler, http.MethodPost, "/api/project-git/commit", map[string]any{
+		"workspace_path": workspace,
+		"message":        "保存工作区修改",
+	})
+	if commit.Code != http.StatusOK {
+		t.Fatalf("commit status=%d body=%s", commit.Code, commit.Body.String())
+	}
+	if title := strings.TrimSpace(runGitCommand(t, workspace, "log", "-1", "--format=%s")); title != "保存工作区修改" {
+		t.Fatalf("commit title = %q", title)
+	}
+
+	switchResponse := performJSON(t, handler, http.MethodPost, "/api/project-git/switch", map[string]any{
+		"workspace_path": workspace,
+		"branch":         "feature",
+	})
+	if switchResponse.Code != http.StatusOK {
+		t.Fatalf("switch status=%d body=%s", switchResponse.Code, switchResponse.Body.String())
+	}
+	if branch := strings.TrimSpace(runGitCommand(t, workspace, "branch", "--show-current")); branch != "feature" {
+		t.Fatalf("current branch = %q", branch)
+	}
+
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	command := exec.Command("git", "init", "--bare", remote)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("git init --bare failed: %v\n%s", err, string(output))
+	}
+	runGitCommand(t, workspace, "remote", "add", "origin", remote)
+	push := performJSON(t, handler, http.MethodPost, "/api/project-git/push", map[string]any{
+		"workspace_path": workspace,
+	})
+	if push.Code != http.StatusOK {
+		t.Fatalf("push status=%d body=%s", push.Code, push.Body.String())
+	}
+	if upstream := strings.TrimSpace(runGitCommand(t, workspace, "rev-parse", "--abbrev-ref", "@{upstream}")); upstream != "origin/feature" {
+		t.Fatalf("upstream = %q initialBranch=%q", upstream, initialBranch)
+	}
 }
 
 func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {

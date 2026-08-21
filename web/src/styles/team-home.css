@@ -5942,6 +5942,269 @@ body.employee-directory-resizing {
 .team-context-content .team-change-diff .diff-token-type {
   color: #b35900;
 }
+
+/* Git 工作区：分支、提交、推送与审查共用一套紧凑布局。 */
+.team-changes-panel.git-available {
+  position: relative;
+  grid-template-rows: 58px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--team-ui-panel, #fbfbf9);
+}
+.team-git-toolbar {
+  display: grid;
+  grid-template-columns: minmax(210px, 280px) minmax(180px, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border-bottom: 1px solid var(--team-ui-border, #d8d8d1);
+  background: var(--team-ui-panel, #fbfbf9);
+  padding: 8px 12px;
+}
+.team-git-branch-select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.team-git-branch-select > span,
+.team-git-commit-form > label {
+  color: var(--team-ui-muted, #6d5d49);
+  font-size: 12px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.team-git-branch-select select,
+.team-git-commit-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--team-ui-border, #b9a78e);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--team-ui-panel-2, #fffdf8);
+  color: var(--team-ui-text, #27313d);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 0 9px;
+}
+.team-git-branch-select select:focus-visible,
+.team-git-commit-form input:focus-visible {
+  border-color: var(--team-ui-accent, #76583a);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--team-ui-accent, #76583a) 18%, transparent);
+}
+.team-git-branch-select select:disabled,
+.team-git-commit-form input:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+.team-git-sync-state {
+  display: grid;
+  min-width: 0;
+}
+.team-git-sync-state strong,
+.team-git-sync-state span,
+.team-git-notice {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-git-sync-state strong {
+  color: var(--team-ui-text, #27313d);
+  font-size: 12px;
+  font-weight: 850;
+}
+.team-git-sync-state span {
+  color: var(--team-ui-muted, #6d5d49);
+  font-size: 11px;
+  font-weight: 750;
+}
+.team-git-notice {
+  color: #276239;
+  font-size: 12px;
+  font-weight: 850;
+}
+.team-git-toolbar > button,
+.team-git-commit-form button {
+  min-height: 34px;
+  border: 1px solid var(--team-ui-border, #b9a78e);
+  border-radius: 6px;
+  background: var(--team-ui-panel-2, #fffdf8);
+  color: var(--team-ui-text, #27313d);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.team-git-toolbar > button:hover:not(:disabled),
+.team-git-commit-form button:hover:not(:disabled) {
+  border-color: var(--team-ui-accent, #76583a);
+  background: var(--team-ui-highlight, #f3dfb6);
+}
+.team-git-toolbar > button:disabled,
+.team-git-commit-form button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.team-git-toolbar .team-git-push,
+.team-git-commit-form button {
+  border-color: var(--team-ui-accent-dark, var(--team-ui-accent, #76583a));
+  background: var(--team-ui-accent, #76583a);
+  color: var(--team-ui-accent-text, #fffaf0);
+}
+.team-git-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.team-git-layout.without-git {
+  grid-template-columns: minmax(0, 1fr);
+}
+.team-git-main {
+  display: grid;
+  grid-template-rows: 54px 50px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.team-git-layout.without-git .team-git-main {
+  grid-template-rows: 50px minmax(0, 1fr);
+}
+.team-git-commit-form {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid var(--team-ui-line, #e5ded2);
+  background: var(--team-ui-panel-soft, #f6f2e9);
+  padding: 8px 12px;
+}
+.team-context-content .team-git-main .team-change-filters {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.4fr) minmax(140px, 1fr) minmax(120px, 0.8fr) auto;
+  min-height: 50px;
+  gap: 7px;
+  border-bottom: 1px solid var(--team-ui-border, #d8d8d1);
+  background: var(--team-ui-panel, #fbfbf9);
+  padding: 8px 12px;
+}
+.team-git-main .team-change-list {
+  padding: 10px 12px 18px;
+}
+.team-git-history {
+  display: grid;
+  grid-template-rows: 50px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--team-ui-border, #d8d8d1);
+  background: var(--team-ui-panel-soft, #f6f2e9);
+}
+.team-git-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--team-ui-border, #d8d8d1);
+  padding: 0 12px;
+}
+.team-git-history-header strong {
+  color: var(--team-ui-text, #27313d);
+  font-size: 13px;
+}
+.team-git-history-header span {
+  color: var(--team-ui-muted, #6d5d49);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+.team-git-commit-list {
+  min-height: 0;
+  overflow: auto;
+}
+.team-git-commit-list > button {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-height: 62px;
+  border: 0;
+  border-bottom: 1px solid var(--team-ui-line, #e5ded2);
+  background: transparent;
+  color: var(--team-ui-text, #27313d);
+  cursor: pointer;
+  padding: 9px 12px;
+  text-align: left;
+}
+.team-git-commit-list > button:hover,
+.team-git-commit-list > button.active {
+  background: var(--team-ui-highlight, #f3dfb6);
+}
+.team-git-commit-list > button.active {
+  box-shadow: inset 3px 0 0 var(--team-ui-accent, #76583a);
+}
+.team-git-commit-list > button strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-git-commit-list > button span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--team-ui-muted, #6d5d49);
+  font-size: 11px;
+}
+.team-git-commit-list code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (max-width: 980px) {
+  .team-git-toolbar {
+    grid-template-columns: minmax(190px, 1fr) auto auto;
+  }
+  .team-git-sync-state,
+  .team-git-notice {
+    display: none;
+  }
+  .team-git-layout {
+    grid-template-columns: minmax(0, 1fr) 250px;
+  }
+  .team-context-content .team-git-main .team-change-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: 86px;
+  }
+  .team-git-main {
+    grid-template-rows: 54px 86px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .team-changes-panel.git-available {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .team-git-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .team-git-branch-select {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .team-git-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-git-history {
+    display: none;
+  }
+  .team-git-commit-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .team-git-commit-form label {
+    display: none;
+  }
+}
 .team-context-content .diff-gap-row {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);

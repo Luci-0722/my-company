@@ -50,6 +50,20 @@ type projectFileDeleteRequest struct {
 	Path          string `json:"path"`
 }
 
+type projectGitSwitchRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+	Branch        string `json:"branch"`
+}
+
+type projectGitCommitRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+	Message       string `json:"message"`
+}
+
+type projectGitWorkspaceRequest struct {
+	WorkspacePath string `json:"workspace_path"`
+}
+
 type projectFileReferenceLine struct {
 	Number int    `json:"number"`
 	Text   string `json:"text"`
@@ -251,6 +265,120 @@ func (s *Server) handleCompatProjectStatus(w http.ResponseWriter, r *http.Reques
 		},
 		"git": git,
 	})
+}
+
+func (s *Server) handleCompatProjectGitSwitch(w http.ResponseWriter, r *http.Request) {
+	var payload projectGitSwitchRequest
+	if err := readJSON(r, &payload); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请选择要切换的分支"))
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前项目目录不可用"))
+		return
+	}
+	branch := strings.TrimSpace(payload.Branch)
+	branches := readGitBranches(r.Context(), workspace)
+	found := false
+	for _, candidate := range branches {
+		if candidate == branch {
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("选择的分支不存在，请刷新后重试"))
+		return
+	}
+	if status, statusErr := runGit(r.Context(), workspace, "status", "--porcelain"); statusErr != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("暂时无法读取 Git 状态"))
+		return
+	} else if strings.TrimSpace(status) != "" {
+		writeError(w, http.StatusConflict, fmt.Errorf("请先提交当前修改，再切换分支"))
+		return
+	}
+	if _, err := runGitCombinedWithTimeout(r.Context(), workspace, 15*time.Second, "switch", branch); err != nil {
+		writeError(w, http.StatusConflict, fmt.Errorf("分支切换失败，请确认当前分支没有未完成的操作"))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"git": readGitStatus(r.Context(), workspace)})
+}
+
+func (s *Server) handleCompatProjectGitCommit(w http.ResponseWriter, r *http.Request) {
+	var payload projectGitCommitRequest
+	if err := readJSON(r, &payload); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入提交说明"))
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前项目目录不可用"))
+		return
+	}
+	message := strings.TrimSpace(payload.Message)
+	if message == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入提交说明"))
+		return
+	}
+	if utf8.RuneCountInString(message) > 200 {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("提交说明不能超过 200 个字"))
+		return
+	}
+	if status, statusErr := runGit(r.Context(), workspace, "status", "--porcelain"); statusErr != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前目录不是可提交的 Git 项目"))
+		return
+	} else if strings.TrimSpace(status) == "" {
+		writeError(w, http.StatusConflict, fmt.Errorf("当前没有需要提交的修改"))
+		return
+	}
+	if _, err := runGitCombinedWithTimeout(r.Context(), workspace, 15*time.Second, "add", "-A"); err != nil {
+		writeError(w, http.StatusConflict, fmt.Errorf("暂时无法整理待提交文件，请稍后重试"))
+		return
+	}
+	if output, err := runGitCombinedWithTimeout(r.Context(), workspace, 20*time.Second, "commit", "-m", message); err != nil {
+		writeError(w, http.StatusConflict, gitCommitUserError(output))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"git": readGitStatus(r.Context(), workspace)})
+}
+
+func (s *Server) handleCompatProjectGitPush(w http.ResponseWriter, r *http.Request) {
+	var payload projectGitWorkspaceRequest
+	if err := readJSON(r, &payload); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("无法读取推送请求"))
+		return
+	}
+	workspace, err := cleanWorkspacePath(payload.WorkspacePath)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("当前项目目录不可用"))
+		return
+	}
+	branch, branchErr := runGit(r.Context(), workspace, "branch", "--show-current")
+	branch = strings.TrimSpace(branch)
+	if branchErr != nil || branch == "" {
+		writeError(w, http.StatusConflict, fmt.Errorf("当前没有可推送的本地分支"))
+		return
+	}
+	upstream, _ := runGit(r.Context(), workspace, "rev-parse", "--abbrev-ref", "@{upstream}")
+	upstream = strings.TrimSpace(upstream)
+	var pushArgs []string
+	if upstream != "" {
+		pushArgs = []string{"push"}
+	} else {
+		remote := preferredGitRemote(r.Context(), workspace, "")
+		if remote == "" {
+			writeError(w, http.StatusConflict, fmt.Errorf("当前项目还没有配置远程仓库"))
+			return
+		}
+		pushArgs = []string{"push", "-u", remote, "HEAD"}
+	}
+	output, pushErr := runGitCombinedWithTimeout(r.Context(), workspace, 60*time.Second, pushArgs...)
+	if pushErr != nil {
+		writeError(w, http.StatusConflict, gitPushUserError(output))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"git": readGitStatus(r.Context(), workspace)})
 }
 
 func (s *Server) handleCompatProjectFiles(w http.ResponseWriter, r *http.Request) {
@@ -756,24 +884,82 @@ func trimTerminalOutput(output string) string {
 func readGitStatus(ctx context.Context, workspace string) map[string]any {
 	branch, branchErr := runGit(ctx, workspace, "branch", "--show-current")
 	head, headErr := runGit(ctx, workspace, "rev-parse", "--short", "HEAD")
-	status, statusErr := runGit(ctx, workspace, "status", "--porcelain")
+	_, statusErr := runGit(ctx, workspace, "status", "--porcelain")
 	if branchErr != nil && headErr != nil && statusErr != nil {
 		return map[string]any{"available": false}
 	}
-	dirtyFiles := 0
-	for _, line := range strings.Split(strings.TrimSpace(status), "\n") {
-		if strings.TrimSpace(line) != "" {
-			dirtyFiles++
-		}
-	}
+	uncommittedChanges := readGitUncommittedChanges(ctx, workspace)
+	dirtyFiles := len(uncommittedChanges)
+	branch = strings.TrimSpace(branch)
+	upstream, _ := runGit(ctx, workspace, "rev-parse", "--abbrev-ref", "@{upstream}")
+	upstream = strings.TrimSpace(upstream)
+	ahead, behind := readGitAheadBehind(ctx, workspace, upstream)
 	return map[string]any{
 		"available":          true,
-		"branch":             strings.TrimSpace(branch),
+		"branch":             branch,
+		"branches":           readGitBranches(ctx, workspace),
+		"remote":             preferredGitRemote(ctx, workspace, upstream),
+		"upstream":           upstream,
+		"ahead":              ahead,
+		"behind":             behind,
 		"head":               strings.TrimSpace(head),
 		"dirtyFiles":         dirtyFiles,
-		"uncommittedChanges": readGitUncommittedChanges(ctx, workspace),
+		"uncommittedChanges": uncommittedChanges,
 		"commits":            readGitRecentCommits(ctx, workspace),
 	}
+}
+
+func readGitBranches(ctx context.Context, workspace string) []string {
+	output, err := runGit(ctx, workspace, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+	if err != nil {
+		return []string{}
+	}
+	branches := make([]string, 0)
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		branch := strings.TrimSpace(line)
+		if branch != "" {
+			branches = append(branches, branch)
+		}
+	}
+	sort.Strings(branches)
+	return branches
+}
+
+func preferredGitRemote(ctx context.Context, workspace string, upstream string) string {
+	if separator := strings.Index(upstream, "/"); separator > 0 {
+		return upstream[:separator]
+	}
+	output, err := runGit(ctx, workspace, "remote")
+	if err != nil {
+		return ""
+	}
+	remotes := strings.Fields(output)
+	for _, remote := range remotes {
+		if remote == "origin" {
+			return remote
+		}
+	}
+	if len(remotes) > 0 {
+		return remotes[0]
+	}
+	return ""
+}
+
+func readGitAheadBehind(ctx context.Context, workspace string, upstream string) (int, int) {
+	if upstream == "" {
+		return 0, 0
+	}
+	output, err := runGit(ctx, workspace, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+	if err != nil {
+		return 0, 0
+	}
+	counts := strings.Fields(output)
+	if len(counts) != 2 {
+		return 0, 0
+	}
+	ahead, _ := strconv.Atoi(counts[0])
+	behind, _ := strconv.Atoi(counts[1])
+	return ahead, behind
 }
 
 func runGit(ctx context.Context, workspace string, args ...string) (string, error) {
@@ -795,6 +981,43 @@ func runGitCombined(ctx context.Context, workspace string, args ...string) (stri
 	command.Dir = workspace
 	output, err := command.CombinedOutput()
 	return string(output), err
+}
+
+func runGitCombinedWithTimeout(ctx context.Context, workspace string, timeout time.Duration, args ...string) (string, error) {
+	commandContext, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	command := exec.CommandContext(commandContext, "git", args...)
+	command.Dir = workspace
+	output, err := command.CombinedOutput()
+	return string(output), err
+}
+
+func gitPushUserError(output string) error {
+	lower := strings.ToLower(output)
+	switch {
+	case strings.Contains(lower, "authentication failed"), strings.Contains(lower, "permission denied"), strings.Contains(lower, "could not read username"):
+		return fmt.Errorf("推送认证失败，请先登录远程代码托管服务")
+	case strings.Contains(lower, "non-fast-forward"), strings.Contains(lower, "fetch first"):
+		return fmt.Errorf("远程分支包含更新，请先拉取并处理差异后再推送")
+	case strings.Contains(lower, "could not resolve host"), strings.Contains(lower, "unable to access"):
+		return fmt.Errorf("暂时无法连接远程仓库，请检查网络后重试")
+	case strings.Contains(lower, "repository not found"):
+		return fmt.Errorf("远程仓库不存在，或当前账号没有访问权限")
+	default:
+		return fmt.Errorf("推送失败，请检查远程仓库和分支权限")
+	}
+}
+
+func gitCommitUserError(output string) error {
+	lower := strings.ToLower(output)
+	switch {
+	case strings.Contains(lower, "author identity unknown"), strings.Contains(lower, "unable to auto-detect email"):
+		return fmt.Errorf("提交失败，请先在 Git 中配置提交者姓名和邮箱")
+	case strings.Contains(lower, "nothing to commit"):
+		return fmt.Errorf("当前没有需要提交的修改")
+	default:
+		return fmt.Errorf("提交未完成，请检查 Git 配置或提交钩子")
+	}
 }
 
 type gitNameStatus struct {
