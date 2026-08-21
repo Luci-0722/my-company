@@ -863,7 +863,11 @@ function ChangesTab({
                   key={commit.hash}
                   className={activeReviewSource === `commit:${commit.hash}` ? 'active' : ''}
                   type="button"
-                  onClick={() => void selectReviewSource(`commit:${commit.hash}`)}
+                  aria-pressed={activeReviewSource === `commit:${commit.hash}`}
+                  title={activeReviewSource === `commit:${commit.hash}` ? '再次点击返回工作区修改' : '查看这个提交'}
+                  onClick={() => void selectReviewSource(
+                    activeReviewSource === `commit:${commit.hash}` ? 'uncommitted' : `commit:${commit.hash}`,
+                  )}
                 >
                   <strong>{commit.title}</strong>
                   <span><code>{commit.shortHash}</code>{commitLoadingHash === commit.hash ? '读取中…' : gitCommitTime(commit.authoredAt)}</span>

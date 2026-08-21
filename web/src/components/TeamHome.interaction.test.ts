@@ -83,6 +83,12 @@ if (!teamHomeSource.includes('loadProjectGitCommit')
   throw new Error('Git 首屏应展示明确加载态，历史提交 Diff 必须在用户选择后按需读取');
 }
 
+if (!teamHomeSource.includes("? 'uncommitted' : `commit:${commit.hash}`")
+  || !teamHomeSource.includes('再次点击返回工作区修改')
+  || !teamHomeSource.includes('aria-pressed={activeReviewSource')) {
+  throw new Error('再次点击右侧已选提交时，应解除选中并返回工作区修改');
+}
+
 if (!teamHomeSource.includes('team-file-error-dialog')
   || !teamHomeSource.includes('Git 操作失败')
   || !teamHomeSource.includes('role="alertdialog"')) {
