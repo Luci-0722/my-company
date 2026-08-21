@@ -38,8 +38,16 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
+	allowed := make(map[string]bool, len(exec.AgentConfig.Toolbox.Skills))
+	for _, name := range exec.AgentConfig.Toolbox.Skills {
+		allowed[strings.TrimSpace(name)] = true
+	}
+	// 单元测试和内部直接调用没有 Agent 身份；正式 runtime 始终携带 AgentConfig。
+	if strings.TrimSpace(exec.AgentConfig.ID) == "" {
+		allowed["*"] = true
+	}
 	for _, entry := range resources.ToolSkills(entries) {
-		if entry.Name != skillName {
+		if entry.Name != skillName || (!allowed["*"] && !allowed[entry.Name]) {
 			continue
 		}
 		content := buildSkillInvocation(entry, stringArg(exec.Call.Arguments, "skill_args"))
@@ -51,7 +59,9 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	}
 	available := make([]string, 0, len(entries))
 	for _, entry := range resources.ToolSkills(entries) {
-		available = append(available, entry.Name)
+		if allowed["*"] || allowed[entry.Name] {
+			available = append(available, entry.Name)
+		}
 	}
 	return domain.ToolResult{}, fmt.Errorf("skill %q not found; available skills: %s", skillName, strings.Join(available, ", "))
 }

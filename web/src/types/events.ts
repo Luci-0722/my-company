@@ -619,6 +619,51 @@ export type McpSettings = {
   servers: McpServerSettings[];
 };
 
+export type PluginCatalogItem = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author?: string;
+  category?: string;
+  capabilities: string[];
+  source: string;
+  installed: boolean;
+};
+
+export type PluginInstallation = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author?: string;
+  source: string;
+  enabled: boolean;
+  installedAt: string;
+  skills: string[];
+  mcpServers: string[];
+  tools: string[];
+  toolGroups: string[];
+  mcpToolNames: string[];
+};
+
+export type PluginGrant = {
+  pluginId: string;
+  subjectType: 'position' | 'employee';
+  subjectId: string;
+  enabled: boolean;
+};
+
+export type PluginSettings = {
+  installations: PluginInstallation[];
+  grants: PluginGrant[];
+};
+
+export type PluginCenterPayload = {
+  catalog: PluginCatalogItem[];
+  settings: PluginSettings;
+};
+
 export type PromptSource = {
   path: string;
   enabled: boolean;

@@ -45,5 +45,10 @@ func (s *Server) refreshRuntimeTools(ctx context.Context, mcpSettings domain.Mcp
 	if mcpTools, err := mcp.LoadTools(ctx, mcpSettings); err == nil {
 		registry = registry.With(mcpTools...)
 	}
+	if s.plugins != nil {
+		if pluginTools, err := s.plugins.RuntimeTools(ctx); err == nil {
+			registry = registry.With(pluginTools...)
+		}
+	}
 	s.runtime.Tools = registry
 }

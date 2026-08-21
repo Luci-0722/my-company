@@ -7,6 +7,7 @@ import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type O
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 import { SettingsNav } from './settings/SettingsNav';
+import { PluginCenter } from './settings/PluginCenter';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
@@ -2572,6 +2573,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           />
 
           <div className="settings-content">
+            {tab === 'plugins' && <PluginCenter />}
             {tab === 'companyInfo' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司信息</h3>

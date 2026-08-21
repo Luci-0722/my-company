@@ -25,6 +25,7 @@ type Settings struct {
 	Proxy         ProxySettings         `json:"proxy" yaml:"proxy"`
 	WebSearch     WebSearchSettings     `json:"webSearch" yaml:"webSearch"`
 	MCP           McpSettings           `json:"mcp" yaml:"mcp"`
+	Plugins       PluginSettings        `json:"plugins" yaml:"plugins"`
 	Channels      ChannelSettings       `json:"channels" yaml:"channels"`
 	Agents        AgentSettings         `json:"agents" yaml:"agents"`
 	Teams         TeamSettings          `json:"teams" yaml:"teams"`
@@ -370,6 +371,44 @@ type McpSettings struct {
 	Servers []McpServerSettings `json:"servers" yaml:"servers"`
 }
 
+// PluginSettings 保存公司已经安装的插件及其岗位、员工授权。
+type PluginSettings struct {
+	Installations []PluginInstallation `json:"installations" yaml:"installations"`
+	Grants        []PluginGrant        `json:"grants" yaml:"grants"`
+}
+
+// PluginInstallation 是一个已安装插件的可执行能力快照。
+// 能力列表在安装时从插件包解析，运行时不依赖市场元数据。
+type PluginInstallation struct {
+	ID           string   `json:"id" yaml:"id"`
+	Name         string   `json:"name" yaml:"name"`
+	Version      string   `json:"version" yaml:"version"`
+	Description  string   `json:"description" yaml:"description"`
+	Author       string   `json:"author,omitempty" yaml:"author,omitempty"`
+	Source       string   `json:"source" yaml:"source"`
+	Enabled      bool     `json:"enabled" yaml:"enabled"`
+	InstalledAt  string   `json:"installedAt" yaml:"installedAt"`
+	Skills       []string `json:"skills" yaml:"skills"`
+	MCPServers   []string `json:"mcpServers" yaml:"mcpServers"`
+	Tools        []string `json:"tools" yaml:"tools"`
+	ToolGroups   []string `json:"toolGroups" yaml:"toolGroups"`
+	MCPToolNames []string `json:"mcpToolNames" yaml:"mcpToolNames"`
+}
+
+const (
+	PluginSubjectPosition = "position"
+	PluginSubjectEmployee = "employee"
+)
+
+// PluginGrant 记录一个插件对岗位或员工的显式授权。
+// 员工授权存在时覆盖岗位授权，因此既能单独增加，也能单独关闭继承能力。
+type PluginGrant struct {
+	PluginID    string `json:"pluginId" yaml:"pluginId"`
+	SubjectType string `json:"subjectType" yaml:"subjectType"`
+	SubjectID   string `json:"subjectId" yaml:"subjectId"`
+	Enabled     bool   `json:"enabled" yaml:"enabled"`
+}
+
 // AgentSettings 保存全局 Agent 配置。内置 Agent 只是初始化时创建好的普通配置。
 type AgentSettings struct {
 	Items []AgentConfig `json:"items" yaml:"items"`
@@ -575,6 +614,10 @@ func DefaultSettings() Settings {
 			},
 		},
 		MCP: McpSettings{Servers: []McpServerSettings{}},
+		Plugins: PluginSettings{
+			Installations: []PluginInstallation{},
+			Grants:        []PluginGrant{},
+		},
 		Channels: ChannelSettings{
 			Connections:          []ChannelConnection{},
 			Bindings:             []ChannelBinding{},

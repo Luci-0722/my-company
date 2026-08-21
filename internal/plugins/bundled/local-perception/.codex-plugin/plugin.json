@@ -1,0 +1,14 @@
+{
+  "name": "local-perception",
+  "version": "0.1.0",
+  "description": "允许员工按需读取当前屏幕或摄像头单帧，用于本机视觉判断。",
+  "author": { "name": "NoCode" },
+  "interface": {
+    "displayName": "本机视觉",
+    "category": "设备",
+    "capabilities": ["Device", "Sensitive"]
+  },
+  "nocode": {
+    "toolGroups": ["local_perception"]
+  }
+}

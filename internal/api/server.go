@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/notices"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
+	"nocode_go/internal/plugins"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/socialattachment"
 	"nocode_go/internal/store"
@@ -45,10 +46,16 @@ type Server struct {
 	secretaryDeliveries   map[string]struct{}
 	teamNameGenerations   map[domain.ID]struct{}
 	openAICodex           *openaicodex.Manager
+	plugins               *plugins.Service
 	mu                    sync.Mutex
 	runCancels            map[domain.ID]context.CancelFunc
 
 	launchDesktopPet func(context.Context, string) error
+}
+
+// SetPluginService 注入插件安装与授权服务。
+func (s *Server) SetPluginService(service *plugins.Service) {
+	s.plugins = service
 }
 
 // NewServer 创建 HTTP API server。

@@ -38,6 +38,9 @@ func (b Builder) Resolve(ctx context.Context, conversation domain.Conversation, 
 		return domain.AgentConfig{}, fmt.Errorf("员工 %s 缺少独立运行配置", employee.ID)
 	}
 	config := employee.RuntimeConfig.AgentConfig(participant.ID, participant.Name, participant.Description)
+	if settings, settingsErr := b.store.GetSettings(ctx); settingsErr == nil {
+		config.Toolbox = domain.ApplyPluginCapabilities(config.Toolbox, settings.Plugins, employee.AgentType, string(employee.ID))
+	}
 	config.Toolbox = roletools.EffectiveToolbox(config.Toolbox, employee.Role)
 	return applyParticipant(config, conversation, *participant, &employee), nil
 }

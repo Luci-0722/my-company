@@ -23,6 +23,7 @@ import (
 	"nocode_go/internal/mcp"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
+	"nocode_go/internal/plugins"
 	"nocode_go/internal/reminder"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/socialattachment"
@@ -60,12 +61,18 @@ func main() {
 	}, releaseVersion)
 	model := configured.Client{Store: appStore, OpenAICodex: codexManager}
 	permissionService := permissions.NewInteractiveService()
+	pluginService := plugins.New(cfg.StatePath, appStore)
 	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
 	settings, _ := appStore.GetSettings(context.Background())
 	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
 		baseTools = baseTools.With(mcpTools...)
 	} else {
 		logger.Warn("加载 MCP 工具失败", logging.ErrorAttr(err))
+	}
+	if pluginTools, err := pluginService.RuntimeTools(context.Background()); err == nil {
+		baseTools = baseTools.With(pluginTools...)
+	} else {
+		logger.Warn("加载插件 MCP 工具失败", logging.ErrorAttr(err))
 	}
 	weixinClient := channels.NewWeixinClientFromEnv()
 	rt := &runtime.Runtime{
@@ -93,6 +100,7 @@ func main() {
 	}
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
+	server.SetPluginService(pluginService)
 	server.SetOpenAICodexManager(codexManager)
 	attachmentCache, err := socialattachment.NewCache(filepath.Join(cfg.StatePath, "social-attachments"))
 	if err != nil {

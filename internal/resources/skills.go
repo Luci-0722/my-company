@@ -8,12 +8,25 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // embeddedBundledSkills 保存内置技能，确保发布版二进制不依赖外部 bundled_skills 目录。
 //
 //go:embed bundled_skills/* bundled_skills/*/* bundled_skills/*/*/* bundled_skills/*/*/*/*
 var embeddedBundledSkills embed.FS
+
+var pluginSkillRoot struct {
+	sync.RWMutex
+	path string
+}
+
+// SetPluginSkillRoot 设置已安装插件目录。目录布局为 <root>/<plugin-id>/skills/<skill>/SKILL.md。
+func SetPluginSkillRoot(root string) {
+	pluginSkillRoot.Lock()
+	pluginSkillRoot.path = filepath.Clean(strings.TrimSpace(root))
+	pluginSkillRoot.Unlock()
+}
 
 // SkillOption 是前端技能选择器需要的精简视图。
 type SkillOption struct {
@@ -105,7 +118,47 @@ func DiscoverSkillEntries(workspacePath string) ([]SkillEntry, error) {
 			skills = append(skills, item)
 		}
 	}
+	for _, item := range discoverPluginSkillEntries() {
+		key := item.Source + ":" + item.Name
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		skills = append(skills, item)
+	}
 	return skills, nil
+}
+
+func discoverPluginSkillEntries() []SkillEntry {
+	pluginSkillRoot.RLock()
+	root := pluginSkillRoot.path
+	pluginSkillRoot.RUnlock()
+	if root == "" || root == "." {
+		return nil
+	}
+	plugins, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	sort.Slice(plugins, func(i, j int) bool { return plugins[i].Name() < plugins[j].Name() })
+	var skills []SkillEntry
+	for _, plugin := range plugins {
+		if !plugin.IsDir() {
+			continue
+		}
+		pluginID := strings.TrimSpace(plugin.Name())
+		items, err := scanSkillDir(filepath.Join(root, pluginID, "skills"), "plugin:"+pluginID)
+		if err != nil {
+			continue
+		}
+		for index := range items {
+			if !strings.HasPrefix(items[index].Name, pluginID+":") {
+				items[index].Name = pluginID + ":" + items[index].Name
+			}
+			skills = append(skills, items[index])
+		}
+	}
+	return skills
 }
 
 // ToolSkills 返回模型可以通过 invoke_skill 调用的技能。
