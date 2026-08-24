@@ -37,6 +37,20 @@ if (parsedReference?.path !== 'src/auth/my file.ts' || parsedReference.line !== 
   throw new Error(`工作区文件引用解析错误：${JSON.stringify(parsedReference)}`);
 }
 
+const relativeReferenceMarkup = renderToStaticMarkup(
+  <MarkdownContent onOpenWorkspaceFileReference={() => undefined}>
+    [sessionService.ts:643](dev/frontend/src/api/services/sessionService.ts#L643)
+  </MarkdownContent>,
+);
+
+const relativeReference = parseWorkspaceFileReference('dev/frontend/src/api/services/sessionService.ts#L643');
+if (relativeReference?.path !== 'dev/frontend/src/api/services/sessionService.ts'
+  || relativeReference.line !== 643
+  || !relativeReferenceMarkup.includes('class="workspace-file-reference"')
+  || relativeReferenceMarkup.includes('target="_blank"')) {
+  throw new Error(`相对路径 #L 引用应复用应用内文件跳转：${relativeReferenceMarkup}`);
+}
+
 for (const invalid of [
   'nocode-file:/Users/name/secret.ts#L1',
   'nocode-file:C:/secret.ts#L1',
@@ -45,6 +59,7 @@ for (const invalid of [
   'nocode-file:src/file.ts#L0',
   'nocode-file:src/file.ts#L1-L2',
   'nocode-file:src/%E0%A4%A.ts#L1',
+  'https://example.com/src/file.ts#L1',
 ]) {
   if (parseWorkspaceFileReference(invalid) !== null) {
     throw new Error(`非法工作区文件引用不应通过解析：${invalid}`);

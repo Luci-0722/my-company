@@ -16,10 +16,12 @@ type Props = {
 const WORKSPACE_FILE_SCHEME = 'nocode-file:';
 
 export function parseWorkspaceFileReference(href: string | undefined): ParsedWorkspaceFileReference | null {
-  if (!href?.startsWith(WORKSPACE_FILE_SCHEME)) {
+  if (!href) {
     return null;
   }
-  const target = href.slice(WORKSPACE_FILE_SCHEME.length);
+  const target = href.startsWith(WORKSPACE_FILE_SCHEME)
+    ? href.slice(WORKSPACE_FILE_SCHEME.length)
+    : href;
   const match = /^(.*)#L([1-9]\d*)$/.exec(target);
   if (!match) {
     return null;
