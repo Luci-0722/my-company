@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/tools"
@@ -55,6 +56,9 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	if len(loaded) != 1 {
 		t.Fatalf("tools length = %d", len(loaded))
 	}
+	tool := loaded[0].(Tool)
+	stdio := tool.client.(*stdioClient)
+	t.Cleanup(stdio.close)
 	spec := loaded[0].Spec()
 	if spec.Name != "local__echo" {
 		t.Fatalf("tool name = %q", spec.Name)
@@ -71,6 +75,35 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	}
 	if result.Content != "echo: hello" {
 		t.Fatalf("content = %q", result.Content)
+	}
+	for call, want := range []string{"session-call: 1", "session-call: 2"} {
+		result, err := loaded[0].Execute(context.Background(), tools.Execution{
+			Call: domain.ToolCall{
+				ID:        domain.ID(fmt.Sprintf("stateful-%d", call)),
+				Name:      spec.Name,
+				Arguments: map[string]any{"stateful": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("stateful Execute() error = %v", err)
+		}
+		if result.Content != want {
+			t.Fatalf("stdio MCP 没有复用同一进程: got %q want %q", result.Content, want)
+		}
+	}
+	stdio.mu.Lock()
+	stdio.idleTimeout = 10 * time.Millisecond
+	stdio.resetIdleTimerLocked()
+	stdio.mu.Unlock()
+	time.Sleep(30 * time.Millisecond)
+	restarted, err := loaded[0].Execute(context.Background(), tools.Execution{
+		Call: domain.ToolCall{ID: "stateful-restarted", Name: spec.Name, Arguments: map[string]any{"stateful": true}},
+	})
+	if err != nil {
+		t.Fatalf("idle restart Execute() error = %v", err)
+	}
+	if restarted.Content != "session-call: 1" {
+		t.Fatalf("空闲后没有创建新 MCP 会话: %q", restarted.Content)
 	}
 }
 
@@ -232,6 +265,7 @@ func TestMCPHelperProcess(t *testing.T) {
 		return
 	}
 	reader := bufio.NewReader(os.Stdin)
+	statefulCalls := 0
 	for {
 		raw, err := readFrame(reader)
 		if err != nil {
@@ -264,7 +298,12 @@ func TestMCPHelperProcess(t *testing.T) {
 				Arguments map[string]any `json:"arguments"`
 			}
 			_ = json.Unmarshal(request.Params, &params)
-			result = map[string]any{"content": []map[string]any{{"type": "text", "text": "echo: " + strings.TrimSpace(fmt.Sprint(params.Arguments["text"]))}}}
+			text := "echo: " + strings.TrimSpace(fmt.Sprint(params.Arguments["text"]))
+			if stateful, _ := params.Arguments["stateful"].(bool); stateful {
+				statefulCalls++
+				text = fmt.Sprintf("session-call: %d", statefulCalls)
+			}
+			result = map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
 		default:
 			result = map[string]any{}
 		}
