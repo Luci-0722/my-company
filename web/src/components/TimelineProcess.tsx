@@ -58,6 +58,48 @@ function processTitle(process: TimelineProcessGroup, liveDurationMs?: number) {
   return duration ? `已处理 ${duration}${inboxSummary}` : `已处理${inboxSummary}`;
 }
 
+function ProcessVisibleEntries({
+  entries,
+  onBeforeLayoutChange,
+  onPreviewAttachment,
+  onPreviewSocialAttachment,
+}: {
+  entries: ReturnType<typeof buildTimelineProcessVisibleEntries>;
+  onBeforeLayoutChange?: () => void;
+  onPreviewAttachment?: (attachment: ImageAttachment) => void;
+  onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
+}) {
+  return entries.map((entry) => {
+    if (entry.kind === 'commentary') {
+      return (
+        <div className="timeline-process-commentary" key={entry.item.id}>
+          <MarkdownContent>{entry.item.content}</MarkdownContent>
+        </div>
+      );
+    }
+    if (entry.kind === 'inbox-batch') {
+      return (
+        <TimelineProcessInboxBatch
+          id={entry.id}
+          items={entry.items}
+          key={entry.id}
+          onBeforeLayoutChange={onBeforeLayoutChange}
+          onPreviewAttachment={onPreviewAttachment}
+          onPreviewSocialAttachment={onPreviewSocialAttachment}
+          size={entry.size}
+        />
+      );
+    }
+    return (
+      <TimelineActionBatch
+        batch={entry.batch}
+        key={entry.batch.id}
+        onBeforeLayoutChange={onBeforeLayoutChange}
+      />
+    );
+  });
+}
+
 export function TimelineProcess({
   process,
   onBeforeLayoutChange,
@@ -73,8 +115,29 @@ export function TimelineProcess({
   const thinkingEntries = process.entries.filter((entry) => entry.kind === 'thinking');
   const visibleEntries = buildTimelineProcessVisibleEntries(process.entries);
   const title = processTitle(process, liveElapsedMs);
+  if (process.status !== 'running') {
+    return (
+      <details className={`timeline-process ${process.status} timeline-process-archive`} onToggle={onBeforeLayoutChange}>
+        <summary>
+          <span>{title}</span>
+          <span aria-hidden="true" className="timeline-process-arrow">›</span>
+        </summary>
+        <div className="timeline-process-details">
+          {thinkingEntries.map((entry) => (
+            <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
+          ))}
+          <ProcessVisibleEntries
+            entries={visibleEntries}
+            onBeforeLayoutChange={onBeforeLayoutChange}
+            onPreviewAttachment={onPreviewAttachment}
+            onPreviewSocialAttachment={onPreviewSocialAttachment}
+          />
+        </div>
+      </details>
+    );
+  }
   return (
-    <div className={`timeline-process-stream ${process.status}`}>
+    <div className="timeline-process-stream running">
       {thinkingEntries.length > 0 ? (
         <details className={`timeline-process ${process.status}`} onToggle={onBeforeLayoutChange}>
           <summary>
@@ -92,35 +155,12 @@ export function TimelineProcess({
           <div className="timeline-process-summary"><span>{title}</span></div>
         </div>
       )}
-      {visibleEntries.map((entry) => {
-        if (entry.kind === 'commentary') {
-          return (
-            <div className="timeline-process-commentary" key={entry.item.id}>
-              <MarkdownContent>{entry.item.content}</MarkdownContent>
-            </div>
-          );
-        }
-        if (entry.kind === 'inbox-batch') {
-          return (
-            <TimelineProcessInboxBatch
-              id={entry.id}
-              items={entry.items}
-              key={entry.id}
-              onBeforeLayoutChange={onBeforeLayoutChange}
-              onPreviewAttachment={onPreviewAttachment}
-              onPreviewSocialAttachment={onPreviewSocialAttachment}
-              size={entry.size}
-            />
-          );
-        }
-        return (
-          <TimelineActionBatch
-            batch={entry.batch}
-            key={entry.batch.id}
-            onBeforeLayoutChange={onBeforeLayoutChange}
-          />
-        );
-      })}
+      <ProcessVisibleEntries
+        entries={visibleEntries}
+        onBeforeLayoutChange={onBeforeLayoutChange}
+        onPreviewAttachment={onPreviewAttachment}
+        onPreviewSocialAttachment={onPreviewSocialAttachment}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { TimelineItem } from '../types/events';
 
 export type TimelineActionItem = Exclude<TimelineItem, { kind: 'message' } | { kind: 'group-message' } | { kind: 'notice' }>;
 export type TimelineProcessMessageItem = Extract<TimelineItem, { kind: 'process-message' }>;
+export type TimelineFileItem = Extract<TimelineItem, { kind: 'file' }>;
 
 export type TimelineActionKind =
   | 'command'
@@ -47,12 +48,19 @@ export type TimelineProcessVisibleEntry =
   | Extract<TimelineProcessEntry, { kind: 'commentary' | 'inbox-batch' }>
   | { kind: 'action-batch'; batch: TimelineActionBatch };
 
+export type TimelineFileSummary = {
+  id: string;
+  runId: string;
+  files: TimelineFileItem[];
+};
+
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
   | { kind: 'group-message'; item: Extract<TimelineItem, { kind: 'group-message' }> }
   | { kind: 'context-compression'; item: Extract<TimelineItem, { kind: 'context-compression' }> }
   | { kind: 'action'; action: TimelineActionGroup }
-  | { kind: 'process'; process: TimelineProcessGroup };
+  | { kind: 'process'; process: TimelineProcessGroup }
+  | { kind: 'file-summary'; summary: TimelineFileSummary };
 
 const FILE_TOOLS = new Set(['edit', 'write']);
 const MESSAGE_TOOLS = new Set(['send_message']);
@@ -321,6 +329,15 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
   const entries: TimelineRenderEntry[] = [];
   const statuses = processStatuses(items);
   const { durations, starts } = processDurations(items);
+  const filesByRun = new Map<string, TimelineFileItem[]>();
+  for (const item of items) {
+    if (item.kind === 'file' && item.runId) {
+      const files = filesByRun.get(item.runId) || [];
+      files.push(item);
+      filesByRun.set(item.runId, files);
+    }
+  }
+  const emittedFileSummaries = new Set<string>();
   const replacedFileToolCalls = new Set(items.flatMap((item) => item.kind === 'file' && item.toolCallId ? [item.toolCallId] : []));
   const replacedMessageToolCalls = new Set(items.flatMap((item) => item.kind === 'process-message' && item.direction === 'outbound' && item.toolCallId ? [item.toolCallId] : []));
   items.forEach((item, itemIndex) => {
@@ -369,6 +386,20 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
       }
       if (!thinkingOnly && (content || item.attachments?.length)) {
         entries.push({ kind: 'message', item: { ...item, content }, itemIndex });
+        if (item.role === 'assistant' && item.responseCompleted && item.runId && !emittedFileSummaries.has(item.runId)) {
+          const files = filesByRun.get(item.runId);
+          if (files?.length) {
+            entries.push({
+              kind: 'file-summary',
+              summary: {
+                id: `file-summary-${item.runId}`,
+                runId: item.runId,
+                files,
+              },
+            });
+            emittedFileSummaries.add(item.runId);
+          }
+        }
       }
       return;
     }

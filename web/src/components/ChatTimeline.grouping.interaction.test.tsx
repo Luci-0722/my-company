@@ -5,6 +5,7 @@ import type { TimelineItem } from '../types/events';
 import { ChatTimeline, formatMessageTime, scrollTopAfterHistoryPrepend } from './ChatTimeline';
 import { buildTimelineProcessVisibleEntries, buildTimelineRenderEntries, type TimelineActionBatch, type TimelineRenderEntry } from './chatTimelineGrouping';
 import { TimelineActionBatch as TimelineActionBatchView, TimelineActionLine } from './TimelineActionLine';
+import { TimelineFileSummaryCard } from './TimelineFileSummary';
 import { TimelineProcess } from './TimelineProcess';
 
 function timelineActionSummary(markup: string) {
@@ -50,7 +51,7 @@ const items: TimelineItem[] = [
 
 const entries = buildTimelineRenderEntries(items);
 const kinds = entries.map((entry) => entry.kind).join(',');
-if (kinds !== 'message,process,message') {
+if (kinds !== 'message,process,message,file-summary') {
   throw new Error(`处理过程时间线顺序不正确：${kinds}`);
 }
 const actions = timelineActions(entries);
@@ -175,14 +176,46 @@ if (!completedProcess || completedProcess.kind !== 'process') {
   throw new Error('最终回复出现后必须生成已完成的处理过程');
 }
 const completedProcessMarkup = renderToStaticMarkup(<TimelineProcess process={completedProcess.process} />);
-if (completedProcessMarkup.includes('open=""') || !completedProcessMarkup.includes('已处理 5m 10s')) {
-  throw new Error('完成后的处理过程必须显示真实耗时、默认收起并支持查看详情');
+if (completedProcessMarkup.includes('open=""') || !completedProcessMarkup.includes('已处理 5m 10s') || !completedProcessMarkup.includes('timeline-process-archive')) {
+  throw new Error('完成后的处理过程必须整轮归档、显示真实耗时并默认收起');
 }
 if (!timelineMarkup.includes('给苏晚发送了消息') || timelineMarkup.includes('send_message')) {
   throw new Error('对外通讯只能显示一条语义动作');
 }
 if (timelineMarkup.includes('>...</') || timelineMarkup.includes('>…</')) {
   throw new Error('不得渲染省略号空气泡');
+}
+const fileSummaryEntry = entries.find((entry) => entry.kind === 'file-summary');
+if (!fileSummaryEntry || fileSummaryEntry.kind !== 'file-summary' || fileSummaryEntry.summary.files.length !== 2) {
+  throw new Error('完成且产生文件变更的 run 必须在最终回复后生成文件汇总');
+}
+const finalMessageIndex = timelineMarkup.indexOf('模块 2 已清理完成。');
+const fileSummaryIndex = timelineMarkup.indexOf('已编辑 2 个文件');
+if (finalMessageIndex < 0 || fileSummaryIndex <= finalMessageIndex || !timelineMarkup.includes('internal/a.go') || !timelineMarkup.includes('web/a.tsx')) {
+  throw new Error('文件汇总必须位于最终 AI 回复下方并列出本轮修改路径');
+}
+if (!timelineMarkup.includes('+3') || !timelineMarkup.includes('-2')) {
+  throw new Error('文件汇总必须统计本轮增删行数');
+}
+
+const fiveFileSummaryMarkup = renderToStaticMarkup(<TimelineFileSummaryCard summary={{
+  id: 'five-file-summary',
+  runId: 'run-five-files',
+  files: Array.from({ length: 5 }, (_, index) => ({
+    id: `five-file-${index + 1}`,
+    kind: 'file' as const,
+    path: `src/file-${index + 1}.ts`,
+    summary: `更新文件 ${index + 1}`,
+    diff: `--- a/src/file-${index + 1}.ts\n+++ b/src/file-${index + 1}.ts\n-old\n+new`,
+    runId: 'run-five-files',
+  })),
+}} />);
+if (!fiveFileSummaryMarkup.includes('已编辑 5 个文件')
+  || !fiveFileSummaryMarkup.includes('再显示 2 个文件')
+  || !fiveFileSummaryMarkup.includes('src/file-1.ts')
+  || !fiveFileSummaryMarkup.includes('src/file-3.ts')
+  || fiveFileSummaryMarkup.includes('src/file-4.ts')) {
+  throw new Error('多文件汇总必须默认显示前三项，并提供剩余文件展开入口');
 }
 
 const publicGroupMessage: TimelineItem = {

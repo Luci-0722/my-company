@@ -9,6 +9,7 @@ import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
+import { TimelineFileSummaryCard } from './TimelineFileSummary';
 import { TimelineProcess } from './TimelineProcess';
 import type { ParsedWorkspaceFileReference } from './MarkdownContent';
 
@@ -396,6 +397,17 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                     }}
                     onPreviewAttachment={setPreviewAttachment}
                     onPreviewSocialAttachment={setSocialImagePreview}
+                  />
+                );
+              }
+              if (entry.kind === 'file-summary') {
+                return (
+                  <TimelineFileSummaryCard
+                    key={entry.summary.id}
+                    summary={entry.summary}
+                    onBeforeLayoutChange={() => {
+                      preserveBottomOnResize.current = stickToBottom.current;
+                    }}
                   />
                 );
               }
