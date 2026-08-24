@@ -551,6 +551,27 @@ func TestDeliverBoardMessageToAgentUsesBoardSource(t *testing.T) {
 	}
 }
 
+func TestDeliverBoardNotificationToAgentDeduplicatesStableEventKey(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	service := &Service{Store: mem, Inbox: runtime.NewMemoryAgentInbox(), Runtime: &runtime.Runtime{Store: mem}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+
+	for range 2 {
+		if _, err := service.DeliverBoardNotificationToAgent(ctx, conversation.ID, "general-1", "team-task-review:task-1:3", "任务等待验收"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := mem.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "general-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.Source.Kind != domain.ConversationTurnSourceBoard {
+		t.Fatalf("同一看板事件只能创建一个轮次：%#v", page.Turns)
+	}
+}
+
 func TestDeliverAgentMessageQueuesRunningAgent(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

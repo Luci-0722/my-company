@@ -70,6 +70,7 @@ type TeamTask struct {
 	ReviewerNotifiedAt      *time.Time             `json:"reviewerNotifiedAt,omitempty"`
 	FlowReadyNotifiedAt     *time.Time             `json:"flowReadyNotifiedAt,omitempty"`
 	SubmittedAt             *time.Time             `json:"submittedAt,omitempty"`
+	BlockedAt               *time.Time             `json:"blockedAt,omitempty"`
 	CompletedAt             *time.Time             `json:"completedAt,omitempty"`
 	CancelledAt             *time.Time             `json:"cancelledAt,omitempty"`
 	CancelReason            string                 `json:"cancelReason,omitempty"`

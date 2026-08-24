@@ -88,6 +88,10 @@ func (s *Server) publishTeamTaskChanged(_ context.Context, task domain.TeamTask)
 		s.teamTaskEvents.publish(task)
 	}
 	if s != nil && task.Status == domain.TeamTaskStatusBlocked {
+		s.notifyTeamTaskLeaderForBlockedTask(context.Background(), task)
 		s.wakeExecutiveAssistantForBlockedTask(context.Background(), task)
+	}
+	if s != nil && task.DispatchStatus == domain.TeamTaskDispatchFailed {
+		s.notifyTeamTaskLeaderForDispatchFailure(context.Background(), task)
 	}
 }

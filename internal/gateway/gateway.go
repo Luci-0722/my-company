@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -292,16 +293,24 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 
 // DeliverScheduledMessageToAgent 将定时提醒直接投递给目标 Agent。
 func (s *Service) DeliverScheduledMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
-	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceSchedule, "schedule")
+	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceSchedule, "schedule", "")
 }
 
 // DeliverBoardMessageToAgent 将看板事件直接投递给目标 Agent。
 func (s *Service) DeliverBoardMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string) (domain.ID, error) {
-	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceBoard, "board")
+	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceBoard, "board", "")
+}
+
+// DeliverBoardNotificationToAgent 使用稳定事件键投递看板通知，同一事件重复触发时只保留一个轮次。
+func (s *Service) DeliverBoardNotificationToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, notificationKey string, content string) (domain.ID, error) {
+	if strings.TrimSpace(notificationKey) == "" {
+		return "", fmt.Errorf("notification_key is required")
+	}
+	return s.deliverInternalMessageToAgent(ctx, conversationID, targetAgentID, content, domain.ConversationTurnSourceBoard, "board", notificationKey)
 }
 
 // deliverInternalMessageToAgent 按明确来源投递系统内部消息。
-func (s *Service) deliverInternalMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string, sourceKind domain.ConversationTurnSourceKind, sourceChannel string) (domain.ID, error) {
+func (s *Service) deliverInternalMessageToAgent(ctx context.Context, conversationID domain.ID, targetAgentID string, content string, sourceKind domain.ConversationTurnSourceKind, sourceChannel string, notificationKey string) (domain.ID, error) {
 	if s == nil || s.Store == nil {
 		return "", fmt.Errorf("missing conversation gateway")
 	}
@@ -320,8 +329,13 @@ func (s *Service) deliverInternalMessageToAgent(ctx context.Context, conversatio
 	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
 		return "", fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
 	}
+	messageID := domain.NewID("msg")
+	if notificationKey != "" {
+		digest := sha256.Sum256([]byte(string(conversationID) + "\x00" + targetAgentID + "\x00" + notificationKey))
+		messageID = domain.ID(fmt.Sprintf("msg-board-%x", digest[:16]))
+	}
 	message := domain.Message{
-		ID:             domain.NewID("msg"),
+		ID:             messageID,
 		ConversationID: conversation.ID,
 		AgentID:        targetAgentID,
 		Role:           domain.RoleUser,
@@ -675,6 +689,15 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	}
 	s.deliveryReservationMu.Lock()
 	defer s.deliveryReservationMu.Unlock()
+	turnID := message.TurnID
+	if turnID == "" {
+		turnID = turnIDForMessage(message.ID)
+	}
+	if _, err := s.Store.GetConversationTurn(ctx, turnID); err == nil {
+		return "", nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
 	if options.groupInbox != nil {
 		activeRunID, active, err := s.activeRunIDWithError(ctx, conversation.ID, agentID)
 		if err != nil {
@@ -705,10 +728,6 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 	}
 	if options.source.SourceMessageID == "" {
 		options.source.SourceMessageID = message.ID
-	}
-	turnID := message.TurnID
-	if turnID == "" {
-		turnID = turnIDForMessage(message.ID)
 	}
 	turn := domain.ConversationTurn{
 		ID: turnID, ConversationID: conversation.ID, AgentID: agentID,

@@ -330,9 +330,6 @@ func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.Tea
 	if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
 		return s.markTeamTaskDispatchFailed(ctx, task, err)
 	}
-	if leader.ID != "" && leader.ID != target.ID && leader.ConversationID != "" && leader.ParticipantID != "" {
-		_, _ = s.gateway.DeliverBoardMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID, fmt.Sprintf("看板任务 [%s] %s 已指派给 %s，请关注进展和验收。", task.ID, task.Title, target.Name))
-	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, true, "")
 	if err != nil {
 		return task, err
@@ -349,12 +346,19 @@ func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTas
 	if !ok || leader.ConversationID == "" || leader.ParticipantID == "" {
 		return task, fmt.Errorf("主责团队没有可用的负责人")
 	}
-	_, err := s.gateway.DeliverBoardMessageToAgent(ctx, leader.ConversationID, leader.ParticipantID,
+	_, err := s.gateway.DeliverBoardNotificationToAgent(ctx, leader.ConversationID, leader.ParticipantID,
+		fmt.Sprintf("team-task-review:%s:%d", task.ID, task.Revision),
 		fmt.Sprintf("任务流进入验收节点：[%s] %s\n负责人已提交结果和证据，请读取任务卡并验收。验收通过后，系统会自动解锁并唤醒下游任务。", task.ID, task.Title))
 	if err != nil {
 		return task, err
 	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkReviewerNotified(ctx, task.ID, task.Revision)
+	if errors.Is(err, teamtask.ErrRevisionConflict) {
+		latest, readErr := s.store.GetTeamTask(ctx, task.ID)
+		if readErr == nil && latest.ReviewerNotifiedAt != nil {
+			return latest, nil
+		}
+	}
 	if err == nil {
 		s.publishTeamTaskChanged(ctx, updated)
 	}
@@ -403,12 +407,19 @@ func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamT
 	if !ok || owner.ConversationID == "" || owner.ParticipantID == "" {
 		return nil
 	}
-	_, err = s.gateway.DeliverBoardMessageToAgent(ctx, owner.ConversationID, owner.ParticipantID,
+	_, err = s.gateway.DeliverBoardNotificationToAgent(ctx, owner.ConversationID, owner.ParticipantID,
+		fmt.Sprintf("team-task-flow-ready:%s", parent.ID),
 		fmt.Sprintf("任务流的全部子任务已通过验收：[%s] %s\n请立即读取根任务，完成最终汇总、集成检查并提交验收。", parent.ID, parent.Title))
 	if err != nil {
 		return err
 	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkFlowReadyNotified(ctx, parent.ID, parent.Revision)
+	if errors.Is(err, teamtask.ErrRevisionConflict) {
+		latest, readErr := s.store.GetTeamTask(ctx, parent.ID)
+		if readErr == nil && latest.FlowReadyNotifiedAt != nil {
+			return nil
+		}
+	}
 	if err == nil {
 		s.publishTeamTaskChanged(ctx, updated)
 	}
@@ -424,6 +435,10 @@ func (s *Server) resumeTeamTaskFlows(ctx context.Context) {
 		switch {
 		case task.Status == domain.TeamTaskStatusReview && task.Origin == domain.TeamTaskOriginTeam && task.ReviewerNotifiedAt == nil:
 			_, _ = s.notifyTeamTaskReviewer(ctx, task)
+		case task.Status == domain.TeamTaskStatusBlocked:
+			s.notifyTeamTaskLeaderForBlockedTask(ctx, task)
+		case task.DispatchStatus == domain.TeamTaskDispatchFailed:
+			s.notifyTeamTaskLeaderForDispatchFailure(ctx, task)
 		case task.Status == domain.TeamTaskStatusUnclaimed && task.DispatchStatus == domain.TeamTaskDispatchPending:
 			_, _ = s.dispatchTeamTaskToAssignee(ctx, task)
 		case task.Status == domain.TeamTaskStatusCompleted && task.ParentTaskID != "":
@@ -469,6 +484,39 @@ func (s *Server) activeTeamTaskEmployee(ctx context.Context, teamID string, empl
 		return employee, true
 	}
 	return domain.Employee{}, false
+}
+
+func (s *Server) notifyTeamTaskLeader(ctx context.Context, task domain.TeamTask, notificationKey string, content string) error {
+	leader, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, "", domain.EmployeeRoleTeamLeader)
+	if !ok || leader.ConversationID == "" || strings.TrimSpace(leader.ParticipantID) == "" {
+		return errors.New("主责团队没有可用的负责人")
+	}
+	if _, err := s.gateway.DeliverBoardNotificationToAgent(ctx, leader.ConversationID, leader.ParticipantID, notificationKey, content); err != nil {
+		return fmt.Errorf("通知团队负责人失败: %w", err)
+	}
+	return nil
+}
+
+func (s *Server) notifyTeamTaskLeaderForBlockedTask(ctx context.Context, task domain.TeamTask) {
+	if task.Status != domain.TeamTaskStatusBlocked || task.BlockedAt == nil {
+		return
+	}
+	leader, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, "", domain.EmployeeRoleTeamLeader)
+	if !ok || leader.ID == task.UpdatedByEmployeeID {
+		return
+	}
+	_ = s.notifyTeamTaskLeader(ctx, task,
+		fmt.Sprintf("team-task-blocked:%s:%s", task.ID, task.BlockedAt.UTC().Format(time.RFC3339Nano)),
+		fmt.Sprintf("团队任务受阻：[%s] %s\n阻塞原因：%s\n请读取任务卡，协调资源、调整方案，必要时升级董事长决策。", task.ID, task.Title, task.Blocker))
+}
+
+func (s *Server) notifyTeamTaskLeaderForDispatchFailure(ctx context.Context, task domain.TeamTask) {
+	if task.DispatchStatus != domain.TeamTaskDispatchFailed || task.LastDispatchedAt == nil {
+		return
+	}
+	_ = s.notifyTeamTaskLeader(ctx, task,
+		fmt.Sprintf("team-task-dispatch-failed:%s:%s", task.ID, task.LastDispatchedAt.UTC().Format(time.RFC3339Nano)),
+		fmt.Sprintf("团队任务派发失败：[%s] %s\n失败原因：%s\n请读取任务卡，检查负责人、依赖和运行状态，并决定重新指派或重试派发。", task.ID, task.Title, task.DispatchMessage))
 }
 
 func (s *Server) notifyTeamTaskAssignee(ctx context.Context, task domain.TeamTask, content string) error {

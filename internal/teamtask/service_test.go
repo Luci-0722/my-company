@@ -159,7 +159,7 @@ func TestServiceSeparatesRejectResumeAndKeepsCompletedImmutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	resumed, err := service.Action(ctx, scope, task.ID, ActionInput{Action: "resume", ExpectedRevision: rejected.Revision, Feedback: "依赖已补齐"})
-	if err != nil || resumed.Status != domain.TeamTaskStatusInProgress || resumed.NeedsChairmanDecision {
+	if err != nil || resumed.Status != domain.TeamTaskStatusInProgress || resumed.NeedsChairmanDecision || resumed.BlockedAt != nil {
 		t.Fatalf("resumed=%#v err=%v", resumed, err)
 	}
 	resumed.Status = domain.TeamTaskStatusCompleted

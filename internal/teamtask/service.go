@@ -436,7 +436,7 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		if task.Status != domain.TeamTaskStatusBlocked {
 			return domain.TeamTask{}, errors.New("只能恢复受阻任务")
 		}
-		task.Status, task.NeedsChairmanDecision = domain.TeamTaskStatusInProgress, false
+		task.Status, task.NeedsChairmanDecision, task.BlockedAt = domain.TeamTaskStatusInProgress, false, nil
 		task.DispatchStatus, task.DispatchMessage = domain.TeamTaskDispatchPending, ""
 		if feedback := strings.TrimSpace(input.Feedback); feedback != "" {
 			task.Blocker = "恢复说明：" + feedback
@@ -449,7 +449,7 @@ func (s Service) Action(ctx context.Context, scope Scope, id domain.ID, input Ac
 		if task.Blocker == "" {
 			return domain.TeamTask{}, errors.New("标记受阻时必须填写阻塞原因和需要的帮助")
 		}
-		task.Status, task.NeedsChairmanDecision = domain.TeamTaskStatusBlocked, true
+		task.Status, task.NeedsChairmanDecision, task.BlockedAt = domain.TeamTaskStatusBlocked, true, &now
 	case "archive":
 		if !scope.Company && !scope.CanManage {
 			return domain.TeamTask{}, errors.New("只有团队负责人可以归档任务")

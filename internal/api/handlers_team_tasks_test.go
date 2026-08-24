@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/runtime"
 	"nocode_go/internal/store"
+	"nocode_go/internal/teamtask"
 )
 
 func TestNotifyTeamTaskAssigneeDeliversBoardMessage(t *testing.T) {
@@ -48,6 +50,127 @@ func TestNotifyTeamTaskAssigneeDeliversBoardMessage(t *testing.T) {
 	}
 	if len(messages) != 1 || !strings.Contains(messages[0].Content[0].Text, "team_task_read") {
 		t.Fatalf("notice messages=%#v", messages)
+	}
+}
+
+func TestTeamTaskDispatchDoesNotWakeLeaderForWorkerAssignment(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-no-leader-supervision", TeamID: "T-NO-SUPERVISION", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{
+			{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true},
+			{ID: "worker-agent", EmployeeID: "worker", Role: domain.EmployeeRoleEmployee},
+		},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker", ParticipantID: "worker-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := memory.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	task := domain.TeamTask{
+		ID: "task-worker-assignment", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "员工任务",
+		AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal,
+		AssigneeEmployeeID: "worker", DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateTeamTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.dispatchTeamTaskToAssignee(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	workerTurns, _ := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
+	leaderTurns, _ := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if len(workerTurns.Turns) != 1 || len(leaderTurns.Turns) != 0 {
+		t.Fatalf("员工应收到任务，负责人不应收到关注型消息：worker=%d leader=%d", len(workerTurns.Turns), len(leaderTurns.Turns))
+	}
+}
+
+func TestBlockedAndDispatchFailedTasksWakeLeaderOnce(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-leader-attention", TeamID: "T-LEADER-ATTENTION", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{
+			{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true},
+			{ID: "worker-agent", EmployeeID: "worker", Role: domain.EmployeeRoleEmployee},
+		},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, employee := range []domain.Employee{
+		{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive},
+		{ID: "worker", ParticipantID: "worker-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive},
+	} {
+		if err := memory.CreateEmployee(ctx, employee); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	service := teamtask.Service{Store: memory, Now: func() time.Time { return now }}
+	blockedSource := domain.TeamTask{
+		ID: "task-blocked", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "受阻任务", AcceptanceCriteria: "完成",
+		Status: domain.TeamTaskStatusInProgress, Priority: domain.TeamTaskPriorityHigh, AssigneeEmployeeID: "worker",
+		DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateTeamTask(ctx, blockedSource); err != nil {
+		t.Fatal(err)
+	}
+	blocked, err := service.Action(ctx, teamtask.Scope{TeamID: conversation.TeamID, ActorEmployeeID: "worker"}, blockedSource.ID, teamtask.ActionInput{Action: "block", ExpectedRevision: 1, Blocker: "缺少测试环境"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.publishTeamTaskChanged(ctx, blocked)
+	server.publishTeamTaskChanged(ctx, blocked)
+
+	failedSource := domain.TeamTask{
+		ID: "task-dispatch-failed", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "派发失败任务", AcceptanceCriteria: "完成",
+		Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityHigh, AssigneeEmployeeID: "worker",
+		DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateTeamTask(ctx, failedSource); err != nil {
+		t.Fatal(err)
+	}
+	failed, dispatchErr := server.markTeamTaskDispatchFailed(ctx, failedSource, errors.New("目标 Agent 不可用"))
+	if dispatchErr == nil || failed.DispatchStatus != domain.TeamTaskDispatchFailed {
+		t.Fatalf("failed=%#v err=%v", failed, dispatchErr)
+	}
+	server.publishTeamTaskChanged(ctx, failed)
+
+	turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns.Turns) != 2 {
+		t.Fatalf("受阻和派发失败应分别只唤醒负责人一次：%d", len(turns.Turns))
+	}
+	messages, err := memory.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := make([]string, 0, len(messages))
+	for _, message := range messages {
+		if message.AgentID == "leader-agent" && len(message.Content) > 0 {
+			content = append(content, message.Content[0].Text)
+		}
+	}
+	joined := strings.Join(content, "\n")
+	if !strings.Contains(joined, "团队任务受阻") || !strings.Contains(joined, "团队任务派发失败") {
+		t.Fatalf("负责人消息不完整：%s", joined)
 	}
 }
 
@@ -415,6 +538,72 @@ func TestTeamTaskFlowAcceptUnlocksAndDispatchesDownstream(t *testing.T) {
 	}
 }
 
+func TestAdvanceTeamTaskFlowConcurrentCompletionOnlyNotifiesRootOwnerOnce(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-concurrent-flow-ready", TeamID: "T-CONCURRENT-FLOW", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{
+		ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID,
+		Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	parent := domain.TeamTask{
+		ID: "task-root", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "根任务", AcceptanceCriteria: "全部完成",
+		Status: domain.TeamTaskStatusInProgress, Priority: domain.TeamTaskPriorityHigh, AssigneeEmployeeID: "leader",
+		DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	children := []domain.TeamTask{
+		{ID: "task-child-a", ParentTaskID: parent.ID, TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "子任务 A", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Priority: domain.TeamTaskPriorityNormal, DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 2, CreatedAt: now, UpdatedAt: now},
+		{ID: "task-child-b", ParentTaskID: parent.ID, TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "子任务 B", AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusCompleted, Priority: domain.TeamTaskPriorityNormal, DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 2, CreatedAt: now, UpdatedAt: now},
+	}
+	if err := memory.CreateTeamTask(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	for _, child := range children {
+		if err := memory.CreateTeamTask(ctx, child); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, len(children))
+	for _, child := range children {
+		child := child
+		go func() {
+			<-start
+			errs <- server.advanceTeamTaskFlow(ctx, child)
+		}()
+	}
+	close(start)
+	for range children {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns.Turns) != 1 {
+		t.Fatalf("并发完成只能创建一个根任务汇总轮次：%d", len(turns.Turns))
+	}
+	updatedParent, err := memory.GetTeamTask(ctx, parent.ID)
+	if err != nil || updatedParent.FlowReadyNotifiedAt == nil {
+		t.Fatalf("parent=%#v err=%v", updatedParent, err)
+	}
+}
+
 func TestTeamTaskFlowKeepsOneActiveCardPerEmployee(t *testing.T) {
 	ctx := context.Background()
 	memory := store.NewMemoryStore()
@@ -513,9 +702,21 @@ func TestResumeTeamTaskFlowsRecoversReviewAndPendingDispatchOnce(t *testing.T) {
 		Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal, AssigneeEmployeeID: "worker", Origin: domain.TeamTaskOriginTeam,
 		DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now.Add(time.Second), UpdatedAt: now.Add(time.Second),
 	}
+	blockedAt := now.Add(2 * time.Second)
+	blocked := domain.TeamTask{
+		ID: "task-blocked-recover", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "等待负责人处理阻塞", AcceptanceCriteria: "通过",
+		Status: domain.TeamTaskStatusBlocked, Priority: domain.TeamTaskPriorityHigh, AssigneeEmployeeID: "worker", Blocker: "缺少依赖服务",
+		NeedsChairmanDecision: true, BlockedAt: &blockedAt, DispatchStatus: domain.TeamTaskDispatchStarted, Revision: 2, CreatedAt: blockedAt, UpdatedAt: blockedAt,
+	}
+	failedAt := now.Add(3 * time.Second)
+	failed := domain.TeamTask{
+		ID: "task-failed-recover", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "等待处理派发失败", AcceptanceCriteria: "通过",
+		Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityHigh, AssigneeEmployeeID: "worker", DispatchMessage: "目标 Agent 不可用",
+		LastDispatchedAt: &failedAt, DispatchStatus: domain.TeamTaskDispatchFailed, Revision: 2, CreatedAt: failedAt, UpdatedAt: failedAt,
+	}
 	server := NewServer(memory, events.NewMemoryBus(), nil, permissions.NewInteractiveService())
 	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
-	for _, task := range []domain.TeamTask{review, ready} {
+	for _, task := range []domain.TeamTask{review, ready, blocked, failed} {
 		if err := memory.CreateTeamTask(ctx, task); err != nil {
 			t.Fatal(err)
 		}
@@ -532,7 +733,7 @@ func TestResumeTeamTaskFlowsRecoversReviewAndPendingDispatchOnce(t *testing.T) {
 	server.resumeTeamTaskFlows(ctx)
 	leaderAgain, _ := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
 	workerAgain, _ := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
-	if len(leaderTurns.Turns) != 2 || len(workerTurns.Turns) != 1 || len(leaderAgain.Turns) != len(leaderTurns.Turns) || len(workerAgain.Turns) != len(workerTurns.Turns) {
+	if len(leaderTurns.Turns) != 3 || len(workerTurns.Turns) != 1 || len(leaderAgain.Turns) != len(leaderTurns.Turns) || len(workerAgain.Turns) != len(workerTurns.Turns) {
 		t.Fatalf("recovery should notify once: first leader=%d worker=%d second leader=%d worker=%d", len(leaderTurns.Turns), len(workerTurns.Turns), len(leaderAgain.Turns), len(workerAgain.Turns))
 	}
 	recoveredReview, _ := memory.GetTeamTask(ctx, review.ID)
