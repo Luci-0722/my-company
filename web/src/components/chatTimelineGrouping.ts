@@ -324,51 +324,39 @@ export function buildTimelineProcessVisibleEntries(entries: TimelineProcessEntry
   return visibleEntries;
 }
 
-// buildRunningTimelineProcessVisibleEntries 在任务运行时只暴露一个最新工具动作。
-// 活跃工具优先；两个工具调用之间保留上一项的完成状态，直到下一项开始后替换。
+// buildRunningTimelineProcessVisibleEntries 在任务运行时只暴露最新工具批次。
+// 活跃批次优先；标题由展示层只取最新调用，批次本身保留全部调用供展开查看。
 export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProcessEntry[]): TimelineProcessVisibleEntry[] {
   const visibleEntries = buildTimelineProcessVisibleEntries(entries);
-  let currentAction: TimelineActionGroup | undefined;
-  let latestAction: TimelineActionGroup | undefined;
-  for (let entryIndex = visibleEntries.length - 1; entryIndex >= 0 && !currentAction; entryIndex -= 1) {
+  let activeBatch: TimelineActionBatch | undefined;
+  let latestBatch: TimelineActionBatch | undefined;
+  for (let entryIndex = visibleEntries.length - 1; entryIndex >= 0 && !activeBatch; entryIndex -= 1) {
     const entry = visibleEntries[entryIndex];
     if (entry?.kind !== 'action-batch') continue;
-    for (let actionIndex = entry.batch.actions.length - 1; actionIndex >= 0 && !currentAction; actionIndex -= 1) {
+    latestBatch ??= entry.batch;
+    for (let actionIndex = entry.batch.actions.length - 1; actionIndex >= 0 && !activeBatch; actionIndex -= 1) {
       const action = entry.batch.actions[actionIndex];
       for (let itemIndex = action.items.length - 1; itemIndex >= 0; itemIndex -= 1) {
         const item = action.items[itemIndex];
-        latestAction ??= {
-          ...action,
-          id: `${action.id}-latest-${item.id}`,
-          items: [item],
-        };
         const active = item.kind === 'tool'
           ? item.status === 'running'
           : item.kind === 'permission'
             ? item.status === 'waiting'
             : item.kind === 'self-review' && item.status === 'running';
         if (active) {
-          currentAction = {
-            ...action,
-            id: `${action.id}-current-${item.id}`,
-            items: [item],
-          };
+          activeBatch = entry.batch;
           break;
         }
       }
     }
   }
 
-  const visibleAction = currentAction ?? latestAction;
+  const visibleBatch = activeBatch ?? latestBatch;
   const withoutActionBatches: TimelineProcessVisibleEntry[] = visibleEntries.filter((entry) => entry.kind !== 'action-batch');
-  if (!visibleAction) return withoutActionBatches;
+  if (!visibleBatch) return withoutActionBatches;
   withoutActionBatches.push({
     kind: 'action-batch',
-    batch: {
-      id: `batch-${visibleAction.id}`,
-      actions: [visibleAction],
-      runId: visibleAction.runId,
-    },
+    batch: visibleBatch,
   });
   return withoutActionBatches;
 }

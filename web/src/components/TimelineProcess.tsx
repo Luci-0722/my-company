@@ -64,11 +64,13 @@ function processTitle(process: TimelineProcessGroup, liveDurationMs?: number) {
 
 function ProcessVisibleEntries({
   entries,
+  latestOnlyActionTitle,
   onBeforeLayoutChange,
   onPreviewAttachment,
   onPreviewSocialAttachment,
 }: {
   entries: ReturnType<typeof buildTimelineProcessVisibleEntries>;
+  latestOnlyActionTitle?: boolean;
   onBeforeLayoutChange?: () => void;
   onPreviewAttachment?: (attachment: ImageAttachment) => void;
   onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
@@ -98,6 +100,7 @@ function ProcessVisibleEntries({
       <TimelineActionBatch
         batch={entry.batch}
         key={entry.batch.id}
+        latestOnlyTitle={latestOnlyActionTitle}
         onBeforeLayoutChange={onBeforeLayoutChange}
       />
     );
@@ -163,6 +166,7 @@ export function TimelineProcess({
       )}
       <ProcessVisibleEntries
         entries={visibleEntries}
+        latestOnlyActionTitle
         onBeforeLayoutChange={onBeforeLayoutChange}
         onPreviewAttachment={onPreviewAttachment}
         onPreviewSocialAttachment={onPreviewSocialAttachment}

@@ -148,6 +148,21 @@ function currentTimelineAction(batch: TimelineActionBatchModel): TimelineActionG
   return undefined;
 }
 
+function latestTimelineAction(batch: TimelineActionBatchModel): TimelineActionGroup | undefined {
+  for (let actionIndex = batch.actions.length - 1; actionIndex >= 0; actionIndex -= 1) {
+    const action = batch.actions[actionIndex];
+    const item = action.items[action.items.length - 1];
+    if (item) {
+      return {
+        ...action,
+        id: `${action.id}-latest-${item.id}`,
+        items: [item],
+      };
+    }
+  }
+  return undefined;
+}
+
 function mergedBatchActions(batch: TimelineActionBatchModel) {
   const merged: TimelineActionGroup[] = [];
   const indexes = new Map<string, number>();
@@ -164,15 +179,23 @@ function mergedBatchActions(batch: TimelineActionBatchModel) {
   return merged;
 }
 
-function timelineActionBatchTitle(batch: TimelineActionBatchModel) {
+function timelineActionBatchTitle(batch: TimelineActionBatchModel, latestOnly = false) {
   const current = currentTimelineAction(batch);
   if (current) return actionTitle(current);
+  if (latestOnly) {
+    const latest = latestTimelineAction(batch);
+    if (latest) return actionTitle(latest);
+  }
   return compact(mergedBatchActions(batch).map(actionTitle).join('、'), 140) || '已完成工具调用';
 }
 
-function timelineActionBatchIcon(batch: TimelineActionBatchModel) {
+function timelineActionBatchIcon(batch: TimelineActionBatchModel, latestOnly = false) {
   const current = currentTimelineAction(batch);
   if (current) return actionIcon(current.kind);
+  if (latestOnly) {
+    const latest = latestTimelineAction(batch);
+    if (latest) return actionIcon(latest.kind);
+  }
   const kinds = new Set(batch.actions.map((action) => action.kind));
   return kinds.size === 1 && batch.actions[0] ? actionIcon(batch.actions[0].kind) : '⌘';
 }
@@ -310,13 +333,21 @@ export function TimelineActionLine({ action, onBeforeLayoutChange }: { action: T
   );
 }
 
-export function TimelineActionBatch({ batch, onBeforeLayoutChange }: { batch: TimelineActionBatchModel; onBeforeLayoutChange?: () => void }) {
+export function TimelineActionBatch({
+  batch,
+  latestOnlyTitle = false,
+  onBeforeLayoutChange,
+}: {
+  batch: TimelineActionBatchModel;
+  latestOnlyTitle?: boolean;
+  onBeforeLayoutChange?: () => void;
+}) {
   const failed = !currentTimelineAction(batch) && batch.actions.some((action) => action.kind === 'error');
   return (
     <details className={`timeline-action timeline-action-batch ${failed ? 'error' : ''}`} onToggle={onBeforeLayoutChange}>
       <summary>
-        <span aria-hidden="true" className="timeline-action-icon">{timelineActionBatchIcon(batch)}</span>
-        <span>{timelineActionBatchTitle(batch)}</span>
+        <span aria-hidden="true" className="timeline-action-icon">{timelineActionBatchIcon(batch, latestOnlyTitle)}</span>
+        <span>{timelineActionBatchTitle(batch, latestOnlyTitle)}</span>
       </summary>
       <div className="timeline-action-batch-items">
         {batch.actions.map((action) => (

@@ -20,6 +20,13 @@ function timelineActionSummary(markup: string) {
   return summaryStart >= 0 && summaryEnd > summaryStart ? markup.slice(summaryStart, summaryEnd) : '';
 }
 
+function timelineActionBatchSummary(markup: string) {
+  const batchStart = markup.indexOf('timeline-action-batch');
+  const summaryStart = markup.indexOf('<summary>', batchStart);
+  const summaryEnd = markup.indexOf('</summary>', summaryStart);
+  return batchStart >= 0 && summaryStart >= 0 && summaryEnd > summaryStart ? markup.slice(summaryStart, summaryEnd) : '';
+}
+
 function timelineActions(entries: TimelineRenderEntry[]) {
   return entries.flatMap((entry) => {
     if (entry.kind === 'action') return [entry];
@@ -390,13 +397,16 @@ if (!runningCodexSummary.includes('正在读取 go.mod') || runningCodexSummary.
 }
 const codexProcessMarkup = renderToStaticMarkup(<TimelineProcess process={codexStyleProcess.process} />);
 const codexProcessDetailsEnd = codexProcessMarkup.indexOf('</details>');
+const codexProcessActionSummary = timelineActionBatchSummary(codexProcessMarkup);
 if (codexProcessMarkup.includes('class="timeline-process running" open=""')
   || codexProcessDetailsEnd < 0
   || codexProcessMarkup.indexOf('先检查现有实现。') <= codexProcessDetailsEnd
-  || !codexProcessMarkup.includes('正在读取 go.mod')
-  || codexProcessMarkup.includes('README.md')
-  || codexProcessMarkup.includes('npm test')) {
-  throw new Error('处理记录必须默认收起，中间说明必须位于处理详情之外');
+  || !codexProcessActionSummary.includes('正在读取 go.mod')
+  || codexProcessActionSummary.includes('README.md')
+  || codexProcessActionSummary.includes('npm test')
+  || !codexProcessMarkup.includes('README.md')
+  || !codexProcessMarkup.includes('npm test')) {
+  throw new Error('处理记录必须默认收起，工具标题只显示最新调用，展开保留全部调用');
 }
 
 const completedOnlyRunningEntries = buildTimelineRenderEntries([
@@ -422,8 +432,11 @@ const latestCompletedRunningProcess = latestCompletedRunningEntries.find((entry)
 const latestCompletedMarkup = latestCompletedRunningProcess?.kind === 'process'
   ? renderToStaticMarkup(<TimelineProcess process={latestCompletedRunningProcess.process} />)
   : '';
-if (!latestCompletedMarkup.includes('已运行 npm test') || latestCompletedMarkup.includes('older.md')) {
-  throw new Error('运行中的工具区只能保留事件顺序中最近一次完成的工具');
+const latestCompletedSummary = timelineActionBatchSummary(latestCompletedMarkup);
+if (!latestCompletedSummary.includes('已运行 npm test')
+  || latestCompletedSummary.includes('older.md')
+  || !latestCompletedMarkup.includes('older.md')) {
+  throw new Error('运行中的工具标题只显示最近一次调用，展开后必须保留较早调用');
 }
 
 const completedCodexBatch: TimelineActionBatch = {
