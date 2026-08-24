@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
 import { ChatTimeline, formatMessageTime, scrollTopAfterHistoryPrepend } from './ChatTimeline';
-import { buildTimelineProcessVisibleEntries, buildTimelineRenderEntries, type TimelineActionBatch, type TimelineRenderEntry } from './chatTimelineGrouping';
+import {
+  buildRunningTimelineProcessVisibleEntries,
+  buildTimelineProcessVisibleEntries,
+  buildTimelineRenderEntries,
+  type TimelineActionBatch,
+  type TimelineRenderEntry,
+} from './chatTimelineGrouping';
 import { TimelineActionBatch as TimelineActionBatchView, TimelineActionLine } from './TimelineActionLine';
 import { TimelineFileSummaryCard } from './TimelineFileSummary';
 import { TimelineProcess } from './TimelineProcess';
@@ -386,8 +392,25 @@ const codexProcessMarkup = renderToStaticMarkup(<TimelineProcess process={codexS
 const codexProcessDetailsEnd = codexProcessMarkup.indexOf('</details>');
 if (codexProcessMarkup.includes('class="timeline-process running" open=""')
   || codexProcessDetailsEnd < 0
-  || codexProcessMarkup.indexOf('先检查现有实现。') <= codexProcessDetailsEnd) {
+  || codexProcessMarkup.indexOf('先检查现有实现。') <= codexProcessDetailsEnd
+  || !codexProcessMarkup.includes('正在读取 go.mod')
+  || codexProcessMarkup.includes('README.md')
+  || codexProcessMarkup.includes('npm test')) {
   throw new Error('处理记录必须默认收起，中间说明必须位于处理详情之外');
+}
+
+const completedOnlyRunningEntries = buildTimelineRenderEntries([
+  { id: 'running-completed-read', kind: 'tool', toolCallId: 'running-completed-read', name: 'read', status: 'completed', arguments: { path: 'done.md' }, runId: 'run-completed-only', runStatus: 'running' },
+]);
+const completedOnlyRunningProcess = completedOnlyRunningEntries.find((entry) => entry.kind === 'process');
+const completedOnlyVisible = completedOnlyRunningProcess?.kind === 'process'
+  ? buildRunningTimelineProcessVisibleEntries(completedOnlyRunningProcess.process.entries)
+  : [];
+const completedOnlyMarkup = completedOnlyRunningProcess?.kind === 'process'
+  ? renderToStaticMarkup(<TimelineProcess process={completedOnlyRunningProcess.process} />)
+  : '';
+if (completedOnlyVisible.some((entry) => entry.kind === 'action-batch') || completedOnlyMarkup.includes('done.md') || completedOnlyMarkup.includes('读取了')) {
+  throw new Error('运行中没有活跃工具时不得汇总已经完成的调用');
 }
 
 const completedCodexBatch: TimelineActionBatch = {

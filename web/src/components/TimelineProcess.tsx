@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { buildTimelineProcessVisibleEntries, type TimelineProcessGroup } from './chatTimelineGrouping';
+import {
+  buildRunningTimelineProcessVisibleEntries,
+  buildTimelineProcessVisibleEntries,
+  type TimelineProcessGroup,
+} from './chatTimelineGrouping';
 import type { ImageAttachment } from '../types/events';
 import { MarkdownContent } from './MarkdownContent';
 import type { SocialImagePreview } from './SocialAttachments';
@@ -113,7 +117,9 @@ export function TimelineProcess({
 }) {
   const liveElapsedMs = useLiveElapsed(process);
   const thinkingEntries = process.entries.filter((entry) => entry.kind === 'thinking');
-  const visibleEntries = buildTimelineProcessVisibleEntries(process.entries);
+  const visibleEntries = process.status === 'running'
+    ? buildRunningTimelineProcessVisibleEntries(process.entries)
+    : buildTimelineProcessVisibleEntries(process.entries);
   const title = processTitle(process, liveElapsedMs);
   if (process.status !== 'running') {
     return (
