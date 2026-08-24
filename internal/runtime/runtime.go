@@ -1397,10 +1397,10 @@ func (r *Runtime) clearSensitiveUserTurn(ctx context.Context, state *domain.Agen
 		CreatedAt:      time.Now().UTC(),
 	}
 	replacement.TurnID = state.Run.TurnID
-	if err := r.Store.ReplaceMessagesFrom(ctx, state.Conversation.ID, turn.TriggerMessageID, replacement); err != nil {
+	if err := r.Store.ReplaceAgentMessagesFrom(ctx, state.Conversation.ID, state.AgentConfig.ID, turn.TriggerMessageID, replacement); err != nil {
 		return err
 	}
-	messages, err := r.Store.ListMessages(ctx, state.Conversation.ID)
+	messages, err := r.Store.ListAgentMessages(ctx, state.Conversation.ID, state.AgentConfig.ID)
 	if err != nil {
 		return err
 	}

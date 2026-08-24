@@ -633,8 +633,8 @@ func (s *JSONFileStore) restoreJSONRewrite(conversationID domain.ID, agentID str
 	}
 }
 
-// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
-func (s *JSONFileStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
+// ReplaceAgentMessagesFrom 从指定消息开始删除该员工的后续消息，并插入替代消息。
+func (s *JSONFileStore) ReplaceAgentMessagesFrom(ctx context.Context, conversationID domain.ID, agentID string, fromMessageID domain.ID, replacement domain.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -646,7 +646,7 @@ func (s *JSONFileStore) ReplaceMessagesFrom(ctx context.Context, conversationID 
 	messages := s.state.Messages[conversationID]
 	index := -1
 	for i, message := range messages {
-		if message.ID == fromMessageID {
+		if message.ID == fromMessageID && message.AgentID == agentID {
 			index = i
 			break
 		}
@@ -655,7 +655,15 @@ func (s *JSONFileStore) ReplaceMessagesFrom(ctx context.Context, conversationID 
 		return ErrNotFound
 	}
 	replacement.ConversationID = conversationID
-	s.state.Messages[conversationID] = append(append([]domain.Message(nil), messages[:index]...), replacement)
+	replacement.AgentID = agentID
+	kept := make([]domain.Message, 0, len(messages))
+	for messageIndex, message := range messages {
+		if message.AgentID == agentID && messageIndex >= index {
+			continue
+		}
+		kept = append(kept, message)
+	}
+	s.state.Messages[conversationID] = append(kept, replacement)
 	return s.saveConversationLocked(conversationID)
 }
 
@@ -667,6 +675,23 @@ func (s *JSONFileStore) ListMessages(ctx context.Context, conversationID domain.
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]domain.Message(nil), s.state.Messages[conversationID]...), nil
+}
+
+// ListAgentMessages 按写入顺序返回某个会话中指定员工的消息。
+func (s *JSONFileStore) ListAgentMessages(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	messages := s.state.Messages[conversationID]
+	result := make([]domain.Message, 0, len(messages))
+	for _, message := range messages {
+		if message.AgentID == agentID {
+			result = append(result, message)
+		}
+	}
+	return result, nil
 }
 
 // ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。

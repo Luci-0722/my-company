@@ -121,16 +121,13 @@ func (r *Runtime) persistContextCompaction(ctx context.Context, state *domain.Ag
 }
 
 func (r *Runtime) resolveCompactedRawMessages(ctx context.Context, state *domain.AgentState, throughMessageID domain.ID) (int, domain.ID, error) {
-	messages, err := r.Store.ListMessages(ctx, state.Conversation.ID)
+	messages, err := r.Store.ListAgentMessages(ctx, state.Conversation.ID, state.AgentConfig.ID)
 	if err != nil {
 		return 0, "", err
 	}
 	count := 0
 	rawCounts := make(map[domain.ID]int, len(messages))
 	for _, message := range messages {
-		if message.AgentID != state.AgentConfig.ID {
-			continue
-		}
 		count++
 		rawCounts[message.ID] = count
 		if message.ID == throughMessageID {

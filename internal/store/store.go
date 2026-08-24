@@ -35,10 +35,12 @@ type Store interface {
 
 	// AddMessage 向会话记录追加一条消息。
 	AddMessage(ctx context.Context, message domain.Message) error
-	// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
-	ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error
+	// ReplaceAgentMessagesFrom 从指定消息开始删除该员工的后续消息，并插入替代消息。
+	ReplaceAgentMessagesFrom(ctx context.Context, conversationID domain.ID, agentID string, fromMessageID domain.ID, replacement domain.Message) error
 	// ListMessages 按对话顺序返回某个会话的消息。
 	ListMessages(ctx context.Context, conversationID domain.ID) ([]domain.Message, error)
+	// ListAgentMessages 按对话顺序返回某个会话中指定员工的消息。
+	ListAgentMessages(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error)
 	// CreateConversationTurnWithMessage 原子创建会话轮次及其触发消息。
 	CreateConversationTurnWithMessage(ctx context.Context, turn domain.ConversationTurn, message domain.Message) error
 	// GetConversationTurn 根据 ID 读取会话轮次。

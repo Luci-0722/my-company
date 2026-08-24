@@ -193,7 +193,7 @@ func TestJSONFileStoreDoesNotCreateDefaultOpenAIProvider(t *testing.T) {
 	}
 }
 
-func TestJSONFileStoreReplaceMessagesFrom(t *testing.T) {
+func TestJSONFileStoreReplaceAgentMessagesFromPreservesOtherAgents(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, err := NewJSONFileStoreWithConfig(filepath.Join(dir, "workspaces"), filepath.Join(dir, "config.yaml"))
@@ -206,25 +206,26 @@ func TestJSONFileStoreReplaceMessagesFrom(t *testing.T) {
 	}
 	first := domain.Message{ID: "msg-1", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "保留"}}, CreatedAt: time.Now().UTC()}
 	second := domain.Message{ID: "msg-2", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "删除"}}, CreatedAt: first.CreatedAt.Add(time.Second)}
+	other := domain.Message{ID: "msg-other", ConversationID: conversation.ID, AgentID: "other", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "其他员工保留"}}, CreatedAt: first.CreatedAt.Add(1500 * time.Millisecond)}
 	third := domain.Message{ID: "msg-3", ConversationID: conversation.ID, AgentID: "main", Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "也删除"}}, CreatedAt: first.CreatedAt.Add(2 * time.Second)}
-	for _, message := range []domain.Message{first, second, third} {
+	for _, message := range []domain.Message{first, second, other, third} {
 		if err := store.AddMessage(ctx, message); err != nil {
 			t.Fatalf("AddMessage() error = %v", err)
 		}
 	}
 	replacement := domain.Message{ID: "msg-replacement", AgentID: "main", Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "<system message> 内容存在敏感，已清空本轮对话"}}, CreatedAt: first.CreatedAt.Add(3 * time.Second)}
-	if err := store.ReplaceMessagesFrom(ctx, conversation.ID, second.ID, replacement); err != nil {
-		t.Fatalf("ReplaceMessagesFrom() error = %v", err)
+	if err := store.ReplaceAgentMessagesFrom(ctx, conversation.ID, "main", second.ID, replacement); err != nil {
+		t.Fatalf("ReplaceAgentMessagesFrom() error = %v", err)
 	}
 	messages, err := store.ListMessages(ctx, conversation.ID)
 	if err != nil {
 		t.Fatalf("ListMessages() error = %v", err)
 	}
-	if len(messages) != 2 || messages[0].ID != first.ID || messages[1].ID != replacement.ID {
+	if len(messages) != 3 || messages[0].ID != first.ID || messages[1].ID != other.ID || messages[2].ID != replacement.ID {
 		t.Fatalf("messages = %#v", messages)
 	}
-	if messages[1].ConversationID != conversation.ID {
-		t.Fatalf("replacement conversation id = %q", messages[1].ConversationID)
+	if messages[2].ConversationID != conversation.ID {
+		t.Fatalf("replacement conversation id = %q", messages[2].ConversationID)
 	}
 }
 

@@ -288,15 +288,18 @@ func (s *SQLiteStore) init() error {
 			PRIMARY KEY (account_user_id, id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_messages_agent_created ON messages(conversation_id, agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_inbox_target_available ON agent_inbox_messages(conversation_id, agent_id, available_at, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_mailbox_messages_conversation_created ON mailbox_messages(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_mailbox_receipts_agent_state ON mailbox_receipts(conversation_id, agent_id, state, message_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_mailbox_receipts_claim ON mailbox_receipts(claim_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_conversation_turns_page ON conversation_turns(conversation_id, agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_conversation_items_stream ON conversation_items(conversation_id, sequence)`,
+		`CREATE INDEX IF NOT EXISTS idx_conversation_items_turn_sequence ON conversation_items(conversation_id, turn_id, sequence)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_team_role ON employees(team_id, role, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_runs_agent_created ON runs(conversation_id, agent_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_permission_records_status_created ON permission_records(status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
@@ -1173,8 +1176,8 @@ func queryConversationTurnsInTx(ctx context.Context, tx *sql.Tx, conversationID 
 	return turns, rows.Err()
 }
 
-// ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
-func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
+// ReplaceAgentMessagesFrom 从指定消息开始删除该员工的后续消息，并插入替代消息。
+func (s *SQLiteStore) ReplaceAgentMessagesFrom(ctx context.Context, conversationID domain.ID, agentID string, fromMessageID domain.ID, replacement domain.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -1182,6 +1185,7 @@ func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID do
 		return err
 	}
 	replacement.ConversationID = conversationID
+	replacement.AgentID = agentID
 	value, err := marshalJSON(replacement)
 	if err != nil {
 		return err
@@ -1192,13 +1196,13 @@ func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID do
 	}
 	defer tx.Rollback()
 	var cutoffCreatedAt string
-	if err := tx.QueryRowContext(ctx, `SELECT created_at FROM messages WHERE conversation_id = ? AND id = ?`, conversationID, fromMessageID).Scan(&cutoffCreatedAt); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT created_at FROM messages WHERE conversation_id = ? AND agent_id = ? AND id = ?`, conversationID, agentID, fromMessageID).Scan(&cutoffCreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ? AND agent_id = ? AND (created_at > ? OR (created_at = ? AND id >= ?))`, conversationID, agentID, cutoffCreatedAt, cutoffCreatedAt, fromMessageID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -1213,6 +1217,31 @@ func (s *SQLiteStore) ListMessages(ctx context.Context, conversationID domain.ID
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM messages WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var messages []domain.Message
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var message domain.Message
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+// ListAgentMessages 按对话顺序返回某个会话中指定员工的消息。
+func (s *SQLiteStore) ListAgentMessages(ctx context.Context, conversationID domain.ID, agentID string) ([]domain.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM messages WHERE conversation_id = ? AND agent_id = ? ORDER BY created_at, id`, conversationID, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -1249,7 +1278,14 @@ func (s *SQLiteStore) ListConversationTurnPage(ctx context.Context, conversation
 	if exists == 0 {
 		return ConversationTurnPage{}, ErrNotFound
 	}
-	turnRows, err := tx.QueryContext(ctx, `SELECT value_json FROM conversation_turns WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	turnQuery := `SELECT value_json FROM conversation_turns WHERE conversation_id = ?`
+	turnArgs := []any{conversationID}
+	if options.AgentID != "" {
+		turnQuery += ` AND agent_id = ?`
+		turnArgs = append(turnArgs, options.AgentID)
+	}
+	turnQuery += ` ORDER BY created_at, id`
+	turnRows, err := tx.QueryContext(ctx, turnQuery, turnArgs...)
 	if err != nil {
 		return ConversationTurnPage{}, err
 	}
@@ -1272,7 +1308,14 @@ func (s *SQLiteStore) ListConversationTurnPage(ctx context.Context, conversation
 	}
 	selection := selectConversationTurnPage(turns, options)
 
-	runRows, err := tx.QueryContext(ctx, `SELECT value_json FROM runs WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	runQuery := `SELECT value_json FROM runs WHERE conversation_id = ?`
+	runArgs := []any{conversationID}
+	if options.AgentID != "" {
+		runQuery += ` AND agent_id = ?`
+		runArgs = append(runArgs, options.AgentID)
+	}
+	runQuery += ` ORDER BY created_at, id`
+	runRows, err := tx.QueryContext(ctx, runQuery, runArgs...)
 	if err != nil {
 		return ConversationTurnPage{}, err
 	}
@@ -1294,29 +1337,41 @@ func (s *SQLiteStore) ListConversationTurnPage(ctx context.Context, conversation
 		return ConversationTurnPage{}, err
 	}
 
-	itemRows, err := tx.QueryContext(ctx, `SELECT sequence, value_json FROM conversation_items WHERE conversation_id = ? ORDER BY sequence`, conversationID)
-	if err != nil {
-		return ConversationTurnPage{}, err
-	}
 	items := make([]domain.ConversationItem, 0)
-	var cursor int64
-	for itemRows.Next() {
-		var sequence int64
-		var value string
-		if err := itemRows.Scan(&sequence, &value); err != nil {
-			itemRows.Close()
+	if len(selection.turns) > 0 {
+		placeholders := make([]string, 0, len(selection.turns))
+		itemArgs := make([]any, 0, len(selection.turns)+1)
+		itemArgs = append(itemArgs, conversationID)
+		for _, turn := range selection.turns {
+			placeholders = append(placeholders, "?")
+			itemArgs = append(itemArgs, turn.ID)
+		}
+		itemQuery := fmt.Sprintf(`SELECT sequence, value_json FROM conversation_items WHERE conversation_id = ? AND turn_id IN (%s) ORDER BY sequence`, strings.Join(placeholders, ","))
+		itemRows, queryErr := tx.QueryContext(ctx, itemQuery, itemArgs...)
+		if queryErr != nil {
+			return ConversationTurnPage{}, queryErr
+		}
+		for itemRows.Next() {
+			var sequence int64
+			var value string
+			if err := itemRows.Scan(&sequence, &value); err != nil {
+				itemRows.Close()
+				return ConversationTurnPage{}, err
+			}
+			var item domain.ConversationItem
+			if err := json.Unmarshal([]byte(value), &item); err != nil {
+				itemRows.Close()
+				return ConversationTurnPage{}, err
+			}
+			item.Sequence = sequence
+			items = append(items, item)
+		}
+		if err := itemRows.Close(); err != nil {
 			return ConversationTurnPage{}, err
 		}
-		var item domain.ConversationItem
-		if err := json.Unmarshal([]byte(value), &item); err != nil {
-			itemRows.Close()
-			return ConversationTurnPage{}, err
-		}
-		item.Sequence = sequence
-		items = append(items, item)
-		cursor = sequence
 	}
-	if err := itemRows.Close(); err != nil {
+	var cursor int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM conversation_items WHERE conversation_id = ?`, conversationID).Scan(&cursor); err != nil {
 		return ConversationTurnPage{}, err
 	}
 	if err := tx.Commit(); err != nil {

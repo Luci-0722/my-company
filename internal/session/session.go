@@ -71,11 +71,10 @@ func (m *SessionManager) GetAgent(ctx context.Context, conversationID domain.ID,
 	if err != nil {
 		return nil, err
 	}
-	messages, err := m.store.ListMessages(ctx, conversationID)
+	agentMessages, err := m.store.ListAgentMessages(ctx, conversationID, config.ID)
 	if err != nil {
 		return nil, err
 	}
-	agentMessages := filterAgentMessages(messages, config.ID)
 	compaction, err := m.store.GetAgentContextCompaction(ctx, conversationID, config.ID)
 	if err == nil {
 		agentMessages = applyAgentContextCompaction(agentMessages, compaction)
@@ -125,16 +124,6 @@ func applyAgentContextCompaction(messages []domain.Message, compaction domain.Ag
 	out := make([]domain.Message, 0, len(messages)-throughIndex)
 	out = append(out, compaction.SummaryMessage)
 	out = append(out, messages[throughIndex+1:]...)
-	return out
-}
-
-func filterAgentMessages(messages []domain.Message, agentID string) []domain.Message {
-	out := make([]domain.Message, 0, len(messages))
-	for _, message := range messages {
-		if message.AgentID == agentID {
-			out = append(out, message)
-		}
-	}
 	return out
 }
 

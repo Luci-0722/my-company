@@ -10,6 +10,57 @@ import (
 	"nocode_go/internal/domain"
 )
 
+func TestListAgentMessagesOnlyReturnsTargetAgent(t *testing.T) {
+	tests := []struct {
+		name string
+		open func(*testing.T) Store
+	}{
+		{name: "memory", open: func(*testing.T) Store { return NewMemoryStore() }},
+		{name: "json", open: func(t *testing.T) Store {
+			st, err := NewJSONFileStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return st
+		}},
+		{name: "sqlite", open: func(t *testing.T) Store {
+			st, err := NewSQLiteStoreWithConfig(t.TempDir()+"/state.db", t.TempDir()+"/config.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			return st
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			st := test.open(t)
+			base := time.Date(2026, 8, 24, 10, 0, 0, 0, time.UTC)
+			conversation := domain.Conversation{ID: "conv-agent-messages", Title: "员工消息查询", CreatedAt: base, UpdatedAt: base}
+			if err := st.CreateConversation(ctx, conversation); err != nil {
+				t.Fatal(err)
+			}
+			for _, message := range []domain.Message{
+				{ID: "msg-target-1", ConversationID: conversation.ID, AgentID: "target", Role: domain.RoleUser, CreatedAt: base},
+				{ID: "msg-other", ConversationID: conversation.ID, AgentID: "other", Role: domain.RoleUser, CreatedAt: base.Add(time.Second)},
+				{ID: "msg-target-2", ConversationID: conversation.ID, AgentID: "target", Role: domain.RoleAssistant, CreatedAt: base.Add(2 * time.Second)},
+			} {
+				if err := st.AddMessage(ctx, message); err != nil {
+					t.Fatal(err)
+				}
+			}
+			messages, err := st.ListAgentMessages(ctx, conversation.ID, "target")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(messages) != 2 || messages[0].ID != "msg-target-1" || messages[1].ID != "msg-target-2" {
+				t.Fatalf("messages = %#v", messages)
+			}
+		})
+	}
+}
+
 func TestConversationItemsKeepGlobalInterleavingAcrossTurns(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemoryStore()
