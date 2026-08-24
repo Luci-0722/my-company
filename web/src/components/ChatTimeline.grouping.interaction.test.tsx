@@ -409,8 +409,21 @@ const completedOnlyVisible = completedOnlyRunningProcess?.kind === 'process'
 const completedOnlyMarkup = completedOnlyRunningProcess?.kind === 'process'
   ? renderToStaticMarkup(<TimelineProcess process={completedOnlyRunningProcess.process} />)
   : '';
-if (completedOnlyVisible.some((entry) => entry.kind === 'action-batch') || completedOnlyMarkup.includes('done.md') || completedOnlyMarkup.includes('读取了')) {
-  throw new Error('运行中没有活跃工具时不得汇总已经完成的调用');
+if (completedOnlyVisible.filter((entry) => entry.kind === 'action-batch').length !== 1
+  || !completedOnlyMarkup.includes('读取了 done.md')) {
+  throw new Error('工具完成后必须保留最近一次调用，直到下一项工具开始');
+}
+
+const latestCompletedRunningEntries = buildTimelineRenderEntries([
+  { id: 'latest-completed-read', kind: 'tool', toolCallId: 'latest-completed-read', name: 'read', status: 'completed', arguments: { path: 'older.md' }, runId: 'run-latest-completed', runStatus: 'running' },
+  { id: 'latest-completed-command', kind: 'tool', toolCallId: 'latest-completed-command', name: 'bash', status: 'completed', arguments: { command: 'npm test' }, runId: 'run-latest-completed', runStatus: 'running' },
+]);
+const latestCompletedRunningProcess = latestCompletedRunningEntries.find((entry) => entry.kind === 'process');
+const latestCompletedMarkup = latestCompletedRunningProcess?.kind === 'process'
+  ? renderToStaticMarkup(<TimelineProcess process={latestCompletedRunningProcess.process} />)
+  : '';
+if (!latestCompletedMarkup.includes('已运行 npm test') || latestCompletedMarkup.includes('older.md')) {
+  throw new Error('运行中的工具区只能保留事件顺序中最近一次完成的工具');
 }
 
 const completedCodexBatch: TimelineActionBatch = {

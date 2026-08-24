@@ -324,11 +324,12 @@ export function buildTimelineProcessVisibleEntries(entries: TimelineProcessEntry
   return visibleEntries;
 }
 
-// buildRunningTimelineProcessVisibleEntries 在任务运行时仅暴露最后一个仍活跃的动作。
-// 已完成动作会留在完整处理记录中，待整轮结束后再从归档详情查看。
+// buildRunningTimelineProcessVisibleEntries 在任务运行时只暴露一个最新工具动作。
+// 活跃工具优先；两个工具调用之间保留上一项的完成状态，直到下一项开始后替换。
 export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProcessEntry[]): TimelineProcessVisibleEntry[] {
   const visibleEntries = buildTimelineProcessVisibleEntries(entries);
   let currentAction: TimelineActionGroup | undefined;
+  let latestAction: TimelineActionGroup | undefined;
   for (let entryIndex = visibleEntries.length - 1; entryIndex >= 0 && !currentAction; entryIndex -= 1) {
     const entry = visibleEntries[entryIndex];
     if (entry?.kind !== 'action-batch') continue;
@@ -336,6 +337,11 @@ export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProce
       const action = entry.batch.actions[actionIndex];
       for (let itemIndex = action.items.length - 1; itemIndex >= 0; itemIndex -= 1) {
         const item = action.items[itemIndex];
+        latestAction ??= {
+          ...action,
+          id: `${action.id}-latest-${item.id}`,
+          items: [item],
+        };
         const active = item.kind === 'tool'
           ? item.status === 'running'
           : item.kind === 'permission'
@@ -353,14 +359,15 @@ export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProce
     }
   }
 
+  const visibleAction = currentAction ?? latestAction;
   const withoutActionBatches: TimelineProcessVisibleEntry[] = visibleEntries.filter((entry) => entry.kind !== 'action-batch');
-  if (!currentAction) return withoutActionBatches;
+  if (!visibleAction) return withoutActionBatches;
   withoutActionBatches.push({
     kind: 'action-batch',
     batch: {
-      id: `batch-${currentAction.id}`,
-      actions: [currentAction],
-      runId: currentAction.runId,
+      id: `batch-${visibleAction.id}`,
+      actions: [visibleAction],
+      runId: visibleAction.runId,
     },
   });
   return withoutActionBatches;
