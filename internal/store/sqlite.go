@@ -995,6 +995,184 @@ func (s *SQLiteStore) UpsertAgentContextCompaction(ctx context.Context, compacti
 	return err
 }
 
+// RewriteCancelledTurn 原子重写一个已取消的人类会话轮次。
+func (s *SQLiteStore) RewriteCancelledTurn(ctx context.Context, conversationID domain.ID, turnID domain.ID, newTurn domain.ConversationTurn, newMessage domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.GetConversation(ctx, conversationID); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// 读取并校验目标轮次。
+	var targetValue string
+	if err := tx.QueryRowContext(ctx, `SELECT value_json FROM conversation_turns WHERE id = ?`, turnID).Scan(&targetValue); err != nil {
+		return sqliteNotFound(err)
+	}
+	var target domain.ConversationTurn
+	if err := json.Unmarshal([]byte(targetValue), &target); err != nil {
+		return err
+	}
+	allTurns, err := queryConversationTurnsInTx(ctx, tx, conversationID)
+	if err != nil {
+		return err
+	}
+	if err := validateRewriteTarget(conversationID, target, allTurns); err != nil {
+		return err
+	}
+	agentID := target.AgentID
+
+	// 收集该 turn 关联的 runID 列表。
+	runRows, err := tx.QueryContext(ctx, `SELECT id, value_json FROM runs WHERE conversation_id = ?`, conversationID)
+	if err != nil {
+		return err
+	}
+	runIDs := make([]domain.ID, 0)
+	for runRows.Next() {
+		var id domain.ID
+		var value string
+		if err := runRows.Scan(&id, &value); err != nil {
+			runRows.Close()
+			return err
+		}
+		var run domain.Run
+		if err := json.Unmarshal([]byte(value), &run); err != nil {
+			runRows.Close()
+			return err
+		}
+		if run.TurnID == turnID {
+			runIDs = append(runIDs, id)
+		}
+	}
+	runRows.Close()
+	if err := runRows.Err(); err != nil {
+		return err
+	}
+
+	// 收集要删除的消息 ID（TurnID 匹配或 RunID 属于该 turn 的 run）。
+	runIDSet := make(map[domain.ID]bool, len(runIDs))
+	for _, id := range runIDs {
+		runIDSet[id] = true
+	}
+	msgRows, err := tx.QueryContext(ctx, `SELECT id, value_json FROM messages WHERE conversation_id = ?`, conversationID)
+	if err != nil {
+		return err
+	}
+	messageIDs := make([]domain.ID, 0)
+	var triggerFound bool
+	var trigger domain.Message
+	for msgRows.Next() {
+		var id domain.ID
+		var value string
+		if err := msgRows.Scan(&id, &value); err != nil {
+			msgRows.Close()
+			return err
+		}
+		var message domain.Message
+		if err := json.Unmarshal([]byte(value), &message); err != nil {
+			msgRows.Close()
+			return err
+		}
+		if message.ID == target.TriggerMessageID {
+			trigger, triggerFound = message, true
+		}
+		if message.TurnID == turnID || runIDSet[message.RunID] {
+			messageIDs = append(messageIDs, id)
+		}
+	}
+	msgRows.Close()
+	if err := msgRows.Err(); err != nil {
+		return err
+	}
+	if err := validateRewriteTriggerMessage(trigger, triggerFound); err != nil {
+		return err
+	}
+
+	// 删除关联数据。
+	for _, id := range messageIDs {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE conversation_id = ? AND turn_id = ?`, conversationID, turnID); err != nil {
+		return err
+	}
+	for _, id := range runIDs {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE run_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE run_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM permission_records WHERE run_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_context_compactions WHERE conversation_id = ? AND agent_id = ?`, conversationID, agentID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_turns WHERE id = ?`, turnID); err != nil {
+		return err
+	}
+
+	// 写入新 turn 与 message。
+	newTurn.ConversationID = conversationID
+	newTurn.AgentID = agentID
+	newTurn.TriggerMessageID = newMessage.ID
+	newMessage.ConversationID = conversationID
+	newMessage.AgentID = agentID
+	newMessage.TurnID = newTurn.ID
+	turnValue, err := marshalJSON(newTurn)
+	if err != nil {
+		return err
+	}
+	messageValue, err := marshalJSON(newMessage)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_turns(id, conversation_id, agent_id, status, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		newTurn.ID, newTurn.ConversationID, newTurn.AgentID, newTurn.Status, turnValue, timeString(newTurn.CreatedAt)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id, conversation_id, agent_id, role, run_id, value_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		newMessage.ID, newMessage.ConversationID, newMessage.AgentID, newMessage.Role, newMessage.RunID, messageValue, timeString(newMessage.CreatedAt)); err != nil {
+		return err
+	}
+	if err := appendSQLiteMessageItem(ctx, tx, newMessage); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func queryConversationTurnsInTx(ctx context.Context, tx *sql.Tx, conversationID domain.ID) ([]domain.ConversationTurn, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT value_json FROM conversation_turns WHERE conversation_id = ?`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var turns []domain.ConversationTurn
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var turn domain.ConversationTurn
+		if err := json.Unmarshal([]byte(value), &turn); err != nil {
+			return nil, err
+		}
+		turns = append(turns, turn)
+	}
+	return turns, rows.Err()
+}
+
 // ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
 func (s *SQLiteStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
 	if err := ctx.Err(); err != nil {

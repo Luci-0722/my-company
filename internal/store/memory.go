@@ -453,6 +453,104 @@ func agentContextCompactionKey(conversationID domain.ID, agentID string) string 
 	return string(conversationID) + "\x00" + agentID
 }
 
+// RewriteCancelledTurn 原子重写一个已取消的人类会话轮次。
+func (s *MemoryStore) RewriteCancelledTurn(ctx context.Context, conversationID domain.ID, turnID domain.ID, newTurn domain.ConversationTurn, newMessage domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.conversations[conversationID]; !ok {
+		return ErrNotFound
+	}
+	target, ok := s.turns[turnID]
+	if !ok {
+		return ErrNotFound
+	}
+	allTurns := make([]domain.ConversationTurn, 0, len(s.turns))
+	for _, turn := range s.turns {
+		if turn.ConversationID == conversationID {
+			allTurns = append(allTurns, turn)
+		}
+	}
+	if err := validateRewriteTarget(conversationID, target, allTurns); err != nil {
+		return err
+	}
+	agentID := target.AgentID
+
+	// 校验旧触发消息是真实用户消息。
+	var triggerFound bool
+	var trigger domain.Message
+	for _, message := range s.messages[conversationID] {
+		if message.ID == target.TriggerMessageID {
+			trigger, triggerFound = message, true
+			break
+		}
+	}
+	if err := validateRewriteTriggerMessage(trigger, triggerFound); err != nil {
+		return err
+	}
+
+	// 收集该 turn 关联的 runID 列表。
+	runIDs := make(map[domain.ID]bool)
+	for runID, run := range s.runs {
+		if run.ConversationID == conversationID && run.TurnID == turnID {
+			runIDs[runID] = true
+		}
+	}
+
+	// 删除关联消息。
+	keptMessages := make([]domain.Message, 0, len(s.messages[conversationID]))
+	for _, message := range s.messages[conversationID] {
+		if message.TurnID == turnID || runIDs[message.RunID] {
+			continue
+		}
+		keptMessages = append(keptMessages, message)
+	}
+	s.messages[conversationID] = keptMessages
+
+	// 删除关联 items（按 TurnID 或 RunID）。
+	keptItems := make([]domain.ConversationItem, 0, len(s.items[conversationID]))
+	for _, item := range s.items[conversationID] {
+		if item.TurnID == turnID || runIDs[item.RunID] {
+			continue
+		}
+		keptItems = append(keptItems, item)
+	}
+	s.items[conversationID] = keptItems
+
+	// 删除关联 events 与 runs。
+	for runID := range runIDs {
+		delete(s.events, runID)
+		delete(s.runs, runID)
+	}
+
+	// 删除关联 permission records。
+	for id, record := range s.permissions {
+		if runIDs[record.Request.RunID] {
+			delete(s.permissions, id)
+		}
+	}
+
+	// 清理目标 agent 的上下文压缩。
+	delete(s.compactions, agentContextCompactionKey(conversationID, agentID))
+
+	// 删除旧 turn（避免已取消轮次继续出现在快照中）。
+	delete(s.turns, turnID)
+
+	// 写入新 turn 与 message。
+	newTurn.ConversationID = conversationID
+	newTurn.AgentID = agentID
+	newTurn.TriggerMessageID = newMessage.ID
+	newMessage.ConversationID = conversationID
+	newMessage.AgentID = agentID
+	newMessage.TurnID = newTurn.ID
+	s.turns[newTurn.ID] = newTurn
+	s.messages[conversationID] = append(s.messages[conversationID], newMessage)
+	s.appendMessageItemLocked(newMessage)
+	return nil
+}
+
 // ListConversationTurnPage 按完整会话轮次返回一页可重放的消息、运行和事件。
 func (s *MemoryStore) ListConversationTurnPage(ctx context.Context, conversationID domain.ID, options ConversationTurnPageOptions) (ConversationTurnPage, error) {
 	if err := ctx.Err(); err != nil {

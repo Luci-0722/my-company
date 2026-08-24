@@ -474,6 +474,165 @@ func (s *JSONFileStore) UpsertAgentContextCompaction(ctx context.Context, compac
 	return s.saveConversationLocked(compaction.ConversationID)
 }
 
+// RewriteCancelledTurn 原子重写一个已取消的人类会话轮次。
+func (s *JSONFileStore) RewriteCancelledTurn(ctx context.Context, conversationID domain.ID, turnID domain.ID, newTurn domain.ConversationTurn, newMessage domain.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Conversations[conversationID]; !ok {
+		return ErrNotFound
+	}
+	target, ok := s.state.Turns[turnID]
+	if !ok {
+		return ErrNotFound
+	}
+	allTurns := make([]domain.ConversationTurn, 0, len(s.state.Turns))
+	for _, turn := range s.state.Turns {
+		if turn.ConversationID == conversationID {
+			allTurns = append(allTurns, turn)
+		}
+	}
+	if err := validateRewriteTarget(conversationID, target, allTurns); err != nil {
+		return err
+	}
+	agentID := target.AgentID
+
+	// 校验旧触发消息是真实用户消息。
+	var triggerFound bool
+	var trigger domain.Message
+	for _, message := range s.state.Messages[conversationID] {
+		if message.ID == target.TriggerMessageID {
+			trigger, triggerFound = message, true
+			break
+		}
+	}
+	if err := validateRewriteTriggerMessage(trigger, triggerFound); err != nil {
+		return err
+	}
+
+	runIDs := make(map[domain.ID]bool)
+	for runID, run := range s.state.Runs {
+		if run.ConversationID == conversationID && run.TurnID == turnID {
+			runIDs[runID] = true
+		}
+	}
+
+	// 记录快照，save 失败时回滚，避免进程内半写状态。
+	snapshot := jsonRewriteSnapshot{
+		oldTurn:       target,
+		messages:      append([]domain.Message(nil), s.state.Messages[conversationID]...),
+		items:         append([]domain.ConversationItem(nil), s.state.Items[conversationID]...),
+		nextSequence:  s.state.NextSequence,
+		removedRuns:   make(map[domain.ID]domain.Run),
+		removedEvents: make(map[domain.ID][]domain.Event),
+		removedPerms:  make(map[domain.ID]domain.PermissionRecord),
+	}
+	if compaction, ok := s.state.Compactions[agentContextCompactionKey(conversationID, agentID)]; ok {
+		snapshot.hadCompaction = true
+		snapshot.compaction = compaction
+	}
+
+	keptMessages := make([]domain.Message, 0, len(s.state.Messages[conversationID]))
+	for _, message := range s.state.Messages[conversationID] {
+		if message.TurnID == turnID || runIDs[message.RunID] {
+			continue
+		}
+		keptMessages = append(keptMessages, message)
+	}
+	s.state.Messages[conversationID] = keptMessages
+
+	keptItems := make([]domain.ConversationItem, 0, len(s.state.Items[conversationID]))
+	for _, item := range s.state.Items[conversationID] {
+		if item.TurnID == turnID || runIDs[item.RunID] {
+			continue
+		}
+		keptItems = append(keptItems, item)
+	}
+	s.state.Items[conversationID] = keptItems
+
+	for runID := range runIDs {
+		if run, ok := s.state.Runs[runID]; ok {
+			snapshot.removedRuns[runID] = run
+		}
+		if events, ok := s.state.Events[runID]; ok {
+			snapshot.removedEvents[runID] = append([]domain.Event(nil), events...)
+		}
+		delete(s.state.Events, runID)
+		delete(s.state.Runs, runID)
+	}
+	permissionsChanged := false
+	for id, record := range s.state.Permissions {
+		if runIDs[record.Request.RunID] {
+			snapshot.removedPerms[id] = record
+			delete(s.state.Permissions, id)
+			permissionsChanged = true
+		}
+	}
+
+	delete(s.state.Compactions, agentContextCompactionKey(conversationID, agentID))
+	delete(s.state.Turns, turnID)
+
+	newTurn.ConversationID = conversationID
+	newTurn.AgentID = agentID
+	newTurn.TriggerMessageID = newMessage.ID
+	newMessage.ConversationID = conversationID
+	newMessage.AgentID = agentID
+	newMessage.TurnID = newTurn.ID
+	s.state.Turns[newTurn.ID] = newTurn
+	s.state.Messages[conversationID] = append(s.state.Messages[conversationID], newMessage)
+	s.appendMessageItemLocked(newMessage)
+
+	if err := s.saveConversationLocked(conversationID); err != nil {
+		s.restoreJSONRewrite(conversationID, agentID, newTurn.ID, snapshot)
+		return err
+	}
+	if permissionsChanged {
+		if err := s.savePermissionRecordsLocked(); err != nil {
+			s.restoreJSONRewrite(conversationID, agentID, newTurn.ID, snapshot)
+			return err
+		}
+	}
+	return nil
+}
+
+// jsonRewriteSnapshot 保存 RewriteCancelledTurn 修改前的受影响状态，供失败回滚。
+type jsonRewriteSnapshot struct {
+	oldTurn       domain.ConversationTurn
+	messages      []domain.Message
+	items         []domain.ConversationItem
+	nextSequence  int64
+	removedRuns   map[domain.ID]domain.Run
+	removedEvents map[domain.ID][]domain.Event
+	removedPerms  map[domain.ID]domain.PermissionRecord
+	hadCompaction bool
+	compaction    domain.AgentContextCompaction
+}
+
+func (s *JSONFileStore) restoreJSONRewrite(conversationID domain.ID, agentID string, newTurnID domain.ID, snapshot jsonRewriteSnapshot) {
+	delete(s.state.Turns, newTurnID)
+	s.state.Turns[snapshot.oldTurn.ID] = snapshot.oldTurn
+	s.state.Messages[conversationID] = append([]domain.Message(nil), snapshot.messages...)
+	s.state.Items[conversationID] = append([]domain.ConversationItem(nil), snapshot.items...)
+	s.state.NextSequence = snapshot.nextSequence
+	for runID, run := range snapshot.removedRuns {
+		s.state.Runs[runID] = run
+	}
+	for runID, events := range snapshot.removedEvents {
+		s.state.Events[runID] = events
+	}
+	for id, record := range snapshot.removedPerms {
+		s.state.Permissions[id] = record
+	}
+	key := agentContextCompactionKey(conversationID, agentID)
+	if snapshot.hadCompaction {
+		s.state.Compactions[key] = snapshot.compaction
+	} else {
+		delete(s.state.Compactions, key)
+	}
+}
+
 // ReplaceMessagesFrom 从指定消息开始删除会话消息，并插入替代消息。
 func (s *JSONFileStore) ReplaceMessagesFrom(ctx context.Context, conversationID domain.ID, fromMessageID domain.ID, replacement domain.Message) error {
 	if err := ctx.Err(); err != nil {

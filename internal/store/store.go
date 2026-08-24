@@ -53,6 +53,10 @@ type Store interface {
 	GetAgentContextCompaction(ctx context.Context, conversationID domain.ID, agentID string) (domain.AgentContextCompaction, error)
 	// UpsertAgentContextCompaction 原子写入某个员工最新的上下文压缩快照。
 	UpsertAgentContextCompaction(ctx context.Context, compaction domain.AgentContextCompaction) error
+	// RewriteCancelledTurn 原子重写一个已取消的人类会话轮次：校验目标是最新且已取消的人类聊天轮次，
+	// 删除旧轮次关联的消息、items、events、runs、permission records，清理目标 agent 的上下文压缩，
+	// 写入新 message/turn；任何一步失败都不产生部分写入。
+	RewriteCancelledTurn(ctx context.Context, conversationID domain.ID, turnID domain.ID, newTurn domain.ConversationTurn, newMessage domain.Message) error
 
 	// EnqueueAgentInboxMessage 写入一条等待目标员工运行时 drain 的 inbox 消息。
 	EnqueueAgentInboxMessage(ctx context.Context, message domain.AgentInboxMessage) error

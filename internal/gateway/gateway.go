@@ -224,6 +224,9 @@ type UserMessageResult struct {
 // ErrAgentBusy 表示目标 Agent 正在运行，当前消息未被投递。
 var ErrAgentBusy = errors.New("agent is busy")
 
+// ErrTurnRunActive 表示目标轮次仍有未结束的运行，无法重写。
+var ErrTurnRunActive = errors.New("turn has active run")
+
 const groupMessageTargetName = "group"
 
 type deliveryOptions struct {
@@ -245,6 +248,90 @@ type messageSenderInfo struct {
 	TeamID         string
 	TeamName       string
 	Appearance     string
+}
+
+// RewriteTurn 原子重写一个已取消的人类聊天轮次并启动新 run。
+// 校验目标是最新且已取消的人类聊天轮次，删除其关联数据后写入新消息与轮次。
+func (s *Service) RewriteTurn(ctx context.Context, conversationID domain.ID, turnID domain.ID, content []domain.ContentBlock, pluginMentions []domain.PluginMention) (UserMessageResult, error) {
+	if s == nil || s.Store == nil {
+		return UserMessageResult{}, fmt.Errorf("missing conversation gateway")
+	}
+	if s.Runtime == nil && s.StartRun == nil {
+		return UserMessageResult{}, fmt.Errorf("missing agent runtime")
+	}
+	s.deliveryReservationMu.Lock()
+	defer s.deliveryReservationMu.Unlock()
+
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	target, err := s.Store.GetConversationTurn(ctx, turnID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	if target.ConversationID != conversationID {
+		return UserMessageResult{}, store.ErrNotFound
+	}
+
+	// 旧 run 必须已终态，避免 finalizer 在重写后复写状态。
+	runs, err := s.Store.ListRunsByConversation(ctx, conversationID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	for _, run := range runs {
+		if run.TurnID != turnID {
+			continue
+		}
+		if run.Status != domain.RunCompleted && run.Status != domain.RunCancelled && run.Status != domain.RunFailed {
+			return UserMessageResult{}, ErrTurnRunActive
+		}
+	}
+
+	newMessage := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversationID,
+		AgentID:        target.AgentID,
+		Role:           domain.RoleUser,
+		Content:        content,
+		PluginMentions: clonePluginMentions(pluginMentions),
+		CreatedAt:      time.Now().UTC(),
+	}
+	newTurn := domain.ConversationTurn{
+		ID:             domain.NewID("turn"),
+		ConversationID: conversationID,
+		AgentID:        target.AgentID,
+		Source: domain.ConversationTurnSource{
+			Kind:             domain.ConversationTurnSourceHuman,
+			Channel:          "chat",
+			SourceMessageID:  newMessage.ID,
+			SenderName:       target.Source.SenderName,
+			SenderAppearance: target.Source.SenderAppearance,
+		},
+		Status:             domain.RunQueued,
+		ReasoningEffort:    target.ReasoningEffort,
+		ToolPermissionMode: target.ToolPermissionMode,
+		CreatedAt:          newMessage.CreatedAt,
+	}
+
+	if err := s.Store.RewriteCancelledTurn(ctx, conversationID, turnID, newTurn, newMessage); err != nil {
+		return UserMessageResult{}, err
+	}
+	// 持久化成功即不可逆成功点；发布 message.added 供其他窗口/SSE 同步。
+	if publisher, ok := s.Events.(events.LivePublisher); ok && !newMessage.ContextOnly {
+		_ = publisher.PublishLive(ctx, domain.Event{
+			ID: domain.NewID("evt"), Type: domain.EventMessageAdded, ConversationID: conversationID,
+			Payload: map[string]any{
+				"message": newMessage,
+				"turn": map[string]any{
+					"id": newTurn.ID, "agentId": newTurn.AgentID, "source": newTurn.Source,
+				},
+			}, CreatedAt: newMessage.CreatedAt,
+		})
+	}
+	// 启动新 run；失败不阻断返回：新 turn 已持久化为 queued，可由后续唤醒异步重试。
+	runID, _ := s.startNextTurnLocked(ctx, conversation, target.AgentID)
+	return UserMessageResult{Message: newMessage, RunID: runID, TurnID: newTurn.ID}, nil
 }
 
 // DeliverUserMessage 将用户消息投递给会话内指定 Agent。
