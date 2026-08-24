@@ -1265,6 +1265,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             await refreshOpenAICodexModels(true);
             if (stopped) return;
             setOpenAICodexLogin(login);
+            markSettingsChanged(0);
             setMessage('ChatGPT 登录完成，模型配置会自动保存。');
           } else if (login.state === 'failed') {
             setOpenAICodexLogin(login);
@@ -1345,7 +1346,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   async function beginOpenAICodexLogin(method: OpenAICodexLogin['method']) {
-    addOpenAICodexProvider();
+    const loginWindow = method === 'browser' ? window.open('about:blank', '_blank') : null;
+    if (loginWindow) {
+      loginWindow.opener = null;
+    }
     setOpenAICodexBusy(true);
     setOpenAICodexError('');
     try {
@@ -1353,9 +1357,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setOpenAICodexLogin(login);
       const target = login.authorizationUrl || login.verificationUrl;
       if (target) {
-        window.open(target, '_blank', 'noopener,noreferrer');
+        if (loginWindow && !loginWindow.closed) {
+          loginWindow.location.replace(target);
+        } else {
+          window.open(target, '_blank', 'noopener,noreferrer');
+        }
       }
     } catch (caught) {
+      loginWindow?.close();
       setOpenAICodexError(userFacingError(caught, 'ChatGPT 登录暂时无法启动。'));
     } finally {
       setOpenAICodexBusy(false);
@@ -3270,10 +3279,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                                   </p>
                                 )}
                                 <div className="openai-codex-actions">
-                                  <button className="secondary-button" type="button" onClick={() => refreshOpenAICodexModels()} disabled={loading || openAICodexBusy}>
+                                  <button className="secondary-button" type="button" data-autosave-ignore="true" onClick={() => refreshOpenAICodexModels()} disabled={loading || openAICodexBusy}>
                                     {loading ? '读取中...' : '刷新模型'}
                                   </button>
-                                  <button className="secondary-button danger" type="button" onClick={disconnectOpenAICodex} disabled={openAICodexBusy}>
+                                  <button className="secondary-button danger" type="button" data-autosave-ignore="true" onClick={disconnectOpenAICodex} disabled={openAICodexBusy}>
                                     退出登录
                                   </button>
                                 </div>
@@ -3282,10 +3291,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                               <div className="openai-codex-account">
                                 <p>登录后使用当前账号的 ChatGPT/Codex 订阅额度，不需要填写 API Key。</p>
                                 <div className="openai-codex-actions">
-                                  <button className="primary-button" type="button" onClick={() => beginOpenAICodexLogin('browser')} disabled={!openAICodexStatus.available || openAICodexBusy}>
+                                  <button className="primary-button" type="button" data-autosave-ignore="true" onClick={() => beginOpenAICodexLogin('browser')} disabled={!openAICodexStatus.available || openAICodexBusy}>
                                     {openAICodexBusy ? '启动中...' : '浏览器登录'}
                                   </button>
-                                  <button className="secondary-button" type="button" onClick={() => beginOpenAICodexLogin('device_code')} disabled={!openAICodexStatus.available || openAICodexBusy}>
+                                  <button className="secondary-button" type="button" data-autosave-ignore="true" onClick={() => beginOpenAICodexLogin('device_code')} disabled={!openAICodexStatus.available || openAICodexBusy}>
                                     使用设备码
                                   </button>
                                 </div>

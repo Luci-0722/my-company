@@ -604,7 +604,7 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	if req.DefaultModel != nil {
 		defaultModel = strings.TrimSpace(*req.DefaultModel)
 	}
-	if requestUsesOpenAICodex(providerName, defaultModel, req.Providers) {
+	if requestUsesOpenAICodex(providerName, model, defaultModel, req.Providers) {
 		allowed, validateErr := s.openAICodexAllowedModels(r.Context())
 		if validateErr != nil {
 			writeError(w, http.StatusBadRequest, validateErr)
@@ -667,8 +667,8 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"settings": modelSettingsPayload(settings.Model)})
 }
 
-func requestUsesOpenAICodex(providerName, defaultModel string, providers []domain.ProviderSettings) bool {
-	if providerName == openaicodex.ProviderName {
+func requestUsesOpenAICodex(providerName, model, defaultModel string, providers []domain.ProviderSettings) bool {
+	if providerName == openaicodex.ProviderName && strings.TrimSpace(model) != "" {
 		return true
 	}
 	defaultProvider, _ := splitDefaultModel(defaultModel)
@@ -676,7 +676,7 @@ func requestUsesOpenAICodex(providerName, defaultModel string, providers []domai
 		return true
 	}
 	for _, provider := range providers {
-		if strings.TrimSpace(provider.Name) == openaicodex.ProviderName {
+		if strings.TrimSpace(provider.Name) == openaicodex.ProviderName && provider.Enabled && len(cleanStringList(provider.Models)) > 0 {
 			return true
 		}
 	}

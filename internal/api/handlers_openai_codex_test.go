@@ -127,6 +127,24 @@ func TestSaveOpenAICodexProviderForcesOAuthContract(t *testing.T) {
 	}
 }
 
+func TestSaveEmptyOpenAICodexDraftDoesNotRequireLogin(t *testing.T) {
+	memory := store.NewMemoryStore()
+	rt := &runtime.Runtime{Store: memory}
+	server := NewServer(memory, events.NewMemoryBus(), rt, permissions.NewInteractiveService())
+	server.SetOpenAICodexManager(openaicodex.NewManager(&apiCredentialStore{missing: true}, nil, "test"))
+	recorder := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "openai-codex", "previous_provider_name": "openai-codex",
+		"base_url": "https://chatgpt.com/backend-api", "model": "", "default_model": "", "models": []string{},
+		"providers": []map[string]any{{
+			"name": "openai-codex", "authType": "chatgpt_oauth", "baseUrl": "https://chatgpt.com/backend-api",
+			"models": []string{}, "enabled": false,
+		}},
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestSaveOpenAICodexProviderRejectsArbitraryModel(t *testing.T) {
 	memory := store.NewMemoryStore()
 	rt := &runtime.Runtime{Store: memory}
