@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, PluginMention, PluginMentionCatalog, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -819,6 +819,7 @@ export async function createMessage(
   attachments: ImageAttachment[] = [],
   reasoningEffort = '',
   toolPermissionMode: ToolPermissionMode = 'full_access',
+  pluginMentions: PluginMention[] = [],
 ): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
   return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
@@ -827,6 +828,7 @@ export async function createMessage(
       agent_id: agentId,
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
+      plugin_mentions: pluginMentions,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });
@@ -842,7 +844,7 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
-export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access'): Promise<Message> {
+export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
     body: JSON.stringify({
@@ -850,10 +852,16 @@ export async function createPendingInput(conversationId: string, agentId: string
       agent_id: agentId,
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
+      plugin_mentions: pluginMentions,
       attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
     }),
   });
   return payload.message;
+}
+
+export async function listPluginMentions(): Promise<PluginMentionCatalog> {
+  const payload = await request<PluginMentionCatalog>('/api/plugins/mentions');
+  return { plugins: Array.isArray(payload.plugins) ? payload.plugins : [] };
 }
 
 export async function createRun(

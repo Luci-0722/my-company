@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { listEmployees, transcribeAudio, type ReminderTaskCreateInput } from '../api/client';
+import { listEmployees, listPluginMentions, transcribeAudio, type ReminderTaskCreateInput } from '../api/client';
 import { officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { normalizeOfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
+import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionBinding, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
 import { isEmptyVoiceInputError, startAlwaysOnVoiceDetection, startWavVoiceRecording, submitTranscribedVoice, type AlwaysOnVoiceSession, type VoiceRecordingSession } from '../utils/voiceTranscription';
 import type { TeamHomeTab } from './TeamHome';
 import { TeamTaskBoard } from './TeamTaskBoard';
 import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigatorKeyAction, nextPixelOfficeNavigatorSelection, pixelOfficeActiveDialogueAgentId, pixelOfficeAgentMenuActionLabel, pixelOfficeAgentMenuActions, pixelOfficeAgentMenuPosition, pixelOfficeDockEntries, pixelOfficeNavigatorItems, pixelOfficeShouldShowNearbyDialogueHint, reminderCalendarCron, reminderIntervalSeconds, reminderRepeatCount, reminderRepeatLabel, reminderTaskActionLabels, reminderTaskBoardSummary, reminderTaskScheduleLabel, reminderTaskStatusLabel, shouldShowChairmanTodoBoard, type ChairmanTodoFilters, type PixelOfficeAgentMenuAction, type ReminderIntervalUnit, type ReminderRepeatMode, type ReminderTaskAction } from './PixelOfficeScene.helpers';
-import type { Employee } from '../types/events';
+import type { Employee, PluginMentionCatalog } from '../types/events';
 import {
   COMPANY_OFFICE_AMENITY_LAYOUT,
   FIXED_OFFICE_AMENITY_LAYOUT,
@@ -201,6 +202,12 @@ export function PixelOfficeScene({
   const [nearbyDialogueAgentId, setNearbyDialogueAgentId] = useState<string | null>(null);
   const [dialogueInputAgentId, setDialogueInputAgentId] = useState<string | null>(null);
   const [dialogueText, setDialogueText] = useState('');
+  const [dialoguePluginMentions, setDialoguePluginMentions] = useState<PluginMentionBinding[]>([]);
+  const [dialoguePluginCatalog, setDialoguePluginCatalog] = useState<PluginMentionCatalog>({ plugins: [] });
+  const [dialoguePluginPickerOpen, setDialoguePluginPickerOpen] = useState(false);
+  const [dialoguePluginQuery, setDialoguePluginQuery] = useState('');
+  const [dialoguePluginTrigger, setDialoguePluginTrigger] = useState<PluginMentionTrigger | null>(null);
+  const [dialoguePluginIndex, setDialoguePluginIndex] = useState(0);
   const [dialogueSubmitting, setDialogueSubmitting] = useState(false);
   const [dialogueError, setDialogueError] = useState('');
   const [officeVoiceState, setOfficeVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
@@ -237,8 +244,13 @@ export function PixelOfficeScene({
   const actionMenuDatum = data.find((item) => item.agent.id === actionMenuAgentId) || null;
   const chatDatum = data.find((item) => item.agent.id === chatAgentId) || actionMenuDatum;
   const dialogueTargetDatum = data.find((item) => item.agent.id === pixelOfficeActiveDialogueAgentId(dialogueInputAgentId, nearbyDialogueAgentId)) || null;
+  const dialoguePluginCandidates = useMemo(
+    () => pluginMentionCandidates(dialoguePluginCatalog, dialoguePluginQuery),
+    [dialoguePluginCatalog, dialoguePluginQuery],
+  );
   const nearbyDialogueDatum = data.find((item) => item.agent.id === nearbyDialogueAgentId) || null;
   const dialogueInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const dialoguePluginPickerOpenRef = useRef(false);
   const actionMenuRef = useRef<HTMLElement | null>(null);
   const actionMenuFirstButtonRef = useRef<HTMLButtonElement | null>(null);
   const actionMenuCanReturnToDeskRef = useRef(false);
@@ -462,6 +474,63 @@ export function PixelOfficeScene({
   function closeOfficeDialogueInput() {
     setDialogueInputAgentId(null);
     setDialogueError('');
+    closeDialoguePluginPicker();
+  }
+
+  function closeDialoguePluginPicker() {
+    dialoguePluginPickerOpenRef.current = false;
+    setDialoguePluginPickerOpen(false);
+    setDialoguePluginQuery('');
+    setDialoguePluginTrigger(null);
+    setDialoguePluginIndex(0);
+  }
+
+  async function loadDialoguePluginCatalog() {
+    try {
+      setDialoguePluginCatalog(await listPluginMentions());
+    } catch {
+      setDialogueError('插件列表加载失败，请稍后再试。');
+    }
+  }
+
+  function changeDialogueText(nextText: string, cursor: number) {
+    const nextBindings = reconcilePluginMentionBindings(dialogueText, nextText, dialoguePluginMentions);
+    setDialogueText(nextText);
+    setDialoguePluginMentions(nextBindings);
+    const trigger = pluginMentionTrigger(nextText, cursor);
+    if (!trigger || nextBindings.some((binding) => binding.start === trigger.start && trigger.end >= binding.end)) {
+      closeDialoguePluginPicker();
+      return;
+    }
+    const wasOpen = dialoguePluginPickerOpenRef.current;
+    dialoguePluginPickerOpenRef.current = true;
+    setDialoguePluginPickerOpen(true);
+    setDialoguePluginQuery(trigger.query);
+    setDialoguePluginTrigger(trigger);
+    setDialoguePluginIndex(0);
+    if (!wasOpen) void loadDialoguePluginCatalog();
+  }
+
+  function selectDialoguePlugin(candidate: PluginMentionCandidate) {
+    if (!dialoguePluginTrigger) return;
+    const token = candidateToken(candidate);
+    const suffix = dialogueText.slice(dialoguePluginTrigger.end);
+    const trailing = suffix && /^\s/.test(suffix) ? '' : ' ';
+    const nextText = `${dialogueText.slice(0, dialoguePluginTrigger.start)}${token}${trailing}${suffix}`;
+    const nextBindings = reconcilePluginMentionBindings(dialogueText, nextText, dialoguePluginMentions);
+    nextBindings.push({
+      mention: candidateMention(candidate), token,
+      start: dialoguePluginTrigger.start,
+      end: dialoguePluginTrigger.start + token.length,
+    });
+    const cursor = dialoguePluginTrigger.start + token.length + trailing.length;
+    setDialogueText(nextText);
+    setDialoguePluginMentions(nextBindings);
+    closeDialoguePluginPicker();
+    requestAnimationFrame(() => {
+      dialogueInputRef.current?.focus();
+      dialogueInputRef.current?.setSelectionRange(cursor, cursor);
+    });
   }
 
   const focusOfficeChatComposer = useCallback(() => {
@@ -509,6 +578,8 @@ export function PixelOfficeScene({
     setNearbyDialogueAgentId(null);
     setDialogueInputAgentId(null);
     setDialogueText('');
+    setDialoguePluginMentions([]);
+    closeDialoguePluginPicker();
     setDialogueError('');
     officeVoiceSessionRef.current?.cancel();
     officeVoiceSessionRef.current = null;
@@ -996,8 +1067,12 @@ export function PixelOfficeScene({
     setDialogueSubmitting(true);
     setDialogueError('');
     try {
-      await onSubmitToAgent(agentId, text, [], submitConversationId, { source: 'text' });
+      await onSubmitToAgent(agentId, text, [], submitConversationId, {
+        source: 'text',
+        pluginMentions: activePluginMentions(dialogueText, dialoguePluginMentions),
+      });
       setDialogueText('');
+      setDialoguePluginMentions([]);
       setDialogueInputAgentId(null);
     } catch {
       setDialogueError('消息没有发送成功，请稍后再试。');
@@ -1240,12 +1315,36 @@ export function PixelOfficeScene({
 
   function handleDialogueKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     event.stopPropagation();
+    if (event.nativeEvent.isComposing) return;
+    if (dialoguePluginPickerOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeDialoguePluginPicker();
+        return;
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setDialoguePluginIndex((current) => Math.min(current + 1, Math.max(dialoguePluginCandidates.length - 1, 0)));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setDialoguePluginIndex((current) => Math.max(current - 1, 0));
+        return;
+      }
+      const candidate = dialoguePluginCandidates[dialoguePluginIndex];
+      if ((event.key === 'Enter' || event.key === 'Tab') && candidate) {
+        event.preventDefault();
+        selectDialoguePlugin(candidate);
+        return;
+      }
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       closeOfficeDialogueInput();
       return;
     }
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Enter') return;
     if (event.shiftKey || event.altKey || event.metaKey) {
       return;
     }
@@ -2169,11 +2268,33 @@ export function PixelOfficeScene({
           <label htmlFor="pixel-office-dialogue-text">
             和 {agentName(dialogueTargetDatum.agent)} 说
           </label>
+          {dialoguePluginPickerOpen && (
+            <div className="pixel-office-plugin-picker" role="listbox" aria-label="插件">
+              <strong>插件</strong>
+              {dialoguePluginCandidates.length > 0 ? dialoguePluginCandidates.map((candidate, index) => (
+                <button
+                  className={index === dialoguePluginIndex ? 'active' : ''}
+                  key={candidate.kind === 'plugin' ? `plugin-${candidate.plugin.id}` : `skill-${candidate.skill.name}`}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    selectDialoguePlugin(candidate);
+                  }}
+                  role="option"
+                  aria-selected={index === dialoguePluginIndex}
+                  type="button"
+                >
+                  <span>{candidate.plugin.name.trim().slice(0, 1).toUpperCase()}</span>
+                  <b>{candidate.label}</b>
+                  <small>{candidate.kind === 'plugin' ? '插件' : 'Skill'}</small>
+                </button>
+              )) : <em>没有匹配的已安装插件</em>}
+            </div>
+          )}
           <textarea
             id="pixel-office-dialogue-text"
             ref={dialogueInputRef}
             value={dialogueText}
-            onChange={(event) => setDialogueText(event.target.value)}
+            onChange={(event) => changeDialogueText(event.target.value, event.target.selectionStart)}
             onKeyDown={handleDialogueKeyDown}
             placeholder="输入消息"
             rows={2}

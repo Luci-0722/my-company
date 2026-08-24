@@ -1,8 +1,10 @@
 import type { ImageAttachment } from '../types/events';
+import type { PluginMentionBinding } from './pluginMentions';
 
 export type ComposerDraft = {
   text: string;
   attachments: ImageAttachment[];
+  pluginMentions: PluginMentionBinding[];
 };
 
 const composerDrafts = new Map<string, ComposerDraft>();
@@ -16,6 +18,7 @@ export function readComposerDraft(draftKey: string | undefined): ComposerDraft {
   return {
     text: draft?.text || '',
     attachments: draft?.attachments ? [...draft.attachments] : [],
+    pluginMentions: draft?.pluginMentions ? draft.pluginMentions.map((item) => ({ ...item, mention: { ...item.mention } })) : [],
   };
 }
 
@@ -25,9 +28,10 @@ export function writeComposerDraft(draftKey: string | undefined, draft: Composer
   }
   const text = draft.text;
   const attachments = [...draft.attachments];
-  if (!text && attachments.length === 0) {
+  const pluginMentions = draft.pluginMentions.map((item) => ({ ...item, mention: { ...item.mention } }));
+  if (!text && attachments.length === 0 && pluginMentions.length === 0) {
     composerDrafts.delete(draftKey);
     return;
   }
-  composerDrafts.set(draftKey, { text, attachments });
+  composerDrafts.set(draftKey, { text, attachments, pluginMentions });
 }

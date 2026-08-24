@@ -29,6 +29,19 @@ func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings, "official": official})
 }
 
+func (s *Server) handlePluginMentions(w http.ResponseWriter, r *http.Request) {
+	if s.plugins == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"plugins": []any{}})
+		return
+	}
+	catalog, err := s.plugins.MentionCatalog(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plugins": catalog})
+}
+
 func (s *Server) handlePluginAction(w http.ResponseWriter, r *http.Request) {
 	if s.plugins == nil {
 		writeError(w, http.StatusServiceUnavailable, errServiceUnavailable("插件服务尚未启用"))

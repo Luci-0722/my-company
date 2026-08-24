@@ -239,6 +239,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		Conversation:       conversation,
 		AgentConfig:        agentConfig,
 		Run:                run,
+		TriggerMessageID:   input.TriggerMessageID,
 		Messages:           append([]domain.Message(nil), messages...),
 		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
 	}

@@ -392,6 +392,7 @@ export type Message = {
   turnId?: string | null;
   contextOnly?: boolean;
   notice?: ConversationNotice | null;
+  pluginMentions?: PluginMention[];
   senderKind?: 'local_chairman' | 'external_chairman' | 'employee';
   senderUserId?: string;
   senderCompanyId?: string;
@@ -406,6 +407,31 @@ export type Message = {
     displayName: string;
     chairmanAppearance?: string;
   };
+};
+
+export type PluginMention = {
+  kind: 'plugin' | 'plugin_skill';
+  pluginId: string;
+  pluginName: string;
+  skillName?: string;
+};
+
+export type PluginMentionSkill = {
+  name: string;
+  label: string;
+  description: string;
+};
+
+export type PluginMentionPlugin = {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  skills: PluginMentionSkill[];
+};
+
+export type PluginMentionCatalog = {
+  plugins: PluginMentionPlugin[];
 };
 
 export type MessageNoticeScope = 'conversation' | 'company' | 'management';
@@ -505,6 +531,7 @@ export type TextToSpeechVoiceSendMode = 'queue' | 'interrupt';
 
 export type MessageSubmitOptions = {
   source?: 'text' | 'voice';
+  pluginMentions?: PluginMention[];
 };
 
 export type AudioDevice = {

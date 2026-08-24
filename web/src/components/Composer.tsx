@@ -1,9 +1,10 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, MessageSubmitOptions, PermissionRecord, SkillOption, ToolPermissionMode } from '../types/events';
+import { listPluginMentions, listSkills, transcribeAudio } from '../api/client';
+import type { ImageAttachment, MessageSubmitOptions, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
+import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
 import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
 
 type Props = {
@@ -249,6 +250,11 @@ export function Composer({
   const [skillQuery, setSkillQuery] = useState('');
   const [skillTriggerStart, setSkillTriggerStart] = useState<number | null>(null);
   const [activeSkillIndex, setActiveSkillIndex] = useState(0);
+  const [pluginCatalog, setPluginCatalog] = useState<PluginMentionCatalog>({ plugins: [] });
+  const [pluginPickerOpen, setPluginPickerOpen] = useState(false);
+  const [pluginQuery, setPluginQuery] = useState('');
+  const [pluginTrigger, setPluginTrigger] = useState<PluginMentionTrigger | null>(null);
+  const [activePluginIndex, setActivePluginIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
   const [resolvingPermissionId, setResolvingPermissionId] = useState('');
   const [expandedPermissionId, setExpandedPermissionId] = useState('');
@@ -263,10 +269,12 @@ export function Composer({
   const contextUsageTriggerRef = useRef<HTMLDivElement | null>(null);
   const contextUsagePopoverRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pluginPickerOpenRef = useRef(false);
   const voiceSessionRef = useRef<VoiceRecordingSession | null>(null);
   const contextUsagePopoverId = useId();
   const text = draft.text;
   const attachments = draft.attachments;
+  const pluginMentionBindings = draft.pluginMentions;
   const voiceBusy = voiceState !== 'idle';
   const suggestionsKey = composerSuggestionsKey(suggestions);
   const suggestionsVisible = suggestions.length > 0 && dismissedSuggestionsKey !== suggestionsKey;
@@ -289,6 +297,10 @@ export function Composer({
       ...filteredSkills.map((skill) => ({ kind: 'skill' as const, skill })),
     ],
     [filteredCommands, filteredSkills],
+  );
+  const mentionCandidates = useMemo(
+    () => pluginMentionCandidates(pluginCatalog, pluginQuery),
+    [pluginCatalog, pluginQuery],
   );
   const activePermission = TOOL_PERMISSION_OPTIONS.find((option) => option.value === toolPermissionMode) ?? TOOL_PERMISSION_OPTIONS[0];
   const contextUsageDetails = useMemo(() => {
@@ -328,6 +340,7 @@ export function Composer({
     setDraftState(nextDraft);
     setError('');
     closeSkillPicker();
+    closePluginPicker();
   }, [draftKey]);
 
   useEffect(() => {
@@ -351,6 +364,10 @@ export function Composer({
   useEffect(() => {
     setActiveSkillIndex((current) => Math.min(current, Math.max(pickerItems.length - 1, 0)));
   }, [pickerItems.length]);
+
+  useEffect(() => {
+    setActivePluginIndex((current) => Math.min(current, Math.max(mentionCandidates.length - 1, 0)));
+  }, [mentionCandidates.length]);
 
   useEffect(() => {
     updateContextUsagePopoverPosition();
@@ -404,6 +421,69 @@ export function Composer({
     setActiveSkillIndex(0);
   }
 
+  async function loadPluginMentionOptions() {
+    try {
+      const catalog = await listPluginMentions();
+      setPluginCatalog(catalog);
+      return catalog;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      return { plugins: [] };
+    }
+  }
+
+  function closePluginPicker() {
+    pluginPickerOpenRef.current = false;
+    setPluginPickerOpen(false);
+    setPluginQuery('');
+    setPluginTrigger(null);
+    setActivePluginIndex(0);
+  }
+
+  function updatePluginPicker(nextText: string, cursor: number) {
+    const trigger = pluginMentionTrigger(nextText, cursor);
+    if (!trigger) {
+      closePluginPicker();
+      return;
+    }
+    if (pluginMentionBindings.some((binding) => binding.start === trigger.start && trigger.end >= binding.end)) {
+      closePluginPicker();
+      return;
+    }
+    const wasOpen = pluginPickerOpenRef.current;
+    pluginPickerOpenRef.current = true;
+    closeSkillPicker();
+    setPluginPickerOpen(true);
+    setPluginQuery(trigger.query);
+    setPluginTrigger(trigger);
+    setActivePluginIndex(0);
+    if (!wasOpen) void loadPluginMentionOptions();
+  }
+
+  function insertPluginMention(candidate: PluginMentionCandidate) {
+    const textarea = textareaRef.current;
+    const trigger = pluginTrigger;
+    if (!trigger) return;
+    const token = candidateToken(candidate);
+    const suffix = text.slice(trigger.end);
+    const trailing = suffix && /^\s/.test(suffix) ? '' : ' ';
+    const nextText = `${text.slice(0, trigger.start)}${token}${trailing}${suffix}`;
+    const nextBindings = reconcilePluginMentionBindings(text, nextText, pluginMentionBindings);
+    nextBindings.push({
+      mention: candidateMention(candidate), token,
+      start: trigger.start, end: trigger.start + token.length,
+    });
+    setDraft((current) => ({ ...current, text: nextText, pluginMentions: nextBindings }));
+    closePluginPicker();
+    requestAnimationFrame(() => {
+      if (!textarea) return;
+      const nextCursor = trigger.start + token.length + trailing.length;
+      textarea.focus();
+      textarea.selectionStart = nextCursor;
+      textarea.selectionEnd = nextCursor;
+    });
+  }
+
   function selectToolPermissionMode(mode: ToolPermissionMode) {
     onToolPermissionModeChange(mode);
     setPermissionPickerOpen(false);
@@ -436,6 +516,7 @@ export function Composer({
       return;
     }
     setSkillPickerOpen(true);
+    closePluginPicker();
     setSkillTriggerStart(slashIndex);
     setSkillQuery(token);
     setActiveSkillIndex(0);
@@ -524,13 +605,16 @@ export function Composer({
     }
     const submittedText = value;
     const submittedAttachments = attachments;
-    setDraft({ text: '', attachments: [] });
+    const submittedBindings = pluginMentionBindings;
+    const submittedMentions = activePluginMentions(text, submittedBindings);
+    setDraft({ text: '', attachments: [], pluginMentions: [] });
     setError('');
     closeSkillPicker();
+    closePluginPicker();
     try {
-      await onSubmit(submittedText, submittedAttachments, { source: 'text' });
+      await onSubmit(submittedText, submittedAttachments, { source: 'text', pluginMentions: submittedMentions });
     } catch (caught) {
-      setDraft({ text: submittedText, attachments: submittedAttachments });
+      setDraft({ text: submittedText, attachments: submittedAttachments, pluginMentions: submittedBindings });
       setError(caught instanceof Error ? caught.message : String(caught));
     }
   }
@@ -549,6 +633,7 @@ export function Composer({
       setVoiceState('transcribing');
       setError('');
       closeSkillPicker();
+      closePluginPicker();
       try {
         const audio = await session.stop();
         await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
@@ -564,6 +649,7 @@ export function Composer({
     try {
       setError('');
       closeSkillPicker();
+      closePluginPicker();
       voiceSessionRef.current = await startWavVoiceRecording();
       setVoiceState('recording');
     } catch (caught) {
@@ -574,6 +660,30 @@ export function Composer({
   }
 
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (pluginPickerOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closePluginPicker();
+        return;
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActivePluginIndex((current) => Math.min(current + 1, Math.max(mentionCandidates.length - 1, 0)));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActivePluginIndex((current) => Math.max(current - 1, 0));
+        return;
+      }
+      const activeCandidate = mentionCandidates[activePluginIndex];
+      if ((event.key === 'Enter' || event.key === 'Tab') && activeCandidate) {
+        event.preventDefault();
+        insertPluginMention(activeCandidate);
+        return;
+      }
+    }
     if (skillPickerOpen) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -609,7 +719,7 @@ export function Composer({
       return;
     }
 
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+    if (event.key !== 'Enter') {
       return;
     }
     if (event.metaKey || event.altKey || event.shiftKey) {
@@ -630,10 +740,15 @@ export function Composer({
   }
 
   function changeText(value: string, cursor: number) {
-    setDraft((current) => ({ ...current, text: value }));
+    setDraft((current) => ({
+      ...current,
+      text: value,
+      pluginMentions: reconcilePluginMentionBindings(current.text, value, current.pluginMentions),
+    }));
     if (skillPickerOpen) {
       updateSkillPicker(value, cursor);
     }
+    updatePluginPicker(value, cursor);
   }
 
   function selectFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -813,6 +928,37 @@ export function Composer({
       )}
       <form className="composer" onSubmit={submit}>
       <div className="composer-input">
+        {pluginPickerOpen && (
+          <div className="plugin-mention-picker" role="listbox" aria-label="插件">
+            <div className="plugin-mention-picker-title">插件</div>
+            {mentionCandidates.length > 0 ? mentionCandidates.map((candidate, index) => (
+              <Fragment key={candidate.kind === 'plugin' ? `plugin-${candidate.plugin.id}` : `skill-${candidate.skill.name}`}>
+                {candidate.kind === 'plugin_skill' && mentionCandidates[index - 1]?.kind !== 'plugin_skill' && (
+                  <div className="plugin-mention-picker-title plugin-mention-skill-title">插件内 Skill</div>
+                )}
+                <button
+                  className={index === activePluginIndex ? 'plugin-mention-item active' : 'plugin-mention-item'}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    insertPluginMention(candidate);
+                  }}
+                  role="option"
+                  aria-selected={index === activePluginIndex}
+                  type="button"
+                >
+                  <span className="plugin-mention-icon" aria-hidden="true">{candidate.plugin.name.trim().slice(0, 1).toUpperCase()}</span>
+                  <span className="plugin-mention-copy">
+                    <strong>{candidate.label}</strong>
+                    <small>{candidate.description || '暂无说明'}</small>
+                  </span>
+                  <span className="plugin-mention-kind">{candidate.kind === 'plugin' ? '插件' : 'Skill'}</span>
+                </button>
+              </Fragment>
+            )) : (
+              <div className="plugin-mention-empty">没有匹配的已安装插件</div>
+            )}
+          </div>
+        )}
         {skillPickerOpen && (
           <div className="skill-picker">
             <div className="skill-picker-title">命令和技能</div>
@@ -941,7 +1087,7 @@ export function Composer({
           id="message-composer"
           name="message"
           value={text}
-          onBlur={() => setTimeout(closeSkillPicker, 100)}
+          onBlur={() => setTimeout(() => { closeSkillPicker(); closePluginPicker(); }, 100)}
           onChange={(event) => changeText(event.target.value, event.target.selectionStart)}
           onKeyDown={keyDown}
           onPaste={paste}

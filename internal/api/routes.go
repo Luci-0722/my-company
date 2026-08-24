@@ -70,6 +70,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/mcp", s.handleCompatMcpSettings)
 	mux.HandleFunc("PUT /api/settings/mcp", s.handleCompatSaveMcpSettings)
 	mux.HandleFunc("GET /api/plugins", s.handlePlugins)
+	mux.HandleFunc("GET /api/plugins/mentions", s.handlePluginMentions)
 	mux.HandleFunc("POST /api/plugins/import", s.handlePluginImport)
 	mux.HandleFunc("POST /api/plugins/", s.handlePluginAction)
 	mux.HandleFunc("PUT /api/plugins/", s.handlePluginAction)

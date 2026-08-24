@@ -1,4 +1,4 @@
-import type { ImageAttachment } from './types/events';
+import type { ImageAttachment, PluginMention } from './types/events';
 
 export type ComposerQueuedMessageStatus = 'queued' | 'sending' | 'sent' | 'failed';
 
@@ -8,6 +8,7 @@ export type ComposerQueuedMessage = {
   agentId: string;
   text: string;
   attachments: ImageAttachment[];
+  pluginMentions: PluginMention[];
   status: ComposerQueuedMessageStatus;
   createdAt: string;
   error?: string;
@@ -20,10 +21,11 @@ function nextComposerQueueId() {
 }
 
 export function createComposerQueuedMessage(
-  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'>,
+  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'> & Partial<Pick<ComposerQueuedMessage, 'pluginMentions'>>,
 ): ComposerQueuedMessage {
   return {
     ...input,
+    pluginMentions: input.pluginMentions ? input.pluginMentions.map((item) => ({ ...item })) : [],
     id: nextComposerQueueId(),
     status: 'queued',
     createdAt: new Date().toISOString(),

@@ -101,4 +101,19 @@ func TestOfficialPluginRouteInstallsSignedPackage(t *testing.T) {
 	if len(settings.Plugins.Installations) != 1 || !settings.Plugins.Installations[0].Enabled {
 		t.Fatalf("官方插件安装后应对公司启用: %#v", settings.Plugins.Installations)
 	}
+
+	mentions := httptest.NewRecorder()
+	handler.ServeHTTP(mentions, httptest.NewRequest(http.MethodGet, "/api/plugins/mentions", nil))
+	if mentions.Code != http.StatusOK {
+		t.Fatalf("插件候选状态 = %d body=%s", mentions.Code, mentions.Body.String())
+	}
+	var mentionPayload struct {
+		Plugins []pluginservice.MentionPlugin `json:"plugins"`
+	}
+	if err := json.Unmarshal(mentions.Body.Bytes(), &mentionPayload); err != nil {
+		t.Fatal(err)
+	}
+	if len(mentionPayload.Plugins) != 1 || mentionPayload.Plugins[0].ID != supported.ID {
+		t.Fatalf("插件候选没有只返回已安装插件: %#v", mentionPayload.Plugins)
+	}
 }

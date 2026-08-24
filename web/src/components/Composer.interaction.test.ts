@@ -8,6 +8,23 @@ const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.me
 const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
+const pixelOfficeSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');
+
+for (const value of ['listPluginMentions', 'pluginMentionTrigger', 'plugin-mention-picker', 'pluginMentions: submittedMentions']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`Composer 缺少 @插件交互：${value}`);
+  }
+}
+for (const value of ['dialoguePluginPickerOpen', 'selectDialoguePlugin', 'pluginMentions: activePluginMentions']) {
+  if (!pixelOfficeSource.includes(value)) {
+    throw new Error(`像素办公室快捷聊天缺少 @插件交互：${value}`);
+  }
+}
+for (const value of ['queued.pluginMentions', 'pluginMentions: options.pluginMentions']) {
+  if (!appSource.includes(value)) {
+    throw new Error(`排队消息没有保留插件引用：${value}`);
+  }
+}
 
 for (const value of ['onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve')", "resolvePendingPermission('reject')", 'aria-expanded={permissionExpanded}', 'composer-permission-detail', '调用参数']) {
   if (!composerSource.includes(value)) {
@@ -139,9 +156,9 @@ for (const value of ['composer-attachment-copy', "attachment.name || '图片'", 
   }
 }
 
-writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [] });
-writeComposerDraft(secondAgentDraftKey, { text: '你负责检查样式问题', attachments: [] });
-writeComposerDraft(secondConversationDraftKey, { text: '另一个团队的草稿', attachments: [] });
+writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [], pluginMentions: [] });
+writeComposerDraft(secondAgentDraftKey, { text: '你负责检查样式问题', attachments: [], pluginMentions: [] });
+writeComposerDraft(secondConversationDraftKey, { text: '另一个团队的草稿', attachments: [], pluginMentions: [] });
 
 if (readComposerDraft(firstAgentDraftKey).text !== '先帮我整理接口方案') {
   throw new Error('同一会话不同员工的输入草稿不应串台');
@@ -155,7 +172,7 @@ if (readComposerDraft(secondConversationDraftKey).text !== '另一个团队的�
   throw new Error('不同团队会话的输入草稿应独立保存');
 }
 
-writeComposerDraft(firstAgentDraftKey, { text: '', attachments: [] });
+writeComposerDraft(firstAgentDraftKey, { text: '', attachments: [], pluginMentions: [] });
 
 if (readComposerDraft(firstAgentDraftKey).text !== '') {
   throw new Error('发送或清空后不应继续保留旧草稿');

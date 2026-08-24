@@ -16,6 +16,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/permissions"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
 	"nocode_go/internal/tools"
 )
@@ -67,6 +68,60 @@ func TestRunCompletesTextResponse(t *testing.T) {
 		domain.EventRunCompleted,
 	}
 	assertEventTypes(t, bus.Events(), wantEvents)
+}
+
+func TestExplicitPluginMentionsOnlyUseCurrentTriggerAndAvailableCapabilities(t *testing.T) {
+	pluginRoot := t.TempDir()
+	skillDir := filepath.Join(pluginRoot, "computer-use", "skills", "computer-use")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: computer-use\ndescription: 控制电脑。\n---\n\n先截图，再单步操作。\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resources.SetPluginSkillRoot(pluginRoot)
+	t.Cleanup(func() { resources.SetPluginSkillRoot("") })
+	installation := domain.PluginInstallation{
+		ID: "computer-use", Name: "Computer Use", Description: "控制本机桌面", Enabled: true,
+		Skills: []string{"computer-use:computer-use"}, MCPToolNames: []string{"computer-use__computer__computer", "computer-use__hidden"},
+	}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv-plugin", WorkspacePath: t.TempDir()},
+		AgentConfig: domain.AgentConfig{ID: "main", Toolbox: domain.AgentToolboxConfig{
+			Skills: []string{"computer-use:computer-use"}, Tools: []string{"computer-use__computer__computer"},
+		}},
+		Run: domain.Run{ID: "run-plugin"}, TriggerMessageID: "msg-current",
+		Messages: []domain.Message{
+			{ID: "msg-old", PluginMentions: []domain.PluginMention{{Kind: domain.PluginMentionPlugin, PluginID: "old-plugin", PluginName: "旧插件"}}},
+			{ID: "msg-current", PluginMentions: []domain.PluginMention{{Kind: domain.PluginMentionPlugin, PluginID: "computer-use", PluginName: "Computer Use"}}},
+		},
+	}
+	snapshot := &runSnapshot{
+		Settings:  domain.Settings{Plugins: domain.PluginSettings{Installations: []domain.PluginInstallation{installation}}},
+		ToolSpecs: []llm.ToolSpec{{Name: "computer-use__computer__computer"}},
+	}
+	context := renderExplicitPluginMentions(state, snapshot)
+	for _, want := range []string{"Computer Use", "computer-use__computer__computer", "computer-use:computer-use", "优先使用"} {
+		if !strings.Contains(context, want) {
+			t.Fatalf("插件摘要缺少 %q: %s", want, context)
+		}
+	}
+	if strings.Contains(context, "old-plugin") || strings.Contains(context, "computer-use__hidden") {
+		t.Fatalf("插件摘要包含历史引用或未授权工具: %s", context)
+	}
+	if strings.Contains(context, "先截图，再单步操作。") {
+		t.Fatalf("选择整个插件时不得加载全部 Skill 正文: %s", context)
+	}
+
+	state.Messages[1].PluginMentions = []domain.PluginMention{{Kind: domain.PluginMentionSkill, PluginID: "computer-use", PluginName: "Computer Use", SkillName: "computer-use:computer-use"}}
+	skillContext := renderExplicitPluginMentions(state, snapshot)
+	if !strings.Contains(skillContext, "先截图，再单步操作。") || !strings.Contains(skillContext, "[skill: computer-use:computer-use]") {
+		t.Fatalf("精确 Skill 没有直接注入正文: %s", skillContext)
+	}
+	state.TriggerMessageID = "msg-missing"
+	if got := renderExplicitPluginMentions(state, snapshot); got != "" {
+		t.Fatalf("不得扫描历史消息里的插件引用: %s", got)
+	}
 }
 
 func TestRunUsesLatestCompanyNameInSystemPrompt(t *testing.T) {

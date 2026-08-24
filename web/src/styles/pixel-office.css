@@ -449,6 +449,59 @@ to {
 .pixel-office-dialogue-input textarea:disabled {
   opacity: 0.7;
 }
+.pixel-office-dialogue-input .pixel-office-plugin-picker {
+  position: absolute;
+  right: -4px;
+  bottom: calc(100% + 8px);
+  left: -4px;
+  display: grid;
+  max-height: 240px;
+  overflow: auto;
+  border: 4px solid var(--office-ui-border);
+  background: var(--office-ui-panel);
+  box-shadow: 5px 5px 0 var(--office-ui-shadow);
+  padding: 7px;
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker > strong,
+.pixel-office-dialogue-input .pixel-office-plugin-picker > em {
+  padding: 5px 7px;
+  color: var(--office-ui-muted);
+  font-size: 11px;
+  font-style: normal;
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-width: 0;
+  background: transparent;
+  padding: 5px 7px;
+  text-align: left;
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker button.active,
+.pixel-office-dialogue-input .pixel-office-plugin-picker button:hover {
+  background: var(--office-ui-hover);
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker button span {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 2px solid var(--office-ui-border);
+  background: var(--office-ui-panel-soft);
+  font-size: 10px;
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker button b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pixel-office-dialogue-input .pixel-office-plugin-picker button small {
+  color: var(--office-ui-muted);
+  font-size: 10px;
+}
 .pixel-office-dialogue-input p {
   margin: 0;
   color: var(--office-ui-frame-2);

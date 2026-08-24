@@ -1029,6 +1029,7 @@ button.composer-send:not(:disabled):hover {
 }
 
 .skill-picker,
+.plugin-mention-picker,
 .settings-panel {
   border-color: var(--border);
   background: var(--surface-raised);

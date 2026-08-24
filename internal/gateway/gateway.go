@@ -230,6 +230,7 @@ type deliveryOptions struct {
 	rejectActiveAgent bool
 	source            domain.ConversationTurnSource
 	groupInbox        *domain.AgentInboxMessage
+	pluginMentions    []domain.PluginMention
 }
 
 type messageSenderInfo struct {
@@ -251,6 +252,13 @@ func (s *Service) DeliverUserMessage(ctx context.Context, conversationID domain.
 	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{})
 }
 
+// DeliverUserMessageWithPluginMentions 投递带结构化插件引用的用户消息。
+func (s *Service) DeliverUserMessageWithPluginMentions(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, pluginMentions []domain.PluginMention, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{
+		pluginMentions: clonePluginMentions(pluginMentions),
+	})
+}
+
 // DeliverUserMessageWhenIdle 仅在目标 Agent 空闲时投递用户消息。
 func (s *Service) DeliverUserMessageWhenIdle(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
 	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{rejectActiveAgent: true})
@@ -269,7 +277,7 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		return UserMessageResult{}, err
 	}
 	if strings.EqualFold(targetAgentID, groupMessageTargetName) {
-		return s.deliverUserGroupMessage(ctx, conversation, content, reasoningEffort, toolPermissionMode)
+		return s.deliverUserGroupMessage(ctx, conversation, content, reasoningEffort, toolPermissionMode, options)
 	}
 	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
 		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
@@ -280,6 +288,7 @@ func (s *Service) deliverUserMessage(ctx context.Context, conversationID domain.
 		AgentID:        targetAgentID,
 		Role:           domain.RoleUser,
 		Content:        content,
+		PluginMentions: clonePluginMentions(options.pluginMentions),
 		CreatedAt:      time.Now().UTC(),
 	}
 	message.TurnID = turnIDForMessage(message.ID)
@@ -347,7 +356,7 @@ func (s *Service) deliverInternalMessageToAgent(ctx context.Context, conversatio
 	})
 }
 
-func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
+func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation domain.Conversation, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string, options deliveryOptions) (UserMessageResult, error) {
 	if len(conversation.Participants) == 0 {
 		return UserMessageResult{}, fmt.Errorf("group has no recipients")
 	}
@@ -357,6 +366,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		AgentID:        groupMessageTargetName,
 		Role:           domain.RoleUser,
 		Content:        content,
+		PluginMentions: clonePluginMentions(options.pluginMentions),
 		CreatedAt:      time.Now().UTC(),
 	}
 	var firstRunID domain.ID
@@ -368,6 +378,7 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 			AgentID:        participant.ID,
 			Role:           domain.RoleUser,
 			Content:        content,
+			PluginMentions: clonePluginMentions(options.pluginMentions),
 			CreatedAt:      publicMessage.CreatedAt,
 		}
 		trigger.TurnID = turnIDForMessage(trigger.ID)
@@ -392,6 +403,13 @@ func (s *Service) deliverUserGroupMessage(ctx context.Context, conversation doma
 		}
 	}
 	return UserMessageResult{Message: publicMessage, RunID: firstRunID, TurnID: firstTurnID}, nil
+}
+
+func clonePluginMentions(mentions []domain.PluginMention) []domain.PluginMention {
+	if len(mentions) == 0 {
+		return nil
+	}
+	return append([]domain.PluginMention(nil), mentions...)
 }
 
 // DeliverAgentMessage 将一个 Agent 的消息投递给同会话内的另一个 Agent。

@@ -127,6 +127,7 @@ func messagePayload(message domain.Message) map[string]any {
 		"turnId":           emptyIDAsNil(message.TurnID),
 		"contextOnly":      message.ContextOnly,
 		"notice":           message.Notice,
+		"pluginMentions":   message.PluginMentions,
 	}
 }
 

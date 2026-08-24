@@ -786,6 +786,35 @@ func TestDeliverUserMessageToGroupStartsEachParticipant(t *testing.T) {
 	}
 }
 
+func TestDeliverUserMessageWithPluginMentionsCopiesGroupTriggers(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, memory)
+	service := &Service{Store: memory, Runtime: &runtime.Runtime{Store: memory}}
+	service.StartRun = func(domain.ID, runtime.RunInput) {}
+	mentions := []domain.PluginMention{{Kind: domain.PluginMentionPlugin, PluginID: "computer-use", PluginName: "Computer Use"}}
+
+	result, err := service.DeliverUserMessageWithPluginMentions(ctx, conversation.ID, "group", []domain.ContentBlock{{Type: domain.ContentText, Text: "操作桌面"}}, mentions, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Message.PluginMentions) != 1 || result.Message.PluginMentions[0].PluginID != "computer-use" {
+		t.Fatalf("公开群消息缺少插件引用: %#v", result.Message)
+	}
+	messages, err := memory.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != len(conversation.Participants) {
+		t.Fatalf("群聊触发消息数量错误: %#v", messages)
+	}
+	for _, message := range messages {
+		if len(message.PluginMentions) != 1 || message.PluginMentions[0].PluginID != "computer-use" {
+			t.Fatalf("员工触发消息没有复制插件引用: %#v", message)
+		}
+	}
+}
+
 func TestDeliverUserGroupMessageMergesIntoRunningParticipantsInbox(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

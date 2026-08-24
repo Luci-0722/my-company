@@ -378,7 +378,12 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
 		}
 	}
-	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, content, req.ReasoningEffort, req.ToolPermissionMode)
+	pluginMentions, err := s.validatePluginMentions(r.Context(), req.PluginMentions)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	result, err := s.gateway.DeliverUserMessageWithPluginMentions(r.Context(), conversationID, agentID, content, pluginMentions, req.ReasoningEffort, req.ToolPermissionMode)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -430,12 +435,27 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
 		}
 	}
-	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, content, req.ReasoningEffort, req.ToolPermissionMode)
+	pluginMentions, err := s.validatePluginMentions(r.Context(), req.PluginMentions)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	result, err := s.gateway.DeliverUserMessageWithPluginMentions(r.Context(), conversationID, agentID, content, pluginMentions, req.ReasoningEffort, req.ToolPermissionMode)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": messagePayload(result.Message), "turnId": result.TurnID, "runId": result.RunID})
+}
+
+func (s *Server) validatePluginMentions(ctx context.Context, mentions []domain.PluginMention) ([]domain.PluginMention, error) {
+	if len(mentions) == 0 {
+		return nil, nil
+	}
+	if s.plugins == nil {
+		return nil, fmt.Errorf("插件服务尚未启用，请移除插件引用后重试")
+	}
+	return s.plugins.ValidateMentions(ctx, mentions)
 }
 
 func (s *Server) handleCompatCreateRun(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {

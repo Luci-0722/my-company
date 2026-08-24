@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
 )
@@ -79,6 +80,47 @@ func TestSignedPluginInstallAndUninstall(t *testing.T) {
 	settings, err := memory.GetSettings(ctx)
 	if err != nil || len(settings.Plugins.Installations) != 0 {
 		t.Fatalf("插件状态未清理: %#v err=%v", settings.Plugins, err)
+	}
+}
+
+func TestPluginMentionCatalogAndValidation(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewWithTrustStore(t.TempDir(), memory, map[string]ed25519.PublicKey{"test-publisher": publicKey})
+	if _, _, err := service.InstallZip(ctx, buildSignedPlugin(t, privateKey, pluginFixture{ID: "fixture-plugin", Platform: runtime.GOOS + "-" + runtime.GOARCH})); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog, err := service.MentionCatalog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) != 1 || catalog[0].ID != "fixture-plugin" || len(catalog[0].Skills) != 1 || catalog[0].Skills[0].Name != "fixture-plugin:workflow" {
+		t.Fatalf("候选目录错误: %#v", catalog)
+	}
+	validated, err := service.ValidateMentions(ctx, []domain.PluginMention{
+		{Kind: domain.PluginMentionPlugin, PluginID: "fixture-plugin", PluginName: "伪造名称"},
+		{Kind: domain.PluginMentionSkill, PluginID: "fixture-plugin", PluginName: "伪造名称", SkillName: "fixture-plugin:workflow"},
+		{Kind: domain.PluginMentionPlugin, PluginID: "fixture-plugin", PluginName: "重复"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(validated) != 2 || validated[0].PluginName != "测试插件" || validated[1].SkillName != "fixture-plugin:workflow" {
+		t.Fatalf("结构化引用没有按顺序规范化并去重: %#v", validated)
+	}
+	if _, err := service.ValidateMentions(ctx, []domain.PluginMention{{Kind: domain.PluginMentionSkill, PluginID: "fixture-plugin", SkillName: "fixture-plugin:forged"}}); err == nil || !strings.Contains(err.Error(), "Skill") {
+		t.Fatalf("伪造 Skill 没有被拒绝: %v", err)
+	}
+	if err := service.Uninstall(ctx, "fixture-plugin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ValidateMentions(ctx, []domain.PluginMention{{Kind: domain.PluginMentionPlugin, PluginID: "fixture-plugin"}}); err == nil || !strings.Contains(err.Error(), "卸载") {
+		t.Fatalf("已卸载插件没有被拒绝: %v", err)
 	}
 }
 

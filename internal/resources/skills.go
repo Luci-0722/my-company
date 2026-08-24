@@ -147,18 +147,27 @@ func discoverPluginSkillEntries() []SkillEntry {
 			continue
 		}
 		pluginID := strings.TrimSpace(plugin.Name())
-		items, err := scanSkillDir(filepath.Join(root, pluginID, "skills"), "plugin:"+pluginID)
-		if err != nil {
-			continue
-		}
-		for index := range items {
-			if !strings.HasPrefix(items[index].Name, pluginID+":") {
-				items[index].Name = pluginID + ":" + items[index].Name
-			}
-			skills = append(skills, items[index])
-		}
+		skills = append(skills, DiscoverPluginSkillEntries(filepath.Join(root, pluginID), pluginID)...)
 	}
 	return skills
+}
+
+// DiscoverPluginSkillEntries 读取单个插件目录里的 Skill，并补上插件命名空间。
+func DiscoverPluginSkillEntries(pluginRoot string, pluginID string) []SkillEntry {
+	pluginID = strings.TrimSpace(pluginID)
+	if pluginID == "" {
+		return nil
+	}
+	items, err := scanSkillDir(filepath.Join(pluginRoot, "skills"), "plugin:"+pluginID)
+	if err != nil {
+		return nil
+	}
+	for index := range items {
+		if !strings.HasPrefix(items[index].Name, pluginID+":") {
+			items[index].Name = pluginID + ":" + items[index].Name
+		}
+	}
+	return items
 }
 
 // ToolSkills 返回模型可以通过 invoke_skill 调用的技能。

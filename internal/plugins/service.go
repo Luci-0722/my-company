@@ -636,14 +636,10 @@ func parseManifest(raw []byte) (manifest, error) {
 }
 
 func discoverPluginSkillNames(root string, pluginID string) []string {
-	entries, err := os.ReadDir(filepath.Join(root, "skills"))
-	if err != nil {
-		return []string{}
-	}
 	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			names = append(names, pluginID+":"+entry.Name())
+	for _, entry := range resources.DiscoverPluginSkillEntries(root, pluginID) {
+		if entry.UserInvocable && !entry.DisableModelInvocation {
+			names = append(names, entry.Name)
 		}
 	}
 	sort.Strings(names)

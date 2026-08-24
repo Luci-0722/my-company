@@ -213,6 +213,13 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 		})
 		blocks = append(blocks, domain.ContextBlock{Name: "team_board_context", Role: domain.ContextBlockConversation, MessageCount: 1})
 	}
+	if pluginContext := renderExplicitPluginMentions(state, runtime.snapshot(state)); pluginContext != "" {
+		messages = append(messages, domain.Message{
+			ID: "explicit-plugin-mentions", ConversationID: state.Conversation.ID, AgentID: state.AgentConfig.ID,
+			Role: domain.RoleSystem, Content: textContent(pluginContext),
+		})
+		blocks = append(blocks, domain.ContextBlock{Name: "explicit_plugin_mentions", Role: domain.ContextBlockConversation, MessageCount: 1})
+	}
 	if len(baseMessages) > 0 {
 		messages = append(messages, baseMessages...)
 		blocks = append(blocks, domain.ContextBlock{

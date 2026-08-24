@@ -2900,7 +2900,7 @@ function App() {
     sendingComposerQueueIds.current.add(messageId);
     updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
     try {
-      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments, sessionReasoningEffort.trim(), toolPermissionMode);
+      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments, sessionReasoningEffort.trim(), toolPermissionMode, queued.pluginMentions);
       const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       if (queued.conversationId === activeIdRef.current) {
         setItemsWithWindow((current) => appendUniqueMessageItem(current, message));
@@ -2935,7 +2935,7 @@ function App() {
     updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
     try {
       const selectedEffort = sessionReasoningEffort.trim();
-      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode);
+      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode, queued.pluginMentions);
       const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
       if (queued.conversationId === activeIdRef.current) {
@@ -3102,6 +3102,7 @@ function App() {
         agentId: targetAgentId,
         text,
         attachments,
+        pluginMentions: options.pluginMentions,
       });
       updateComposerQueue((current) => enqueueComposerMessage(current, queuedMessage));
       if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
@@ -3113,7 +3114,7 @@ function App() {
       }
       return;
     }
-    const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode);
+    const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode, options.pluginMentions);
     const message = delivery.message;
     if (isActiveConversation) {
       setItemsWithWindow((current) => targetAgentId === GROUP_CHAT_ID

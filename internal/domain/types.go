@@ -49,6 +49,25 @@ type ContentBlock struct {
 	ImageURL string `json:"imageUrl,omitempty"`
 }
 
+// PluginMentionKind 表示用户显式选择的是整个插件还是插件内的具体 Skill。
+type PluginMentionKind string
+
+const (
+	// PluginMentionPlugin 表示用户显式选择整个插件。
+	PluginMentionPlugin PluginMentionKind = "plugin"
+	// PluginMentionSkill 表示用户显式选择插件内的具体 Skill。
+	PluginMentionSkill PluginMentionKind = "plugin_skill"
+)
+
+// PluginMention 是用户通过输入框候选菜单选择的结构化插件引用。
+// 显示文本仍保存在普通文本内容块中；该结构只承载可信的运行时目标。
+type PluginMention struct {
+	Kind       PluginMentionKind `json:"kind"`
+	PluginID   string            `json:"pluginId"`
+	PluginName string            `json:"pluginName"`
+	SkillName  string            `json:"skillName,omitempty"`
+}
+
 // Message 是会话记录中持久化的一条消息。
 type Message struct {
 	// ID 唯一标识这条消息。
@@ -61,6 +80,8 @@ type Message struct {
 	Role Role `json:"role"`
 	// Content 保存文本、图片或未来扩展的多模态内容块。
 	Content []ContentBlock `json:"content"`
+	// PluginMentions 保存用户通过候选菜单显式选择的插件或插件 Skill。
+	PluginMentions []PluginMention `json:"pluginMentions,omitempty"`
 	// ReasoningContent 保存 reasoning 模型要求回传的推理文本。
 	ReasoningContent string `json:"reasoningContent,omitempty"`
 	// ProviderMetadata 保存无密钥的供应商回放元数据，例如 Codex 加密 reasoning 项。
@@ -942,6 +963,8 @@ type AgentState struct {
 	AgentConfig AgentConfig `json:"agentConfig"`
 	// Run 是当前活动的执行记录。
 	Run Run `json:"run"`
+	// TriggerMessageID 是本次运行唯一的触发消息，用于读取仅当前轮次有效的结构化指令。
+	TriggerMessageID ID `json:"triggerMessageId,omitempty"`
 	// Messages 是模型可见的对话记录。
 	Messages []Message `json:"messages"`
 	// RunContextSnapshot 是 run 开始时组装并冻结的基础上下文快照。
