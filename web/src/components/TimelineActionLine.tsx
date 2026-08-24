@@ -1,6 +1,7 @@
 import type { TimelineItem } from '../types/events';
 import type { TimelineActionGroup } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
+import { diffSyntaxTokens, renderUnifiedDiff } from './TeamHome.helpers';
 
 type ToolItem = Extract<TimelineItem, { kind: 'tool' }>;
 type FileItem = Extract<TimelineItem, { kind: 'file' }>;
@@ -155,6 +156,7 @@ function ToolDetail({ item }: { item: ToolItem }) {
 
 function FileDetail({ item }: { item: FileItem }) {
   const stats = diffStats(item.diff);
+  const renderedDiff = renderUnifiedDiff(item.diff);
   return (
     <div className="timeline-action-detail-item">
       <div className="timeline-file-heading">
@@ -162,7 +164,39 @@ function FileDetail({ item }: { item: FileItem }) {
         {(stats.added > 0 || stats.removed > 0) && <span><b>+{stats.added}</b> <i>-{stats.removed}</i></span>}
       </div>
       {item.summary && <div>{item.summary}</div>}
-      {item.diff && <pre className="timeline-action-diff">{item.diff}</pre>}
+      {item.diff && (
+        <div className="timeline-action-diff" role="table" aria-label={`${item.path} 代码差异`}>
+          {renderedDiff.map((row, index) => {
+            if (row.kind === 'gap') {
+              return (
+                <div className="timeline-diff-gap" role="row" key={`${item.id}-gap-${index}`}>
+                  <span aria-hidden="true" />
+                  <span>{row.count} 行未修改</span>
+                </div>
+              );
+            }
+            const tokens = diffSyntaxTokens(row.content, item.path);
+            return (
+              <div
+                className={`timeline-diff-row timeline-diff-${row.change}`}
+                role="row"
+                aria-label={`${row.change === 'add' ? '新增' : row.change === 'del' ? '删除' : '未修改'}，旧行 ${row.oldLineNumber ?? '无'}，新行 ${row.newLineNumber ?? '无'}`}
+                key={`${item.id}-diff-${index}`}
+              >
+                <span className="timeline-diff-old-line" role="cell">{row.oldLineNumber ?? ''}</span>
+                <span className="timeline-diff-new-line" role="cell">{row.newLineNumber ?? ''}</span>
+                <span className="timeline-diff-marker" aria-hidden="true">{row.change === 'add' ? '+' : row.change === 'del' ? '−' : ' '}</span>
+                <code role="cell">
+                  {tokens.map((token, tokenIndex) => (
+                    <span className={`timeline-diff-token timeline-diff-token-${token.kind}`} key={`${item.id}-token-${index}-${tokenIndex}`}>{token.text || ' '}</span>
+                  ))}
+                </code>
+              </div>
+            );
+          })}
+          {renderedDiff.length === 0 && <div className="timeline-diff-empty">没有可渲染的代码差异</div>}
+        </div>
+      )}
     </div>
   );
 }

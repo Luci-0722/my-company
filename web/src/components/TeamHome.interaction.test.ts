@@ -120,6 +120,26 @@ if (renderedDiff.some((row) => row.kind === 'code' && row.content.startsWith('di
   throw new Error(`Diff 应隐藏原始补丁头并渲染代码、真实行号和未修改区间，实际 ${JSON.stringify(renderedDiff)}`);
 }
 
+const renderedRuntimeDiff = renderUnifiedDiff([
+  'diff --git a/internal/model.go b/internal/model.go',
+  '--- a/internal/model.go',
+  '+++ b/internal/model.go',
+  '-type Option struct {',
+  '-  ID string',
+  '+type Option struct {',
+  '+  ID string',
+  '+  Enabled bool',
+].join('\n'));
+if (renderedRuntimeDiff.length !== 5
+  || renderedRuntimeDiff[0]?.kind !== 'code'
+  || renderedRuntimeDiff[0].change !== 'del'
+  || renderedRuntimeDiff[0].oldLineNumber !== 1
+  || renderedRuntimeDiff[2]?.kind !== 'code'
+  || renderedRuntimeDiff[2].change !== 'add'
+  || renderedRuntimeDiff[2].newLineNumber !== 1) {
+  throw new Error(`没有 hunk 头的运行时 Diff 也应按相对行号渲染，实际 ${JSON.stringify(renderedRuntimeDiff)}`);
+}
+
 if (!teamHomeSource.includes('diff-gap-row')
   || !teamHomeSource.includes('行未修改')
   || !teamHomeSource.includes('没有可渲染的代码差异')

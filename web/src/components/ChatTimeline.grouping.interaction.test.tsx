@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
-import { ChatTimeline, formatMessageTime } from './ChatTimeline';
+import { ChatTimeline, formatMessageTime, scrollTopAfterHistoryPrepend } from './ChatTimeline';
 import { buildTimelineRenderEntries, type TimelineRenderEntry } from './chatTimelineGrouping';
 import { TimelineActionLine } from './TimelineActionLine';
 import { TimelineProcess } from './TimelineProcess';
@@ -25,7 +25,15 @@ const items: TimelineItem[] = [
   { id: 'external', kind: 'process-message', direction: 'injected', source: 'social_group_message', title: '群聊消息', summary: '模块 2 已经清理。', content: '模块 2 已经清理。', senderName: '苏晚', channel: '开发团队', inboxBatch: { id: 'batch-live', index: 0, size: 1 }, runId: 'run-1' },
   { id: 'thinking-2', kind: 'message', role: 'assistant', content: '反馈与本地检查一致。', thinkingContent: '反馈与本地检查一致。', showingThinking: true, runId: 'run-1' },
   { id: 'edit-tool', kind: 'tool', toolCallId: 'edit-1', name: 'edit', displayName: '编辑文件', groupId: 'workspace_write', status: 'completed', arguments: { path: 'internal/a.go' }, runId: 'run-1' },
-  { id: 'file-1', kind: 'file', toolCallId: 'edit-1', path: 'internal/a.go', summary: '删除旧实现', diff: '-old\n+new', runId: 'run-1' },
+  {
+    id: 'file-1',
+    kind: 'file',
+    toolCallId: 'edit-1',
+    path: 'internal/a.go',
+    summary: '删除旧实现',
+    diff: 'diff --git a/internal/a.go b/internal/a.go\n--- a/internal/a.go\n+++ b/internal/a.go\n-type Option struct {\n-  ID string\n+type Option struct {\n+  ID string\n+  Enabled bool',
+    runId: 'run-1',
+  },
   { id: 'file-2', kind: 'file', path: 'web/a.tsx', summary: '更新界面', runId: 'run-1' },
   { id: 'delivery', kind: 'process-message', toolCallId: 'hidden-send-tool', direction: 'outbound', source: 'direct', title: '已发送员工消息', summary: '已确认清理', content: '已确认清理，谢谢。', targetName: '苏晚', runId: 'run-1' },
   { id: 'hidden-send-tool', kind: 'tool', toolCallId: 'hidden-send-tool', name: 'send_message', status: 'completed', arguments: { content: '已确认清理，谢谢。' }, runId: 'run-1' },
@@ -132,6 +140,15 @@ const fileMarkup = renderToStaticMarkup(<TimelineActionLine action={fileAction.a
 if (!fileMarkup.includes('编辑了 2 个文件') || !fileMarkup.includes('internal/a.go') || !fileMarkup.includes('web/a.tsx')) {
   throw new Error('文件动作应显示合并摘要并支持查看详情');
 }
+if (fileMarkup.includes('diff --git')
+  || fileMarkup.includes('--- a/internal/a.go')
+  || !fileMarkup.includes('timeline-diff-del')
+  || !fileMarkup.includes('timeline-diff-add')
+  || !fileMarkup.includes('timeline-diff-old-line')
+  || !fileMarkup.includes('timeline-diff-new-line')
+  || !fileMarkup.includes('timeline-diff-token-keyword')) {
+  throw new Error('会话内文件修改必须隐藏补丁头，并渲染增删行、双侧行号和代码语法色');
+}
 
 const timelineMarkup = renderToStaticMarkup(<ChatTimeline items={items} />);
 if (!timelineMarkup.includes('timeline-process-inbox') || !timelineMarkup.includes('处理中收到 1 条消息')) {
@@ -180,6 +197,16 @@ if (publicGroupEntries.length !== 1 || publicGroupEntries[0]?.kind !== 'group-me
 const publicGroupMarkup = renderToStaticMarkup(<ChatTimeline items={[publicGroupMessage]} />);
 if (!publicGroupMarkup.includes('timeline-group-message') || !publicGroupMarkup.includes('friend-message-avatar') || !publicGroupMarkup.includes('叶鑫')) {
   throw new Error('群聊公共页面必须显示成员头像、姓名和正文');
+}
+
+const trimmedHistoryMarkup = renderToStaticMarkup(<ChatTimeline historyTrimmed hasMoreBefore={false} items={[publicGroupMessage]} />);
+if (!trimmedHistoryMarkup.includes('已隐藏更早记录')
+  || !trimmedHistoryMarkup.includes('加载更早记录')
+  || trimmedHistoryMarkup.includes('disabled=""')) {
+  throw new Error('群聊本地历史被裁剪后仍必须允许向上重载');
+}
+if (scrollTopAfterHistoryPrepend(1200, 8, 1840) !== 648) {
+  throw new Error('历史记录前插后必须保持原消息在视口中的位置');
 }
 
 const privateGroupInput: TimelineItem = {

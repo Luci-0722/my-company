@@ -89,12 +89,21 @@ export type RenderedDiffRow =
 export function renderUnifiedDiff(diff?: string): RenderedDiffRow[] {
   if (!diff) return [];
 
+  const lines = diff.split('\n');
+  const hasHunkHeader = lines.some((line) => line.startsWith('@@'));
   const rows: RenderedDiffRow[] = [];
   let oldLineNumber: number | null = null;
   let newLineNumber: number | null = null;
   let previousNewLineNumber: number | null = null;
 
-  for (const line of diff.split('\n')) {
+  // 运行时文件事件只保存工具参数里的新旧片段，没有完整文件行号和 hunk 头。
+  // 这类预览仍按各自片段的相对行号渲染，避免把原始补丁头直接展示给用户。
+  if (!hasHunkHeader) {
+    oldLineNumber = 1;
+    newLineNumber = 1;
+  }
+
+  for (const line of lines) {
     const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (hunk) {
       const oldStart = Number(hunk[1]);
