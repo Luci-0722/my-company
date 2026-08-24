@@ -546,8 +546,27 @@ if (!failedTool) {
   throw new Error('失败工具必须保留语义动作');
 }
 const failedToolMarkup = renderToStaticMarkup(<TimelineActionLine action={failedTool.action} />);
-if (failedToolMarkup.includes('open=""') || !failedToolMarkup.includes('读取文件失败') || failedToolMarkup.includes('read失败')) {
-  throw new Error('失败工具必须默认收起并使用目录显示名');
+if (
+  failedToolMarkup.includes('open=""')
+  || !failedToolMarkup.includes('读取了 missing.md')
+  || !failedToolMarkup.includes('文件不存在')
+  || failedToolMarkup.includes('timeline-action error')
+) {
+  throw new Error('失败工具必须按普通动作展示，并在收起的详情中保留错误输出');
+}
+
+const failedCommandEntries = buildTimelineRenderEntries([
+  { id: 'failed-command', kind: 'tool', toolCallId: 'failed-command', name: 'bash', displayName: '执行命令', groupId: 'shell', status: 'failed', arguments: { command: 'missing-command' }, resultSummary: 'command not found', runId: 'run-failed-command' },
+]);
+const failedCommand = timelineActions(failedCommandEntries)[0];
+const failedCommandMarkup = failedCommand ? renderToStaticMarkup(<TimelineActionLine action={failedCommand.action} />) : '';
+if (
+  !failedCommand
+  || !failedCommandMarkup.includes('已运行 missing-command')
+  || !failedCommandMarkup.includes('command not found')
+  || failedCommandMarkup.includes('timeline-action error')
+) {
+  throw new Error('失败命令必须显示为普通已运行记录，不得渲染红色失败工具');
 }
 
 const exceptionalBatchEntries = buildTimelineRenderEntries([

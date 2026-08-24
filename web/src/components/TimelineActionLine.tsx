@@ -42,6 +42,11 @@ function semanticToolTitle(tools: ToolItem[]) {
   const first = tools[0];
   if (!first) return '运行了工具';
   const running = tools.some((item) => item.status === 'running');
+  const cancelled = tools.some((item) => item.status === 'cancelled');
+  if (cancelled) {
+    const title = `${toolDisplayName(first)}已中断`;
+    return tools.length > 1 ? `${title} ${tools.length} 次` : title;
+  }
   const primary = primaryToolValue(first);
   if (first.name === 'read') {
     if (tools.length > 1) return `${running ? '正在读取' : '读取了'} ${tools.length} 个文件`;
@@ -107,6 +112,9 @@ function actionTitle(action: TimelineActionGroup) {
     const primary = first ? primaryToolValue(first) || toolDisplayName(first) : '';
     const running = tools.some((item) => item.status === 'running');
     const suffix = tools.length > 1 ? ` 等 ${tools.length} 个命令` : '';
+    if (tools.some((item) => item.status === 'cancelled')) {
+      return `${first ? toolDisplayName(first) : '命令'}已中断${suffix}`;
+    }
     return `${running ? '正在运行' : '已运行'} ${primary}${suffix}`.trim();
   }
   return semanticToolTitle(tools);

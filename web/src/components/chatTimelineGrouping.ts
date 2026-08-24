@@ -96,9 +96,6 @@ function actionKind(item: TimelineActionItem, replacedFileToolCalls: Set<string>
   if (item.kind !== 'tool') {
     return null;
   }
-  if (item.status === 'failed' || item.status === 'cancelled') {
-    return 'error';
-  }
   if (item.status === 'completed' && MESSAGE_TOOLS.has(item.name) && replacedMessageToolCalls.has(item.toolCallId)) {
     return null;
   }
