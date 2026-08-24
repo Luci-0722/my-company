@@ -146,31 +146,23 @@ export function TimelineProcess({
     );
   }
   return (
-    <div className="timeline-process-stream running">
-      {thinkingEntries.length > 0 ? (
-        <details className={`timeline-process ${process.status}`} onToggle={onBeforeLayoutChange}>
-          <summary>
-            <span>{title}</span>
-            <span aria-hidden="true" className="timeline-process-arrow">›</span>
-          </summary>
-          <div className="timeline-process-details">
-            {thinkingEntries.map((entry) => (
-              <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
-            ))}
-          </div>
-        </details>
-      ) : (
-        <div className={`timeline-process ${process.status}`}>
-          <div className="timeline-process-summary"><span>{title}</span></div>
-        </div>
-      )}
-      <ProcessVisibleEntries
-        entries={visibleEntries}
-        latestOnlyActionTitle
-        onBeforeLayoutChange={onBeforeLayoutChange}
-        onPreviewAttachment={onPreviewAttachment}
-        onPreviewSocialAttachment={onPreviewSocialAttachment}
-      />
-    </div>
+    <details className={`timeline-process timeline-process-stream ${process.status}`} onToggle={onBeforeLayoutChange}>
+      <summary>
+        <span>{title}</span>
+        <span aria-hidden="true" className="timeline-process-arrow">›</span>
+      </summary>
+      <div className="timeline-process-details">
+        {thinkingEntries.map((entry) => (
+          <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
+        ))}
+        <ProcessVisibleEntries
+          entries={visibleEntries}
+          latestOnlyActionTitle
+          onBeforeLayoutChange={onBeforeLayoutChange}
+          onPreviewAttachment={onPreviewAttachment}
+          onPreviewSocialAttachment={onPreviewSocialAttachment}
+        />
+      </div>
+    </details>
   );
 }

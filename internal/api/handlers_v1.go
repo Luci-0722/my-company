@@ -333,6 +333,7 @@ func (s *Server) streamRunEvents(w http.ResponseWriter, r *http.Request, runID d
 }
 
 func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request, conversationID domain.ID, after int64) {
+	after = conversationEventCursor(r, after)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -394,6 +395,14 @@ func (s *Server) streamConversationEvents(w http.ResponseWriter, r *http.Request
 			flusher.Flush()
 		}
 	}
+}
+
+func conversationEventCursor(r *http.Request, after int64) int64 {
+	lastEventID, err := strconv.ParseInt(strings.TrimSpace(r.Header.Get("Last-Event-ID")), 10, 64)
+	if err == nil && lastEventID > after {
+		return lastEventID
+	}
+	return after
 }
 
 func messageAddedEventID(event domain.Event) domain.ID {

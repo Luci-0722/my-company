@@ -71,8 +71,8 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
   const persistedItem = messageToItem(message);
   if (persistedItem.kind === 'message' && persistedItem.role === 'assistant' && persistedItem.runId) {
     const transientPrefix = `assistant-${persistedItem.runId}`;
-    const transientIndexes: number[] = [];
-    for (let index = items.length - 1; index >= 0; index -= 1) {
+    const allTransientIndexes: number[] = [];
+    for (let index = 0; index < items.length; index += 1) {
       const current = items[index];
       if (
         current.kind === 'message'
@@ -80,13 +80,25 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
         && current.runId === persistedItem.runId
         && (current.id === transientPrefix || current.id.startsWith(`${transientPrefix}-`))
       ) {
-        transientIndexes.unshift(index);
-        continue;
+        allTransientIndexes.push(index);
       }
-      break;
     }
+    const normalizedPersistedContent = persistedItem.content.trim();
+    const matchingTransientIndex = [...allTransientIndexes].reverse().find((index) => {
+      const current = items[index];
+      return current.kind === 'message'
+        && (current.content.trim() === normalizedPersistedContent
+          || current.thinkingContent?.trim() === normalizedPersistedContent);
+    });
+    const transientIndexSet = new Set(allTransientIndexes);
+    const trailingTransientIndexes: number[] = [];
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      if (!transientIndexSet.has(index)) break;
+      trailingTransientIndexes.unshift(index);
+    }
+    const transientIndexes = matchingTransientIndex === undefined ? trailingTransientIndexes : [matchingTransientIndex];
     if (transientIndexes.length > 0) {
-      const transientIndexSet = new Set(transientIndexes);
+      const selectedTransientIndexSet = new Set(transientIndexes);
       const transientItems = transientIndexes.map((index) => items[index]).filter((item) => item.kind === 'message');
       const replacement: TimelineItem = {
         ...persistedItem,
@@ -97,7 +109,7 @@ export function appendUniqueMessageItem(items: TimelineItem[], message: Message)
       };
       const targetIndex = transientIndexes[0];
       return items.flatMap((item, itemIndex) => {
-        if (!transientIndexSet.has(itemIndex)) {
+        if (!selectedTransientIndexSet.has(itemIndex)) {
           return [item];
         }
         return itemIndex === targetIndex ? [replacement] : [];

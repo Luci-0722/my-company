@@ -36,6 +36,9 @@ func writeSSE(w http.ResponseWriter, event domain.Event) {
 		eventName = domain.EventType(compatType)
 	}
 	fmt.Fprintf(w, "event: %s\n", eventName)
+	if event.Sequence > 0 {
+		fmt.Fprintf(w, "id: %d\n", event.Sequence)
+	}
 	fmt.Fprintf(w, "data: %s\n\n", data)
 }
 

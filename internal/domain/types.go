@@ -905,7 +905,7 @@ const (
 
 // Event 是用于流式输出和回放的追加式运行时信号。
 type Event struct {
-	// Sequence 是会话追加日志中的内部顺序，不进入 SSE/API 协议。
+	// Sequence 是会话追加日志中的内部顺序，仅作为 SSE 重连游标，不进入 JSON 事件正文。
 	Sequence int64 `json:"-"`
 	// ID 唯一标识这个事件。
 	ID ID `json:"id"`

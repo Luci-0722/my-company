@@ -79,3 +79,22 @@ if (reconciledThinking.length !== 1 || reconciledThinking[0]?.id !== 'msg-thinki
 if (reconciledThinking[0]?.kind !== 'message' || reconciledThinking[0].thinkingContent !== '先检查当前状态。' || reconciledThinking[0].showingThinking) {
   throw new Error('归并后必须保留一份思考内容并恢复为最终回复');
 }
+
+const reconciledInterleavedCommentary = appendUniqueMessageItem([
+  { id: 'assistant-run-interleaved', kind: 'message', role: 'assistant', content: '先检查实现。', runId: 'run-interleaved' },
+  { id: 'tool-interleaved', kind: 'tool', toolCallId: 'tool-interleaved', name: 'read', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-interleaved' },
+], {
+  id: 'msg-interleaved',
+  conversationId: 'conv-interleaved',
+  agentId: 'agent-interleaved',
+  role: 'assistant',
+  content: '先检查实现。',
+  attachments: [],
+  runId: 'run-interleaved',
+  createdAt: '2026-08-24T03:00:00Z',
+});
+if (reconciledInterleavedCommentary.length !== 2
+  || reconciledInterleavedCommentary[0]?.id !== 'msg-interleaved'
+  || reconciledInterleavedCommentary[1]?.id !== 'tool-interleaved') {
+  throw new Error('持久化过程文字晚于工具事件到达时，必须原位替换流式占位，不能追加重复消息');
+}

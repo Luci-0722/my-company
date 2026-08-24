@@ -305,7 +305,7 @@
   margin-block: 0;
 }
 
-.timeline-process-stream > .timeline-action {
+.timeline-process-stream .timeline-action {
   width: 100%;
 }
 

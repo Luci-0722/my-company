@@ -349,13 +349,9 @@ export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProce
   }
 
   const visibleBatch = activeBatch ?? latestBatch;
-  const withoutActionBatches: TimelineProcessVisibleEntry[] = visibleEntries.filter((entry) => entry.kind !== 'action-batch');
-  if (!visibleBatch) return withoutActionBatches;
-  withoutActionBatches.push({
-    kind: 'action-batch',
-    batch: visibleBatch,
-  });
-  return withoutActionBatches;
+  return visibleEntries.filter((entry) => (
+    entry.kind !== 'action-batch' || entry.batch === visibleBatch
+  ));
 }
 
 // buildTimelineRenderEntries 把持久化条目投影成“外部输入 → 处理过程 → 最终回复”。

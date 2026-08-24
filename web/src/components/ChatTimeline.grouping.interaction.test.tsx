@@ -400,17 +400,34 @@ if (!runningCodexSummary.includes('正在读取 go.mod') || runningCodexSummary.
   throw new Error('运行中批次只能显示事件顺序里的最后一个活动工具');
 }
 const codexProcessMarkup = renderToStaticMarkup(<TimelineProcess process={codexStyleProcess.process} />);
-const codexProcessDetailsEnd = codexProcessMarkup.indexOf('</details>');
+const codexProcessDetailsEnd = codexProcessMarkup.lastIndexOf('</details>');
 const codexProcessActionSummary = timelineActionBatchSummary(codexProcessMarkup);
-if (codexProcessMarkup.includes('class="timeline-process running" open=""')
+if (!codexProcessMarkup.startsWith('<details class="timeline-process timeline-process-stream running"')
+  || codexProcessMarkup.includes('class="timeline-process timeline-process-stream running" open=""')
   || codexProcessDetailsEnd < 0
-  || codexProcessMarkup.indexOf('先检查现有实现。') <= codexProcessDetailsEnd
+  || codexProcessMarkup.indexOf('先检查现有实现。') >= codexProcessDetailsEnd
   || !codexProcessActionSummary.includes('正在读取 go.mod')
   || codexProcessActionSummary.includes('README.md')
   || codexProcessActionSummary.includes('npm test')
   || !codexProcessMarkup.includes('README.md')
   || !codexProcessMarkup.includes('npm test')) {
-  throw new Error('处理记录必须默认收起，工具标题只显示最新调用，展开保留全部调用');
+  throw new Error('运行中处理记录必须整体默认收起，展开后保留过程文字和工具调用');
+}
+
+const orderedRunningEntries = buildTimelineRenderEntries([
+  { id: 'ordered-before', kind: 'message', role: 'assistant', content: '工具前文字', runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-tool', kind: 'tool', toolCallId: 'ordered-tool', name: 'read', status: 'completed', arguments: { path: 'ordered.md' }, runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-after', kind: 'message', role: 'assistant', content: '工具后文字', runId: 'run-ordered', runStatus: 'running' },
+]);
+const orderedRunningProcess = orderedRunningEntries.find((entry) => entry.kind === 'process');
+const orderedRunningVisible = orderedRunningProcess?.kind === 'process'
+  ? buildRunningTimelineProcessVisibleEntries(orderedRunningProcess.process.entries)
+  : [];
+if (orderedRunningVisible.length !== 3
+  || orderedRunningVisible[0]?.kind !== 'commentary'
+  || orderedRunningVisible[1]?.kind !== 'action-batch'
+  || orderedRunningVisible[2]?.kind !== 'commentary') {
+  throw new Error('运行中最新工具批次必须保留事件原始位置，不能统一移动到所有文字下方');
 }
 
 const completedOnlyRunningEntries = buildTimelineRenderEntries([

@@ -1307,8 +1307,9 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	response := httptest.NewRecorder()
 
 	writeSSE(response, domain.Event{
-		Type:  domain.EventToolFailed,
-		RunID: "run-1",
+		Sequence: 42,
+		Type:     domain.EventToolFailed,
+		RunID:    "run-1",
 		Payload: map[string]any{
 			"toolCallId":    "tool-1",
 			"name":          "read",
@@ -1325,6 +1326,21 @@ func TestWriteSSEUsesCompatEventName(t *testing.T) {
 	}
 	if !strings.Contains(body, `"displayName":"读取文件"`) || !strings.Contains(body, `"groupId":"workspace_read"`) {
 		t.Fatalf("tool SSE missing catalog metadata: %q", body)
+	}
+	if !strings.Contains(body, "id: 42\n") {
+		t.Fatalf("expected SSE reconnect cursor, got %q", body)
+	}
+}
+
+func TestConversationEventCursorPrefersLastEventID(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/api/conversations/conv/events?after=12", nil)
+	request.Header.Set("Last-Event-ID", "18")
+	if cursor := conversationEventCursor(request, 12); cursor != 18 {
+		t.Fatalf("cursor = %d, want 18", cursor)
+	}
+	request.Header.Set("Last-Event-ID", "8")
+	if cursor := conversationEventCursor(request, 12); cursor != 12 {
+		t.Fatalf("cursor = %d, want 12", cursor)
 	}
 }
 
