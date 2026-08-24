@@ -94,6 +94,53 @@ function MessageMarkdownContent({ content, onOpenWorkspaceFileReference }: { con
   );
 }
 
+type MessageCopyStatus = 'idle' | 'copied' | 'failed';
+
+function MessageCopyButton({ content }: { content: string }) {
+  const [status, setStatus] = useState<MessageCopyStatus>('idle');
+  const resetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+  }, []);
+
+  async function copyMessage() {
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      setStatus('copied');
+    } catch {
+      setStatus('failed');
+    }
+    resetTimerRef.current = window.setTimeout(() => {
+      setStatus('idle');
+      resetTimerRef.current = null;
+    }, 1600);
+  }
+
+  const label = status === 'copied' ? '已复制' : status === 'failed' ? '复制失败' : '复制';
+  return (
+    <button
+      aria-label={status === 'copied' ? 'AI 消息已复制' : status === 'failed' ? '重试复制 AI 消息' : '复制 AI 消息'}
+      className={`message-copy-button ${status}`}
+      onClick={copyMessage}
+      title={label}
+      type="button"
+    >
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20">
+        {status === 'copied'
+          ? <path d="m4.5 10 3.3 3.3 7.7-7.8" />
+          : <><rect height="10" rx="1.5" width="9" x="7" y="6" /><path d="M5 13H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v1" /></>}
+      </svg>
+      <span aria-live="polite">{label}</span>
+    </button>
+  );
+}
+
 function ImagePreviewDialog({ attachment, onClose }: { attachment: ImageAttachment | null; onClose: () => void }) {
   useEffect(() => {
     if (!attachment) {
@@ -176,6 +223,11 @@ function TimelineMessageBubble({
         <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
       )}
       {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} /></div>}
+      {item.role === 'assistant' && item.content && (
+        <div className="message-actions">
+          <MessageCopyButton content={item.content} />
+        </div>
+      )}
       {messageTime && (
         <time aria-label={`发送时间 ${messageTime.fullLabel}`} className="message-time" dateTime={item.createdAt} title={messageTime.fullLabel}>
           {messageTime.label}

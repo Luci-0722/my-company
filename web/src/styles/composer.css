@@ -220,6 +220,61 @@
   line-height: 1.55;
 }
 
+.message-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.message-copy-button {
+  display: inline-flex;
+  min-width: 62px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #77776f);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 7px;
+}
+
+.message-copy-button:hover,
+.message-copy-button:focus-visible {
+  border-color: var(--border, #d6d0c7);
+  background: color-mix(in srgb, var(--surface-soft, #f4f0e9) 72%, transparent);
+  color: var(--text, #2f2f2a);
+  outline: 0;
+}
+
+.message-copy-button:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #9a7041) 28%, transparent);
+}
+
+.message-copy-button.copied {
+  color: var(--accent, #7b653f);
+}
+
+.message-copy-button.failed {
+  color: #9b3e35;
+}
+
+.message-copy-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
 .system-notice-content {
   display: grid;
   gap: 3px;

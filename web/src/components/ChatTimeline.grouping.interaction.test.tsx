@@ -171,6 +171,10 @@ if (fileMarkup.includes('diff --git')
 }
 
 const timelineMarkup = renderToStaticMarkup(<ChatTimeline items={items} />);
+const copyButtonCount = timelineMarkup.match(/aria-label="复制 AI 消息"/g)?.length ?? 0;
+if (copyButtonCount !== 1 || !timelineMarkup.includes('class="message-copy-button idle"')) {
+  throw new Error('AI 回复卡片必须且只能显示自己的复制按钮');
+}
 if (!timelineMarkup.includes('timeline-process-inbox') || !timelineMarkup.includes('处理中收到 1 条消息')) {
   throw new Error('运行中 Drain 的外部消息必须显示在处理详情内');
 }
