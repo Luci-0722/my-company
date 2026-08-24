@@ -69,7 +69,10 @@ func (t Tool) Spec() tools.Spec {
 
 // Execute 调用 MCP server 上的工具。
 func (t Tool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
-	result, err := t.client.callTool(ctx, t.definition.Name, exec.Call.Arguments)
+	result, err := t.client.callTool(ctx, t.definition.Name, exec.Call.Arguments, toolCallMetadata{
+		RunID:          string(exec.RunID),
+		ConversationID: string(exec.Conversation.ID),
+	})
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -83,7 +86,27 @@ func (t Tool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolRes
 }
 
 type serverClient interface {
-	callTool(context.Context, string, map[string]any) (toolCallResult, error)
+	callTool(context.Context, string, map[string]any, toolCallMetadata) (toolCallResult, error)
+}
+
+type toolCallMetadata struct {
+	RunID          string
+	ConversationID string
+}
+
+func toolCallParams(name string, arguments map[string]any, metadata toolCallMetadata) map[string]any {
+	nocode := map[string]any{}
+	if metadata.RunID != "" {
+		nocode["runId"] = metadata.RunID
+	}
+	if metadata.ConversationID != "" {
+		nocode["conversationId"] = metadata.ConversationID
+	}
+	params := map[string]any{"name": name, "arguments": arguments}
+	if len(nocode) > 0 {
+		params["_meta"] = map[string]any{"nocode": nocode}
+	}
+	return params
 }
 
 func connectServer(ctx context.Context, server domain.McpServerSettings) ([]toolDefinition, serverClient, error) {
@@ -128,11 +151,13 @@ func (c *stdioClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	return result.Tools, nil
 }
 
-func (c *stdioClient) callTool(ctx context.Context, name string, arguments map[string]any) (toolCallResult, error) {
-	raw, err := c.request(ctx, "tools/call", map[string]any{
-		"name":      name,
-		"arguments": arguments,
-	})
+func (c *stdioClient) callTool(
+	ctx context.Context,
+	name string,
+	arguments map[string]any,
+	metadata toolCallMetadata,
+) (toolCallResult, error) {
+	raw, err := c.request(ctx, "tools/call", toolCallParams(name, arguments, metadata))
 	if err != nil {
 		return toolCallResult{}, err
 	}
@@ -251,7 +276,12 @@ func (c httpClient) listTools(ctx context.Context) ([]toolDefinition, error) {
 	return result.Tools, nil
 }
 
-func (c httpClient) callTool(ctx context.Context, name string, arguments map[string]any) (toolCallResult, error) {
+func (c httpClient) callTool(
+	ctx context.Context,
+	name string,
+	arguments map[string]any,
+	metadata toolCallMetadata,
+) (toolCallResult, error) {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
@@ -259,10 +289,7 @@ func (c httpClient) callTool(ctx context.Context, name string, arguments map[str
 	}); err != nil {
 		return toolCallResult{}, err
 	}
-	raw, err := c.request(ctx, "tools/call", map[string]any{
-		"name":      name,
-		"arguments": arguments,
-	})
+	raw, err := c.request(ctx, "tools/call", toolCallParams(name, arguments, metadata))
 	if err != nil {
 		return toolCallResult{}, err
 	}

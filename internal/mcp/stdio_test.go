@@ -69,12 +69,27 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 			Name:      spec.Name,
 			Arguments: map[string]any{"text": "hello"},
 		},
+		RunID:        "run-1",
+		Conversation: domain.Conversation{ID: "conversation-1"},
 	})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
 	if result.Content != "echo: hello" {
 		t.Fatalf("content = %q", result.Content)
+	}
+	metadataResult, err := loaded[0].Execute(context.Background(), tools.Execution{
+		Call: domain.ToolCall{
+			ID: "tool-meta", Name: spec.Name, Arguments: map[string]any{"return_meta": true},
+		},
+		RunID:        "run-meta",
+		Conversation: domain.Conversation{ID: "conversation-meta"},
+	})
+	if err != nil {
+		t.Fatalf("metadata Execute() error = %v", err)
+	}
+	if metadataResult.Content != "meta: run-meta/conversation-meta" {
+		t.Fatalf("tools/call 没有传递 NoCode 轮次元数据: %q", metadataResult.Content)
 	}
 	for call, want := range []string{"session-call: 1", "session-call: 2"} {
 		result, err := loaded[0].Execute(context.Background(), tools.Execution{
@@ -296,12 +311,21 @@ func TestMCPHelperProcess(t *testing.T) {
 			var params struct {
 				Name      string         `json:"name"`
 				Arguments map[string]any `json:"arguments"`
+				Meta      struct {
+					NoCode struct {
+						RunID          string `json:"runId"`
+						ConversationID string `json:"conversationId"`
+					} `json:"nocode"`
+				} `json:"_meta"`
 			}
 			_ = json.Unmarshal(request.Params, &params)
 			text := "echo: " + strings.TrimSpace(fmt.Sprint(params.Arguments["text"]))
 			if stateful, _ := params.Arguments["stateful"].(bool); stateful {
 				statefulCalls++
 				text = fmt.Sprintf("session-call: %d", statefulCalls)
+			}
+			if returnMeta, _ := params.Arguments["return_meta"].(bool); returnMeta {
+				text = fmt.Sprintf("meta: %s/%s", params.Meta.NoCode.RunID, params.Meta.NoCode.ConversationID)
 			}
 			result = map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
 		default:
