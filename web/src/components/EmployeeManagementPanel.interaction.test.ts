@@ -161,6 +161,12 @@ if (!employeeManagementPanelSource.includes('employeeModelSupportsReasoningEffor
   throw new Error('员工能力页必须展示思考强度，并根据模型能力动态禁用和保存员工覆盖');
 }
 
+if (!employeeManagementPanelSource.includes('<span className="employee-model-label">模型</span>')
+  || !teamHomeCssSource.includes('.employee-model-inline .employee-model-label,')
+  || !teamHomeCssSource.includes('align-items: end;')) {
+  throw new Error('模型和思考强度控件必须使用一致的顶部标签并底部对齐');
+}
+
 const modelMenuBelow = employeeModelMenuLayout(
   { top: 120, right: 620, bottom: 154, left: 340, width: 280 },
   1280,

@@ -2280,7 +2280,7 @@ body.employee-directory-resizing {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(180px, 260px) minmax(140px, 190px) auto;
   gap: 10px;
-  align-items: center;
+  align-items: end;
 }
 .employee-capability-header {
   display: grid;
@@ -2476,10 +2476,20 @@ body.employee-directory-resizing {
   justify-content: flex-end;
   gap: 8px;
 }
+.employee-model-inline > div:first-child {
+  align-self: center;
+}
 .employee-model-inline > .employee-model-picker {
   position: relative;
-  display: block;
+  display: grid;
   min-width: 0;
+  gap: 3px;
+}
+.employee-model-inline .employee-model-label,
+.employee-reasoning-picker > span {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-weight: 950;
 }
 .employee-model-trigger {
   display: grid;
@@ -2526,11 +2536,6 @@ body.employee-directory-resizing {
   display: grid;
   min-width: 0;
   gap: 3px;
-}
-.employee-reasoning-picker > span {
-  color: var(--office-ui-muted, #6d5d49);
-  font-size: 10px;
-  font-weight: 950;
 }
 .employee-reasoning-picker select {
   width: 100%;

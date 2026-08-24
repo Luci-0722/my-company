@@ -1639,6 +1639,7 @@ export function EmployeeManagementPanel({
                         <span>{modelDraft || defaultModelLabel} · 思考：{reasoningEffortSummary}</span>
                       </div>
                       <div className="employee-model-picker" ref={employeeModelPickerRef}>
+                        <span className="employee-model-label">模型</span>
                         <button
                           className="employee-model-trigger"
                           type="button"
