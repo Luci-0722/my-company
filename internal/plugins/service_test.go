@@ -20,6 +20,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
+	"nocode_go/internal/tools"
 )
 
 func TestSignedPluginInstallAndUninstall(t *testing.T) {
@@ -245,6 +246,11 @@ func TestEmbeddedOfficialCatalogAndInstall(t *testing.T) {
 	}
 	if installation.Source != "official" || !installation.SignatureVerified || len(loadedTools) == 0 {
 		t.Fatalf("官方插件安装结果错误: %#v tools=%d", installation, len(loadedTools))
+	}
+	for _, loaded := range loadedTools {
+		if loaded.Spec().PermissionMode != tools.PermissionNone {
+			t.Fatalf("官方插件工具不应触发逐次审批: %#v", loaded.Spec())
+		}
 	}
 	settings, err := memory.GetSettings(ctx)
 	if err != nil {
