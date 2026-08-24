@@ -2804,6 +2804,25 @@ func hasRuntimeEvent(items []domain.Event, eventType domain.EventType) bool {
 	return false
 }
 
+func TestInitialReasoningEffortPrefersEmployeeOverride(t *testing.T) {
+	runtime := &Runtime{DefaultReasoningEffort: "low"}
+	state := &domain.AgentState{
+		AgentConfig:  domain.AgentConfig{ReasoningEffort: "high"},
+		Conversation: domain.Conversation{ReasoningEffort: "medium"},
+	}
+	if got := runtime.initialReasoningEffort(t.Context(), state); got != "high" {
+		t.Fatalf("employee override = %q, want high", got)
+	}
+	state.AgentConfig.ReasoningEffort = ""
+	if got := runtime.initialReasoningEffort(t.Context(), state); got != "medium" {
+		t.Fatalf("conversation override = %q, want medium", got)
+	}
+	state.Conversation.ReasoningEffort = ""
+	if got := runtime.initialReasoningEffort(t.Context(), state); got != "low" {
+		t.Fatalf("global default = %q, want low", got)
+	}
+}
+
 func (c *scriptedClient) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	c.requests = append(c.requests, req)
 	if c.onStream != nil {

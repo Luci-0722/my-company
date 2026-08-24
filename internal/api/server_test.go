@@ -4724,6 +4724,117 @@ func TestUpdateEmployeePersonalityPersistsInEmployeeRecord(t *testing.T) {
 	}
 }
 
+func TestListModelsIncludesReasoningEffortCapability(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	settings, err := server.store.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Model.ProviderName = "openai"
+	settings.Model.DefaultModel = "openai/gpt-5.2"
+	settings.Model.Providers = []domain.ProviderSettings{{Name: "openai", Models: []string{"gpt-5.2", "gpt-4o"}, Enabled: true}}
+	if err := server.store.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	server.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/settings/models", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Models []struct {
+			ID                      string `json:"id"`
+			SupportsReasoningEffort bool   `json:"supportsReasoningEffort"`
+		} `json:"models"`
+	}
+	decodeBody(t, response, &payload)
+	capabilities := map[string]bool{}
+	for _, model := range payload.Models {
+		capabilities[model.ID] = model.SupportsReasoningEffort
+	}
+	if !capabilities["openai/gpt-5.2"] || capabilities["openai/gpt-4o"] {
+		t.Fatalf("model capabilities = %#v", capabilities)
+	}
+}
+
+func TestUpdateEmployeeReasoningEffortValidatesModelCapability(t *testing.T) {
+	server := newTestServer()
+	ctx := context.Background()
+	settings, err := server.store.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Model.ProviderName = "openai"
+	settings.Model.DefaultModel = "openai/gpt-5.2"
+	settings.Model.Providers = []domain.ProviderSettings{{Name: "openai", Models: []string{"gpt-5.2", "gpt-4o"}, Enabled: true}}
+	if err := server.store.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := server.store.CreateEmployee(ctx, domain.Employee{
+		ID: "emp-reasoning", AgentType: "001", Name: "推理员工", Title: "工程师",
+		Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
+		RuntimeConfig: &domain.EmployeeRuntimeConfig{ModelName: "openai/gpt-5.2"},
+		CreatedAt:     now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-reasoning", map[string]any{
+		"model_name": "openai/gpt-5.2", "reasoning_effort": "high",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("patch reasoning status = %d body=%s", response.Code, response.Body.String())
+	}
+	reloaded, err := server.store.GetEmployee(ctx, "emp-reasoning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.RuntimeConfig == nil || reloaded.RuntimeConfig.ReasoningEffort != "high" {
+		t.Fatalf("runtime config = %#v", reloaded.RuntimeConfig)
+	}
+	if !strings.Contains(response.Body.String(), `"reasoningEffort":"high"`) {
+		t.Fatalf("response should include reasoning effort: %s", response.Body.String())
+	}
+
+	invalid := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-reasoning", map[string]any{
+		"reasoning_effort": "ultra",
+	})
+	if invalid.Code != http.StatusBadRequest || !strings.Contains(invalid.Body.String(), "思考强度仅支持") {
+		t.Fatalf("invalid effort status = %d body=%s", invalid.Code, invalid.Body.String())
+	}
+
+	unsupported := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-reasoning", map[string]any{
+		"model_name": "openai/gpt-4o", "reasoning_effort": "medium",
+	})
+	if unsupported.Code != http.StatusBadRequest || !strings.Contains(unsupported.Body.String(), "当前模型不支持配置思考强度") {
+		t.Fatalf("unsupported status = %d body=%s", unsupported.Code, unsupported.Body.String())
+	}
+
+	reloaded, err = server.store.GetEmployee(ctx, "emp-reasoning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.RuntimeConfig == nil || reloaded.RuntimeConfig.ModelName != "openai/gpt-5.2" || reloaded.RuntimeConfig.ReasoningEffort != "high" {
+		t.Fatalf("rejected update must not mutate employee: %#v", reloaded.RuntimeConfig)
+	}
+
+	clearOnSwitch := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-reasoning", map[string]any{
+		"model_name": "openai/gpt-4o",
+	})
+	if clearOnSwitch.Code != http.StatusOK {
+		t.Fatalf("switch model status = %d body=%s", clearOnSwitch.Code, clearOnSwitch.Body.String())
+	}
+	reloaded, err = server.store.GetEmployee(ctx, "emp-reasoning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.RuntimeConfig == nil || reloaded.RuntimeConfig.ModelName != "openai/gpt-4o" || reloaded.RuntimeConfig.ReasoningEffort != "" {
+		t.Fatalf("runtime config after unsupported switch = %#v", reloaded.RuntimeConfig)
+	}
+}
+
 func TestUpdateEmployeeAppearanceRejectsDifferentGenderAppearance(t *testing.T) {
 	server := newTestServer()
 	now := time.Now().UTC()

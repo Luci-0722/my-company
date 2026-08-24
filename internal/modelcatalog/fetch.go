@@ -11,10 +11,11 @@ import (
 
 // Option 是旧前端模型下拉框使用的模型记录。
 type Option struct {
-	ID           string `json:"id"`
-	DisplayName  string `json:"display_name"`
-	ProviderName string `json:"providerName,omitempty"`
-	ModelID      string `json:"modelId,omitempty"`
+	ID                      string `json:"id"`
+	DisplayName             string `json:"display_name"`
+	ProviderName            string `json:"providerName,omitempty"`
+	ModelID                 string `json:"modelId,omitempty"`
+	SupportsReasoningEffort bool   `json:"supportsReasoningEffort"`
 }
 
 // FetchOptions 从模型供应商接口拉取可用模型列表。
@@ -134,11 +135,16 @@ func parseOptions(providerName string, providerType string, payload map[string]a
 		if displayName == "" {
 			displayName = id
 		}
+		qualifiedModel := id
+		if providerName != "" && !strings.HasPrefix(qualifiedModel, providerName+"/") {
+			qualifiedModel = providerName + "/" + qualifiedModel
+		}
 		options = append(options, Option{
-			ID:           id,
-			DisplayName:  displayName,
-			ProviderName: providerName,
-			ModelID:      id,
+			ID:                      id,
+			DisplayName:             displayName,
+			ProviderName:            providerName,
+			ModelID:                 id,
+			SupportsReasoningEffort: SupportsReasoningEffort(qualifiedModel),
 		})
 	}
 	return options

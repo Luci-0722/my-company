@@ -88,15 +88,54 @@ func TestClientUsesOpenAICodexWithoutAPIKey(t *testing.T) {
 	recorder := &recordingCodexClient{}
 	client := Client{Store: memory, OpenAICodex: recorder}
 	stream, err := client.Stream(t.Context(), llm.Request{
-		Model:    "openai-codex/gpt-5.4",
-		Messages: []domain.Message{{CreatedAt: time.Now()}},
+		Model:           "openai-codex/gpt-5.4",
+		ReasoningEffort: "high",
+		Messages:        []domain.Message{{CreatedAt: time.Now()}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	if recorder.request.Model != "gpt-5.4" {
-		t.Fatalf("model = %q", recorder.request.Model)
+	if recorder.request.Model != "gpt-5.4" || recorder.request.ReasoningEffort != "high" {
+		t.Fatalf("request = %#v", recorder.request)
+	}
+}
+
+func TestClientDropsUnsupportedReasoningEffort(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = string(data)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer server.Close()
+
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Model = domain.ModelSettings{
+		ProviderName: "deepseek", DefaultModel: "deepseek/deepseek-chat",
+		Providers: []domain.ProviderSettings{{
+			Name: "deepseek", BaseURL: server.URL, APIKey: "key", Models: []string{"deepseek-chat"}, Enabled: true,
+		}},
+	}
+	if err := memory.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{Store: memory}
+	stream, err := client.Stream(t.Context(), llm.Request{
+		Model: "deepseek/deepseek-chat", ReasoningEffort: "high",
+		Messages: []domain.Message{{Role: domain.RoleUser, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "你好"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	if strings.Contains(body, "reasoning_effort") {
+		t.Fatalf("unsupported request should omit reasoning_effort: %s", body)
 	}
 }
 

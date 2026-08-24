@@ -124,6 +124,30 @@ export function employeeModelOptionValue(option: ModelOption) {
     : modelName;
 }
 
+export function employeeModelSupportsReasoningEffort(options: ModelOption[], modelName: string) {
+  const target = modelName.trim();
+  if (!target) return false;
+  return options.some((option) => employeeModelOptionValue(option) === target && option.supportsReasoningEffort);
+}
+
+export function employeeReasoningEffortLabel(value: string, defaultValue = ''): string {
+  switch (value.trim()) {
+    case 'low':
+      return '低';
+    case 'medium':
+      return '中';
+    case 'high':
+      return '高';
+    case 'xhigh':
+      return '很高';
+    default: {
+      const inherited = defaultValue.trim();
+      const inheritedLabel = inherited ? employeeReasoningEffortLabel(inherited) : '模型默认';
+      return `继承默认（${inheritedLabel}）`;
+    }
+  }
+}
+
 export type EmployeeModelMenuLayout = {
   top?: number;
   bottom?: number;

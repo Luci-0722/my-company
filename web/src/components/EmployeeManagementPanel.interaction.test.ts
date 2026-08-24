@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelMenuLayout, employeeModelOptionValue, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
+import { employeeAppearanceOptions, employeeAppearanceSuccessConfirmLabel, employeeAppearanceSuccessTitle, employeeAppearanceUpdateButtonLabel, employeeBasicInfoItems, employeeCapabilitySourceLabel, employeeChatSelectionNeedsSync, employeeCommunicationDirectoryEmployees, employeeDefaultModelLabel, employeeDirectoryAvatarSrc, employeeGenderChangeButtonLabel, employeeModelMenuLayout, employeeModelOptionValue, employeeModelSupportsReasoningEffort, employeeNoticeClearButtonState, employeePreferredSelectionId, employeeReasoningEffortLabel, employeeWithAppearance, employeeWithGender } from './EmployeeManagementPanel.helpers';
 import { EMPLOYEE_DIRECTORY_COLLAPSED_WIDTH, EMPLOYEE_DIRECTORY_DEFAULT_WIDTH, employeeDirectoryPanelWidth, employeeDirectoryShouldCollapse, employeeDirectoryTeamKey } from './EmployeeManagementPanel.directory';
 import { APPEARANCE_GENDER_MANIFEST_SOURCE } from '../utils/officeAppearance';
 import { employeePersonalitySummary } from '../utils/employeePersonality';
@@ -121,6 +121,23 @@ if (employeeDefaultModelLabel('custom/deepseek-v4-flash') !== '公司默认：cu
   throw new Error('员工模型选择器必须显示公司默认实际对应的模型');
 }
 
+if (employeeReasoningEffortLabel('', 'medium') !== '继承默认（中）'
+  || employeeReasoningEffortLabel('low') !== '低'
+  || employeeReasoningEffortLabel('high') !== '高'
+  || employeeReasoningEffortLabel('xhigh') !== '很高') {
+  throw new Error('员工思考强度必须提供继承默认、低、中、高的清晰中文标签');
+}
+
+const reasoningModels = [
+  { id: 'openai/gpt-5.2', display_name: 'gpt-5.2', providerName: 'openai', modelId: 'gpt-5.2', supportsReasoningEffort: true },
+  { id: 'openai/gpt-4o', display_name: 'gpt-4o', providerName: 'openai', modelId: 'gpt-4o', supportsReasoningEffort: false },
+];
+if (!employeeModelSupportsReasoningEffort(reasoningModels, 'openai/gpt-5.2')
+  || employeeModelSupportsReasoningEffort(reasoningModels, 'openai/gpt-4o')
+  || employeeModelSupportsReasoningEffort(reasoningModels, 'custom/unknown')) {
+  throw new Error('员工思考强度必须按模型能力位保守启用');
+}
+
 if (!employeeManagementPanelSource.includes('loadModelSettings()')
   || !employeeManagementPanelSource.includes('employeeDefaultModelLabel(companyDefaultModel)')) {
   throw new Error('员工模型选择器必须加载公司默认模型并生成可见标签');
@@ -133,6 +150,15 @@ if (!employeeManagementPanelSource.includes('className="employee-model-trigger"'
   || !teamHomeCssSource.includes('position: fixed;\n  z-index: 1800;')
   || !teamHomeCssSource.includes('.employee-model-menu button.active')) {
   throw new Error('员工模型选择必须使用点击结束后才展开的顶层菜单，避免误选并防止被页面裁剪');
+}
+
+if (!employeeManagementPanelSource.includes('employeeModelSupportsReasoningEffort(modelCatalogOptions, effectiveModelDraft)')
+  || !employeeManagementPanelSource.includes('updateEmployeeModelConfig(employee.id, modelName, reasoningEffort)')
+  || !employeeManagementPanelSource.includes('当前模型不支持')
+  || !employeeManagementPanelSource.includes('<option value="low">低</option>')
+  || !employeeManagementPanelSource.includes('<option value="medium">中</option>')
+  || !employeeManagementPanelSource.includes('<option value="high">高</option>')) {
+  throw new Error('员工能力页必须展示思考强度，并根据模型能力动态禁用和保存员工覆盖');
 }
 
 const modelMenuBelow = employeeModelMenuLayout(

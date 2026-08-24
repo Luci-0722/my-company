@@ -39,6 +39,10 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 		return nil, err
 	}
 	req.Model = resolved.Model
+	if req.ReasoningEffort != "" && !modelcatalog.SupportsReasoningEffort(resolved.ProviderName+"/"+resolved.Model) {
+		// 不支持标准 reasoning_effort 的模型安全回退为供应商默认行为。
+		req.ReasoningEffort = ""
+	}
 	start := time.Now()
 	logger := logging.Component("llm").With(
 		"provider", resolved.ProviderName,

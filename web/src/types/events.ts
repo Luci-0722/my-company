@@ -229,6 +229,7 @@ export type Employee = {
   gender?: string;
   personality?: string;
   modelName?: string;
+  reasoningEffort?: string;
   toolboxOverride?: AgentToolboxConfig | null;
   effectiveToolbox?: AgentToolboxConfig;
   lockedToolNames?: string[];
@@ -747,6 +748,7 @@ export type ModelOption = {
   display_name: string;
   providerName?: string;
   modelId?: string;
+  supportsReasoningEffort?: boolean;
 };
 
 type AgentEventBase = { createdAt?: string };

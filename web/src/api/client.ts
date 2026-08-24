@@ -323,10 +323,10 @@ export async function listEmployees(): Promise<Employee[]> {
   return payload.employees;
 }
 
-export async function updateEmployeeModel(employeeId: string, modelName: string): Promise<Employee> {
+export async function updateEmployeeModelConfig(employeeId: string, modelName: string, reasoningEffort: string): Promise<Employee> {
   const payload = await request<{ employee: Employee }>(`/api/employees/${encodeURIComponent(employeeId)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ model_name: modelName }),
+    body: JSON.stringify({ model_name: modelName, reasoning_effort: reasoningEffort }),
   });
   return payload.employee;
 }

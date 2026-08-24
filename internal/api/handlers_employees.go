@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/modelcatalog"
 	"nocode_go/internal/roletools"
 )
 
@@ -45,10 +46,12 @@ func (s *Server) handleListEmployees(w http.ResponseWriter, r *http.Request) {
 
 func employeePayload(employee domain.Employee, pluginSettings domain.PluginSettings) map[string]any {
 	var modelName string
+	var reasoningEffort string
 	var toolbox *domain.AgentToolboxConfig
 	configuredToolbox := domain.AgentToolboxConfig{}
 	if employee.RuntimeConfig != nil {
 		modelName = employee.RuntimeConfig.ModelName
+		reasoningEffort = employee.RuntimeConfig.ReasoningEffort
 		cloned := employee.RuntimeConfig.Toolbox
 		toolbox = &cloned
 		configuredToolbox = cloned
@@ -73,6 +76,7 @@ func employeePayload(employee domain.Employee, pluginSettings domain.PluginSetti
 		"gender":                employee.Gender,
 		"personality":           employee.Personality,
 		"modelName":             modelName,
+		"reasoningEffort":       reasoningEffort,
 		"toolboxOverride":       toolbox,
 		"effectiveToolbox":      effectiveToolbox,
 		"lockedToolNames":       roletools.LockedToolNames(employee.Role),
@@ -129,6 +133,11 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	now := time.Now().UTC()
 	previousName := strings.TrimSpace(employee.Name)
 	nameChanged := false
@@ -143,12 +152,35 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 		nameChanged = previousName != name
 		employee.Name = name
 	}
-	if req.ModelName != nil {
+	if req.ModelName != nil || req.ReasoningEffort != nil {
 		if employee.RuntimeConfig == nil {
 			writeError(w, http.StatusConflict, fmt.Errorf("员工运行配置缺失，请先完成数据升级"))
 			return
 		}
-		employee.RuntimeConfig.ModelName = strings.TrimSpace(*req.ModelName)
+		nextModelName := employee.RuntimeConfig.ModelName
+		nextReasoningEffort := employee.RuntimeConfig.ReasoningEffort
+		if req.ModelName != nil {
+			nextModelName = strings.TrimSpace(*req.ModelName)
+		}
+		effectiveModel := employeeEffectiveModelName(settings.Model, nextModelName)
+		if req.ReasoningEffort != nil {
+			rawEffort := strings.TrimSpace(*req.ReasoningEffort)
+			effort := normalizeEmployeeReasoningEffort(rawEffort)
+			if rawEffort != "" && effort == "" {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("思考强度仅支持低、中、高、很高或继承默认"))
+				return
+			}
+			if effort != "" && !modelcatalog.SupportsReasoningEffort(effectiveModel) {
+				writeError(w, http.StatusBadRequest, fmt.Errorf("当前模型不支持配置思考强度，请选择继承默认"))
+				return
+			}
+			nextReasoningEffort = effort
+		} else if req.ModelName != nil && !modelcatalog.SupportsReasoningEffort(effectiveModel) {
+			// 切换到不支持的模型时清除旧覆盖，避免下一次请求携带不兼容参数。
+			nextReasoningEffort = ""
+		}
+		employee.RuntimeConfig.ModelName = nextModelName
+		employee.RuntimeConfig.ReasoningEffort = nextReasoningEffort
 	}
 	if req.Gender != nil {
 		gender := domain.NormalizeEmployeeGender(*req.Gender)
@@ -245,12 +277,31 @@ func (s *Server) handleUpdateEmployeeModel(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	settings, err := s.store.GetSettings(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]any{"employee": employeePayload(employee, settings.Plugins)})
+}
+
+func employeeEffectiveModelName(settings domain.ModelSettings, employeeModel string) string {
+	if model := strings.TrimSpace(employeeModel); model != "" {
+		return model
+	}
+	if model := strings.TrimSpace(settings.DefaultModel); model != "" {
+		return model
+	}
+	providerName := strings.TrimSpace(settings.ProviderName)
+	modelID := strings.TrimSpace(settings.Model)
+	if providerName == "" || modelID == "" {
+		return ""
+	}
+	return providerName + "/" + modelID
+}
+
+func normalizeEmployeeReasoningEffort(value string) string {
+	switch strings.TrimSpace(value) {
+	case "low", "medium", "high", "xhigh":
+		return strings.TrimSpace(value)
+	default:
+		return ""
+	}
 }
 
 func normalizeEmployeePersonality(value string) (string, error) {

@@ -2278,7 +2278,7 @@ body.employee-directory-resizing {
 }
 .employee-model-inline {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(180px, 280px) auto;
+  grid-template-columns: minmax(160px, 1fr) minmax(180px, 260px) minmax(140px, 190px) auto;
   gap: 10px;
   align-items: center;
 }
@@ -2522,6 +2522,33 @@ body.employee-directory-resizing {
   stroke-linejoin: round;
   stroke-width: 2;
 }
+.employee-reasoning-picker {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.employee-reasoning-picker > span {
+  color: var(--office-ui-muted, #6d5d49);
+  font-size: 10px;
+  font-weight: 950;
+}
+.employee-reasoning-picker select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 2px solid var(--office-ui-border, var(--pixel-ink));
+  border-radius: 4px;
+  background: var(--office-ui-panel-soft, #fff7df);
+  color: var(--office-ui-text, var(--pixel-ink));
+  font-size: 12px;
+  font-weight: 850;
+  padding: 0 8px;
+}
+.employee-reasoning-picker select:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
 .employee-model-menu {
   position: fixed;
   z-index: 1800;
@@ -2568,6 +2595,20 @@ body.employee-directory-resizing {
   background: var(--office-ui-hover, #ffe2b1);
   outline: 0;
 }
+@media (max-width: 900px) {
+  .employee-model-inline {
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 1fr);
+  }
+  .employee-model-inline > .team-employee-config-button {
+    justify-self: start;
+  }
+}
+@media (max-width: 560px) {
+  .employee-model-inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .employee-basic-actions {
   display: flex;
   justify-content: flex-start;

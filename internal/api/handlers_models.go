@@ -103,6 +103,7 @@ func mergeModelOptions(providerName string, base []modelcatalog.Option, fetched 
 		if option.DisplayName == "" {
 			option.DisplayName = option.ID
 		}
+		option.SupportsReasoningEffort = modelcatalog.SupportsReasoningEffort(option.ID)
 		if seen[option.ID] {
 			continue
 		}

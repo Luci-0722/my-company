@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModel, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
-import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, SkillOption, ToolOption } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModelConfig, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
+import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
@@ -18,8 +18,10 @@ import {
   employeeCurrentGender,
   employeeDefaultModelLabel,
   employeeDirectoryAvatarSrc,
-  employeeModelOptionValue,
   employeeModelMenuLayout,
+  employeeModelOptionValue,
+  employeeModelSupportsReasoningEffort,
+  employeeReasoningEffortLabel,
   employeeNoticeClearButtonState,
   employeePreferredSelectionId,
   employeeGenderChangeButtonLabel,
@@ -218,8 +220,9 @@ export function EmployeeManagementPanel({
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [modelCatalogOptions, setModelCatalogOptions] = useState<ModelOption[]>([]);
   const [companyDefaultModel, setCompanyDefaultModel] = useState('');
+  const [companyDefaultReasoningEffort, setCompanyDefaultReasoningEffort] = useState('');
   const [agentConfigs, setAgentConfigs] = useState<AgentConfig[]>([]);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
@@ -231,6 +234,7 @@ export function EmployeeManagementPanel({
   const [expandedDirectoryTeams, setExpandedDirectoryTeams] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<EmployeeDetailTab>(initialTab);
   const [modelDraft, setModelDraft] = useState('');
+  const [reasoningEffortDraft, setReasoningEffortDraft] = useState('');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [modelMenuStyle, setModelMenuStyle] = useState<CSSProperties | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -393,17 +397,23 @@ export function EmployeeManagementPanel({
     listAllModelOptions()
       .then((items) => {
         if (cancelled) return;
-        setModelOptions([...new Set((items || []).map(employeeModelOptionValue).filter(Boolean))]);
+        setModelCatalogOptions(items || []);
       })
       .catch(() => {
-        if (!cancelled) setModelOptions([]);
+        if (!cancelled) setModelCatalogOptions([]);
       });
     loadModelSettings()
       .then((settings) => {
-        if (!cancelled) setCompanyDefaultModel(settings.defaultModel || '');
+        if (!cancelled) {
+          setCompanyDefaultModel(settings.defaultModel || '');
+          setCompanyDefaultReasoningEffort(settings.defaultReasoningEffort || '');
+        }
       })
       .catch(() => {
-        if (!cancelled) setCompanyDefaultModel('');
+        if (!cancelled) {
+          setCompanyDefaultModel('');
+          setCompanyDefaultReasoningEffort('');
+        }
       });
     return () => {
       cancelled = true;
@@ -445,6 +455,10 @@ export function EmployeeManagementPanel({
     };
   }, []);
 
+  const modelOptions = useMemo(
+    () => [...new Set(modelCatalogOptions.map(employeeModelOptionValue).filter(Boolean))],
+    [modelCatalogOptions],
+  );
   const visibleEmployees = useMemo(
     () => scopeConversationId
       ? employees.filter((employee) => employee.conversationId === scopeConversationId)
@@ -454,7 +468,13 @@ export function EmployeeManagementPanel({
     [communicationConversations, communicationMode, employees, scopeConversationId],
   );
   const selectedEmployee = visibleEmployees.find((employee) => employee.id === selectedEmployeeId) || null;
+  const selectedEmployeeReasoningEffort = selectedEmployee?.reasoningEffort || selectedEmployee?.runtimeConfig?.reasoningEffort || '';
   const defaultModelLabel = employeeDefaultModelLabel(companyDefaultModel);
+  const effectiveModelDraft = modelDraft || companyDefaultModel;
+  const reasoningEffortSupported = employeeModelSupportsReasoningEffort(modelCatalogOptions, effectiveModelDraft);
+  const reasoningEffortSummary = reasoningEffortSupported
+    ? employeeReasoningEffortLabel(reasoningEffortDraft, companyDefaultReasoningEffort)
+    : '当前模型不支持';
   const selectedEmployeeDirectoryIndex = selectedEmployee ? Math.max(1, employees.findIndex((item) => item.id === selectedEmployee.id) + 1) : 1;
   const customAppearanceCropStyle = {
     '--crop-zoom': customAppearanceCrop.zoom,
@@ -480,8 +500,9 @@ export function EmployeeManagementPanel({
 
   useEffect(() => {
     setModelDraft(selectedEmployee?.modelName || '');
+    setReasoningEffortDraft(selectedEmployeeReasoningEffort);
     setModelMenuOpen(false);
-  }, [selectedEmployee?.id, selectedEmployee?.modelName]);
+  }, [selectedEmployee?.id, selectedEmployee?.modelName, selectedEmployeeReasoningEffort]);
 
   useLayoutEffect(() => {
     if (!modelMenuOpen) {
@@ -718,11 +739,11 @@ export function EmployeeManagementPanel({
     onCommunicationScopeChange?.('internal');
   }
 
-  async function saveEmployeeModel(employee: Employee, modelName: string) {
+  async function saveEmployeeModelConfig(employee: Employee, modelName: string, reasoningEffort: string) {
     setBusyEmployeeId(employee.id);
     setError('');
     try {
-      const updated = await updateEmployeeModel(employee.id, modelName);
+      const updated = await updateEmployeeModelConfig(employee.id, modelName, reasoningEffort);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -1614,8 +1635,8 @@ export function EmployeeManagementPanel({
                     </section>
                     <section className="employee-model-inline">
                       <div>
-                        <strong>模型配置</strong>
-                        <span>{selectedEmployee.modelName || defaultModelLabel}</span>
+                        <strong>模型与思考</strong>
+                        <span>{modelDraft || defaultModelLabel} · 思考：{reasoningEffortSummary}</span>
                       </div>
                       <div className="employee-model-picker" ref={employeeModelPickerRef}>
                         <button
@@ -1647,6 +1668,9 @@ export function EmployeeManagementPanel({
                               aria-selected={!modelDraft}
                               onClick={() => {
                                 setModelDraft('');
+                                if (!employeeModelSupportsReasoningEffort(modelCatalogOptions, companyDefaultModel)) {
+                                  setReasoningEffortDraft('');
+                                }
                                 setModelMenuOpen(false);
                               }}
                             >
@@ -1661,6 +1685,9 @@ export function EmployeeManagementPanel({
                                 aria-selected={modelDraft === model}
                                 onClick={() => {
                                   setModelDraft(model);
+                                  if (!employeeModelSupportsReasoningEffort(modelCatalogOptions, model)) {
+                                    setReasoningEffortDraft('');
+                                  }
                                   setModelMenuOpen(false);
                                 }}
                               >
@@ -1674,7 +1701,11 @@ export function EmployeeManagementPanel({
                                 role="option"
                                 aria-selected={modelDraft === selectedEmployee.modelName}
                                 onClick={() => {
-                                  setModelDraft(selectedEmployee.modelName || '');
+                                  const model = selectedEmployee.modelName || '';
+                                  setModelDraft(model);
+                                  if (!employeeModelSupportsReasoningEffort(modelCatalogOptions, model)) {
+                                    setReasoningEffortDraft('');
+                                  }
                                   setModelMenuOpen(false);
                                 }}
                               >
@@ -1685,11 +1716,34 @@ export function EmployeeManagementPanel({
                           document.body,
                         )}
                       </div>
+                      <label className="employee-reasoning-picker">
+                        <span>思考强度</span>
+                        <select
+                          aria-label={`配置 ${selectedEmployee.name || selectedEmployee.id} 的思考强度`}
+                          value={reasoningEffortSupported ? reasoningEffortDraft : ''}
+                          onChange={(event) => setReasoningEffortDraft(event.target.value)}
+                          disabled={busyEmployeeId === selectedEmployee.id || !reasoningEffortSupported}
+                        >
+                          {!reasoningEffortSupported ? (
+                            <option value="">当前模型不支持</option>
+                          ) : (
+                            <>
+                              <option value="">{employeeReasoningEffortLabel('', companyDefaultReasoningEffort)}</option>
+                              <option value="low">低</option>
+                              <option value="medium">中</option>
+                              <option value="high">高</option>
+                              <option value="xhigh">很高</option>
+                            </>
+                          )}
+                        </select>
+                      </label>
                       <button
                         className="team-employee-config-button"
                         type="button"
-                        onClick={() => saveEmployeeModel(selectedEmployee, modelDraft)}
-                        disabled={busyEmployeeId === selectedEmployee.id || modelDraft === (selectedEmployee.modelName || '')}
+                        onClick={() => saveEmployeeModelConfig(selectedEmployee, modelDraft, reasoningEffortSupported ? reasoningEffortDraft : '')}
+                        disabled={busyEmployeeId === selectedEmployee.id
+                          || (modelDraft === (selectedEmployee.modelName || '')
+                            && (reasoningEffortSupported ? reasoningEffortDraft : '') === selectedEmployeeReasoningEffort)}
                       >
                         {busyEmployeeId === selectedEmployee.id ? '保存中' : '保存'}
                       </button>
