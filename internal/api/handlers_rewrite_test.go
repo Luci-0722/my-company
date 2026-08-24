@@ -62,9 +62,9 @@ func TestRewriteTurnHandlerSuccess(t *testing.T) {
 	server.gateway.StartRun = func(domain.ID, runtime.RunInput) { started = true }
 
 	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations/conv-rewrite-ok/turns/turn-old/rewrite", map[string]any{
-		"content":        "重写后的消息",
+		"content":         "重写后的消息",
 		"plugin_mentions": []any{},
-		"attachments":    []any{map[string]any{"type": "image", "dataUrl": "data:image/png;base64,abc"}},
+		"attachments":     []any{map[string]any{"type": "image", "dataUrl": "data:image/png;base64,abc"}},
 	})
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
