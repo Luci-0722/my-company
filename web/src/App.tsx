@@ -2778,6 +2778,29 @@ function App() {
     }
   }
 
+  async function refreshEditableMessageAfterCancellation(conversationId: string, agentId: string, target: 'active' | 'office') {
+    if (!conversationId || !agentId) {
+      return;
+    }
+    try {
+      const payload = await loadConversation(conversationId, {
+        turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+        agentId: conversationHistoryAgentId(agentId),
+      });
+      if (target === 'active') {
+        if (activeIdRef.current === conversationId) {
+          setEditableTurnMessage(findEditableMessage(payload.turns, agentId));
+        }
+        return;
+      }
+      if (officeChatEventSourceConversationId.current === conversationId) {
+        setOfficeChatEditableTurnMessage(findEditableMessage(payload.turns, agentId));
+      }
+    } catch {
+      // 中断后的编辑入口刷新失败不影响现有时间线；下一次会话加载时会重新计算。
+    }
+  }
+
   function applyEvent(event: AgentEvent, conversationId: string | null = eventSourceConversationId.current) {
     if (handlePushedSpeechEvent(event)) {
       return;
@@ -2798,6 +2821,10 @@ function App() {
       setCompactRunning: setCompressing,
       markRead: true,
     });
+    if (event.type === 'run.cancelled' && conversationId) {
+      const agentId = runAgentIds.current.get(event.runId) || activeAgentIdRef.current;
+      void refreshEditableMessageAfterCancellation(conversationId, agentId, 'active');
+    }
   }
 
   function applyOfficeChatEvent(event: AgentEvent, conversationId: string | null = officeChatEventSourceConversationId.current) {
@@ -2819,6 +2846,10 @@ function App() {
       setAgentUsage: setOfficeChatAgentContextUsage,
       markRead: false,
     });
+    if (event.type === 'run.cancelled' && conversationId) {
+      const agentId = runAgentIds.current.get(event.runId) || officeChatTarget?.agentId || '';
+      void refreshEditableMessageAfterCancellation(conversationId, agentId, 'office');
+    }
   }
 
   function connectConversationEvents(conversationId: string, after = 0) {

@@ -108,6 +108,7 @@ assert(content.pluginMentions[0].pluginName === '插件一', '插件引用元数
 // ============ 6. 组件源码检查（文案/提交/保留） ============
 const editorSource = readFileSync(new URL('./components/InlineMessageEditor.tsx', import.meta.url), 'utf8');
 const timelineSource = readFileSync(new URL('./components/ChatTimeline.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 const clientSource = readFileSync(new URL('./api/client.ts', import.meta.url), 'utf8');
 const helpersSource = readFileSync(new URL('./timelineEditHelpers.ts', import.meta.url), 'utf8');
 
@@ -134,6 +135,11 @@ if (!clientSource.includes('attachments: attachments.map')) {
 }
 if (!helpersSource.includes('latestTurn')) {
   throw new Error('helper 必须实现 latestTurn 最新整体 turn 判定');
+}
+if (!appSource.includes("event.type === 'run.cancelled'")
+  || !appSource.includes("refreshEditableMessageAfterCancellation(conversationId, agentId, 'active')")
+  || !appSource.includes("refreshEditableMessageAfterCancellation(conversationId, agentId, 'office')")) {
+  throw new Error('run 中断后必须立即刷新主会话与员工会话的可编辑消息入口');
 }
 if (!timelineSource.includes('editableMessage')) {
   throw new Error('ChatTimeline 缺少 editableMessage 接线');
