@@ -6,6 +6,7 @@ import {
   communicationMemberStatus,
   communicationProjectGroups,
   communicationProjectName,
+  communicationPreferredConversation,
   communicationSidebarConversationIDs,
   communicationTeamLeader,
   communicationTeamMembers,
@@ -85,6 +86,19 @@ if (communicationTeams([
   { ...company, sidebarOrder: 99, updatedAt: '2026-08-19T00:00:00Z' },
 ]).map((item) => item.id).join(',') !== 'company,older,newer') {
   throw new Error('手工排序必须覆盖普通团队活跃时间，但不能移动董事长办公室');
+}
+
+if (communicationPreferredConversation([older, company, newer], older.id)?.id !== older.id) {
+  throw new Error('公司通讯必须继续使用仍然有效的当前或上次会话');
+}
+
+if (communicationPreferredConversation([older, company, newer], 'missing')?.id !== company.id
+  || communicationPreferredConversation([older, company, newer], '')?.id !== company.id) {
+  throw new Error('当前会话失效或为空时，公司通讯必须选择侧栏排序第一项');
+}
+
+if (communicationPreferredConversation([], 'missing') !== null) {
+  throw new Error('没有任何会话时，公司通讯必须保留未选择状态');
 }
 
 if (communicationProjectName(newer) !== 'nocode_go') {
@@ -237,7 +251,9 @@ if (!workspaceSource.includes('memberPanelOpen')
   || !workspaceSource.includes('onOpenEmployeeDetail')
   || !appSource.includes('detailOnly')
   || !appSource.includes('scopeConversationId={activeConversation.id}')
-  || !appSource.includes('defaultTargetAgentId = communicationTeamLeader(targetConversation)?.id || agentId')
+  || !appSource.includes('communicationPreferredConversation(conversations, conversationId)')
+  || !appSource.includes('selectConversation(targetConversation.id, defaultTargetAgentId)')
+  || !appSource.includes("|| (targetConversation.id === conversationId ? agentId : '')")
   || !appSource.includes('accessScope="auto"')) {
   throw new Error('默认负责人、右侧成员资料和能力编辑、次级群聊及团队作用域看板必须完成接线');
 }

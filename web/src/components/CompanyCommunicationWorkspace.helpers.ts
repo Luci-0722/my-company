@@ -38,6 +38,16 @@ export function communicationTeams(conversations: readonly Conversation[]) {
     ));
 }
 
+export function communicationPreferredConversation(
+  conversations: readonly Conversation[],
+  preferredConversationId: string,
+) {
+  const preferred = preferredConversationId
+    ? conversations.find((conversation) => conversation.id === preferredConversationId)
+    : null;
+  return preferred || communicationTeams(conversations)[0] || null;
+}
+
 export function communicationTeamName(conversation: Conversation) {
   return conversation.team?.name?.trim()
     || conversation.title?.trim()

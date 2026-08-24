@@ -47,7 +47,11 @@ import { BackgroundMusic, type BackgroundMusicScene } from './components/Backgro
 import { OfficeSpeechToggle } from './components/OfficeSpeechToggle';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
 import { CompanyCommunicationWorkspace } from './components/CompanyCommunicationWorkspace';
-import { communicationTeamLeader, type TeamWorkspaceTab } from './components/CompanyCommunicationWorkspace.helpers';
+import {
+  communicationPreferredConversation,
+  communicationTeamLeader,
+  type TeamWorkspaceTab,
+} from './components/CompanyCommunicationWorkspace.helpers';
 import { CreateEmployeeDialog } from './components/CreateEmployeeDialog';
 import { InterfaceSoundEffects } from './components/InterfaceSoundEffects';
 import type { EmployeeDetailTab } from './components/EmployeeManagementPanel';
@@ -3400,10 +3404,11 @@ function App() {
     setCommunicationWorkspaceTab('chat');
     setCommunicationEmployeeDetail(null);
     setEmployeePanelInitialTab('chat');
-    if (conversationId) {
-      const targetConversation = conversations.find((conversation) => conversation.id === conversationId) || null;
-      const defaultTargetAgentId = communicationTeamLeader(targetConversation)?.id || agentId;
-      selectConversation(conversationId, defaultTargetAgentId);
+    const targetConversation = communicationPreferredConversation(conversations, conversationId);
+    if (targetConversation) {
+      const defaultTargetAgentId = communicationTeamLeader(targetConversation)?.id
+        || (targetConversation.id === conversationId ? agentId : '');
+      selectConversation(targetConversation.id, defaultTargetAgentId);
     }
     setPage('employees');
     markNoticeTargetRead({
