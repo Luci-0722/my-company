@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { TimelineProcessGroup } from './chatTimelineGrouping';
+import { buildTimelineProcessVisibleEntries, type TimelineProcessGroup } from './chatTimelineGrouping';
 import type { ImageAttachment } from '../types/events';
 import { MarkdownContent } from './MarkdownContent';
 import type { SocialImagePreview } from './SocialAttachments';
-import { TimelineActionLine } from './TimelineActionLine';
+import { TimelineActionBatch } from './TimelineActionLine';
 import { TimelineProcessInboxBatch } from './TimelineProcessInboxBatch';
 
 function formatDuration(durationMs: number | undefined) {
@@ -70,51 +70,57 @@ export function TimelineProcess({
   onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
 }) {
   const liveElapsedMs = useLiveElapsed(process);
-  const expanded = process.status === 'running' || process.status === 'failed' || process.status === 'cancelled';
+  const thinkingEntries = process.entries.filter((entry) => entry.kind === 'thinking');
+  const visibleEntries = buildTimelineProcessVisibleEntries(process.entries);
+  const title = processTitle(process, liveElapsedMs);
   return (
-    <details
-      className={`timeline-process ${process.status}`}
-      onToggle={onBeforeLayoutChange}
-      open={expanded || undefined}
-    >
-      <summary>
-        <span>{processTitle(process, liveElapsedMs)}</span>
-        <span aria-hidden="true" className="timeline-process-arrow">›</span>
-      </summary>
-      <div className="timeline-process-details">
-        {process.entries.map((entry) => {
-          if (entry.kind === 'thinking') {
-            return <div className="timeline-process-thinking" key={entry.id}>正在思考</div>;
-          }
-          if (entry.kind === 'commentary') {
-            return (
-              <div className="timeline-process-commentary" key={entry.item.id}>
-                <MarkdownContent>{entry.item.content}</MarkdownContent>
-              </div>
-            );
-          }
-          if (entry.kind === 'inbox-batch') {
-            return (
-              <TimelineProcessInboxBatch
-                id={entry.id}
-                items={entry.items}
-                key={entry.id}
-                onBeforeLayoutChange={onBeforeLayoutChange}
-                onPreviewAttachment={onPreviewAttachment}
-                onPreviewSocialAttachment={onPreviewSocialAttachment}
-                size={entry.size}
-              />
-            );
-          }
+    <div className={`timeline-process-stream ${process.status}`}>
+      {thinkingEntries.length > 0 ? (
+        <details className={`timeline-process ${process.status}`} onToggle={onBeforeLayoutChange}>
+          <summary>
+            <span>{title}</span>
+            <span aria-hidden="true" className="timeline-process-arrow">›</span>
+          </summary>
+          <div className="timeline-process-details">
+            {thinkingEntries.map((entry) => (
+              <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
+            ))}
+          </div>
+        </details>
+      ) : (
+        <div className={`timeline-process ${process.status}`}>
+          <div className="timeline-process-summary"><span>{title}</span></div>
+        </div>
+      )}
+      {visibleEntries.map((entry) => {
+        if (entry.kind === 'commentary') {
           return (
-            <TimelineActionLine
-              action={entry.action}
-              key={entry.action.id}
+            <div className="timeline-process-commentary" key={entry.item.id}>
+              <MarkdownContent>{entry.item.content}</MarkdownContent>
+            </div>
+          );
+        }
+        if (entry.kind === 'inbox-batch') {
+          return (
+            <TimelineProcessInboxBatch
+              id={entry.id}
+              items={entry.items}
+              key={entry.id}
               onBeforeLayoutChange={onBeforeLayoutChange}
+              onPreviewAttachment={onPreviewAttachment}
+              onPreviewSocialAttachment={onPreviewSocialAttachment}
+              size={entry.size}
             />
           );
-        })}
-      </div>
-    </details>
+        }
+        return (
+          <TimelineActionBatch
+            batch={entry.batch}
+            key={entry.batch.id}
+            onBeforeLayoutChange={onBeforeLayoutChange}
+          />
+        );
+      })}
+    </div>
   );
 }

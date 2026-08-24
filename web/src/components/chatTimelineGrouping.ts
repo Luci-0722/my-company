@@ -21,6 +21,12 @@ export type TimelineActionGroup = {
   runId?: string;
 };
 
+export type TimelineActionBatch = {
+  id: string;
+  actions: TimelineActionGroup[];
+  runId?: string;
+};
+
 export type TimelineProcessEntry =
   | { kind: 'commentary'; item: Extract<TimelineItem, { kind: 'message' }> }
   | { kind: 'thinking'; id: string }
@@ -36,6 +42,10 @@ export type TimelineProcessGroup = {
   startedAtMs?: number;
   entries: TimelineProcessEntry[];
 };
+
+export type TimelineProcessVisibleEntry =
+  | Extract<TimelineProcessEntry, { kind: 'commentary' | 'inbox-batch' }>
+  | { kind: 'action-batch'; batch: TimelineActionBatch };
 
 export type TimelineRenderEntry =
   | { kind: 'message'; item: Extract<TimelineItem, { kind: 'message' }>; itemIndex: number }
@@ -272,6 +282,38 @@ function appendProcessInboxMessage(
     items: [item],
     size: item.inboxBatch?.size || 1,
   });
+}
+
+// buildTimelineProcessVisibleEntries 把处理过程拆成可见说明与连续工具批次。
+// 思考条目保留在“正在处理/已处理”详情中，同时作为工具批次边界。
+export function buildTimelineProcessVisibleEntries(entries: TimelineProcessEntry[]): TimelineProcessVisibleEntry[] {
+  const visibleEntries: TimelineProcessVisibleEntry[] = [];
+  let activeBatch: TimelineActionBatch | undefined;
+  for (const entry of entries) {
+    if (entry.kind === 'thinking') {
+      activeBatch = undefined;
+      continue;
+    }
+    if (entry.kind === 'commentary' || entry.kind === 'inbox-batch') {
+      visibleEntries.push(entry);
+      activeBatch = undefined;
+      continue;
+    }
+    if (activeBatch) {
+      activeBatch.actions.push(entry.action);
+      continue;
+    }
+    activeBatch = {
+      id: `batch-${entry.action.id}`,
+      actions: [entry.action],
+      runId: entry.action.runId,
+    };
+    visibleEntries.push({
+      kind: 'action-batch',
+      batch: activeBatch,
+    });
+  }
+  return visibleEntries;
 }
 
 // buildTimelineRenderEntries 把持久化条目投影成“外部输入 → 处理过程 → 最终回复”。

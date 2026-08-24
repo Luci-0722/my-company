@@ -3,9 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { TimelineItem } from '../types/events';
 import { ChatTimeline, formatMessageTime, scrollTopAfterHistoryPrepend } from './ChatTimeline';
-import { buildTimelineRenderEntries, type TimelineRenderEntry } from './chatTimelineGrouping';
-import { TimelineActionLine } from './TimelineActionLine';
+import { buildTimelineProcessVisibleEntries, buildTimelineRenderEntries, type TimelineActionBatch, type TimelineRenderEntry } from './chatTimelineGrouping';
+import { TimelineActionBatch as TimelineActionBatchView, TimelineActionLine } from './TimelineActionLine';
 import { TimelineProcess } from './TimelineProcess';
+
+function timelineActionSummary(markup: string) {
+  const summaryStart = markup.indexOf('<summary>');
+  const summaryEnd = markup.indexOf('</summary>', summaryStart);
+  return summaryStart >= 0 && summaryEnd > summaryStart ? markup.slice(summaryStart, summaryEnd) : '';
+}
 
 function timelineActions(entries: TimelineRenderEntry[]) {
   return entries.flatMap((entry) => {
@@ -317,6 +323,78 @@ if (!readMarkup.includes('读取了 2 个文件') || !readMarkup.includes('READM
   throw new Error('合并后的读取动作必须保留每次调用详情');
 }
 
+const codexStyleEntries = buildTimelineRenderEntries([
+  { id: 'codex-start', kind: 'run-boundary', phase: 'started', createdAt: '2026-08-24T01:00:00Z', runId: 'run-codex-style', runStatus: 'running' },
+  { id: 'codex-thinking', kind: 'message', role: 'assistant', content: '内部思考', thinkingContent: '内部思考', showingThinking: true, runId: 'run-codex-style', runStatus: 'running' },
+  { id: 'codex-commentary', kind: 'message', role: 'assistant', content: '先检查现有实现。', runId: 'run-codex-style', runStatus: 'running' },
+  { id: 'codex-read-1', kind: 'tool', toolCallId: 'codex-read-1', name: 'read', displayName: '读取文件', status: 'completed', arguments: { path: 'README.md' }, runId: 'run-codex-style', runStatus: 'running' },
+  { id: 'codex-command', kind: 'tool', toolCallId: 'codex-command', name: 'bash', status: 'completed', arguments: { command: 'npm test' }, runId: 'run-codex-style', runStatus: 'running' },
+  { id: 'codex-read-2', kind: 'tool', toolCallId: 'codex-read-2', name: 'read', displayName: '读取文件', status: 'running', arguments: { path: 'go.mod' }, runId: 'run-codex-style', runStatus: 'running' },
+]);
+const codexStyleProcess = codexStyleEntries.find((entry) => entry.kind === 'process');
+if (!codexStyleProcess || codexStyleProcess.kind !== 'process') {
+  throw new Error('Codex 风格工具流必须生成处理过程');
+}
+const codexVisibleEntries = buildTimelineProcessVisibleEntries(codexStyleProcess.process.entries);
+const codexBatchEntry = codexVisibleEntries.find((entry) => entry.kind === 'action-batch');
+if (!codexBatchEntry || codexBatchEntry.kind !== 'action-batch' || codexBatchEntry.batch.actions.length !== 3) {
+  throw new Error('相邻的不同类型工具必须归入同一个连续批次');
+}
+const runningCodexMarkup = renderToStaticMarkup(<TimelineActionBatchView batch={codexBatchEntry.batch} />);
+const runningCodexSummary = timelineActionSummary(runningCodexMarkup);
+if (!runningCodexSummary.includes('正在读取 go.mod') || runningCodexSummary.includes('README.md') || runningCodexSummary.includes('npm test')) {
+  throw new Error('运行中批次只能显示事件顺序里的最后一个活动工具');
+}
+const codexProcessMarkup = renderToStaticMarkup(<TimelineProcess process={codexStyleProcess.process} />);
+const codexProcessDetailsEnd = codexProcessMarkup.indexOf('</details>');
+if (codexProcessMarkup.includes('class="timeline-process running" open=""')
+  || codexProcessDetailsEnd < 0
+  || codexProcessMarkup.indexOf('先检查现有实现。') <= codexProcessDetailsEnd) {
+  throw new Error('处理记录必须默认收起，中间说明必须位于处理详情之外');
+}
+
+const completedCodexBatch: TimelineActionBatch = {
+  ...codexBatchEntry.batch,
+  actions: codexBatchEntry.batch.actions.map((action) => ({
+    ...action,
+    items: action.items.map((item) => item.kind === 'tool' ? { ...item, status: 'completed' as const } : item),
+  })),
+};
+const completedCodexMarkup = renderToStaticMarkup(<TimelineActionBatchView batch={completedCodexBatch} />);
+const completedCodexSummary = timelineActionSummary(completedCodexMarkup);
+if (!completedCodexSummary.includes('读取了 2 个文件') || !completedCodexSummary.includes('已运行 npm test')) {
+  throw new Error(`完成后的工具批次必须按语义和数量汇总：${completedCodexSummary}`);
+}
+if (completedCodexMarkup.includes('open=""') || !completedCodexMarkup.includes('README.md') || !completedCodexMarkup.includes('go.mod') || !completedCodexMarkup.includes('npm test')) {
+  throw new Error('完成批次必须默认收起，并在详情中保留所有调用');
+}
+
+const parallelEntries = buildTimelineRenderEntries([
+  { id: 'parallel-read-1', kind: 'tool', toolCallId: 'parallel-read-1', name: 'read', status: 'running', arguments: { path: 'first.md' }, runId: 'run-parallel', runStatus: 'running' },
+  { id: 'parallel-read-2', kind: 'tool', toolCallId: 'parallel-read-2', name: 'read', status: 'running', arguments: { path: 'latest.md' }, runId: 'run-parallel', runStatus: 'running' },
+]);
+const parallelProcess = parallelEntries.find((entry) => entry.kind === 'process');
+const parallelVisible = parallelProcess?.kind === 'process' ? buildTimelineProcessVisibleEntries(parallelProcess.process.entries) : [];
+const parallelBatch = parallelVisible.find((entry) => entry.kind === 'action-batch');
+const parallelMarkup = parallelBatch?.kind === 'action-batch' ? renderToStaticMarkup(<TimelineActionBatchView batch={parallelBatch.batch} />) : '';
+const parallelSummary = timelineActionSummary(parallelMarkup);
+if (!parallelBatch || parallelBatch.kind !== 'action-batch' || !parallelSummary.includes('正在读取 latest.md') || parallelSummary.includes('first.md')) {
+  throw new Error('多个并行工具运行时只能显示最新调用');
+}
+
+const separatedEntries = buildTimelineRenderEntries([
+  { id: 'separated-read', kind: 'tool', toolCallId: 'separated-read', name: 'read', status: 'completed', arguments: { path: 'a.md' }, runId: 'run-separated' },
+  { id: 'separated-thinking', kind: 'message', role: 'assistant', content: '继续判断', thinkingContent: '继续判断', showingThinking: true, runId: 'run-separated', runStatus: 'running' },
+  { id: 'separated-command', kind: 'tool', toolCallId: 'separated-command', name: 'bash', status: 'completed', arguments: { command: 'pwd' }, runId: 'run-separated' },
+  { id: 'separated-commentary', kind: 'message', role: 'assistant', content: '再检查一处。', runId: 'run-separated' },
+  { id: 'separated-glob', kind: 'tool', toolCallId: 'separated-glob', name: 'glob', status: 'completed', arguments: { pattern: '*.go' }, runId: 'run-separated' },
+]);
+const separatedProcess = separatedEntries.find((entry) => entry.kind === 'process');
+const separatedVisible = separatedProcess?.kind === 'process' ? buildTimelineProcessVisibleEntries(separatedProcess.process.entries) : [];
+if (separatedVisible.filter((entry) => entry.kind === 'action-batch').length !== 3) {
+  throw new Error('思考和中间说明必须截断连续工具批次');
+}
+
 const catalogEntries = buildTimelineRenderEntries([
   { id: 'employees', kind: 'tool', toolCallId: 'employees', name: 'list_employees', displayName: '查看员工', groupId: 'team', status: 'completed', arguments: {}, runId: 'run-catalog' },
   { id: 'unknown', kind: 'tool', toolCallId: 'unknown', name: 'mcp_custom_lookup', displayName: 'mcp_custom_lookup', groupId: 'other', status: 'completed', arguments: { query: '资料' }, runId: 'run-catalog' },
@@ -360,8 +438,8 @@ if (!error) {
   throw new Error('失败状态必须保留在时间线');
 }
 const errorMarkup = renderToStaticMarkup(<TimelineActionLine action={error.action} />);
-if (!errorMarkup.includes('open=""') || !errorMarkup.includes('模型服务暂时没有响应')) {
-  throw new Error('失败动作必须默认展开并使用可读文案');
+if (errorMarkup.includes('open=""') || !errorMarkup.includes('模型服务暂时没有响应')) {
+  throw new Error('失败动作必须默认收起并使用可读文案');
 }
 
 const failedToolEntries = buildTimelineRenderEntries([
@@ -372,8 +450,35 @@ if (!failedTool) {
   throw new Error('失败工具必须保留语义动作');
 }
 const failedToolMarkup = renderToStaticMarkup(<TimelineActionLine action={failedTool.action} />);
-if (!failedToolMarkup.includes('open=""') || !failedToolMarkup.includes('读取文件失败') || failedToolMarkup.includes('read失败')) {
-  throw new Error('失败工具必须默认展开并使用目录显示名');
+if (failedToolMarkup.includes('open=""') || !failedToolMarkup.includes('读取文件失败') || failedToolMarkup.includes('read失败')) {
+  throw new Error('失败工具必须默认收起并使用目录显示名');
+}
+
+const exceptionalBatchEntries = buildTimelineRenderEntries([
+  { id: 'batch-failed-read', kind: 'tool', toolCallId: 'batch-failed-read', name: 'read', displayName: '读取文件', status: 'failed', arguments: { path: 'missing.md' }, resultSummary: '文件不存在', runId: 'run-exceptional', runStatus: 'running' },
+  { id: 'batch-waiting-permission', kind: 'permission', permissionId: 'batch-waiting-permission', toolCallId: 'batch-command', toolName: 'bash', toolDisplayName: '运行命令', status: 'waiting', runId: 'run-exceptional', runStatus: 'running' },
+]);
+const exceptionalProcess = exceptionalBatchEntries.find((entry) => entry.kind === 'process');
+const exceptionalVisible = exceptionalProcess?.kind === 'process' ? buildTimelineProcessVisibleEntries(exceptionalProcess.process.entries) : [];
+const exceptionalBatch = exceptionalVisible.find((entry) => entry.kind === 'action-batch');
+const exceptionalMarkup = exceptionalBatch?.kind === 'action-batch' ? renderToStaticMarkup(<TimelineActionBatchView batch={exceptionalBatch.batch} />) : '';
+const exceptionalSummary = timelineActionSummary(exceptionalMarkup);
+if (!exceptionalBatch || exceptionalBatch.kind !== 'action-batch' || !exceptionalSummary.includes('等待访问授权') || exceptionalSummary.includes('读取文件失败')) {
+  throw new Error('失败记录必须折叠在批次内，并由最新的待审批调用占据活动摘要');
+}
+if (exceptionalMarkup.includes('open=""') || !exceptionalMarkup.includes('文件不存在') || !exceptionalMarkup.includes('运行命令')) {
+  throw new Error('失败与审批批次必须默认收起，并保留完整详情');
+}
+
+const cancelledBatchEntries = buildTimelineRenderEntries([
+  { id: 'cancelled-read', kind: 'tool', toolCallId: 'cancelled-read', name: 'read', displayName: '读取文件', status: 'cancelled', arguments: { path: 'cancelled.md' }, resultSummary: '用户中断', runId: 'run-cancelled-tool', runStatus: 'cancelled' },
+]);
+const cancelledProcess = cancelledBatchEntries.find((entry) => entry.kind === 'process');
+const cancelledVisible = cancelledProcess?.kind === 'process' ? buildTimelineProcessVisibleEntries(cancelledProcess.process.entries) : [];
+const cancelledBatch = cancelledVisible.find((entry) => entry.kind === 'action-batch');
+const cancelledMarkup = cancelledBatch?.kind === 'action-batch' ? renderToStaticMarkup(<TimelineActionBatchView batch={cancelledBatch.batch} />) : '';
+if (!cancelledBatch || cancelledBatch.kind !== 'action-batch' || !timelineActionSummary(cancelledMarkup).includes('已中断')) {
+  throw new Error('取消调用必须在批次摘要中显示中断状态');
 }
 
 const messageTime = formatMessageTime('2026-08-03T12:54:00.000Z');

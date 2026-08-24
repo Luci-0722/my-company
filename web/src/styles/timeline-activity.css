@@ -117,13 +117,21 @@
   padding: 1px 8px;
 }
 
-.timeline-process {
+.timeline-process-stream {
   align-self: flex-start;
   width: min(720px, 76%);
+  display: grid;
+  gap: 14px;
   color: var(--muted, #77776f);
 }
 
-.timeline-process > summary {
+.timeline-process {
+  width: 100%;
+  color: inherit;
+}
+
+.timeline-process > summary,
+.timeline-process > .timeline-process-summary {
   display: flex;
   width: 100%;
   align-items: center;
@@ -136,6 +144,10 @@
   font-size: max(12px, calc(var(--chat-font-size, 15px) - 2px));
   font-weight: 700;
   line-height: 1.5;
+}
+
+.timeline-process > .timeline-process-summary {
+  cursor: default;
 }
 
 .timeline-process > summary::-webkit-details-marker {
@@ -164,7 +176,8 @@
   outline-offset: 2px;
 }
 
-.timeline-process.failed > summary {
+.timeline-process.failed > summary,
+.timeline-process.failed > .timeline-process-summary {
   color: var(--danger, #b42318);
 }
 
@@ -287,7 +300,7 @@
   margin-block: 0;
 }
 
-.timeline-process .timeline-action {
+.timeline-process-stream > .timeline-action {
   width: 100%;
 }
 
@@ -578,7 +591,7 @@
   .message.system.external-input,
   .timeline-group-message,
   .timeline-thinking,
-  .timeline-process,
+  .timeline-process-stream,
   .timeline-action {
     width: 90%;
   }

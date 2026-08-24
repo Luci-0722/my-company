@@ -1,5 +1,5 @@
 import type { TimelineItem } from '../types/events';
-import type { TimelineActionGroup } from './chatTimelineGrouping';
+import type { TimelineActionBatch as TimelineActionBatchModel, TimelineActionGroup, TimelineActionItem } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
 import { diffSyntaxTokens, renderUnifiedDiff } from './TeamHome.helpers';
 
@@ -122,6 +122,61 @@ function actionIcon(kind: TimelineActionGroup['kind']) {
   return '⌘';
 }
 
+function actionItemIsActive(item: TimelineActionItem) {
+  if (item.kind === 'tool') return item.status === 'running';
+  if (item.kind === 'permission') return item.status === 'waiting';
+  if (item.kind === 'self-review') return item.status === 'running';
+  return false;
+}
+
+// currentTimelineAction 严格选择事件顺序中的最后一个活动调用。
+// 即使批次中存在多个并行调用，主时间线也只展示这一项。
+function currentTimelineAction(batch: TimelineActionBatchModel): TimelineActionGroup | undefined {
+  for (let actionIndex = batch.actions.length - 1; actionIndex >= 0; actionIndex -= 1) {
+    const action = batch.actions[actionIndex];
+    for (let itemIndex = action.items.length - 1; itemIndex >= 0; itemIndex -= 1) {
+      const item = action.items[itemIndex];
+      if (actionItemIsActive(item)) {
+        return {
+          ...action,
+          id: `${action.id}-current-${item.id}`,
+          items: [item],
+        };
+      }
+    }
+  }
+  return undefined;
+}
+
+function mergedBatchActions(batch: TimelineActionBatchModel) {
+  const merged: TimelineActionGroup[] = [];
+  const indexes = new Map<string, number>();
+  for (const action of batch.actions) {
+    const mergeKey = `${action.kind}:${action.groupKey}`;
+    const existingIndex = indexes.get(mergeKey);
+    if (existingIndex === undefined) {
+      indexes.set(mergeKey, merged.length);
+      merged.push({ ...action, items: [...action.items] });
+      continue;
+    }
+    merged[existingIndex].items.push(...action.items);
+  }
+  return merged;
+}
+
+function timelineActionBatchTitle(batch: TimelineActionBatchModel) {
+  const current = currentTimelineAction(batch);
+  if (current) return actionTitle(current);
+  return compact(mergedBatchActions(batch).map(actionTitle).join('、'), 140) || '已完成工具调用';
+}
+
+function timelineActionBatchIcon(batch: TimelineActionBatchModel) {
+  const current = currentTimelineAction(batch);
+  if (current) return actionIcon(current.kind);
+  const kinds = new Set(batch.actions.map((action) => action.kind));
+  return kinds.size === 1 && batch.actions[0] ? actionIcon(batch.actions[0].kind) : '⌘';
+}
+
 function diffStats(diff?: string) {
   if (!diff) return { added: 0, removed: 0 };
   return diff.split('\n').reduce((stats, line) => {
@@ -201,39 +256,43 @@ function FileDetail({ item }: { item: FileItem }) {
   );
 }
 
-function ActionDetails({ action }: { action: TimelineActionGroup }) {
+function ActionItemDetail({ item }: { item: TimelineActionItem }) {
+  if (item.kind === 'tool') return <ToolDetail item={item} />;
+  if (item.kind === 'file') return <FileDetail item={item} />;
+  if (item.kind === 'process-message') {
+    return (
+      <div className="timeline-action-detail-item">
+        <div className="timeline-action-detail-heading">{[item.channel, item.targetName].filter(Boolean).join(' · ')}</div>
+        <MarkdownContent>{item.content || item.summary}</MarkdownContent>
+      </div>
+    );
+  }
+  if (item.kind === 'permission') {
+    return (
+      <div className="timeline-action-detail-item">
+        <div className="timeline-action-detail-heading">{item.toolDisplayName || item.toolName}</div>
+        {item.reason && <div>{item.reason}</div>}
+      </div>
+    );
+  }
+  if (item.kind === 'self-review') {
+    return <div className="timeline-action-detail-item"><MarkdownContent>{item.content}</MarkdownContent></div>;
+  }
+  if (item.kind === 'context-compression') {
+    return <div className="timeline-action-detail-item">{item.summary || '上下文压缩失败'}</div>;
+  }
+  if (item.kind === 'run-boundary') {
+    return null;
+  }
+  return <div className="timeline-action-detail-item">{item.text}</div>;
+}
+
+function ActionDetails({ actions }: { actions: TimelineActionGroup[] }) {
   return (
     <div className="timeline-action-details">
-      {action.items.map((item) => {
-        if (item.kind === 'tool') return <ToolDetail item={item} key={item.id} />;
-        if (item.kind === 'file') return <FileDetail item={item} key={item.id} />;
-        if (item.kind === 'process-message') {
-          return (
-            <div className="timeline-action-detail-item" key={item.id}>
-              <div className="timeline-action-detail-heading">{[item.channel, item.targetName].filter(Boolean).join(' · ')}</div>
-              <MarkdownContent>{item.content || item.summary}</MarkdownContent>
-            </div>
-          );
-        }
-        if (item.kind === 'permission') {
-          return (
-            <div className="timeline-action-detail-item" key={item.id}>
-              <div className="timeline-action-detail-heading">{item.toolDisplayName || item.toolName}</div>
-              {item.reason && <div>{item.reason}</div>}
-            </div>
-          );
-        }
-        if (item.kind === 'self-review') {
-          return <div className="timeline-action-detail-item" key={item.id}><MarkdownContent>{item.content}</MarkdownContent></div>;
-        }
-        if (item.kind === 'context-compression') {
-          return <div className="timeline-action-detail-item" key={item.id}>{item.summary || '上下文压缩失败'}</div>;
-        }
-        if (item.kind === 'run-boundary') {
-          return null;
-        }
-        return <div className="timeline-action-detail-item" key={item.id}>{item.text}</div>;
-      })}
+      {actions.flatMap((action) => action.items).map((item) => (
+        <ActionItemDetail item={item} key={item.id} />
+      ))}
     </div>
   );
 }
@@ -241,12 +300,25 @@ function ActionDetails({ action }: { action: TimelineActionGroup }) {
 export function TimelineActionLine({ action, onBeforeLayoutChange }: { action: TimelineActionGroup; onBeforeLayoutChange?: () => void }) {
   const failed = action.kind === 'error';
   return (
-    <details className={`timeline-action ${failed ? 'error' : ''}`} open={failed || undefined} onToggle={onBeforeLayoutChange}>
+    <details className={`timeline-action ${failed ? 'error' : ''}`} onToggle={onBeforeLayoutChange}>
       <summary>
         <span aria-hidden="true" className="timeline-action-icon">{actionIcon(action.kind)}</span>
         <span>{actionTitle(action)}</span>
       </summary>
-      <ActionDetails action={action} />
+      <ActionDetails actions={[action]} />
+    </details>
+  );
+}
+
+export function TimelineActionBatch({ batch, onBeforeLayoutChange }: { batch: TimelineActionBatchModel; onBeforeLayoutChange?: () => void }) {
+  const failed = !currentTimelineAction(batch) && batch.actions.some((action) => action.kind === 'error');
+  return (
+    <details className={`timeline-action timeline-action-batch ${failed ? 'error' : ''}`} onToggle={onBeforeLayoutChange}>
+      <summary>
+        <span aria-hidden="true" className="timeline-action-icon">{timelineActionBatchIcon(batch)}</span>
+        <span>{timelineActionBatchTitle(batch)}</span>
+      </summary>
+      <ActionDetails actions={batch.actions} />
     </details>
   );
 }
