@@ -152,6 +152,16 @@ func TestReadToolDirectoryReturnsRecoverableListing(t *testing.T) {
 	}
 }
 
+func TestEditToolSpecOmitsLineNumber(t *testing.T) {
+	properties, ok := EditTool{}.Spec().Parameters["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("edit tool properties = %#v", EditTool{}.Spec().Parameters["properties"])
+	}
+	if _, exists := properties["line_number"]; exists {
+		t.Fatalf("edit tool should not expose line_number: %#v", properties)
+	}
+}
+
 func TestReadToolNewEditBasicExactMatch(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "app.txt", "hello world\nhello codex\n")
@@ -276,63 +286,53 @@ func TestEditToolL4MatchAtNonFirstLine(t *testing.T) {
 	}
 }
 
-func TestEditToolLineNumberExactMatch(t *testing.T) {
+func TestEditToolConsecutiveEditsDoNotDependOnLineNumbers(t *testing.T) {
 	workspace := t.TempDir()
-	writeTestFile(t, workspace, "multi.txt", "x = 1\ny = 2\nx = 1\nz = 3\n")
+	writeTestFile(t, workspace, "app.go", "package app\n\nfunc first() {}\n\nfunc second() {}\n")
 
-	result, err := EditTool{}.Execute(context.Background(), Execution{
+	first, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "call-edit",
+			ID:   "call-edit-first",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "multi.txt",
-				"old_string":  "x = 1",
-				"new_string":  "x = 99",
-				"line_number": float64(3),
+				"file_path":  "app.go",
+				"old_string": "package app",
+				"new_string": "// 由测试插入的说明\n// 用于改变后续内容的行号\npackage app",
 			},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.IsError {
-		t.Fatalf("expected line_number match success, got %q", result.Content)
+	if first.IsError {
+		t.Fatalf("first edit failed: %q", first.Content)
 	}
-	content, err := os.ReadFile(filepath.Join(workspace, "multi.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := string(content); got != "x = 1\ny = 2\nx = 99\nz = 3\n" {
-		t.Fatalf("expected only line 3 changed, got %q", got)
-	}
-}
 
-func TestEditToolLineNumberMismatchError(t *testing.T) {
-	workspace := t.TempDir()
-	writeTestFile(t, workspace, "multi.txt", "x = 1\n")
-
-	result, err := EditTool{}.Execute(context.Background(), Execution{
+	second, err := EditTool{}.Execute(context.Background(), Execution{
 		WorkspacePath: workspace,
 		Call: domain.ToolCall{
-			ID:   "call-edit",
+			ID:   "call-edit-second",
 			Name: "edit",
 			Arguments: map[string]any{
-				"file_path":   "multi.txt",
-				"old_string":  "x = 1",
-				"new_string":  "x = 99",
-				"line_number": float64(5),
+				"file_path":  "app.go",
+				"old_string": "func second() {}",
+				"new_string": "func second() {\n\tprintln(\"ok\")\n}",
 			},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.IsError {
-		t.Fatalf("expected line_number mismatch error, got %q", result.Content)
+	if second.IsError {
+		t.Fatalf("second edit failed after earlier line shift: %q", second.Content)
 	}
-	if !strings.Contains(result.Content, "行") {
-		t.Fatalf("expected line number mismatch message, got %q", result.Content)
+	content, err := os.ReadFile(filepath.Join(workspace, "app.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(content); !strings.Contains(got, "// 用于改变后续内容的行号\npackage app") || !strings.Contains(got, "func second() {\n\tprintln(\"ok\")\n}") {
+		t.Fatalf("unexpected content after consecutive edits: %q", got)
 	}
 }
 
@@ -584,31 +584,6 @@ func TestEditToolExactModeNoDowngradeOnWhitespace(t *testing.T) {
 	}
 }
 
-func TestEditToolLineNumberReplaceAllConflict(t *testing.T) {
-	workspace := t.TempDir()
-	writeTestFile(t, workspace, "test.txt", "x = 1\n")
-
-	result, err := EditTool{}.Execute(context.Background(), Execution{
-		WorkspacePath: workspace,
-		Call: domain.ToolCall{
-			ID:   "call-edit",
-			Name: "edit",
-			Arguments: map[string]any{
-				"file_path":   "test.txt",
-				"old_string":  "x = 1",
-				"new_string":  "x = 99",
-				"line_number": float64(1),
-				"replace_all": true,
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !result.IsError {
-		t.Fatalf("expected line_number+replace_all conflict error, got %q", result.Content)
-	}
-}
 func TestGlobAndGrepSearchWorkspace(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "src/app.go", "package main\nfunc main() {}\n")

@@ -86,20 +86,19 @@ func (WriteTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult
 	return writeWorkspaceFile(exec, stringArg(exec.Call.Arguments, "file_path"), stringArg(exec.Call.Arguments, "content"))
 }
 
-// EditTool 基于 Search/Replace 模式编辑文本文件。支持4层降级匹配和行号定位。
+// EditTool 基于 Search/Replace 模式编辑文本文件。支持4层降级匹配。
 type EditTool struct{}
 
 // Spec 返回工具规格。
 func (EditTool) Spec() Spec {
 	return Spec{
 		Name:           "edit",
-		Description:    "在文件中查找 old_string 并替换为 new_string。支持精确/自动降级匹配和行号定位。",
+		Description:    "在文件中查找 old_string 并替换为 new_string。old_string 必须包含足够上下文以唯一定位目标，或显式使用 replace_all 替换全部匹配。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
 			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
-			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。建议包含足够上下文确保唯一匹配。"},
+			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。必须包含足够上下文确保唯一匹配。"},
 			"new_string":  map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
-			"line_number": map[string]any{"type": "integer", "description": "（可选，从1开始）目标行号。匹配到多处时用此精确定位。多行 old_string 指第一行。传了则必须校验，不符则报错。"},
 			"replace_all": map[string]any{"type": "boolean", "description": "替换所有匹配。L3/L4降级匹配时禁用。", "default": false},
 			"match_mode":  map[string]any{"type": "string", "enum": []any{"auto", "exact"}, "description": "'auto'=先精确后自动降级（默认）；'exact'=只精确匹配。", "default": "auto"},
 		}, []string{"file_path", "old_string"}),
@@ -120,13 +119,12 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "old_string 不能为空", IsError: true}, nil
 	}
 	newString := stringArg(exec.Call.Arguments, "new_string")
-	lineNumber := intArg(exec.Call.Arguments, "line_number", 0)
 	replaceAll := boolArg(exec.Call.Arguments, "replace_all")
 	matchMode := stringArg(exec.Call.Arguments, "match_mode")
 	if matchMode == "" {
 		matchMode = "auto"
 	}
-	return editBySearchReplace(exec.Call.ID, exec.Call.Name, target, oldString, newString, lineNumber, replaceAll, matchMode)
+	return editBySearchReplace(exec.Call.ID, exec.Call.Name, target, oldString, newString, replaceAll, matchMode)
 }
 
 // 匹配层级
@@ -174,7 +172,7 @@ func acquireEditLock(path string, timeout time.Duration) (func(), error) {
 }
 
 // editBySearchReplace Search/Replace 模式主函数。
-func editBySearchReplace(callID domain.ID, callName string, target string, oldString, newString string, lineNumber int, replaceAll bool, matchMode string) (domain.ToolResult, error) {
+func editBySearchReplace(callID domain.ID, callName string, target string, oldString, newString string, replaceAll bool, matchMode string) (domain.ToolResult, error) {
 	// 关卡①：文件守卫
 	info, err := os.Stat(target)
 	if err != nil {
@@ -208,10 +206,6 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 	}
 	defer unlock()
 
-	if lineNumber > 0 && replaceAll {
-		return domain.ToolResult{ToolCallID: callID, Name: callName, Content: "line_number 和 replace_all 不能同时使用", IsError: true}, nil
-	}
-
 	// 匹配
 	levels := []matchLevel{matchLevelExact, matchLevelTrimmed, matchLevelQuotes, matchLevelIndent}
 	if matchMode == "exact" {
@@ -235,23 +229,7 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 
 	// 多处匹配处理
 	if len(matches) > 1 {
-		if lineNumber > 0 {
-			var filtered []matchPosition
-			for _, m := range matches {
-				if m.startLine == lineNumber {
-					filtered = append(filtered, m)
-				}
-			}
-			if len(filtered) == 0 {
-				return domain.ToolResult{ToolCallID: callID, Name: callName,
-					Content: fmt.Sprintf("第 %d 行未匹配到。匹配出现在: %s", lineNumber, joinMatchLines(matches)), IsError: true}, nil
-			}
-			if len(filtered) > 1 {
-				return domain.ToolResult{ToolCallID: callID, Name: callName,
-					Content: fmt.Sprintf("第 %d 行仍有 %d 处匹配", lineNumber, len(filtered)), IsError: true}, nil
-			}
-			matches = filtered
-		} else if replaceAll {
+		if replaceAll {
 			if foundLevel >= matchLevelQuotes {
 				return domain.ToolResult{ToolCallID: callID, Name: callName,
 					Content: fmt.Sprintf("%s 时禁止使用 replace_all（匹配范围可能过大）", foundLevel), IsError: true}, nil
@@ -262,16 +240,11 @@ func editBySearchReplace(callID domain.ID, callName string, target string, oldSt
 			}
 		} else {
 			return domain.ToolResult{ToolCallID: callID, Name: callName,
-				Content: fmt.Sprintf("找到 %d 处匹配，请用 line_number 定位或使用 replace_all=true", len(matches)), IsError: true}, nil
+				Content: fmt.Sprintf("找到 %d 处匹配，请扩大 old_string 的上下文确保唯一匹配，或确认需要全部替换后使用 replace_all=true", len(matches)), IsError: true}, nil
 		}
 	}
 
-	// 校验 line_number（单处匹配时也要校验）
 	m := matches[0]
-	if lineNumber > 0 && m.startLine != lineNumber {
-		return domain.ToolResult{ToolCallID: callID, Name: callName,
-			Content: fmt.Sprintf("匹配在第 %d 行，但 line_number=%d，不匹配", m.startLine, lineNumber), IsError: true}, nil
-	}
 
 	// 替换
 	var newContent string
@@ -400,18 +373,6 @@ func findIndentMatches(content, oldString string) []matchPosition {
 		lineStartPos += len(contentLines[i]) + 1
 	}
 	return results
-}
-
-func joinMatchLines(matches []matchPosition) string {
-	var parts []string
-	seen := map[int]bool{}
-	for _, m := range matches {
-		if !seen[m.startLine] {
-			parts = append(parts, fmt.Sprintf("%d", m.startLine))
-			seen[m.startLine] = true
-		}
-	}
-	return strings.Join(parts, ",")
 }
 
 // ---- 归一化函数 ----
