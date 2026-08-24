@@ -1612,11 +1612,27 @@ func agentAllowsCapability(toolbox domain.AgentToolboxConfig, name string) bool 
 	if strings.TrimSpace(name) == "" {
 		return false
 	}
+	if toolboxDisables(toolbox, name) {
+		return false
+	}
+	if agentAllowsMCPTool(toolbox.MCPServers, name) {
+		return true
+	}
 	if toolboxHasWildcard(toolbox) {
-		return !toolboxDisables(toolbox, name)
+		return true
 	}
 	set := normalizeToolSet(expandAgentToolbox(toolbox))
 	return set[name]
+}
+
+func agentAllowsMCPTool(servers []string, toolName string) bool {
+	for _, raw := range servers {
+		server := strings.TrimSpace(raw)
+		if server == "*" || (server != "" && strings.HasPrefix(toolName, server+"__")) {
+			return true
+		}
+	}
+	return false
 }
 
 func agentAllowsNamedCapability(enabled []string, name string) bool {

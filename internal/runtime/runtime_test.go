@@ -424,6 +424,24 @@ func TestAgentRejectsDisabledTeamTools(t *testing.T) {
 	}
 }
 
+func TestAgentAllowsToolsFromSelectedMCPServer(t *testing.T) {
+	toolbox := domain.AgentToolboxConfig{MCPServers: []string{"cua-driver"}}
+	if !agentAllowsCapability(toolbox, "cua-driver__click") {
+		t.Fatal("已选择的 MCP server 工具应对 Agent 可见")
+	}
+	if agentAllowsCapability(toolbox, "other-server__click") {
+		t.Fatal("未选择的 MCP server 工具不应对 Agent 可见")
+	}
+	toolbox.DisabledTools = []string{"cua-driver__click"}
+	if agentAllowsCapability(toolbox, "cua-driver__click") {
+		t.Fatal("单独停用的 MCP 工具不应对 Agent 可见")
+	}
+	toolbox = domain.AgentToolboxConfig{MCPServers: []string{"*"}}
+	if !agentAllowsCapability(toolbox, "other-server__status") {
+		t.Fatal("MCP server 通配符应允许所有 MCP 工具")
+	}
+}
+
 func TestContextManagerFinishesOncePerRun(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
