@@ -2,6 +2,7 @@ package api
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -1341,6 +1342,71 @@ func TestConversationEventCursorPrefersLastEventID(t *testing.T) {
 	request.Header.Set("Last-Event-ID", "8")
 	if cursor := conversationEventCursor(request, 12); cursor != 12 {
 		t.Fatalf("cursor = %d, want 12", cursor)
+	}
+}
+
+func TestConversationEventStreamResumesAfterLastEventID(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	base := time.Date(2026, 8, 24, 18, 0, 0, 0, time.UTC)
+	conversation := domain.Conversation{ID: "conv-sse-resume", Title: "SSE 重连", CreatedAt: base, UpdatedAt: base}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	turn := domain.ConversationTurn{ID: "turn-sse-resume", ConversationID: conversation.ID, AgentID: "agent-sse", Status: domain.RunCompleted, Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman}, CreatedAt: base}
+	message := domain.Message{ID: "msg-sse-resume", ConversationID: conversation.ID, AgentID: "agent-sse", Role: domain.RoleUser, TurnID: turn.ID, CreatedAt: base}
+	if err := memory.CreateConversationTurnWithMessage(ctx, turn, message); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{ID: "run-sse-resume", ConversationID: conversation.ID, AgentID: "agent-sse", TurnID: turn.ID, Status: domain.RunCompleted, CreatedAt: base}
+	if err := memory.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	for index, text := range []string{"第一段", "第二段", "第三段"} {
+		event := domain.Event{
+			ID: domain.ID(fmt.Sprintf("event-sse-%d", index+1)), Type: domain.EventAssistantDelta,
+			RunID: run.ID, ConversationID: conversation.ID, Payload: map[string]any{"text": text}, CreatedAt: base.Add(time.Duration(index+1) * time.Second),
+		}
+		if err := memory.AppendEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	httpServer := httptest.NewServer(server.Routes())
+	defer httpServer.Close()
+	requestContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, httpServer.URL+"/api/conversations/"+string(conversation.ID)+"/events?after=0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 触发消息占用序号 1，前三个增量事件依次为 2、3、4；重连时只应补发序号 4。
+	request.Header.Set("Last-Event-ID", "3")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	reader := bufio.NewReader(response.Body)
+	var block strings.Builder
+	for {
+		line, readErr := reader.ReadString('\n')
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		block.WriteString(line)
+		if line == "\n" {
+			break
+		}
+	}
+	cancel()
+	got := block.String()
+	if !strings.Contains(got, "id: 4\n") || !strings.Contains(got, `"text":"第三段"`) {
+		t.Fatalf("重连后未从下一条事件继续: %q", got)
+	}
+	if strings.Contains(got, `"text":"第一段"`) || strings.Contains(got, `"text":"第二段"`) {
+		t.Fatalf("重连后重复补发旧事件: %q", got)
 	}
 }
 
