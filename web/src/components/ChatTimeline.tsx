@@ -9,7 +9,7 @@ import { ContextCompressionCard } from './ContextCompressionCard';
 import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
-import { TimelineFileSummaryCard } from './TimelineFileSummary';
+import { TimelineFileSummaryCard, type TimelineFileChangeSelection } from './TimelineFileSummary';
 import { TimelineProcess } from './TimelineProcess';
 import type { ParsedWorkspaceFileReference } from './MarkdownContent';
 
@@ -26,6 +26,7 @@ type Props = {
   loadBeforeKey?: string | number | null;
   onLoadBefore?: () => void;
   onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
+  onOpenFileChange?: (selection: TimelineFileChangeSelection) => void;
 };
 
 const BOTTOM_THRESHOLD = 16;
@@ -222,7 +223,7 @@ function TimelineGroupMessage({
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore, onOpenWorkspaceFileReference }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore, onOpenWorkspaceFileReference, onOpenFileChange }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
@@ -405,6 +406,7 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                   <TimelineFileSummaryCard
                     key={entry.summary.id}
                     summary={entry.summary}
+                    onOpenFileChange={onOpenFileChange}
                     onBeforeLayoutChange={() => {
                       preserveBottomOnResize.current = stickToBottom.current;
                     }}

@@ -685,11 +685,18 @@
 
 .timeline-file-summary-row {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
   padding: 9px 14px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .timeline-file-summary-row + .timeline-file-summary-row {
@@ -702,6 +709,16 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.timeline-file-summary-row:hover,
+.timeline-file-summary-row:focus-visible {
+  background: color-mix(in srgb, var(--surface-soft, #efefeb) 68%, transparent);
+  outline: 0;
+}
+
+.timeline-file-summary-row:focus-visible {
+  box-shadow: inset 3px 0 0 var(--accent, #9a7041);
 }
 
 .timeline-file-summary-toggle {

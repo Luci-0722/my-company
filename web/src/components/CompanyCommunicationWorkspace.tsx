@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Conversation, MessageNoticeSummary } from '../types/events';
 import { teamAgentAvatarSrc } from './TeamHome.helpers';
+import { TimelineFileDetail } from './TimelineActionLine';
+import type { TimelineFileChangeSelection } from './TimelineFileSummary';
 import {
   TEAM_WORKSPACE_TABS,
   communicationAgentUnread,
@@ -20,6 +22,58 @@ import {
 
 const GROUP_CHAT_ID = 'group';
 const COLLAPSED_PROJECTS_STORAGE_KEY = 'nocode.companyCommunication.collapsedProjects';
+
+export type CommunicationFileChangeSelection = TimelineFileChangeSelection & {
+  conversationId: string;
+};
+
+type CommunicationFileChangeRow = {
+  path: string;
+  added: number;
+  removed: number;
+};
+
+function communicationDiffStats(diff?: string) {
+  if (!diff) return { added: 0, removed: 0 };
+  return diff.split('\n').reduce((stats, line) => {
+    if (line.startsWith('+') && !line.startsWith('+++')) stats.added += 1;
+    if (line.startsWith('-') && !line.startsWith('---')) stats.removed += 1;
+    return stats;
+  }, { added: 0, removed: 0 });
+}
+
+function communicationFileChangeRows(selection: CommunicationFileChangeSelection | null): CommunicationFileChangeRow[] {
+  if (!selection) return [];
+  const rows: CommunicationFileChangeRow[] = [];
+  const rowsByPath = new Map<string, CommunicationFileChangeRow>();
+  for (const file of selection.files) {
+    const stats = communicationDiffStats(file.diff);
+    const existing = rowsByPath.get(file.path);
+    if (existing) {
+      existing.added += stats.added;
+      existing.removed += stats.removed;
+      continue;
+    }
+    const row = { path: file.path, ...stats };
+    rowsByPath.set(file.path, row);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function mergedCommunicationFileChange(selection: CommunicationFileChangeSelection | null, path: string) {
+  const files = selection?.files.filter((file) => file.path === path) || [];
+  const latest = files[files.length - 1];
+  if (!latest) return null;
+  const summaries = [...new Set(files.map((file) => file.summary.trim()).filter(Boolean))];
+  const diffs = files.map((file) => file.diff?.trim()).filter((diff): diff is string => Boolean(diff));
+  return {
+    ...latest,
+    id: `${selection?.summaryId || latest.id}-${path}`,
+    summary: summaries.join('；'),
+    diff: diffs.join('\n'),
+  };
+}
 
 type PointerReorderState = {
   kind: 'project' | 'team';
@@ -47,6 +101,7 @@ type Props = {
   teamToolPanel?: ReactNode;
   externalPanel?: ReactNode;
   employeeDetailPanel?: ReactNode;
+  fileChangeSelection?: CommunicationFileChangeSelection | null;
   onClose: () => void;
   onCreateTeam: () => void;
   onActiveTabChange: (tab: TeamWorkspaceTab) => void;
@@ -77,6 +132,26 @@ function TeamGroupIcon() {
   );
 }
 
+function MembersPanelIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20">
+      <circle cx="7" cy="6" r="3" />
+      <path d="M2.5 16c.3-3 1.8-4.6 4.5-4.6s4.2 1.6 4.5 4.6" />
+      <circle cx="14.2" cy="7.2" r="2.2" />
+      <path d="M12.7 11.9c2.8-.8 4.5.6 4.8 3.4" />
+    </svg>
+  );
+}
+
+function ChangesPanelIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20">
+      <path d="M4 2.5h8l4 4V17.5H4z" />
+      <path d="M12 2.5v4h4M7 10h6M7 13h6" />
+    </svg>
+  );
+}
+
 export function CompanyCommunicationWorkspace({
   conversations,
   activeConversation,
@@ -92,6 +167,7 @@ export function CompanyCommunicationWorkspace({
   teamToolPanel,
   externalPanel,
   employeeDetailPanel,
+  fileChangeSelection = null,
   onClose,
   onCreateTeam,
   onActiveTabChange,
@@ -109,6 +185,8 @@ export function CompanyCommunicationWorkspace({
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
     typeof window === 'undefined' || window.innerWidth > 960
   ));
+  const [sidePanelView, setSidePanelView] = useState<'members' | 'changes'>('members');
+  const [selectedChangePath, setSelectedChangePath] = useState('');
   const [teamMenuId, setTeamMenuId] = useState<string | null>(null);
   const [memberMenuId, setMemberMenuId] = useState<string | null>(null);
   const [renamingTeamId, setRenamingTeamId] = useState<string | null>(null);
@@ -128,7 +206,6 @@ export function CompanyCommunicationWorkspace({
       return new Set();
     }
   });
-  const teamChatRef = useRef<HTMLDivElement | null>(null);
   const pointerReorderRef = useRef<PointerReorderState | null>(null);
   const suppressedReorderClickRef = useRef<{
     kind: PointerReorderState['kind'];
@@ -153,6 +230,20 @@ export function CompanyCommunicationWorkspace({
   const leader = communicationTeamLeader(teamConversation);
   const groupSelected = selectedAgentId === GROUP_CHAT_ID;
   const selectedMember = groupSelected ? null : teamMembers.find((member) => member.id === selectedAgentId) || leader;
+  const activeFileChangeSelection = fileChangeSelection?.conversationId === teamConversation?.id
+    ? fileChangeSelection
+    : null;
+  const fileChangeRows = useMemo(
+    () => communicationFileChangeRows(activeFileChangeSelection),
+    [activeFileChangeSelection],
+  );
+  const resolvedChangePath = fileChangeRows.some((row) => row.path === selectedChangePath)
+    ? selectedChangePath
+    : activeFileChangeSelection?.selectedPath || fileChangeRows[0]?.path || '';
+  const selectedFileChange = useMemo(
+    () => mergedCommunicationFileChange(activeFileChangeSelection, resolvedChangePath),
+    [activeFileChangeSelection, resolvedChangePath],
+  );
   const groupUnread = teamConversation
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
@@ -167,36 +258,16 @@ export function CompanyCommunicationWorkspace({
   }, [collapsedProjectKeys]);
 
   useEffect(() => {
-    const chat = teamChatRef.current;
-    if (!chat || activeTab !== 'chat') return;
-    let observedTimeline: HTMLElement | null = null;
-    const updateTogglePosition = () => {
-      const timeline = chat.querySelector<HTMLElement>('.timeline');
-      if (!timeline) {
-        chat.style.removeProperty('--communication-member-toggle-top');
-        return;
-      }
-      if (timeline !== observedTimeline) {
-        if (observedTimeline) resizeObserver.unobserve(observedTimeline);
-        observedTimeline = timeline;
-        resizeObserver.observe(timeline);
-      }
-      const chatRect = chat.getBoundingClientRect();
-      const timelineRect = timeline.getBoundingClientRect();
-      const timelineCenter = timelineRect.top - chatRect.top + timelineRect.height / 2;
-      chat.style.setProperty('--communication-member-toggle-top', `${timelineCenter}px`);
-    };
-    const resizeObserver = new ResizeObserver(updateTogglePosition);
-    const mutationObserver = new MutationObserver(updateTogglePosition);
-    resizeObserver.observe(chat);
-    mutationObserver.observe(chat, { childList: true, subtree: true });
-    updateTogglePosition();
-    return () => {
-      resizeObserver.disconnect();
-      mutationObserver.disconnect();
-      chat.style.removeProperty('--communication-member-toggle-top');
-    };
-  }, [activeTab, teamConversation?.id]);
+    setSidePanelView('members');
+    setSelectedChangePath('');
+  }, [teamConversation?.id]);
+
+  useEffect(() => {
+    if (!activeFileChangeSelection) return;
+    setSelectedChangePath(activeFileChangeSelection.selectedPath);
+    setSidePanelView('changes');
+    setMemberPanelOpen(true);
+  }, [activeFileChangeSelection]);
 
   useEffect(() => {
     if (!teamMenuId) return;
@@ -248,6 +319,15 @@ export function CompanyCommunicationWorkspace({
     onSelectConversationTarget(conversation.id, nextLeader?.id || '');
     setNavigationOpen(false);
     setTeamMenuId(null);
+  }
+
+  function selectSidePanel(view: 'members' | 'changes') {
+    if (memberPanelOpen && sidePanelView === view) {
+      setMemberPanelOpen(false);
+      return;
+    }
+    setSidePanelView(view);
+    setMemberPanelOpen(true);
   }
 
   function toggleProjectCollapsed(projectKey: string) {
@@ -656,83 +736,128 @@ export function CompanyCommunicationWorkspace({
               </nav>
 
               {activeTab === 'chat' ? (
-                <div ref={teamChatRef} className={`communication-team-chat ${memberPanelOpen ? 'members-open' : 'members-collapsed'}`}>
+                <div className={`communication-team-chat ${memberPanelOpen ? `members-open ${sidePanelView === 'changes' ? 'changes-open' : ''}` : 'members-collapsed'}`}>
                   {selectedMember || groupSelected ? (
                     <>
                       <div className="communication-team-chat-main">
                         <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
                       </div>
-                      <aside className="communication-member-panel" aria-label="团队聊天对象">
-                        <button
-                          type="button"
-                          className="communication-member-panel-toggle"
-                          aria-label={memberPanelOpen ? '收起团队成员' : '展开团队成员'}
-                          title={memberPanelOpen ? '收起团队成员' : '展开团队成员'}
-                          onClick={() => setMemberPanelOpen((current) => !current)}
-                        >
-                          <span aria-hidden="true">{memberPanelOpen ? '›' : '‹'}</span>
-                        </button>
-                        {memberPanelOpen ? (
-                          <>
+                      <aside className="communication-member-panel" aria-label="团队侧栏">
+                        <nav className="communication-side-rail" aria-label="右侧面板">
+                          <button
+                            aria-label={memberPanelOpen && sidePanelView === 'members' ? '收起成员面板' : '打开成员面板'}
+                            aria-pressed={memberPanelOpen && sidePanelView === 'members'}
+                            className={memberPanelOpen && sidePanelView === 'members' ? 'active' : ''}
+                            onClick={() => selectSidePanel('members')}
+                            title="成员"
+                            type="button"
+                          >
+                            <MembersPanelIcon />
+                          </button>
+                          <button
+                            aria-label={memberPanelOpen && sidePanelView === 'changes' ? '收起变更面板' : '打开变更面板'}
+                            aria-pressed={memberPanelOpen && sidePanelView === 'changes'}
+                            className={memberPanelOpen && sidePanelView === 'changes' ? 'active' : ''}
+                            onClick={() => selectSidePanel('changes')}
+                            title="变更"
+                            type="button"
+                          >
+                            <ChangesPanelIcon />
+                          </button>
+                        </nav>
+                        {memberPanelOpen && (
+                          <div className="communication-side-content">
                             <header>
-                              <strong>团队成员</strong>
-                              <span>{teamMembers.length} 人</span>
-                              {!companyOfficeSelected && (
+                              <strong>{sidePanelView === 'members' ? '团队成员' : '变更内容'}</strong>
+                              <span>{sidePanelView === 'members' ? `${teamMembers.length} 人` : `${fileChangeRows.length} 个文件`}</span>
+                              {sidePanelView === 'members' && !companyOfficeSelected && (
                                 <button type="button" className="communication-member-add" onClick={onCreateEmployee} aria-label="添加员工" title="添加员工">＋</button>
                               )}
                             </header>
-                            <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
-                        {teamMembers.map((member, index) => (
-                          <div className={selectedAgentId === member.id ? 'communication-member-row active' : 'communication-member-row'} key={member.id} role="presentation">
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={selectedAgentId === member.id}
-                              className="communication-member-chat-target"
-                              onClick={() => selectMember(member.id)}
-                            >
-                              <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
-                              <span>
-                                <strong>{member.name || member.id}{member.id === leader?.id ? companyOfficeSelected ? ' · 董事长助理' : ' · 负责人' : ''}</strong>
-                                <em>{member.title || (companyOfficeSelected ? '董事长助理' : '团队成员')} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
-                              </span>
-                              <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
-                            </button>
-                            <div className="communication-member-actions" data-member-actions={member.id}>
-                              <button
-                                type="button"
-                                className="communication-team-actions-trigger"
-                                aria-label={`更多员工操作：${member.name || member.id}`}
-                                aria-expanded={memberMenuId === member.id}
-                                onClick={() => setMemberMenuId((current) => current === member.id ? null : member.id)}
-                              >
-                                ⋯
-                              </button>
-                              {memberMenuId === member.id && (
-                                <div className="communication-team-actions-menu" role="menu">
-                                  <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'basic')}>查看资料</button>
-                                  <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'capability')}>编辑能力</button>
-                                </div>
-                              )}
-                            </div>
+                            {sidePanelView === 'members' ? (
+                              <div className="communication-member-menu" role="listbox" aria-label="切换聊天对象">
+                                {teamMembers.map((member, index) => (
+                                  <div className={selectedAgentId === member.id ? 'communication-member-row active' : 'communication-member-row'} key={member.id} role="presentation">
+                                    <button
+                                      type="button"
+                                      role="option"
+                                      aria-selected={selectedAgentId === member.id}
+                                      className="communication-member-chat-target"
+                                      onClick={() => selectMember(member.id)}
+                                    >
+                                      <img src={teamAgentAvatarSrc(member, index)} alt="" aria-hidden="true" />
+                                      <span>
+                                        <strong>{member.name || member.id}{member.id === leader?.id ? companyOfficeSelected ? ' · 董事长助理' : ' · 负责人' : ''}</strong>
+                                        <em>{member.title || (companyOfficeSelected ? '董事长助理' : '团队成员')} · {communicationMemberStatus(Boolean(runningRunByAgent[member.id]), pendingPermissionByAgent[member.id] || 0)}</em>
+                                      </span>
+                                      <NoticeBadge count={communicationAgentUnread(messageNoticeSummary, teamConversation.id, member)} />
+                                    </button>
+                                    <div className="communication-member-actions" data-member-actions={member.id}>
+                                      <button
+                                        type="button"
+                                        className="communication-team-actions-trigger"
+                                        aria-label={`更多员工操作：${member.name || member.id}`}
+                                        aria-expanded={memberMenuId === member.id}
+                                        onClick={() => setMemberMenuId((current) => current === member.id ? null : member.id)}
+                                      >
+                                        ⋯
+                                      </button>
+                                      {memberMenuId === member.id && (
+                                        <div className="communication-team-actions-menu" role="menu">
+                                          <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'basic')}>查看资料</button>
+                                          <button type="button" role="menuitem" onClick={() => openEmployeeDetail(member.id, 'capability')}>编辑能力</button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                                {!companyOfficeSelected && (
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={selectedAgentId === GROUP_CHAT_ID}
+                                    className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
+                                    onClick={() => selectMember(GROUP_CHAT_ID)}
+                                  >
+                                    <TeamGroupIcon />
+                                    <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
+                                    <NoticeBadge count={groupUnread} />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="communication-change-review">
+                                {fileChangeRows.length > 0 ? (
+                                  <>
+                                    <div className="communication-change-files" role="listbox" aria-label="本轮变更文件">
+                                      {fileChangeRows.map((row) => (
+                                        <button
+                                          aria-selected={resolvedChangePath === row.path}
+                                          className={resolvedChangePath === row.path ? 'active' : ''}
+                                          key={row.path}
+                                          onClick={() => setSelectedChangePath(row.path)}
+                                          role="option"
+                                          type="button"
+                                        >
+                                          <code>{row.path}</code>
+                                          <span><b>+{row.added}</b><i>-{row.removed}</i></span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <div className="communication-change-diff" aria-live="polite">
+                                      {selectedFileChange && <TimelineFileDetail item={selectedFileChange} />}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="communication-change-empty">
+                                    <strong>还没有选择变更</strong>
+                                    <span>点击会话底部“已编辑文件”中的任意文件，在这里查看修改内容。</span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        ))}
-                        {!companyOfficeSelected && (
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={selectedAgentId === GROUP_CHAT_ID}
-                            className={`communication-group-chat-option ${selectedAgentId === GROUP_CHAT_ID ? 'active' : ''}`}
-                            onClick={() => selectMember(GROUP_CHAT_ID)}
-                          >
-                            <TeamGroupIcon />
-                            <span><strong>团队群聊</strong><em>向所有成员同步消息</em></span>
-                            <NoticeBadge count={groupUnread} />
-                          </button>
                         )}
-                            </div>
-                          </>
-                        ) : null}
                       </aside>
                     </>
                   ) : (

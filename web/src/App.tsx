@@ -46,7 +46,7 @@ import { Composer, type ContextUsage } from './components/Composer';
 import { BackgroundMusic, type BackgroundMusicScene } from './components/BackgroundMusic';
 import { OfficeSpeechToggle } from './components/OfficeSpeechToggle';
 import { EmployeeManagementPanel } from './components/EmployeeManagementPanel';
-import { CompanyCommunicationWorkspace } from './components/CompanyCommunicationWorkspace';
+import { CompanyCommunicationWorkspace, type CommunicationFileChangeSelection } from './components/CompanyCommunicationWorkspace';
 import {
   communicationPreferredConversation,
   communicationTeamLeader,
@@ -1246,6 +1246,7 @@ function App() {
   const [communicationScope, setCommunicationScope] = useState<'internal' | 'external'>('internal');
   const [communicationWorkspaceTab, setCommunicationWorkspaceTab] = useState<TeamWorkspaceTab>('chat');
   const [workspaceFileReference, setWorkspaceFileReference] = useState<WorkspaceFileReference | null>(null);
+  const [communicationFileChangeSelection, setCommunicationFileChangeSelection] = useState<CommunicationFileChangeSelection | null>(null);
   const [communicationEmployeeDetail, setCommunicationEmployeeDetail] = useState<{ agentId: string; tab: EmployeeDetailTab } | null>(null);
   const [employeePanelReturnTarget, setEmployeePanelReturnTarget] = useState<{ conversationId: string; agentId: string } | null>(null);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
@@ -3525,6 +3526,13 @@ function App() {
         loadBeforeKey={officeChatTimelinePageInfo?.oldestCursor}
         onLoadBefore={loadEarlierOfficeChatTimeline}
         onOpenWorkspaceFileReference={officeChatQueueConversationId && officeChatWorkspacePath ? openWorkspaceFileReference : undefined}
+        onOpenFileChange={(selection) => {
+          if (!officeChatQueueConversationId) return;
+          setCommunicationFileChangeSelection({
+            ...selection,
+            conversationId: officeChatQueueConversationId,
+          });
+        }}
       />
       <Composer
         disabled={false}
@@ -3701,6 +3709,7 @@ function App() {
           },
         })}
         employeeDetailPanel={communicationEmployeeDetailPanel}
+        fileChangeSelection={communicationFileChangeSelection}
         onClose={closeEmployeePanel}
         onCreateTeam={() => setNewConversationOpen(true)}
         onActiveTabChange={setCommunicationWorkspaceTab}

@@ -8,6 +8,13 @@ type FileSummaryRow = {
   removed: number;
 };
 
+export type TimelineFileChangeSelection = {
+  summaryId: string;
+  runId: string;
+  files: TimelineFileItem[];
+  selectedPath: string;
+};
+
 function diffStats(diff?: string) {
   if (!diff) return { added: 0, removed: 0 };
   return diff.split('\n').reduce((stats, line) => {
@@ -38,9 +45,11 @@ function summarizeFiles(files: TimelineFileItem[]) {
 export function TimelineFileSummaryCard({
   summary,
   onBeforeLayoutChange,
+  onOpenFileChange,
 }: {
   summary: TimelineFileSummaryModel;
   onBeforeLayoutChange?: () => void;
+  onOpenFileChange?: (selection: TimelineFileChangeSelection) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const rows = summarizeFiles(summary.files);
@@ -67,7 +76,21 @@ export function TimelineFileSummaryCard({
       </header>
       <div className="timeline-file-summary-list">
         {visibleRows.map((row) => (
-          <div className="timeline-file-summary-row" key={row.path}>
+          <button
+            aria-label={`查看 ${row.path} 的变更`}
+            className="timeline-file-summary-row"
+            key={row.path}
+            onClick={() => {
+              onBeforeLayoutChange?.();
+              onOpenFileChange?.({
+                summaryId: summary.id,
+                runId: summary.runId,
+                files: summary.files,
+                selectedPath: row.path,
+              });
+            }}
+            type="button"
+          >
             <code>{row.path}</code>
             {(row.added > 0 || row.removed > 0) && (
               <span>
@@ -75,7 +98,7 @@ export function TimelineFileSummaryCard({
                 <i>-{row.removed}</i>
               </span>
             )}
-          </div>
+          </button>
         ))}
       </div>
       {rows.length > 3 && (

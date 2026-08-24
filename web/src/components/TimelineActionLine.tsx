@@ -209,7 +209,7 @@ function ToolDetail({ item }: { item: ToolItem }) {
   );
 }
 
-function FileDetail({ item }: { item: FileItem }) {
+export function TimelineFileDetail({ item }: { item: FileItem }) {
   const stats = diffStats(item.diff);
   const renderedDiff = renderUnifiedDiff(item.diff);
   return (
@@ -258,7 +258,7 @@ function FileDetail({ item }: { item: FileItem }) {
 
 function ActionItemDetail({ item }: { item: TimelineActionItem }) {
   if (item.kind === 'tool') return <ToolDetail item={item} />;
-  if (item.kind === 'file') return <FileDetail item={item} />;
+  if (item.kind === 'file') return <TimelineFileDetail item={item} />;
   if (item.kind === 'process-message') {
     return (
       <div className="timeline-action-detail-item">

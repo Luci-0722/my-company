@@ -197,6 +197,10 @@ if (finalMessageIndex < 0 || fileSummaryIndex <= finalMessageIndex || !timelineM
 if (!timelineMarkup.includes('+3') || !timelineMarkup.includes('-2')) {
   throw new Error('文件汇总必须统计本轮增删行数');
 }
+if (!timelineMarkup.includes('aria-label="查看 internal/a.go 的变更"')
+  || !timelineMarkup.includes('aria-label="查看 web/a.tsx 的变更"')) {
+  throw new Error('文件汇总中的每个文件必须支持打开右侧变更详情');
+}
 
 const fiveFileSummaryMarkup = renderToStaticMarkup(<TimelineFileSummaryCard summary={{
   id: 'five-file-summary',
