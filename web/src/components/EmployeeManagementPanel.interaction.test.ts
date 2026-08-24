@@ -71,11 +71,13 @@ if (!newConversationDialogSource.includes('modal-backdrop new-conversation-backd
   throw new Error('创建团队弹窗必须覆盖公司成员页，不能被页面内容遮挡');
 }
 
-if (!newConversationDialogSource.includes('defaultTeamName')
-  || !newConversationDialogSource.includes('setTeamName(defaultTeamName)')
-  || !newConversationDialogSource.includes('placeholder="例如：团队4"')
-  || !appSource.includes('defaultTeamName={nextDefaultTeamName(conversations)}')) {
-  throw new Error('创建团队时必须预填下一个顺序团队名称，并允许用户继续修改');
+if (!newConversationDialogSource.includes('suggestedTeamName')
+  || !newConversationDialogSource.includes("const [teamName, setTeamName] = useState('')")
+  || !newConversationDialogSource.includes("setTeamName('')")
+  || !newConversationDialogSource.includes('留空后根据第一条消息自动生成（暂用${suggestedTeamName}）')
+  || !newConversationDialogSource.includes('onCreate(selectedPath, creationMode, selectedTeamTemplateId, selectedTeamName)')
+  || !appSource.includes('suggestedTeamName={nextDefaultTeamName(conversations)}')) {
+  throw new Error('创建团队时应仅提示临时顺序名称，名称留空时必须交由首条消息自动命名');
 }
 
 if (!appShellCssSource.includes('.team-delete-backdrop {\n  z-index: 1600;')) {

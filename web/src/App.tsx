@@ -4038,7 +4038,7 @@ function App() {
         open={newConversationOpen}
         workspaceOptions={conversationWorkspaceOptions}
         defaultWorkspacePath={defaultConversationWorkspacePath}
-        defaultTeamName={nextDefaultTeamName(conversations)}
+        suggestedTeamName={nextDefaultTeamName(conversations)}
         teams={teamOptions}
         defaultTeamTemplateId={defaultTeamTemplateId}
         onCancel={() => setNewConversationOpen(false)}

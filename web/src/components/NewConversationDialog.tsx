@@ -7,7 +7,7 @@ type Props = {
   open: boolean;
   workspaceOptions: WorkspaceOption[];
   defaultWorkspacePath: string;
-  defaultTeamName: string;
+  suggestedTeamName: string;
   teams: TeamConfig[];
   defaultTeamTemplateId: string;
   onCancel: () => void;
@@ -20,8 +20,8 @@ function pathLabel(path: string): string {
   return parts.at(-1) || path;
 }
 
-export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, defaultTeamName, teams, defaultTeamTemplateId, onCancel, onCreate, onPickDirectory }: Props) {
-  const [teamName, setTeamName] = useState(defaultTeamName);
+export function NewConversationDialog({ open, workspaceOptions, defaultWorkspacePath, suggestedTeamName, teams, defaultTeamTemplateId, onCancel, onCreate, onPickDirectory }: Props) {
+  const [teamName, setTeamName] = useState('');
   const [creationMode, setCreationMode] = useState<ConversationCreationMode>('empty');
   const [workspacePath, setWorkspacePath] = useState(defaultWorkspacePath);
   const [teamTemplateId, setTeamTemplateId] = useState(defaultTeamTemplateId);
@@ -30,7 +30,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
 
   useEffect(() => {
     if (open) {
-      setTeamName(defaultTeamName);
+      setTeamName('');
       setCreationMode('empty');
       setWorkspacePath(defaultWorkspacePath);
       const availableTeams = teams.filter(teamUserVisible);
@@ -39,7 +39,7 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
       setPickError(null);
       setPicking(false);
     }
-  }, [defaultTeamName, defaultTeamTemplateId, defaultWorkspacePath, open, teams]);
+  }, [defaultTeamTemplateId, defaultWorkspacePath, open, teams]);
 
   const availableTeams = useMemo(() => teams.filter(teamUserVisible), [teams]);
 
@@ -102,12 +102,12 @@ export function NewConversationDialog({ open, workspaceOptions, defaultWorkspace
         </div>
         <div className="dialog-body">
           <section className="project-section">
-            <label htmlFor="conversation-title">团队名称</label>
+            <label htmlFor="conversation-title">团队名称（可选）</label>
             <input
               id="conversation-title"
               value={teamName}
               onChange={(event) => setTeamName(event.target.value)}
-              placeholder="例如：团队4"
+              placeholder={`留空后根据第一条消息自动生成（暂用${suggestedTeamName}）`}
               maxLength={80}
               autoFocus
             />
