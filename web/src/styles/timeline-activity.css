@@ -385,6 +385,30 @@
   border-left-color: color-mix(in srgb, var(--danger, #b42318) 45%, var(--border, #e4e4de));
 }
 
+.timeline-action-batch-items {
+  display: grid;
+  gap: 3px;
+  margin: 5px 0 0 37px;
+  border-left: 2px solid var(--border, #e4e4de);
+  padding: 2px 0 2px 13px;
+}
+
+.timeline-action-batch.error > .timeline-action-batch-items {
+  border-left-color: color-mix(in srgb, var(--danger, #b42318) 45%, var(--border, #e4e4de));
+}
+
+.timeline-action-batch-items > .timeline-action {
+  width: 100%;
+}
+
+.timeline-action-batch-items > .timeline-action > summary {
+  padding-inline: 4px 8px;
+}
+
+.timeline-action-batch-items > .timeline-action .timeline-action-details {
+  margin-left: 33px;
+}
+
 .timeline-action-detail-item {
   min-width: 0;
 }

@@ -398,8 +398,14 @@ const completedCodexSummary = timelineActionSummary(completedCodexMarkup);
 if (!completedCodexSummary.includes('读取了 2 个文件') || !completedCodexSummary.includes('已运行 npm test')) {
   throw new Error(`完成后的工具批次必须按语义和数量汇总：${completedCodexSummary}`);
 }
-if (completedCodexMarkup.includes('open=""') || !completedCodexMarkup.includes('README.md') || !completedCodexMarkup.includes('go.mod') || !completedCodexMarkup.includes('npm test')) {
-  throw new Error('完成批次必须默认收起，并在详情中保留所有调用');
+const completedCodexDetailsCount = completedCodexMarkup.match(/<details/g)?.length ?? 0;
+if (completedCodexMarkup.includes('open=""')
+  || completedCodexDetailsCount !== completedCodexBatch.actions.length + 1
+  || !completedCodexMarkup.includes('timeline-action-batch-items')
+  || !completedCodexMarkup.includes('README.md')
+  || !completedCodexMarkup.includes('go.mod')
+  || !completedCodexMarkup.includes('npm test')) {
+  throw new Error('完成批次必须包含默认收起的单项工具摘要，并在各自详情中保留所有调用');
 }
 
 const parallelEntries = buildTimelineRenderEntries([

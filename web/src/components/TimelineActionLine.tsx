@@ -318,7 +318,11 @@ export function TimelineActionBatch({ batch, onBeforeLayoutChange }: { batch: Ti
         <span aria-hidden="true" className="timeline-action-icon">{timelineActionBatchIcon(batch)}</span>
         <span>{timelineActionBatchTitle(batch)}</span>
       </summary>
-      <ActionDetails actions={batch.actions} />
+      <div className="timeline-action-batch-items">
+        {batch.actions.map((action) => (
+          <TimelineActionLine action={action} key={action.id} onBeforeLayoutChange={onBeforeLayoutChange} />
+        ))}
+      </div>
     </details>
   );
 }
