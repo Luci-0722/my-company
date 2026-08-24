@@ -415,8 +415,10 @@ if (!codexProcessMarkup.startsWith('<details class="timeline-process timeline-pr
 }
 
 const orderedRunningEntries = buildTimelineRenderEntries([
+  { id: 'ordered-thinking-1', kind: 'message', role: 'assistant', content: '第一次思考', thinkingContent: '第一次思考', showingThinking: true, runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-before', kind: 'message', role: 'assistant', content: '工具前文字', runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-tool-1', kind: 'tool', toolCallId: 'ordered-tool-1', name: 'read', status: 'completed', arguments: { path: 'first.md' }, runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-thinking-2', kind: 'message', role: 'assistant', content: '第二次思考', thinkingContent: '第二次思考', showingThinking: true, runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-middle', kind: 'message', role: 'assistant', content: '两个工具之间', runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-tool-2', kind: 'tool', toolCallId: 'ordered-tool-2', name: 'read', status: 'running', arguments: { path: 'second.md' }, runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-after', kind: 'message', role: 'assistant', content: '工具后文字', runId: 'run-ordered', runStatus: 'running' },
@@ -425,13 +427,15 @@ const orderedRunningProcess = orderedRunningEntries.find((entry) => entry.kind =
 const orderedRunningVisible = orderedRunningProcess?.kind === 'process'
   ? buildRunningTimelineProcessVisibleEntries(orderedRunningProcess.process.entries)
   : [];
-if (orderedRunningVisible.length !== 5
-  || orderedRunningVisible[0]?.kind !== 'commentary'
-  || orderedRunningVisible[1]?.kind !== 'action-batch'
-  || orderedRunningVisible[2]?.kind !== 'commentary'
-  || orderedRunningVisible[3]?.kind !== 'action-batch'
-  || orderedRunningVisible[4]?.kind !== 'commentary') {
-  throw new Error('运行中所有工具批次必须保留事件原始位置，不能隐藏旧工具或统一移动到文字下方');
+if (orderedRunningVisible.length !== 7
+  || orderedRunningVisible[0]?.kind !== 'thinking'
+  || orderedRunningVisible[1]?.kind !== 'commentary'
+  || orderedRunningVisible[2]?.kind !== 'action-batch'
+  || orderedRunningVisible[3]?.kind !== 'thinking'
+  || orderedRunningVisible[4]?.kind !== 'commentary'
+  || orderedRunningVisible[5]?.kind !== 'action-batch'
+  || orderedRunningVisible[6]?.kind !== 'commentary') {
+  throw new Error('运行中的思考、文字和全部工具批次必须保留事件原始位置');
 }
 
 const completedOnlyRunningEntries = buildTimelineRenderEntries([

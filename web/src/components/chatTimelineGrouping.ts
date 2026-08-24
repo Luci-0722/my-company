@@ -45,7 +45,7 @@ export type TimelineProcessGroup = {
 };
 
 export type TimelineProcessVisibleEntry =
-  | Extract<TimelineProcessEntry, { kind: 'commentary' | 'inbox-batch' }>
+  | Extract<TimelineProcessEntry, { kind: 'commentary' | 'thinking' | 'inbox-batch' }>
   | { kind: 'action-batch'; batch: TimelineActionBatch };
 
 export type TimelineFileSummary = {
@@ -296,6 +296,7 @@ export function buildTimelineProcessVisibleEntries(entries: TimelineProcessEntry
   let activeBatch: TimelineActionBatch | undefined;
   for (const entry of entries) {
     if (entry.kind === 'thinking') {
+      visibleEntries.push(entry);
       activeBatch = undefined;
       continue;
     }

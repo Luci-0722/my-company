@@ -76,6 +76,9 @@ function ProcessVisibleEntries({
   onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
 }) {
   return entries.map((entry) => {
+    if (entry.kind === 'thinking') {
+      return <div className="timeline-process-thinking" key={entry.id}>正在思考</div>;
+    }
     if (entry.kind === 'commentary') {
       return (
         <div className="timeline-process-commentary" key={entry.item.id}>
@@ -119,7 +122,6 @@ export function TimelineProcess({
   onPreviewSocialAttachment?: (preview: NonNullable<SocialImagePreview>) => void;
 }) {
   const liveElapsedMs = useLiveElapsed(process);
-  const thinkingEntries = process.entries.filter((entry) => entry.kind === 'thinking');
   const visibleEntries = process.status === 'running'
     ? buildRunningTimelineProcessVisibleEntries(process.entries)
     : buildTimelineProcessVisibleEntries(process.entries);
@@ -132,9 +134,6 @@ export function TimelineProcess({
           <span aria-hidden="true" className="timeline-process-arrow">›</span>
         </summary>
         <div className="timeline-process-details">
-          {thinkingEntries.map((entry) => (
-            <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
-          ))}
           <ProcessVisibleEntries
             entries={visibleEntries}
             onBeforeLayoutChange={onBeforeLayoutChange}
@@ -152,9 +151,6 @@ export function TimelineProcess({
         <span aria-hidden="true" className="timeline-process-arrow">›</span>
       </summary>
       <div className="timeline-process-details">
-        {thinkingEntries.map((entry) => (
-          <div className="timeline-process-thinking" key={entry.id}>正在思考</div>
-        ))}
         <ProcessVisibleEntries
           entries={visibleEntries}
           latestOnlyActionTitle
