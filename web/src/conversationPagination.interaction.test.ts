@@ -1,4 +1,4 @@
-import { conversationRequestPath, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
+import { conversationHistoryLoadRequest, conversationRequestPath, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import type { TimelineItem } from './types/events';
 
 const firstPagePath = conversationRequestPath('conv 1', { turnLimit: 20 });
@@ -14,6 +14,18 @@ if (beforePath !== '/api/conversations/conv%201?turnLimit=20&before=2026-06-19T0
 const employeePath = conversationRequestPath('conv 1', { turnLimit: 20, agentId: 'agent 3' });
 if (employeePath !== '/api/conversations/conv%201?turnLimit=20&agentId=agent+3') {
   throw new Error(`员工聊天分页必须带 agentId，got ${employeePath}`);
+}
+
+const regularHistoryRequest = conversationHistoryLoadRequest({ oldestCursor: 'turn-cursor', hasMoreBefore: true }, false);
+if (regularHistoryRequest?.before !== 'turn-cursor') {
+  throw new Error(`普通历史加载必须沿用最早游标，got ${JSON.stringify(regularHistoryRequest)}`);
+}
+const trimmedHistoryRequest = conversationHistoryLoadRequest({ oldestCursor: 'stale-cursor', hasMoreBefore: false }, true);
+if (!trimmedHistoryRequest || 'before' in trimmedHistoryRequest) {
+  throw new Error(`本地记录被裁剪后必须重载最近一页以重建游标，got ${JSON.stringify(trimmedHistoryRequest)}`);
+}
+if (conversationHistoryLoadRequest({ oldestCursor: 'last-cursor', hasMoreBefore: false }, false) !== null) {
+  throw new Error('没有更早记录且本地未裁剪时不应发起历史请求');
 }
 
 const currentItems: TimelineItem[] = [

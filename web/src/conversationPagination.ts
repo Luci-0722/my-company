@@ -9,6 +9,23 @@ export type LoadConversationOptions = {
   agentId?: string;
 };
 
+type ConversationHistoryPageInfo = {
+  oldestCursor?: string;
+  hasMoreBefore?: boolean;
+};
+
+// 本地时间线被裁剪后先重载最近一页，重新建立可继续向前翻页的游标链路。
+export function conversationHistoryLoadRequest(
+  pageInfo: ConversationHistoryPageInfo | null,
+  historyTrimmed: boolean,
+): Pick<LoadConversationOptions, 'before'> | null {
+  if (historyTrimmed) {
+    return {};
+  }
+  const before = pageInfo?.hasMoreBefore ? pageInfo.oldestCursor?.trim() : '';
+  return before ? { before } : null;
+}
+
 export function conversationRequestPath(conversationId: string, options: LoadConversationOptions = {}) {
   const params = new URLSearchParams();
   if (options.turnLimit && options.turnLimit > 0) {

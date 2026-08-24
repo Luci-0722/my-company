@@ -29,6 +29,16 @@ type Props = {
 
 const BOTTOM_THRESHOLD = 16;
 
+type HistoryScrollAnchor = {
+  scrollHeight: number;
+  scrollTop: number;
+  loadingObserved: boolean;
+};
+
+export function scrollTopAfterHistoryPrepend(previousScrollHeight: number, previousScrollTop: number, nextScrollHeight: number) {
+  return Math.max(0, previousScrollTop + nextScrollHeight - previousScrollHeight);
+}
+
 function agentLabel(agent: ConversationAgent | undefined) {
   return agent?.name?.trim() || agent?.id || '';
 }
@@ -216,8 +226,9 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
   const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const preserveBottomOnResize = useRef(false);
+  const historyScrollAnchor = useRef<HistoryScrollAnchor | null>(null);
   const lastScrollToBottomKey = useRef<Props['scrollToBottomKey']>(scrollToBottomKey);
-  const historyLoadState = useRef({ hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore });
+  const historyLoadState = useRef({ hasMoreBefore, historyTrimmed, loadingBefore, loadBeforeKey, onLoadBefore });
   const lastAutoLoadBeforeKey = useRef<Props['loadBeforeKey'] | symbol>(Symbol('尚未自动加载'));
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
   const [socialImagePreview, setSocialImagePreview] = useState<SocialImagePreview>(null);
@@ -225,7 +236,22 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
   const orderedItems = useMemo(() => orderTimelineItemsByTurn(items), [items]);
   const renderEntries = useMemo(() => buildTimelineRenderEntries(orderedItems), [orderedItems]);
 
-  historyLoadState.current = { hasMoreBefore, loadingBefore, loadBeforeKey, onLoadBefore };
+  historyLoadState.current = { hasMoreBefore, historyTrimmed, loadingBefore, loadBeforeKey, onLoadBefore };
+
+  function requestEarlierHistory() {
+    const timeline = timelineRef.current;
+    const history = historyLoadState.current;
+    if (!timeline || history.loadingBefore || (!history.hasMoreBefore && !history.historyTrimmed) || !history.onLoadBefore) {
+      return;
+    }
+    historyScrollAnchor.current = {
+      scrollHeight: timeline.scrollHeight,
+      scrollTop: timeline.scrollTop,
+      loadingObserved: false,
+    };
+    stickToBottom.current = false;
+    history.onLoadBefore();
+  }
 
   function updateJumpToBottom(timeline: HTMLDivElement) {
     const hasScrollableHistory = timeline.scrollHeight - timeline.clientHeight > BOTTOM_THRESHOLD;
@@ -270,19 +296,38 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
       const history = historyLoadState.current;
       if (
         timeline.scrollTop <= BOTTOM_THRESHOLD
-        && history.hasMoreBefore
+        && (history.hasMoreBefore || history.historyTrimmed)
         && !history.loadingBefore
         && history.onLoadBefore
         && lastAutoLoadBeforeKey.current !== history.loadBeforeKey
       ) {
         lastAutoLoadBeforeKey.current = history.loadBeforeKey;
-        history.onLoadBefore();
+        requestEarlierHistory();
       }
     };
     timeline.addEventListener('scroll', updateStickiness, { passive: true });
     updateJumpToBottom(timeline);
     return () => timeline.removeEventListener('scroll', updateStickiness);
   }, []);
+
+  useLayoutEffect(() => {
+    const timeline = timelineRef.current;
+    const anchor = historyScrollAnchor.current;
+    if (!timeline || !anchor) {
+      return;
+    }
+    if (loadingBefore) {
+      anchor.loadingObserved = true;
+      return;
+    }
+    if (!anchor.loadingObserved) {
+      return;
+    }
+    timeline.scrollTop = scrollTopAfterHistoryPrepend(anchor.scrollHeight, anchor.scrollTop, timeline.scrollHeight);
+    historyScrollAnchor.current = null;
+    stickToBottom.current = false;
+    updateJumpToBottom(timeline);
+  }, [hasMoreBefore, historyTrimmed, items.length, loadBeforeError, loadBeforeKey, loadingBefore]);
 
   useLayoutEffect(() => {
     const timeline = timelineRef.current;
@@ -321,11 +366,11 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                 {historyTrimmed && !loadBeforeError && <div className="timeline-history-note">已隐藏更早记录，可继续向上加载。</div>}
                 <button
                   className="timeline-history-button"
-                  disabled={loadingBefore || !hasMoreBefore}
-                  onClick={onLoadBefore}
+                  disabled={loadingBefore || (!hasMoreBefore && !historyTrimmed)}
+                  onClick={requestEarlierHistory}
                   type="button"
                 >
-                  {loadingBefore ? '正在加载更早记录...' : hasMoreBefore ? '加载更早记录' : '暂无更早记录'}
+                  {loadingBefore ? '正在加载更早记录...' : hasMoreBefore || historyTrimmed ? '加载更早记录' : '暂无更早记录'}
                 </button>
               </div>
             )}

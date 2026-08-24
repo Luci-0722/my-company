@@ -69,7 +69,7 @@ import { TeamContextPanel, TeamHome } from './components/TeamHome';
 import { TeamTaskBoard } from './components/TeamTaskBoard';
 import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
-import { DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
+import { conversationHistoryLoadRequest, DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
 import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
@@ -1182,6 +1182,7 @@ function App() {
   const [loadingConversationHistory, setLoadingConversationHistory] = useState(false);
   const [conversationHistoryError, setConversationHistoryError] = useState<string | null>(null);
   const [conversationHistoryTrimmed, setConversationHistoryTrimmed] = useState(false);
+  const retainConversationHistoryRef = useRef(false);
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -1228,6 +1229,7 @@ function App() {
   const [officeChatLoadingHistory, setOfficeChatLoadingHistory] = useState(false);
   const [officeChatHistoryError, setOfficeChatHistoryError] = useState<string | null>(null);
   const [officeChatHistoryTrimmed, setOfficeChatHistoryTrimmed] = useState(false);
+  const retainOfficeChatHistoryRef = useRef(false);
   const [officeChatContextUsage, setOfficeChatContextUsage] = useState<ContextUsage | null>(null);
   const [officeChatAgentContextUsage, setOfficeChatAgentContextUsage] = useState<Record<string, ContextUsage>>({});
   const [officeChatRunningRunByAgent, setOfficeChatRunningRunByAgent] = useState<Record<string, string>>({});
@@ -1817,6 +1819,7 @@ function App() {
     let cancelled = false;
     const conversationId = activeId;
     const requestedAgentId = pendingAgentSelection.current || activeAgentId;
+    retainConversationHistoryRef.current = false;
     setConversationPageInfo(null);
     setConversationHistoryError(null);
     setConversationHistoryTrimmed(false);
@@ -1893,6 +1896,7 @@ function App() {
 
   useEffect(() => {
     if (!officeChatTarget || officeChatTarget.conversationId === activeId) {
+      retainOfficeChatHistoryRef.current = false;
       closeOfficeChatEvents();
       setOfficeChatConversation(null);
       setOfficeChatItems([]);
@@ -1906,6 +1910,7 @@ function App() {
     }
     let cancelled = false;
     const target = officeChatTarget;
+    retainOfficeChatHistoryRef.current = false;
     setOfficeChatPageInfo(null);
     setOfficeChatHistoryError(null);
     setOfficeChatHistoryTrimmed(false);
@@ -2200,6 +2205,9 @@ function App() {
       const next = typeof value === 'function'
         ? (value as (previous: TimelineItem[]) => TimelineItem[])(current)
         : value;
+      if (retainConversationHistoryRef.current) {
+        return next;
+      }
       return applyTimelineWindow(next, () => setConversationHistoryTrimmed(true));
     });
   };
@@ -2209,6 +2217,9 @@ function App() {
       const next = typeof value === 'function'
         ? (value as (previous: TimelineItem[]) => TimelineItem[])(current)
         : value;
+      if (retainOfficeChatHistoryRef.current) {
+        return next;
+      }
       return applyTimelineWindow(next, () => setOfficeChatHistoryTrimmed(true));
     });
   };
@@ -2809,16 +2820,18 @@ function App() {
 
   async function loadEarlierConversationHistory() {
     const conversationId = activeIdRef.current;
-    const before = conversationPageInfo?.oldestCursor;
-    if (!conversationId || !before || loadingConversationHistory) {
+    const historyRequest = conversationHistoryLoadRequest(conversationPageInfo, conversationHistoryTrimmed);
+    if (!conversationId || !historyRequest || loadingConversationHistory) {
       return;
     }
+    // 用户主动查看历史后保留已展开内容，避免实时事件再次裁掉刚加载的消息。
+    retainConversationHistoryRef.current = true;
     setLoadingConversationHistory(true);
     setConversationHistoryError(null);
     try {
       const payload = await loadConversation(conversationId, {
         turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
-        before,
+        ...historyRequest,
         agentId: conversationHistoryAgentId(agentSelectValue),
       });
       if (activeIdRef.current !== conversationId) {
@@ -2844,16 +2857,17 @@ function App() {
 
   async function loadEarlierOfficeChatHistory() {
     const target = officeChatTarget;
-    const before = officeChatPageInfo?.oldestCursor;
-    if (!target || target.conversationId === activeId || !before || officeChatLoadingHistory) {
+    const historyRequest = conversationHistoryLoadRequest(officeChatPageInfo, officeChatHistoryTrimmed);
+    if (!target || target.conversationId === activeId || !historyRequest || officeChatLoadingHistory) {
       return;
     }
+    retainOfficeChatHistoryRef.current = true;
     setOfficeChatLoadingHistory(true);
     setOfficeChatHistoryError(null);
     try {
       const payload = await loadConversation(target.conversationId, {
         turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
-        before,
+        ...historyRequest,
         agentId: conversationHistoryAgentId(target.agentId),
       });
       if (officeChatTarget?.conversationId !== target.conversationId) {
