@@ -117,6 +117,8 @@ for (const value of ['重新发送', '将丢弃本轮对话记录；已经执行
   }
 }
 assert(!editorSource.includes('⚠️') && !editorSource.includes('🖼') && !editorSource.includes('🔫'), '编辑提示不应包含 emoji');
+assert(editorSource.includes("!content && attachments.length === 0"), '仅在文本和图片都为空时才应拒绝重新发送');
+assert(editorSource.includes("!text.trim() && attachments.length === 0"), '图片消息应保持重新发送按钮可用');
 for (const value of ['attachments', 'pluginMentions', 'onError', 'onCancel']) {
   if (!editorSource.includes(value)) {
     throw new Error(`编辑器缺少保留/失败处理逻辑：${value}`);

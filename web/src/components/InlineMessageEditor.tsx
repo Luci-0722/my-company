@@ -41,8 +41,8 @@ export function InlineMessageEditor({ message, conversationId, onRewrite, onErro
 
   async function handleSubmit() {
     const content = text.trim();
-    if (!content) {
-      setFieldError('内容不能为空');
+    if (!content && attachments.length === 0) {
+      setFieldError('内容或图片不能为空');
       return;
     }
     if (!message.turnId) {
@@ -122,7 +122,7 @@ export function InlineMessageEditor({ message, conversationId, onRewrite, onErro
         </button>
         <button
           className="message-inline-editor-submit"
-          disabled={submitting || !text.trim()}
+          disabled={submitting || (!text.trim() && attachments.length === 0)}
           onClick={() => void handleSubmit()}
           type="button"
         >
