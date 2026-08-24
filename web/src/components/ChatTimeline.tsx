@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { ConversationAgent, ImageAttachment, TimelineItem } from '../types/events';
+import type { ConversationAgent, ImageAttachment, Message, PluginMention, TimelineItem } from '../types/events';
 import { DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
 import { orderTimelineItemsByTurn } from '../timelineTurnOrdering';
 import { buildTimelineRenderEntries } from './chatTimelineGrouping';
 import { ContextCompressionCard } from './ContextCompressionCard';
+import { InlineMessageEditor } from './InlineMessageEditor';
 import { MarkdownContent } from './MarkdownContent';
 import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 import { TimelineActionLine } from './TimelineActionLine';
@@ -27,6 +28,13 @@ type Props = {
   onLoadBefore?: () => void;
   onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
   onOpenFileChange?: (selection: TimelineFileChangeSelection) => void;
+  /** 可编辑的中断用户消息（最新 cancelled 本地 human chat 消息）。 */
+  editableMessage?: Message | null;
+  conversationId?: string;
+  onRewriteTurn?: (input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) => Promise<string | null>;
+  onTurnRewritten?: () => void;
+  /** 重写失败时展示可关闭错误弹窗。 */
+  onEditError?: (message: string) => void;
 };
 
 const BOTTOM_THRESHOLD = 16;
@@ -182,6 +190,11 @@ function TimelineMessageBubble({
   onPreviewAttachment,
   onPreviewSocialAttachment,
   onOpenWorkspaceFileReference,
+  editableMessage,
+  conversationId,
+  onRewriteTurn,
+  onTurnRewritten,
+  onEditError,
 }: {
   item: Extract<TimelineItem, { kind: 'message' }>;
   agents: ConversationAgent[];
@@ -189,10 +202,24 @@ function TimelineMessageBubble({
   onPreviewAttachment: (attachment: ImageAttachment) => void;
   onPreviewSocialAttachment: (preview: NonNullable<SocialImagePreview>) => void;
   onOpenWorkspaceFileReference?: (reference: ParsedWorkspaceFileReference) => void;
+  editableMessage?: Message | null;
+  conversationId?: string;
+  onRewriteTurn?: (input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) => Promise<string | null>;
+  onTurnRewritten?: () => void;
+  onEditError?: (message: string) => void;
 }) {
   const messageTime = formatMessageTime(item.createdAt);
+  const [editing, setEditing] = useState(false);
+  const canEdit = Boolean(
+    editableMessage
+    && item.kind === 'message'
+    && item.role === 'user'
+    && item.id === editableMessage.id
+    && conversationId
+    && onRewriteTurn,
+  );
   return (
-    <div className={`message ${item.role}${item.externalInput ? ' external-input' : ''}${messageTime ? ' has-time' : ''}`}>
+    <div className={`message ${item.role}${item.externalInput ? ' external-input' : ''}${messageTime ? ' has-time' : ''}${editing ? ' is-editing' : ''}`}>
       <div className="message-role">
         {item.externalInput && <span aria-hidden="true" className="message-source-icon">↗</span>}
         {item.sourceLabel || roleLabel(item.role, item.agentId, agents, selectedAgentId)}
@@ -204,29 +231,58 @@ function TimelineMessageBubble({
       {item.replyAudience && (
         <div className="message-source-badge reply">回复给：{item.replyAudience.companyName}董事长 {item.replyAudience.displayName}</div>
       )}
-      {item.attachments && item.attachments.length > 0 && (
-        <div className="message-attachments">
-          {item.attachments.map((attachment, index) => (
-            <button
-              aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
-              className="message-image-button"
-              key={attachment.id || `${item.id}-${index}`}
-              onClick={() => onPreviewAttachment(attachment)}
-              type="button"
-            >
-              <img alt={attachment.name || `上传图片 ${index + 1}`} className="message-image" src={attachment.dataUrl} />
-            </button>
-          ))}
-        </div>
-      )}
-      {item.socialAttachments && (
-        <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
-      )}
-      {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} /></div>}
-      {item.role === 'assistant' && item.content && (
-        <div className="message-actions">
-          <MessageCopyButton content={item.content} />
-        </div>
+      {editing && editableMessage ? (
+        <InlineMessageEditor
+          conversationId={conversationId as string}
+          message={editableMessage}
+          onCancel={() => setEditing(false)}
+          onError={onEditError}
+          onRewrite={onRewriteTurn as (input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) => Promise<string | null>}
+          onRewritten={onTurnRewritten}
+        />
+      ) : (
+        <>
+          {item.attachments && item.attachments.length > 0 && (
+            <div className="message-attachments">
+              {item.attachments.map((attachment, index) => (
+                <button
+                  aria-label={`预览${attachment.name || `上传图片 ${index + 1}`}`}
+                  className="message-image-button"
+                  key={attachment.id || `${item.id}-${index}`}
+                  onClick={() => onPreviewAttachment(attachment)}
+                  type="button"
+                >
+                  <img alt={attachment.name || `上传图片 ${index + 1}`} className="message-image" src={attachment.dataUrl} />
+                </button>
+              ))}
+            </div>
+          )}
+          {item.socialAttachments && (
+            <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
+          )}
+          {item.content && <div className="message-content"><MessageMarkdownContent content={item.content} onOpenWorkspaceFileReference={onOpenWorkspaceFileReference} /></div>}
+          {item.role === 'assistant' && item.content && (
+            <div className="message-actions">
+              <MessageCopyButton content={item.content} />
+            </div>
+          )}
+          {canEdit && (
+            <div className="message-edit-area">
+              <button
+                aria-label="重新发送这条消息"
+                className="message-edit-button"
+                onClick={() => setEditing(true)}
+                title="重新发送这条消息（仅本地已中断消息可编辑）"
+                type="button"
+              >
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 20 20">
+                  <path d="M13.6 2.9a1.6 1.6 0 0 1 2.3 0l1.2 1.2a1.6 1.6 0 0 1 0 2.3l-8.6 8.6-3.4.9.9-3.4 8.6-8.6Z" />
+                </svg>
+                <span>重新发送</span>
+              </button>
+            </div>
+          )}
+        </>
       )}
       {messageTime && (
         <time aria-label={`发送时间 ${messageTime.fullLabel}`} className="message-time" dateTime={item.createdAt} title={messageTime.fullLabel}>
@@ -275,7 +331,7 @@ function TimelineGroupMessage({
   );
 }
 
-export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore, onOpenWorkspaceFileReference, onOpenFileChange }: Props) {
+export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppearance = DEFAULT_CHAIRMAN_APPEARANCE, scrollToBottomKey, hasMoreBefore = false, loadingBefore = false, loadBeforeError = null, historyTrimmed = false, loadBeforeKey = null, onLoadBefore, onOpenWorkspaceFileReference, onOpenFileChange, editableMessage = null, conversationId, onRewriteTurn, onTurnRewritten, onEditError }: Props) {
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const timelineContentRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
@@ -476,11 +532,16 @@ export function ChatTimeline({ items, agents = [], selectedAgentId, chairmanAppe
                 return (
                   <TimelineMessageBubble
                     agents={agents}
+                    conversationId={conversationId}
+                    editableMessage={editableMessage}
                     item={item}
                     key={item.id}
+                    onEditError={onEditError}
                     onPreviewAttachment={setPreviewAttachment}
                     onPreviewSocialAttachment={setSocialImagePreview}
                     onOpenWorkspaceFileReference={onOpenWorkspaceFileReference}
+                    onRewriteTurn={onRewriteTurn}
+                    onTurnRewritten={onTurnRewritten}
                     selectedAgentId={selectedAgentId}
                   />
                 );

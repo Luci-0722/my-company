@@ -34,6 +34,7 @@ import {
   rejectPermission,
   renameConversation,
   resumeReminderTask,
+  rewriteTurn,
   saveCompanySettings,
   saveTextToSpeechSettings,
   updateChairmanTodo,
@@ -71,7 +72,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { conversationHistoryLoadRequest, DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, PluginMention, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
   agentSelectValueForConversation,
@@ -104,6 +105,7 @@ import {
   type ComposerQueueState,
 } from './composerQueue';
 import { appendUniqueMessageItem, completeAssistantResponse, itemsForAgent, messageToItem } from './timelineMessageHelpers';
+import { findEditableMessage } from './timelineEditHelpers';
 import { externalInputLabel, messageItemsForTurn, publicGroupMessageItem } from './turnTimelineItems';
 import { ASSISTANT_APPEARANCES, CHAIRMAN_APPEARANCES, DEFAULT_CHAIRMAN_APPEARANCE, EXECUTIVE_ASSISTANT_APPEARANCE } from './utils/officeAppearance';
 import { normalizeOfficeBackgroundStyle } from './utils/officeBackgroundStyles';
@@ -1179,6 +1181,8 @@ function App() {
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem('activeConversationId'));
   const [items, setItems] = useState<TimelineItem[]>([]);
+  const [editableTurnMessage, setEditableTurnMessage] = useState<Message | null>(null);
+  const [officeChatEditableTurnMessage, setOfficeChatEditableTurnMessage] = useState<Message | null>(null);
   const [conversationPageInfo, setConversationPageInfo] = useState<ConversationPageInfo | null>(null);
   const [loadingConversationHistory, setLoadingConversationHistory] = useState(false);
   const [conversationHistoryError, setConversationHistoryError] = useState<string | null>(null);
@@ -1469,6 +1473,7 @@ function App() {
         activeIdRef.current = null;
         setActiveId(null);
         setItems([]);
+        setEditableTurnMessage(null);
         setContextUsage(null);
         setAgentContextUsage({});
         setRunningRunByAgent({});
@@ -1839,6 +1844,7 @@ function App() {
         const replayed = replayConversation(payload.turns);
         const payloadRuns = conversationRuns(payload.turns);
         setItems(replayed.items);
+        setEditableTurnMessage(findEditableMessage(payload.turns, requestedAgentId || activeAgentId));
         setConversationPageInfo(payload.pageInfo ?? null);
         setConversationHistoryError(null);
         setConversationHistoryTrimmed(false);
@@ -1905,6 +1911,7 @@ function App() {
       closeOfficeChatEvents();
       setOfficeChatConversation(null);
       setOfficeChatItems([]);
+      setOfficeChatEditableTurnMessage(null);
       setOfficeChatPageInfo(null);
       setOfficeChatHistoryError(null);
       setOfficeChatHistoryTrimmed(false);
@@ -1937,6 +1944,7 @@ function App() {
         }
         setOfficeChatConversation(payload.conversation);
         setOfficeChatItems(replayed.items);
+        setOfficeChatEditableTurnMessage(findEditableMessage(payload.turns, target.agentId));
         setOfficeChatPageInfo(payload.pageInfo ?? null);
         setOfficeChatHistoryError(null);
         setOfficeChatHistoryTrimmed(false);
@@ -2149,6 +2157,44 @@ function App() {
     setCancellingRunIds({});
     clearAssistantItemIds();
     setScrollToBottomKey((current) => current + 1);
+  }
+
+  async function handleRewriteTurn(input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) {
+    try {
+      await rewriteTurn(input.conversationId, input.turnId, input.content, input.pluginMentions, input.attachments);
+      // 成功后强制重新加载快照，避免旧 run 事件残留；并按会话分流刷新
+      if (input.conversationId === activeIdRef.current) {
+        const payload = await loadConversation(input.conversationId, {
+          turnLimit: DEFAULT_CONVERSATION_TURN_LIMIT,
+          agentId: conversationHistoryAgentId(activeAgentIdRef.current),
+        });
+        if (activeIdRef.current !== input.conversationId) {
+          return null;
+        }
+        const replayed = replayConversation(payload.turns);
+        const payloadRuns = conversationRuns(payload.turns);
+        const nextRunningRunByAgent: Record<string, string> = {};
+        for (const run of payloadRuns) {
+          if (!TERMINAL_RUN_STATUSES.has(run.status)) {
+            nextRunningRunByAgent[run.agentId] = run.id;
+          }
+        }
+        setItems(replayed.items);
+        setEditableTurnMessage(findEditableMessage(payload.turns, activeAgentIdRef.current));
+        setRunningRunByAgent(nextRunningRunByAgent);
+        for (const run of payloadRuns) {
+          runAgentIds.current.set(run.id, run.agentId);
+        }
+        setScrollToBottomKey((current) => current + 1);
+      } else if (officeChatTarget?.conversationId === input.conversationId) {
+        // 外部 officeChat 会话：依赖 officeChatReloadTick 触发重新加载
+        setOfficeChatReloadTick((current) => current + 1);
+        setOfficeChatEditableTurnMessage(null);
+      }
+      return null;
+    } catch (caught) {
+      return caught instanceof Error ? caught.message : '编辑失败，请稍后重试';
+    }
   }
 
   async function deleteConversationById(conversationId: string) {
@@ -3576,7 +3622,11 @@ function App() {
         key={officeChatComposerDraftKey}
         agents={officeChatAgents}
         chairmanAppearance={companySettings?.owner?.appearance || DEFAULT_CHAIRMAN_APPEARANCE}
+        conversationId={officeChatQueueConversationId ?? undefined}
+        editableMessage={officeChatUsesExternalConversation ? officeChatEditableTurnMessage : editableTurnMessage}
         items={officeChatVisibleItems}
+        onEditError={(message) => setError(message)}
+        onRewriteTurn={handleRewriteTurn}
         selectedAgentId={officeChatSelectedAgentId}
         scrollToBottomKey={scrollToBottomKey}
         hasMoreBefore={Boolean(officeChatTimelinePageInfo?.hasMoreBefore)}

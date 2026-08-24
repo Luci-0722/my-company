@@ -859,6 +859,31 @@ export async function createPendingInput(conversationId: string, agentId: string
   return payload.message;
 }
 
+/**
+ * rewriteTurn 重写一条已中断（cancelled）的本地用户消息轮次。
+ * 后端按 POST /api/conversations/{conversationId}/turns/{turnId}/rewrite 约定接入。
+ * 成功后旧 turn 被替换，新消息进入运行态。原图片附件与插件引用一并保留提交。
+ */
+export async function rewriteTurn(
+  conversationId: string,
+  turnId: string,
+  content: string,
+  pluginMentions: PluginMention[] = [],
+  attachments: ImageAttachment[] = [],
+): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
+  return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(
+    `/api/conversations/${conversationId}/turns/${turnId}/rewrite`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        content,
+        plugin_mentions: pluginMentions,
+        attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+      }),
+    },
+  );
+}
+
 export async function listPluginMentions(): Promise<PluginMentionCatalog> {
   const payload = await request<PluginMentionCatalog>('/api/plugins/mentions');
   return { plugins: Array.isArray(payload.plugins) ? payload.plugins : [] };
