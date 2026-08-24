@@ -5,6 +5,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+	"nocode_go/internal/teamtask"
 )
 
 // PermissionMode 描述工具默认的授权要求。
@@ -56,9 +57,9 @@ type Execution struct {
 	// TeamTaskChanged 通知前端重新读取看板。
 	TeamTaskChanged func(ctx context.Context, task domain.TeamTask)
 	// DispatchTeamTask 派发任务并启动目标 Agent。
-	DispatchTeamTask func(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error)
+	DispatchTeamTask func(ctx context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error)
 	// NotifyTeamTaskAssignee 向任务当前负责人投递看板变更消息。
-	NotifyTeamTaskAssignee func(ctx context.Context, task domain.TeamTask, content string) error
+	NotifyTeamTaskAssignee func(ctx context.Context, task domain.TeamTask, actorEmployeeID domain.ID, content string) error
 }
 
 // Tool 是 agent 可使用的可执行能力。

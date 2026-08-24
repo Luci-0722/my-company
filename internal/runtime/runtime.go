@@ -23,6 +23,7 @@ import (
 	"nocode_go/internal/resources"
 	"nocode_go/internal/session"
 	"nocode_go/internal/store"
+	"nocode_go/internal/teamtask"
 	"nocode_go/internal/toolcatalog"
 	"nocode_go/internal/tools"
 )
@@ -92,9 +93,9 @@ type Runtime struct {
 	// TeamTaskChanged 通知看板前端任务已变更。
 	TeamTaskChanged func(context.Context, domain.TeamTask)
 	// DispatchTeamTask 把任务派发给目标 Agent 并启动其工作。
-	DispatchTeamTask func(context.Context, domain.TeamTask) (domain.TeamTask, error)
+	DispatchTeamTask func(context.Context, domain.TeamTask, teamtask.DispatchRequest) (domain.TeamTask, error)
 	// NotifyTeamTaskAssignee 向任务当前负责人投递看板变更消息。
-	NotifyTeamTaskAssignee func(context.Context, domain.TeamTask, string) error
+	NotifyTeamTaskAssignee func(context.Context, domain.TeamTask, domain.ID, string) error
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。

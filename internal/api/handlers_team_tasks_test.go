@@ -34,7 +34,8 @@ func TestNotifyTeamTaskAssigneeDeliversBoardMessage(t *testing.T) {
 	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
 	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
 	content := "看板任务已修改：[task-notice] 新任务\nrevision=2。请调用 team_task_read 重新读取完整任务卡。"
-	if err := server.notifyTeamTaskAssignee(ctx, domain.TeamTask{ID: "task-notice", TeamID: conversation.TeamID, AssigneeEmployeeID: "worker"}, content); err != nil {
+	task := domain.TeamTask{ID: "task-notice", TeamID: conversation.TeamID, AssigneeEmployeeID: "worker", CreatedByEmployeeID: "worker"}
+	if err := server.notifyTeamTaskAssignee(ctx, task, "leader", content); err != nil {
 		t.Fatal(err)
 	}
 	page, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
@@ -50,6 +51,162 @@ func TestNotifyTeamTaskAssigneeDeliversBoardMessage(t *testing.T) {
 	}
 	if len(messages) != 1 || !strings.Contains(messages[0].Content[0].Text, "team_task_read") {
 		t.Fatalf("notice messages=%#v", messages)
+	}
+	if err := server.notifyTeamTaskAssignee(ctx, task, "worker", "本人修改任务"); err != nil {
+		t.Fatal(err)
+	}
+	page, err = memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 {
+		t.Fatalf("本人修改任务不应生成新的看板消息：%#v", page.Turns)
+	}
+}
+
+func TestTeamTaskCreateDispatchSkipsSelfNotification(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		assigneeID domain.ID
+	}{
+		{name: "显式指派自己", assigneeID: "leader"},
+		{name: "默认指派团队负责人"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			memory := store.NewMemoryStore()
+			now := time.Now().UTC()
+			conversation := domain.Conversation{
+				ID: "conv-self-create", TeamID: "T-SELF-CREATE", Kind: domain.ConversationKindTeam,
+				Participants: []domain.ConversationAgent{{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true}},
+				CreatedAt:    now, UpdatedAt: now,
+			}
+			if err := memory.CreateConversation(ctx, conversation); err != nil {
+				t.Fatal(err)
+			}
+			if err := memory.CreateEmployee(ctx, domain.Employee{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive}); err != nil {
+				t.Fatal(err)
+			}
+			server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+			server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+			task := domain.TeamTask{
+				ID: "task-self-create", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "负责人任务",
+				AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal,
+				AssigneeEmployeeID: test.assigneeID, CreatedByEmployeeID: "leader", DispatchStatus: domain.TeamTaskDispatchPending,
+				Revision: 1, CreatedAt: now, UpdatedAt: now,
+			}
+			if err := memory.CreateTeamTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			updated, err := server.dispatchTeamTaskToAssignee(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonCreate, ActorEmployeeID: "leader"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if updated.AssigneeEmployeeID != "leader" || updated.DispatchStatus != domain.TeamTaskDispatchStarted {
+				t.Fatalf("updated=%#v", updated)
+			}
+			turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(turns.Turns) != 0 {
+				t.Fatalf("自建任务不应生成看板消息：%#v", turns.Turns)
+			}
+		})
+	}
+}
+
+func TestTeamTaskRetryDispatchSuppressesOnlyActorEcho(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		actorID   domain.ID
+		wantTurns int
+	}{
+		{name: "本人重试静默", actorID: "leader", wantTurns: 0},
+		{name: "系统重试通知", wantTurns: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			memory := store.NewMemoryStore()
+			now := time.Now().UTC()
+			conversation := domain.Conversation{
+				ID: "conv-self-retry", TeamID: "T-SELF-RETRY", Kind: domain.ConversationKindTeam,
+				Participants: []domain.ConversationAgent{{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true}},
+				CreatedAt:    now, UpdatedAt: now,
+			}
+			if err := memory.CreateConversation(ctx, conversation); err != nil {
+				t.Fatal(err)
+			}
+			if err := memory.CreateEmployee(ctx, domain.Employee{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive}); err != nil {
+				t.Fatal(err)
+			}
+			server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+			server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+			task := domain.TeamTask{
+				ID: "task-self-retry", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "重试任务",
+				AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal,
+				AssigneeEmployeeID: "leader", CreatedByEmployeeID: "leader", DispatchStatus: domain.TeamTaskDispatchPending,
+				Revision: 2, CreatedAt: now, UpdatedAt: now,
+			}
+			if err := memory.CreateTeamTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			updated, err := server.dispatchTeamTaskToAssignee(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonRetry, ActorEmployeeID: test.actorID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if updated.DispatchStatus != domain.TeamTaskDispatchStarted {
+				t.Fatalf("updated=%#v", updated)
+			}
+			turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(turns.Turns) != test.wantTurns {
+				t.Fatalf("turns=%#v", turns.Turns)
+			}
+		})
+	}
+}
+
+func TestTeamTaskReviewNotificationSkipsSubmittingLeader(t *testing.T) {
+	ctx := context.Background()
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{
+		ID: "conv-self-review-notice", TeamID: "T-SELF-REVIEW", Kind: domain.ConversationKindTeam,
+		Participants: []domain.ConversationAgent{{ID: "leader-agent", EmployeeID: "leader", Role: domain.EmployeeRoleTeamLeader, IsLeader: true}},
+		CreatedAt:    now, UpdatedAt: now,
+	}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := memory.CreateEmployee(ctx, domain.Employee{ID: "leader", ParticipantID: "leader-agent", ConversationID: conversation.ID, TeamID: conversation.TeamID, Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(memory, events.NewMemoryBus(), &runtime.Runtime{Store: memory}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	task := domain.TeamTask{
+		ID: "task-self-review-notice", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "负责人提交的任务",
+		AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusReview, Origin: domain.TeamTaskOriginTeam,
+		AssigneeEmployeeID: "leader", Revision: 2, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := memory.CreateTeamTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := server.notifyTeamTaskReviewer(ctx, task, "leader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ReviewerNotifiedAt == nil {
+		t.Fatalf("静默后仍应记录验收通知已处理：%#v", updated)
+	}
+	turns, err := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "leader-agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns.Turns) != 0 {
+		t.Fatalf("本人提交任务不应收到验收消息：%#v", turns.Turns)
 	}
 }
 
@@ -81,12 +238,12 @@ func TestTeamTaskDispatchDoesNotWakeLeaderForWorkerAssignment(t *testing.T) {
 	task := domain.TeamTask{
 		ID: "task-worker-assignment", TeamID: conversation.TeamID, ConversationID: conversation.ID, Title: "员工任务",
 		AcceptanceCriteria: "完成", Status: domain.TeamTaskStatusUnclaimed, Priority: domain.TeamTaskPriorityNormal,
-		AssigneeEmployeeID: "worker", DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now, UpdatedAt: now,
+		AssigneeEmployeeID: "worker", CreatedByEmployeeID: "leader", DispatchStatus: domain.TeamTaskDispatchPending, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := memory.CreateTeamTask(ctx, task); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := server.dispatchTeamTaskToAssignee(ctx, task); err != nil {
+	if _, err := server.dispatchTeamTaskToAssignee(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonCreate, ActorEmployeeID: "leader"}); err != nil {
 		t.Fatal(err)
 	}
 	workerTurns, _ := memory.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{AgentID: "worker-agent"})

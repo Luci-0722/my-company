@@ -23,6 +23,41 @@ var (
 	ErrAssigneeBusy = errors.New("负责人已有进行中的任务")
 )
 
+// DispatchReason 描述任务进入派发流程的原因。
+type DispatchReason string
+
+const (
+	DispatchReasonCreate             DispatchReason = "create"
+	DispatchReasonAssign             DispatchReason = "assign"
+	DispatchReasonRetry              DispatchReason = "retry_dispatch"
+	DispatchReasonDependencyUpdated  DispatchReason = "dependency_updated"
+	DispatchReasonDependencyUnlocked DispatchReason = "dependency_unlocked"
+	DispatchReasonResume             DispatchReason = "resume"
+	DispatchReasonRecovery           DispatchReason = "recovery"
+)
+
+// DispatchRequest 描述一次任务派发的来源和操作者。
+type DispatchRequest struct {
+	Reason          DispatchReason
+	ActorEmployeeID domain.ID
+}
+
+// DispatchReasonForAction 把看板动作转换为稳定的派发原因。
+func DispatchReasonForAction(action string) DispatchReason {
+	switch action {
+	case "create":
+		return DispatchReasonCreate
+	case "assign":
+		return DispatchReasonAssign
+	case "retry_dispatch":
+		return DispatchReasonRetry
+	case "resume":
+		return DispatchReasonResume
+	default:
+		return DispatchReason(action)
+	}
+}
+
 // Service 统一管理团队任务校验、状态流转和并发版本。
 type Service struct {
 	Store store.Store

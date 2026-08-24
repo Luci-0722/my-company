@@ -79,7 +79,7 @@ func (s *Server) handleCompanyTeamTasks(w http.ResponseWriter, r *http.Request) 
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	task = s.afterTeamTaskMutation(r.Context(), task, "create")
+	task = s.afterTeamTaskMutation(r.Context(), task, "create", scope.ActorEmployeeID)
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
@@ -121,7 +121,7 @@ func (s *Server) handleConversationTeamTasks(w http.ResponseWriter, r *http.Requ
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	task = s.afterTeamTaskMutation(r.Context(), task, "create")
+	task = s.afterTeamTaskMutation(r.Context(), task, "create", scope.ActorEmployeeID)
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusCreated, service, task, false)
 }
 
@@ -159,7 +159,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 			s.writeTeamTaskError(w, err)
 			return
 		}
-		task = s.afterTeamTaskMutation(r.Context(), task, "update")
+		task = s.afterTeamTaskMutation(r.Context(), task, "update", scope.ActorEmployeeID)
 		s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
 		return
 	}
@@ -184,7 +184,7 @@ func (s *Server) handleTeamTaskMutation(w http.ResponseWriter, r *http.Request, 
 		s.writeTeamTaskError(w, err)
 		return
 	}
-	task = s.afterTeamTaskMutation(r.Context(), task, action)
+	task = s.afterTeamTaskMutation(r.Context(), task, action, scope.ActorEmployeeID)
 	s.writeTeamTaskPayload(w, r.Context(), http.StatusOK, service, task, false)
 }
 
@@ -257,11 +257,11 @@ func (s *Server) writeTeamTaskError(w http.ResponseWriter, err error) {
 	writeError(w, status, err)
 }
 
-func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask, action string) domain.TeamTask {
+func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask, action string, actorEmployeeID domain.ID) domain.TeamTask {
 	s.publishTeamTaskChanged(ctx, task)
 	switch action {
 	case "create", "assign", "retry_dispatch", "submit", "accept", "reject", "resume":
-		updated, err := s.dispatchTeamTask(ctx, task)
+		updated, err := s.dispatchTeamTask(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonForAction(action), ActorEmployeeID: actorEmployeeID})
 		if updated.ID != "" {
 			return updated
 		}
@@ -270,20 +270,20 @@ func (s *Server) afterTeamTaskMutation(ctx context.Context, task domain.TeamTask
 	return task
 }
 
-func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+func (s *Server) dispatchTeamTask(ctx context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error) {
 	switch task.Status {
 	case domain.TeamTaskStatusReview:
-		return s.notifyTeamTaskReviewer(ctx, task)
+		return s.notifyTeamTaskReviewer(ctx, task, request.ActorEmployeeID)
 	case domain.TeamTaskStatusCompleted:
 		return task, s.advanceTeamTaskFlow(ctx, task)
 	case domain.TeamTaskStatusUnclaimed, domain.TeamTaskStatusInProgress:
-		return s.dispatchTeamTaskToAssignee(ctx, task)
+		return s.dispatchTeamTaskToAssignee(ctx, task, request)
 	default:
 		return task, nil
 	}
 }
 
-func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error) {
 	pending, err := (teamtask.Service{Store: s.store}).PendingDependencies(ctx, task)
 	if err != nil {
 		return task, err
@@ -326,9 +326,11 @@ func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.Tea
 	} else if busy {
 		return task, teamtask.ErrAssigneeBusy
 	}
-	text := fmt.Sprintf("看板任务已指派给你：[%s] %s\n验收标准：%s\nrevision=%d。开始前请先调用看板工具读取完整任务卡。", task.ID, task.Title, task.AcceptanceCriteria, task.Revision)
-	if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
-		return s.markTeamTaskDispatchFailed(ctx, task, err)
+	if request.ActorEmployeeID == "" || request.ActorEmployeeID != target.ID {
+		text := fmt.Sprintf("看板任务已指派给你：[%s] %s\n验收标准：%s\nrevision=%d。开始前请先调用看板工具读取完整任务卡。", task.ID, task.Title, task.AcceptanceCriteria, task.Revision)
+		if _, err := s.gateway.DeliverBoardMessageToAgent(ctx, target.ConversationID, target.ParticipantID, text); err != nil {
+			return s.markTeamTaskDispatchFailed(ctx, task, err)
+		}
 	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkDispatchResult(ctx, task.ID, task.Revision, true, "")
 	if err != nil {
@@ -338,7 +340,7 @@ func (s *Server) dispatchTeamTaskToAssignee(ctx context.Context, task domain.Tea
 	return updated, nil
 }
 
-func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTask, actorEmployeeID domain.ID) (domain.TeamTask, error) {
 	if task.Origin == domain.TeamTaskOriginChairman || task.ReviewerNotifiedAt != nil {
 		return task, nil
 	}
@@ -346,11 +348,13 @@ func (s *Server) notifyTeamTaskReviewer(ctx context.Context, task domain.TeamTas
 	if !ok || leader.ConversationID == "" || leader.ParticipantID == "" {
 		return task, fmt.Errorf("主责团队没有可用的负责人")
 	}
-	_, err := s.gateway.DeliverBoardNotificationToAgent(ctx, leader.ConversationID, leader.ParticipantID,
-		fmt.Sprintf("team-task-review:%s:%d", task.ID, task.Revision),
-		fmt.Sprintf("任务流进入验收节点：[%s] %s\n负责人已提交结果和证据，请读取任务卡并验收。验收通过后，系统会自动解锁并唤醒下游任务。", task.ID, task.Title))
-	if err != nil {
-		return task, err
+	if actorEmployeeID == "" || actorEmployeeID != leader.ID {
+		_, err := s.gateway.DeliverBoardNotificationToAgent(ctx, leader.ConversationID, leader.ParticipantID,
+			fmt.Sprintf("team-task-review:%s:%d", task.ID, task.Revision),
+			fmt.Sprintf("任务流进入验收节点：[%s] %s\n负责人已提交结果和证据，请读取任务卡并验收。验收通过后，系统会自动解锁并唤醒下游任务。", task.ID, task.Title))
+		if err != nil {
+			return task, err
+		}
 	}
 	updated, err := (teamtask.Service{Store: s.store}).MarkReviewerNotified(ctx, task.ID, task.Revision)
 	if errors.Is(err, teamtask.ErrRevisionConflict) {
@@ -378,7 +382,7 @@ func (s *Server) advanceTeamTaskFlow(ctx context.Context, completed domain.TeamT
 		if dependencyErr != nil || len(pending) > 0 {
 			continue
 		}
-		if _, dispatchErr := s.dispatchTeamTaskToAssignee(ctx, candidate); dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
+		if _, dispatchErr := s.dispatchTeamTaskToAssignee(ctx, candidate, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonDependencyUnlocked}); dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
 			return dispatchErr
 		}
 	}
@@ -434,13 +438,13 @@ func (s *Server) resumeTeamTaskFlows(ctx context.Context) {
 	for _, task := range tasks {
 		switch {
 		case task.Status == domain.TeamTaskStatusReview && task.Origin == domain.TeamTaskOriginTeam && task.ReviewerNotifiedAt == nil:
-			_, _ = s.notifyTeamTaskReviewer(ctx, task)
+			_, _ = s.notifyTeamTaskReviewer(ctx, task, "")
 		case task.Status == domain.TeamTaskStatusBlocked:
 			s.notifyTeamTaskLeaderForBlockedTask(ctx, task)
 		case task.DispatchStatus == domain.TeamTaskDispatchFailed:
 			s.notifyTeamTaskLeaderForDispatchFailure(ctx, task)
 		case task.Status == domain.TeamTaskStatusUnclaimed && task.DispatchStatus == domain.TeamTaskDispatchPending:
-			_, _ = s.dispatchTeamTaskToAssignee(ctx, task)
+			_, _ = s.dispatchTeamTaskToAssignee(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonRecovery})
 		case task.Status == domain.TeamTaskStatusCompleted && task.ParentTaskID != "":
 			_ = s.advanceTeamTaskFlow(ctx, task)
 		}
@@ -519,8 +523,11 @@ func (s *Server) notifyTeamTaskLeaderForDispatchFailure(ctx context.Context, tas
 		fmt.Sprintf("团队任务派发失败：[%s] %s\n失败原因：%s\n请读取任务卡，检查负责人、依赖和运行状态，并决定重新指派或重试派发。", task.ID, task.Title, task.DispatchMessage))
 }
 
-func (s *Server) notifyTeamTaskAssignee(ctx context.Context, task domain.TeamTask, content string) error {
+func (s *Server) notifyTeamTaskAssignee(ctx context.Context, task domain.TeamTask, actorEmployeeID domain.ID, content string) error {
 	if task.AssigneeEmployeeID == "" {
+		return nil
+	}
+	if actorEmployeeID != "" && actorEmployeeID == task.AssigneeEmployeeID {
 		return nil
 	}
 	assignee, ok := s.activeTeamTaskEmployee(ctx, task.TeamID, task.AssigneeEmployeeID, "")

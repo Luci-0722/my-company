@@ -8,6 +8,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/store"
+	"nocode_go/internal/teamtask"
 )
 
 func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing.T) {
@@ -29,11 +30,20 @@ func TestTeamTaskToolsCompleteBoardWorkflowAndRecoverRevisionConflict(t *testing
 		}
 	}
 
+	var createDispatchRequest teamtask.DispatchRequest
 	leaderExec := Execution{Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "leader"}, Store: memory, Call: domain.ToolCall{ID: "create", Name: "team_task_manage_create", Arguments: map[string]any{
 		"title": "实现看板", "acceptance_criteria": "测试通过", "assignee_employee_id": "emp-worker",
 	}}}
-	if result, _ := (TeamTaskManageCreateTool{}).Execute(ctx, leaderExec); result.IsError {
+	leaderExec.DispatchTeamTask = func(_ context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error) {
+		createDispatchRequest = request
+		task.DispatchStatus = domain.TeamTaskDispatchStarted
+		return task, nil
+	}
+	if result, _ := (TeamTaskManageCreateTool{}).Execute(ctx, leaderExec); result.IsError || !strings.Contains(result.Content, "已创建并派发") {
 		t.Fatalf("create result = %#v", result)
+	}
+	if createDispatchRequest.Reason != teamtask.DispatchReasonCreate || createDispatchRequest.ActorEmployeeID != "emp-leader" {
+		t.Fatalf("create dispatch request = %#v", createDispatchRequest)
 	}
 	tasks, _ := memory.ListTeamTasks(ctx, domain.TeamTaskFilter{TeamID: conversation.TeamID})
 	if len(tasks) != 1 {
@@ -140,7 +150,7 @@ func TestTeamTaskDynamicUpdateToolsNotifyAssigneeAndPauseDependencies(t *testing
 	var notifications []string
 	leaderExec := Execution{
 		Conversation: conversation, AgentConfig: domain.AgentConfig{ID: "leader"}, Store: memory,
-		NotifyTeamTaskAssignee: func(_ context.Context, _ domain.TeamTask, content string) error {
+		NotifyTeamTaskAssignee: func(_ context.Context, _ domain.TeamTask, _ domain.ID, content string) error {
 			notifications = append(notifications, content)
 			return nil
 		},
@@ -176,8 +186,10 @@ func TestTeamTaskDynamicUpdateToolsNotifyAssigneeAndPauseDependencies(t *testing
 	}
 
 	dispatchCalls := 0
-	leaderExec.DispatchTeamTask = func(_ context.Context, task domain.TeamTask) (domain.TeamTask, error) {
+	var dispatchRequest teamtask.DispatchRequest
+	leaderExec.DispatchTeamTask = func(_ context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error) {
 		dispatchCalls++
+		dispatchRequest = request
 		task.DispatchStatus = domain.TeamTaskDispatchStarted
 		task.Revision++
 		return task, nil
@@ -186,8 +198,8 @@ func TestTeamTaskDynamicUpdateToolsNotifyAssigneeAndPauseDependencies(t *testing
 		"id": "target", "expected_revision": 4, "dependency_task_ids": []any{},
 	}}
 	result, _ = (TeamTaskDependenciesUpdateTool{}).Execute(ctx, leaderExec)
-	if result.IsError || dispatchCalls != 1 || len(notifications) != 2 || !strings.Contains(result.Content, "重新派发") {
-		t.Fatalf("clear result=%#v dispatch=%d notifications=%#v", result, dispatchCalls, notifications)
+	if result.IsError || dispatchCalls != 1 || dispatchRequest.Reason != teamtask.DispatchReasonDependencyUpdated || dispatchRequest.ActorEmployeeID != "leader-id" || len(notifications) != 2 || !strings.Contains(result.Content, "重新派发") {
+		t.Fatalf("clear result=%#v dispatch=%d request=%#v notifications=%#v", result, dispatchCalls, dispatchRequest, notifications)
 	}
 
 	leaderExec.Call = domain.ToolCall{ID: "unassigned-update", Name: "team_task_update", Arguments: map[string]any{

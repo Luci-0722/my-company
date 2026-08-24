@@ -254,7 +254,7 @@ func (TeamTaskUpdateTool) Execute(ctx context.Context, exec Execution) (domain.T
 	}
 	message := fmt.Sprintf("看板任务已修改：[%s] %s\n修改字段：%s\nrevision=%d。请调用 team_task_read 重新读取完整任务卡，并按最新定义继续处理。", task.ID, task.Title, strings.Join(changed, "、"), task.Revision)
 	if task.AssigneeEmployeeID != "" && exec.NotifyTeamTaskAssignee != nil {
-		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, message); notifyErr != nil {
+		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, scope.ActorEmployeeID, message); notifyErr != nil {
 			return teamTaskResult(exec, notifyErr.Error(), true), nil
 		}
 	}
@@ -286,7 +286,7 @@ func (TeamTaskDependenciesUpdateTool) Execute(ctx context.Context, exec Executio
 
 	dispatched := false
 	if task.Status == domain.TeamTaskStatusUnclaimed && len(update.PendingDependencies) == 0 && exec.DispatchTeamTask != nil {
-		updated, dispatchErr := exec.DispatchTeamTask(ctx, task)
+		updated, dispatchErr := exec.DispatchTeamTask(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonDependencyUpdated, ActorEmployeeID: scope.ActorEmployeeID})
 		if updated.ID != "" {
 			task = updated
 		}
@@ -298,7 +298,7 @@ func (TeamTaskDependenciesUpdateTool) Execute(ctx context.Context, exec Executio
 
 	if !dispatched && task.AssigneeEmployeeID != "" && exec.NotifyTeamTaskAssignee != nil {
 		message := dependencyUpdateMessage(task, update.PendingDependencies, update.Paused)
-		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, message); notifyErr != nil {
+		if notifyErr := exec.NotifyTeamTaskAssignee(ctx, task, scope.ActorEmployeeID, message); notifyErr != nil {
 			return teamTaskResult(exec, notifyErr.Error(), true), nil
 		}
 	}
@@ -462,7 +462,7 @@ func executeTeamTaskCreate(ctx context.Context, exec Execution, scope teamtask.S
 	}
 	dispatched := false
 	if exec.DispatchTeamTask != nil {
-		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task); updated.ID != "" {
+		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonCreate, ActorEmployeeID: scope.ActorEmployeeID}); updated.ID != "" {
 			task = updated
 			if dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
 				return teamTaskResult(exec, fmt.Sprintf("任务已保留，但派发失败：%s（ID: %s, revision: %d）", dispatchErr, task.ID, task.Revision), true), nil
@@ -492,7 +492,7 @@ func executeTeamTaskAction(ctx context.Context, exec Execution, scope teamtask.S
 		exec.TeamTaskChanged(ctx, task)
 	}
 	if (action == "assign" || action == "retry_dispatch" || action == "submit" || action == "accept" || action == "reject" || action == "resume") && exec.DispatchTeamTask != nil {
-		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task); updated.ID != "" {
+		if updated, dispatchErr := exec.DispatchTeamTask(ctx, task, teamtask.DispatchRequest{Reason: teamtask.DispatchReasonForAction(action), ActorEmployeeID: scope.ActorEmployeeID}); updated.ID != "" {
 			task = updated
 			if dispatchErr != nil && !errors.Is(dispatchErr, teamtask.ErrDependenciesPending) && !errors.Is(dispatchErr, teamtask.ErrAssigneeBusy) {
 				return teamTaskResult(exec, fmt.Sprintf("任务已更新，但派发失败：%s（revision: %d）", dispatchErr, task.Revision), true), nil
