@@ -416,18 +416,22 @@ if (!codexProcessMarkup.startsWith('<details class="timeline-process timeline-pr
 
 const orderedRunningEntries = buildTimelineRenderEntries([
   { id: 'ordered-before', kind: 'message', role: 'assistant', content: '工具前文字', runId: 'run-ordered', runStatus: 'running' },
-  { id: 'ordered-tool', kind: 'tool', toolCallId: 'ordered-tool', name: 'read', status: 'completed', arguments: { path: 'ordered.md' }, runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-tool-1', kind: 'tool', toolCallId: 'ordered-tool-1', name: 'read', status: 'completed', arguments: { path: 'first.md' }, runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-middle', kind: 'message', role: 'assistant', content: '两个工具之间', runId: 'run-ordered', runStatus: 'running' },
+  { id: 'ordered-tool-2', kind: 'tool', toolCallId: 'ordered-tool-2', name: 'read', status: 'running', arguments: { path: 'second.md' }, runId: 'run-ordered', runStatus: 'running' },
   { id: 'ordered-after', kind: 'message', role: 'assistant', content: '工具后文字', runId: 'run-ordered', runStatus: 'running' },
 ]);
 const orderedRunningProcess = orderedRunningEntries.find((entry) => entry.kind === 'process');
 const orderedRunningVisible = orderedRunningProcess?.kind === 'process'
   ? buildRunningTimelineProcessVisibleEntries(orderedRunningProcess.process.entries)
   : [];
-if (orderedRunningVisible.length !== 3
+if (orderedRunningVisible.length !== 5
   || orderedRunningVisible[0]?.kind !== 'commentary'
   || orderedRunningVisible[1]?.kind !== 'action-batch'
-  || orderedRunningVisible[2]?.kind !== 'commentary') {
-  throw new Error('运行中最新工具批次必须保留事件原始位置，不能统一移动到所有文字下方');
+  || orderedRunningVisible[2]?.kind !== 'commentary'
+  || orderedRunningVisible[3]?.kind !== 'action-batch'
+  || orderedRunningVisible[4]?.kind !== 'commentary') {
+  throw new Error('运行中所有工具批次必须保留事件原始位置，不能隐藏旧工具或统一移动到文字下方');
 }
 
 const completedOnlyRunningEntries = buildTimelineRenderEntries([

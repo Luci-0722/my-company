@@ -321,37 +321,10 @@ export function buildTimelineProcessVisibleEntries(entries: TimelineProcessEntry
   return visibleEntries;
 }
 
-// buildRunningTimelineProcessVisibleEntries 在任务运行时只暴露最新工具批次。
-// 活跃批次优先；标题由展示层只取最新调用，批次本身保留全部调用供展开查看。
+// buildRunningTimelineProcessVisibleEntries 在任务运行时保留全部可见条目的事件原序。
+// 每个连续工具批次仍由展示层用最新调用作为标题，展开后可查看该批次的全部调用。
 export function buildRunningTimelineProcessVisibleEntries(entries: TimelineProcessEntry[]): TimelineProcessVisibleEntry[] {
-  const visibleEntries = buildTimelineProcessVisibleEntries(entries);
-  let activeBatch: TimelineActionBatch | undefined;
-  let latestBatch: TimelineActionBatch | undefined;
-  for (let entryIndex = visibleEntries.length - 1; entryIndex >= 0 && !activeBatch; entryIndex -= 1) {
-    const entry = visibleEntries[entryIndex];
-    if (entry?.kind !== 'action-batch') continue;
-    latestBatch ??= entry.batch;
-    for (let actionIndex = entry.batch.actions.length - 1; actionIndex >= 0 && !activeBatch; actionIndex -= 1) {
-      const action = entry.batch.actions[actionIndex];
-      for (let itemIndex = action.items.length - 1; itemIndex >= 0; itemIndex -= 1) {
-        const item = action.items[itemIndex];
-        const active = item.kind === 'tool'
-          ? item.status === 'running'
-          : item.kind === 'permission'
-            ? item.status === 'waiting'
-            : item.kind === 'self-review' && item.status === 'running';
-        if (active) {
-          activeBatch = entry.batch;
-          break;
-        }
-      }
-    }
-  }
-
-  const visibleBatch = activeBatch ?? latestBatch;
-  return visibleEntries.filter((entry) => (
-    entry.kind !== 'action-batch' || entry.batch === visibleBatch
-  ));
+  return buildTimelineProcessVisibleEntries(entries);
 }
 
 // buildTimelineRenderEntries 把持久化条目投影成“外部输入 → 处理过程 → 最终回复”。
