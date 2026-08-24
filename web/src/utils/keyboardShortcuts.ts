@@ -12,6 +12,9 @@ export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'non
 export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'approval-center' | 'return-office' | 'none';
 export type OfficeVoiceShortcutAction = 'start' | 'none';
 export type FriendComposerShortcutAction = 'send' | 'none';
+export type DoubleEscapeStopShortcutAction = 'arm' | 'stop' | 'none';
+
+export const DOUBLE_ESCAPE_STOP_INTERVAL_MS = 600;
 
 export function friendComposerShortcutAction(event: ShortcutKeyEvent): FriendComposerShortcutAction {
   if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return 'none';
@@ -44,6 +47,24 @@ export function officeVoiceShortcutAction(
   if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return 'none';
   if (state.isTextEditing || state.blockedByOverlay) return 'none';
   return 'start';
+}
+
+export function doubleEscapeStopShortcutAction(
+  event: ShortcutKeyEvent,
+  lastEscapeAt: number,
+  now: number,
+  intervalMs = DOUBLE_ESCAPE_STOP_INTERVAL_MS,
+): { action: DoubleEscapeStopShortcutAction; lastEscapeAt: number } {
+  if (event.key !== 'Escape' || event.repeat || event.isComposing) {
+    return { action: 'none', lastEscapeAt };
+  }
+  if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) {
+    return { action: 'none', lastEscapeAt };
+  }
+  if (lastEscapeAt > 0 && now >= lastEscapeAt && now - lastEscapeAt <= intervalMs) {
+    return { action: 'stop', lastEscapeAt: 0 };
+  }
+  return { action: 'arm', lastEscapeAt: now };
 }
 
 export function shouldCloseSettings(hasUnsavedChanges: boolean, confirmClose: () => boolean) {

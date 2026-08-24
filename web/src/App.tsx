@@ -112,6 +112,7 @@ import { shouldInterruptVoiceSubmission } from './utils/officeSpeechSettings';
 import { parseContextCompressionCommand } from './utils/contextCompressionCommand';
 import { isEmptyTeamConversation, teamComposerSuggestions } from './utils/teamEmployeeUx';
 import { base64PcmToArrayBuffer, createStreamingPcmPlayer, normalizeOfficeSpeechPlaybackMode, type StreamingPcmPlayer } from './utils/voicePlayback';
+import { DOUBLE_ESCAPE_STOP_INTERVAL_MS, doubleEscapeStopShortcutAction } from './utils/keyboardShortcuts';
 
 const TOOL_PERMISSION_MODE_KEY = 'nocode-tool-permission-mode';
 const CONTEXT_USAGE_CACHE_PREFIX = 'nocode-context-usage:';
@@ -1185,6 +1186,9 @@ function App() {
   const retainConversationHistoryRef = useRef(false);
   const [runningRunByAgent, setRunningRunByAgent] = useState<Record<string, string>>({});
   const [cancellingRunIds, setCancellingRunIds] = useState<Record<string, boolean>>({});
+  const [escapeStopHintVisible, setEscapeStopHintVisible] = useState(false);
+  const lastEscapeAtRef = useRef(0);
+  const escapeStopHintTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState<'chat' | 'settings' | 'employees'>('chat');
   const [friendUnreadState, setFriendUnreadState] = useState<{ accountUserId: string; counts: FriendUnreadCounts }>({ accountUserId: '', counts: {} });
@@ -3200,6 +3204,21 @@ function App() {
     }
   }
 
+  const clearEscapeStopShortcut = useCallback(() => {
+    lastEscapeAtRef.current = 0;
+    setEscapeStopHintVisible(false);
+    if (escapeStopHintTimerRef.current !== null) {
+      window.clearTimeout(escapeStopHintTimerRef.current);
+      escapeStopHintTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    if (escapeStopHintTimerRef.current !== null) {
+      window.clearTimeout(escapeStopHintTimerRef.current);
+    }
+  }, []);
+
   async function approveToolPermission(permissionId: string) {
     try {
       await approvePermission(permissionId);
@@ -3333,41 +3352,80 @@ function App() {
       if (event.defaultPrevented || event.key !== 'Escape' || page === 'settings') return;
       if (deleteTeamConfirmationId) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setDeleteTeamConfirmationId(null);
         return;
       }
       if (error) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setError(null);
         return;
       }
       if (modelSetupDialogOpen) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setModelSetupDialogOpen(false);
         return;
       }
       if (createEmployeeOpen) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setCreateEmployeeOpen(false);
         return;
       }
       if (newConversationOpen) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setNewConversationOpen(false);
         return;
       }
       if (officeWorkspaceDialogOpen) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setOfficeWorkspaceDialogOpen(false);
         return;
       }
       if (communicationEmployeeDetail) {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setCommunicationEmployeeDetail(null);
         return;
       }
+      const usesOfficeChatTarget = page === 'employees' || sessionView === 'office';
+      const selectedRunAgentId = usesOfficeChatTarget ? officeChatTarget?.agentId || agentSelectValue : agentSelectValue;
+      const usesExternalOfficeConversation = usesOfficeChatTarget
+        && Boolean(officeChatTarget && officeChatTarget.conversationId !== activeId);
+      const currentRunId = usesExternalOfficeConversation
+        ? officeChatRunningRunByAgent[selectedRunAgentId] || ''
+        : runningRunByAgent[selectedRunAgentId] || '';
+      if (currentRunId && !cancellingRunIds[currentRunId]) {
+        const shortcut = doubleEscapeStopShortcutAction(event, lastEscapeAtRef.current, Date.now());
+        if (shortcut.action !== 'none') {
+          event.preventDefault();
+          lastEscapeAtRef.current = shortcut.lastEscapeAt;
+          if (escapeStopHintTimerRef.current !== null) {
+            window.clearTimeout(escapeStopHintTimerRef.current);
+            escapeStopHintTimerRef.current = null;
+          }
+          if (shortcut.action === 'arm') {
+            setEscapeStopHintVisible(true);
+            escapeStopHintTimerRef.current = window.setTimeout(
+              clearEscapeStopShortcut,
+              DOUBLE_ESCAPE_STOP_INTERVAL_MS,
+            );
+            return;
+          }
+          setEscapeStopHintVisible(false);
+          requestRunCancellation(currentRunId, usesExternalOfficeConversation).catch((caught) => {
+            setError(errorMessage(caught));
+          });
+          return;
+        }
+      }
       if (page === 'employees') {
         event.preventDefault();
+        clearEscapeStopShortcut();
         const target = employeePanelReturnTarget;
         setPage('chat');
         setSessionView('office');
@@ -3379,12 +3437,13 @@ function App() {
       }
       if (sessionView === 'workspace') {
         event.preventDefault();
+        clearEscapeStopShortcut();
         setSessionView('office');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeWorkspaceDialogOpen, page, sessionView]);
+  }, [activeId, agentSelectValue, cancellingRunIds, clearEscapeStopShortcut, communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeChatRunningRunByAgent, officeChatTarget, officeWorkspaceDialogOpen, page, runningRunByAgent, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -4079,6 +4138,11 @@ function App() {
         </div>
       )}
       {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
+      {escapeStopHintVisible && (
+        <div className="escape-stop-hint" role="status" aria-live="polite">
+          再按一次 <kbd>Esc</kbd> 停止当前会话
+        </div>
+      )}
       {settingsPanel}
       {employeeManagementPanel}
     </>

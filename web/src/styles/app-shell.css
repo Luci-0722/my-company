@@ -1505,3 +1505,36 @@ body.resizing-sidebar {
   border-bottom: 4px solid currentColor;
   transform: translateY(-3px) rotate(45deg);
 }
+
+.escape-stop-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 9px;
+  background: rgb(28 31 36 / 94%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+
+.escape-stop-hint kbd {
+  border: 1px solid rgb(255 255 255 / 34%);
+  border-bottom-color: rgb(255 255 255 / 48%);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 10%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 16%);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 3px 5px;
+}

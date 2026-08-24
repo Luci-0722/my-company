@@ -1,4 +1,12 @@
-import { friendComposerShortcutAction, officeDialogueShortcutAction, officeDockShortcutAction, officeVoiceShortcutAction, settingsHaveUnsavedChanges, shouldCloseSettings } from './keyboardShortcuts';
+import {
+  doubleEscapeStopShortcutAction,
+  friendComposerShortcutAction,
+  officeDialogueShortcutAction,
+  officeDockShortcutAction,
+  officeVoiceShortcutAction,
+  settingsHaveUnsavedChanges,
+  shouldCloseSettings,
+} from './keyboardShortcuts';
 
 if (friendComposerShortcutAction({ key: 'Enter', shiftKey: false, isComposing: false }) !== 'send') {
   throw new Error('好友聊天输入框按 Enter 应发送消息');
@@ -82,6 +90,31 @@ if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: true, shiftKey:
 
 if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: true }) !== 'none') {
   throw new Error('聊天层或导航弹窗打开时空格不应触发办公室语音输入');
+}
+
+const firstEscape = doubleEscapeStopShortcutAction({ key: 'Escape' }, 0, 1_000);
+if (firstEscape.action !== 'arm' || firstEscape.lastEscapeAt !== 1_000) {
+  throw new Error('第一次按 Esc 应进入等待再次确认的状态');
+}
+
+const secondEscape = doubleEscapeStopShortcutAction({ key: 'Escape' }, firstEscape.lastEscapeAt, 1_500);
+if (secondEscape.action !== 'stop' || secondEscape.lastEscapeAt !== 0) {
+  throw new Error('600 毫秒内第二次按 Esc 应停止当前会话');
+}
+
+const lateEscape = doubleEscapeStopShortcutAction({ key: 'Escape' }, 1_000, 1_601);
+if (lateEscape.action !== 'arm' || lateEscape.lastEscapeAt !== 1_601) {
+  throw new Error('超过间隔后按 Esc 应重新开始计时，不能误停会话');
+}
+
+const repeatedEscape = doubleEscapeStopShortcutAction({ key: 'Escape', repeat: true }, 1_000, 1_100);
+if (repeatedEscape.action !== 'none' || repeatedEscape.lastEscapeAt !== 1_000) {
+  throw new Error('按住 Esc 产生的重复事件不能停止会话');
+}
+
+const modifiedEscape = doubleEscapeStopShortcutAction({ key: 'Escape', metaKey: true }, 1_000, 1_100);
+if (modifiedEscape.action !== 'none' || modifiedEscape.lastEscapeAt !== 1_000) {
+  throw new Error('带修饰键的 Esc 不能停止会话');
 }
 
 if (shouldCloseSettings(false, () => false) !== true) {
