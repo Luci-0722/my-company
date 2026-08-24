@@ -501,7 +501,7 @@ type McpEnvItem struct {
 	Value string `json:"value" yaml:"value"`
 }
 
-// McpServerSettings 是旧前端使用的 MCP server 配置结构。
+// McpServerSettings 保存一个 MCP server 的连接与宿主授权配置。
 type McpServerSettings struct {
 	Name           string       `json:"name" yaml:"name"`
 	Type           string       `json:"type" yaml:"type"`
@@ -515,6 +515,8 @@ type McpServerSettings struct {
 	EnvHeaders     []McpEnvItem `json:"envHeaders" yaml:"envHeaders"`
 	CWD            string       `json:"cwd" yaml:"cwd"`
 	Enabled        bool         `json:"enabled" yaml:"enabled"`
+	// PermissionMode 控制该 server 提供的工具是否需要逐次确认。
+	PermissionMode string `json:"permissionMode" yaml:"permissionMode"`
 	// Isolated 仅供宿主运行时使用，禁止子进程继承 NoCode 的环境变量。
 	Isolated bool `json:"-" yaml:"-"`
 }

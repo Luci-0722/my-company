@@ -411,6 +411,11 @@ func normalizeMcpSettings(settings domain.McpSettings) domain.McpSettings {
 		}
 		server.Args = cleanStringList(server.Args)
 		server.PassEnv = cleanStringList(server.PassEnv)
+		if strings.TrimSpace(server.PermissionMode) == "none" {
+			server.PermissionMode = "none"
+		} else {
+			server.PermissionMode = "ask"
+		}
 		servers = append(servers, server)
 	}
 	return domain.McpSettings{Servers: servers}

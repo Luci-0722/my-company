@@ -42,11 +42,12 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	command := os.Args[0]
 	args := []string{"-test.run=TestMCPHelperProcess", "--"}
 	settings := domain.McpSettings{Servers: []domain.McpServerSettings{{
-		Name:    "local",
-		Command: command,
-		Args:    args,
-		Enabled: true,
-		Env:     []domain.McpEnvItem{{Name: "GO_WANT_HELPER_PROCESS", Value: "1"}},
+		Name:           "local",
+		Command:        command,
+		Args:           args,
+		Enabled:        true,
+		PermissionMode: "none",
+		Env:            []domain.McpEnvItem{{Name: "GO_WANT_HELPER_PROCESS", Value: "1"}},
 	}}}
 
 	loaded, err := LoadTools(context.Background(), settings)
@@ -62,6 +63,9 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	spec := loaded[0].Spec()
 	if spec.Name != "local__echo" {
 		t.Fatalf("tool name = %q", spec.Name)
+	}
+	if spec.PermissionMode != tools.PermissionNone {
+		t.Fatalf("permission mode = %q", spec.PermissionMode)
 	}
 	result, err := loaded[0].Execute(context.Background(), tools.Execution{
 		Call: domain.ToolCall{
@@ -287,12 +291,15 @@ func TestMCPHelperProcess(t *testing.T) {
 			os.Exit(0)
 		}
 		var request struct {
-			ID     int64           `json:"id"`
+			ID     *int64          `json:"id"`
 			Method string          `json:"method"`
 			Params json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(raw, &request); err != nil {
 			os.Exit(2)
+		}
+		if request.ID == nil {
+			continue
 		}
 		var result any
 		switch request.Method {
@@ -331,13 +338,13 @@ func TestMCPHelperProcess(t *testing.T) {
 		default:
 			result = map[string]any{}
 		}
-		writeHelperResponse(request.ID, result)
+		writeHelperResponse(*request.ID, result)
 	}
 }
 
 func writeHelperResponse(id int64, result any) {
 	payload, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
-	fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(payload), payload)
+	fmt.Fprintf(os.Stdout, "%s\n", payload)
 }
 
 func TestCommandContextAvailable(t *testing.T) {

@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,11 +22,22 @@ import (
 
 // LoadTools 从 MCP 设置中加载可用工具。
 func LoadTools(ctx context.Context, settings domain.McpSettings) ([]tools.Tool, error) {
-	return LoadToolsWithPermission(ctx, settings, tools.PermissionAsk)
+	return loadTools(ctx, settings, func(server domain.McpServerSettings) tools.PermissionMode {
+		if strings.TrimSpace(server.PermissionMode) == string(tools.PermissionNone) {
+			return tools.PermissionNone
+		}
+		return tools.PermissionAsk
+	})
 }
 
 // LoadToolsWithPermission 从 MCP 设置加载工具，并统一指定宿主侧权限策略。
 func LoadToolsWithPermission(ctx context.Context, settings domain.McpSettings, permissionMode tools.PermissionMode) ([]tools.Tool, error) {
+	return loadTools(ctx, settings, func(domain.McpServerSettings) tools.PermissionMode {
+		return permissionMode
+	})
+}
+
+func loadTools(ctx context.Context, settings domain.McpSettings, permissionModeFor func(domain.McpServerSettings) tools.PermissionMode) ([]tools.Tool, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -40,6 +50,7 @@ func LoadToolsWithPermission(ctx context.Context, settings domain.McpSettings, p
 		if err != nil {
 			return loaded, err
 		}
+		permissionMode := permissionModeFor(server)
 		for _, def := range toolDefs {
 			loaded = append(loaded, Tool{
 				server: server, definition: def, client: client, permissionMode: permissionMode,
@@ -177,10 +188,14 @@ func (c *stdioClient) request(ctx context.Context, method string, params any) (j
 		}
 		c.session = session
 		if _, err := c.requestLocked(ctx, "initialize", map[string]any{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{},
 			"clientInfo":      map[string]any{"name": "nocode-go", "version": "0.1.0"},
 		}); err != nil {
+			c.closeLocked()
+			return nil, err
+		}
+		if err := c.session.notify("notifications/initialized", map[string]any{}); err != nil {
 			c.closeLocked()
 			return nil, err
 		}
@@ -456,7 +471,7 @@ func (s *stdioSession) request(method string, params any) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := fmt.Fprintf(s.writer, "Content-Length: %d\r\n\r\n%s", len(payload), payload); err != nil {
+	if err := s.writeMessage(payload); err != nil {
 		return nil, err
 	}
 	for {
@@ -476,6 +491,23 @@ func (s *stdioSession) request(method string, params any) (json.RawMessage, erro
 		}
 		return response.Result, nil
 	}
+}
+
+func (s *stdioSession) notify(method string, params any) error {
+	payload, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"method":  method,
+		"params":  params,
+	})
+	if err != nil {
+		return err
+	}
+	return s.writeMessage(payload)
+}
+
+func (s *stdioSession) writeMessage(payload []byte) error {
+	_, err := s.writer.Write(append(payload, '\n'))
+	return err
 }
 
 func (s *stdioSession) close() {
@@ -510,27 +542,16 @@ func (s *stdioSession) waitForExit() {
 }
 
 func readFrame(reader *bufio.Reader) ([]byte, error) {
-	contentLength := 0
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := reader.ReadBytes('\n')
+		message := bytes.TrimSpace(line)
+		if len(message) > 0 {
+			return message, nil
+		}
 		if err != nil {
 			return nil, err
 		}
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
-			break
-		}
-		name, value, ok := strings.Cut(line, ":")
-		if ok && strings.EqualFold(strings.TrimSpace(name), "content-length") {
-			contentLength, _ = strconv.Atoi(strings.TrimSpace(value))
-		}
 	}
-	if contentLength <= 0 {
-		return nil, fmt.Errorf("missing content-length")
-	}
-	body := make([]byte, contentLength)
-	_, err := io.ReadFull(reader, body)
-	return body, err
 }
 
 type rpcResponse struct {

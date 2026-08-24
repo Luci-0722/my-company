@@ -1610,6 +1610,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       envHeaders: [],
       cwd: '',
       enabled: true,
+      permissionMode: 'ask',
     };
     setMcpServers((current) => [...current, next]);
     setMcpServerName(name);

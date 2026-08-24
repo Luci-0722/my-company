@@ -8,7 +8,7 @@ import (
 // officialPackageFiles 保存由独立插件仓库产出的官方签名包。
 // NoCode 只携带发布包，不包含插件源码或实现逻辑。
 //
-//go:embed official/*.zip
+//go:embed all:official
 var officialPackageFiles embed.FS
 
 func embeddedOfficialPackages() map[string][]byte {

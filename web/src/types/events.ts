@@ -641,6 +641,7 @@ export type McpServerSettings = {
   envHeaders: McpEnvItem[];
   cwd: string;
   enabled: boolean;
+  permissionMode: 'ask' | 'none';
 };
 
 export type McpSettings = {
