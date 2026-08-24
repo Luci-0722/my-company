@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -182,13 +183,22 @@ func TestStreamRetriesWithoutImageInputWhenProviderRejectsImageURL(t *testing.T)
 			w.Header().Set("Content-Type", "text/event-stream")
 			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
 			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		case 3:
+			if !hasImageURL {
+				t.Fatalf("non-capability error must not poison later requests: %s", string(data))
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
 		default:
 			t.Fatalf("unexpected request count %d", requests)
 		}
 	}))
 	defer server.Close()
 
-	stream, err := (Client{APIKey: "key", BaseURL: server.URL}).Stream(t.Context(), llm.Request{
+	capabilities := &ImageInputCapabilityCache{}
+	client := Client{APIKey: "key", BaseURL: server.URL, ImageInputCapabilities: capabilities}
+	request := llm.Request{
 		Model: "chat",
 		Messages: []domain.Message{{
 			Role: domain.RoleUser,
@@ -197,21 +207,110 @@ func TestStreamRetriesWithoutImageInputWhenProviderRejectsImageURL(t *testing.T)
 				{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
 			},
 		}},
-	})
+	}
+	stream, err := client.Stream(t.Context(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Close()
 
 	chunk, err := stream.Recv()
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = stream.Close()
 	if chunk.Type != llm.ChunkText || chunk.Text != "ok" {
 		t.Fatalf("chunk = %#v", chunk)
 	}
-	if requests != 2 {
+
+	stream, err = client.Stream(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Recv(); err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	if requests != 3 {
 		t.Fatalf("requests = %d", requests)
+	}
+}
+
+func TestStreamRemembersModelWithoutImageInputSupport(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasImageURL := strings.Contains(string(data), `"image_url"`)
+		switch requests {
+		case 1:
+			if !hasImageURL {
+				t.Fatalf("first request should include image_url: %s", string(data))
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image","type":"invalid_request_error"}}`))
+		case 2, 3:
+			if hasImageURL || !strings.Contains(string(data), "当前模型不支持图片输入") {
+				t.Fatalf("unsupported model request should mask image: %s", string(data))
+			}
+			writeTextStream(w, "ok")
+		case 4:
+			if !hasImageURL {
+				t.Fatalf("different model should still include image_url: %s", string(data))
+			}
+			writeTextStream(w, "ok")
+		case 5:
+			if hasImageURL || strings.Contains(string(data), "当前模型不支持图片输入") || !strings.Contains(string(data), "仅文本") {
+				t.Fatalf("plain text request should remain unchanged: %s", string(data))
+			}
+			writeTextStream(w, "ok")
+		default:
+			t.Fatalf("unexpected request count %d", requests)
+		}
+	}))
+	defer server.Close()
+
+	capabilities := &ImageInputCapabilityCache{}
+	client := Client{APIKey: "key", BaseURL: server.URL, ImageInputCapabilities: capabilities}
+	imageRequest := llm.Request{
+		Model: "text-model",
+		Messages: []domain.Message{{Role: domain.RoleUser, Content: []domain.ContentBlock{
+			{Type: domain.ContentText, Text: "看图"},
+			{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
+		}}},
+	}
+	readTextStream(t, client, imageRequest)
+	readTextStream(t, client, imageRequest)
+
+	differentModel := imageRequest
+	differentModel.Model = "vision-model"
+	readTextStream(t, client, differentModel)
+	readTextStream(t, client, llm.Request{
+		Model: "text-model",
+		Messages: []domain.Message{{Role: domain.RoleUser, Content: []domain.ContentBlock{
+			{Type: domain.ContentText, Text: "仅文本"},
+		}}},
+	})
+
+	if requests != 5 {
+		t.Fatalf("requests = %d", requests)
+	}
+}
+
+func TestImageInputCapabilityCacheSeparatesEndpointAndModel(t *testing.T) {
+	cache := &ImageInputCapabilityCache{}
+	cache.markUnsupported("https://api.example.test/v1/", "text-model")
+
+	if !cache.isUnsupported("https://api.example.test/v1", "text-model") {
+		t.Fatal("normalized endpoint and model should hit cache")
+	}
+	if cache.isUnsupported("https://other.example.test/v1", "text-model") {
+		t.Fatal("different endpoint should not hit cache")
+	}
+	if cache.isUnsupported("https://api.example.test/v1", "vision-model") {
+		t.Fatal("different model should not hit cache")
 	}
 }
 
@@ -277,4 +376,26 @@ func toString(value any) string {
 	}
 	data, _ := json.Marshal(value)
 	return string(data)
+}
+
+func readTextStream(t *testing.T, client Client, request llm.Request) {
+	t.Helper()
+	stream, err := client.Stream(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk, err := stream.Recv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	if chunk.Type != llm.ChunkText || chunk.Text != "ok" {
+		t.Fatalf("chunk = %#v", chunk)
+	}
+}
+
+func writeTextStream(w http.ResponseWriter, text string) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":" + strconv.Quote(text) + "}}]}\n\n"))
+	_, _ = w.Write([]byte("data: [DONE]\n\n"))
 }

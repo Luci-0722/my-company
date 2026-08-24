@@ -20,12 +20,13 @@ import (
 
 // Client 根据持久化模型设置为每次请求解析真实供应商客户端。
 type Client struct {
-	Store       store.Store
-	OpenAICodex llm.Client
+	Store                  store.Store
+	OpenAICodex            llm.Client
+	imageInputCapabilities openai.ImageInputCapabilityCache
 }
 
 // Stream 按 provider/model 解析配置，并发起真实模型请求。
-func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	if c.Store == nil {
 		return nil, fmt.Errorf("model settings store is not configured")
 	}
@@ -59,9 +60,10 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 			return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
 		}
 		stream, err = openai.Client{
-			APIKey:     resolved.APIKey,
-			BaseURL:    resolved.BaseURL,
-			HTTPClient: httpclient.New(settings.Proxy, 0),
+			APIKey:                 resolved.APIKey,
+			BaseURL:                resolved.BaseURL,
+			HTTPClient:             httpclient.New(settings.Proxy, 0),
+			ImageInputCapabilities: &c.imageInputCapabilities,
 		}.Stream(ctx, req)
 	}
 	if err != nil {

@@ -3,6 +3,9 @@ package configured
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,6 +97,70 @@ func TestClientUsesOpenAICodexWithoutAPIKey(t *testing.T) {
 	defer stream.Close()
 	if recorder.request.Model != "gpt-5.4" {
 		t.Fatalf("model = %q", recorder.request.Model)
+	}
+}
+
+func TestClientSharesImageInputCapabilityAcrossRequests(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasImageURL := strings.Contains(string(data), `"image_url"`)
+		switch requests {
+		case 1:
+			if !hasImageURL {
+				t.Fatalf("first request should include image_url: %s", string(data))
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image","type":"invalid_request_error"}}`))
+		case 2, 3:
+			if hasImageURL || !strings.Contains(string(data), "当前模型不支持图片输入") {
+				t.Fatalf("cached request should mask image: %s", string(data))
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		default:
+			t.Fatalf("unexpected request count %d", requests)
+		}
+	}))
+	defer server.Close()
+
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Model = domain.ModelSettings{
+		ProviderName: "custom",
+		DefaultModel: "custom/text-model",
+		Providers: []domain.ProviderSettings{{
+			Name: "custom", BaseURL: server.URL, APIKey: "key", Models: []string{"text-model"}, Enabled: true,
+		}},
+	}
+	if err := memory.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{Store: memory}
+	request := llm.Request{
+		Model: "custom/text-model",
+		Messages: []domain.Message{{Role: domain.RoleUser, Content: []domain.ContentBlock{
+			{Type: domain.ContentText, Text: "看图"},
+			{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
+		}}},
+	}
+	for range 2 {
+		stream, err := client.Stream(t.Context(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stream.Recv(); err != nil {
+			t.Fatal(err)
+		}
+		_ = stream.Close()
+	}
+	if requests != 3 {
+		t.Fatalf("requests = %d", requests)
 	}
 }
 

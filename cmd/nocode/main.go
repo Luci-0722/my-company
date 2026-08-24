@@ -59,7 +59,7 @@ func main() {
 		}
 		return httpclient.New(current.Proxy, 0)
 	}, releaseVersion)
-	model := configured.Client{Store: appStore, OpenAICodex: codexManager}
+	model := &configured.Client{Store: appStore, OpenAICodex: codexManager}
 	permissionService := permissions.NewInteractiveService()
 	pluginService := plugins.New(cfg.StatePath, appStore)
 	baseTools := tools.NewStaticRegistry(tools.Builtins()...)

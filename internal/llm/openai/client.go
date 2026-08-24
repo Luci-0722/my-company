@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
@@ -18,18 +19,51 @@ import (
 
 const defaultBaseURL = "https://api.openai.com/v1"
 
+// ImageInputCapabilityCache 在当前进程内记录端点与模型的图片输入能力。
+// 缓存只记录供应商明确声明“不支持图片”的结果，应用重启后自动清空。
+type ImageInputCapabilityCache struct {
+	unsupported sync.Map
+}
+
+func (c *ImageInputCapabilityCache) isUnsupported(baseURL, model string) bool {
+	if c == nil {
+		return false
+	}
+	_, ok := c.unsupported.Load(imageInputCapabilityKey(baseURL, model))
+	return ok
+}
+
+func (c *ImageInputCapabilityCache) markUnsupported(baseURL, model string) {
+	if c == nil {
+		return
+	}
+	c.unsupported.Store(imageInputCapabilityKey(baseURL, model), struct{}{})
+}
+
+func imageInputCapabilityKey(baseURL, model string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if base == "" {
+		base = defaultBaseURL
+	}
+	return base + "\x00" + strings.TrimSpace(model)
+}
+
 // Client 是基于 OpenAI Chat Completions streaming 的 LLM 适配器。
 type Client struct {
-	APIKey            string
-	BaseURL           string
-	HTTPClient        *http.Client
-	DisableImageInput bool
+	APIKey                 string
+	BaseURL                string
+	HTTPClient             *http.Client
+	ImageInputCapabilities *ImageInputCapabilityCache
+	DisableImageInput      bool
 }
 
 // Stream 发起一次 OpenAI 流式请求。
 func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	if strings.TrimSpace(c.APIKey) == "" {
 		return nil, fmt.Errorf("openai api key is empty")
+	}
+	if c.ImageInputCapabilities.isUnsupported(c.BaseURL, req.Model) {
+		c.DisableImageInput = true
 	}
 	body, err := json.Marshal(c.buildRequest(req))
 	if err != nil {
@@ -56,6 +90,9 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 		resp.Body.Close()
 		bodyText := string(data)
 		if c.shouldRetryWithoutImageInput(resp.StatusCode, bodyText, req) {
+			if isModelImageInputUnsupported(bodyText) {
+				c.ImageInputCapabilities.markUnsupported(c.BaseURL, req.Model)
+			}
 			next := c
 			next.DisableImageInput = true
 			return next.Stream(ctx, req)
@@ -95,7 +132,12 @@ func (c Client) shouldRetryWithoutImageInput(status int, body string, req llm.Re
 	return strings.Contains(lowered, "image_url") ||
 		strings.Contains(lowered, "image input") ||
 		strings.Contains(lowered, "multimodal") ||
+		isModelImageInputUnsupported(lowered) ||
 		(strings.Contains(lowered, "messages.content.type") && strings.Contains(lowered, "text"))
+}
+
+func isModelImageInputUnsupported(body string) bool {
+	return strings.Contains(strings.ToLower(body), "does not support image")
 }
 
 func requestHasImageInput(req llm.Request) bool {
