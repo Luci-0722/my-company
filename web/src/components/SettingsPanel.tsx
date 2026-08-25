@@ -1,5 +1,5 @@
 import { FocusEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, revealWebSearchApiKey, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges } from '../utils/keyboardShortcuts';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
@@ -12,6 +12,7 @@ import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, compan
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
 import { SETTINGS_AUTOSAVE_DELAY_MS, settingsAutosaveDelay, settingsAutosaveState, settingsAutosaveStateLabel } from './settings/settingsAutosave';
+import { mergeWebSearchSaveResponse } from './settings/webSearchSettings';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -194,6 +195,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [proxySaving, setProxySaving] = useState(false);
   const [webSearch, setWebSearch] = useState<WebSearchSettings>(webSearchDraftFromSettings());
   const [showWebSearchApiKey, setShowWebSearchApiKey] = useState(false);
+  const [webSearchKeyRevealing, setWebSearchKeyRevealing] = useState(false);
   const [webSearchTesting, setWebSearchTesting] = useState(false);
   const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [mcpServerName, setMcpServerName] = useState('');
@@ -1567,17 +1569,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         saveWebSearchSettings(submittedWebSearch),
       ]);
       savedProxyRef.current = JSON.stringify({ http: proxySettings.http, https: proxySettings.https, noProxy: proxySettings.noProxy.join(', ') });
-      const nextWebSearch = webSearchDraftFromSettings(webSearchSettings);
+      const nextWebSearch = mergeWebSearchSaveResponse(
+        webSearchDraftFromSettings(webSearchSettings),
+        submittedWebSearch,
+      );
       savedWebSearchRef.current = webSearchSnapshot(nextWebSearch);
       if (latestSnapshotsRef.current.proxy === submittedProxySnapshot) {
         setProxyHttp(proxySettings.http);
         setProxyHttps(proxySettings.https);
         setProxyNoProxy(proxySettings.noProxy.join(', '));
       }
-      if (latestSnapshotsRef.current.webSearch === submittedWebSearchSnapshot) {
-        setWebSearch(nextWebSearch);
-        setShowWebSearchApiKey(false);
-      }
+      setWebSearch((current) => (
+        webSearchSnapshot(current) === submittedWebSearchSnapshot
+          ? nextWebSearch
+          : current
+      ));
     } catch (caught) {
       throw new Error(userFacingError(caught, '网络设置暂时保存失败，请稍后再试。'));
     } finally {
@@ -1596,6 +1602,41 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setError(userFacingError(caught, '联网搜索连接测试失败，请检查服务配置。'));
     } finally {
       setWebSearchTesting(false);
+    }
+  }
+
+  async function toggleWebSearchApiKey() {
+    if (showWebSearchApiKey) {
+      setShowWebSearchApiKey(false);
+      return;
+    }
+    if (activeWebSearchProvider.apiKey || !activeWebSearchProvider.apiKeyConfigured) {
+      setShowWebSearchApiKey(true);
+      return;
+    }
+    setWebSearchKeyRevealing(true);
+    setError('');
+    try {
+      const apiKey = await revealWebSearchApiKey(webSearch.provider);
+      setWebSearch((current) => {
+        const next = {
+          ...current,
+          providers: {
+            ...current.providers,
+            [current.provider]: {
+              ...current.providers[current.provider],
+              apiKey,
+            },
+          },
+        };
+        savedWebSearchRef.current = webSearchSnapshot(next);
+        return next;
+      });
+      setShowWebSearchApiKey(true);
+    } catch (caught) {
+      setError(userFacingError(caught, '联网搜索 API Key 暂时无法读取。'));
+    } finally {
+      setWebSearchKeyRevealing(false);
     }
   }
 
@@ -2172,7 +2213,13 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function handleSettingsChangeCapture(event: FormEvent<HTMLFormElement>) {
     const target = event.target as unknown as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-    markSettingsChanged(settingsAutosaveDelay(target.type || '', target.tagName));
+    const delay = settingsAutosaveDelay(target.type || '', target.tagName, target.dataset.autosaveMode || '');
+    if (delay === null) {
+      setAutosaveFailure('');
+      setAutosavePaused(true);
+      return;
+    }
+    markSettingsChanged(delay);
   }
 
   function handleSettingsBlurCapture(event: FocusEvent<HTMLFormElement>) {
@@ -2184,7 +2231,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function handleSettingsClickCapture(event: ReactMouseEvent<HTMLFormElement>) {
     const button = (event.target as HTMLElement).closest('button');
-    if (button?.dataset.autosaveIgnore === 'true') return;
+    if (!button || button.dataset.autosaveIgnore === 'true') return;
     markSettingsChanged(0);
   }
 
@@ -3807,16 +3854,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             name="web_search_api_key"
                             value={activeWebSearchProvider.apiKey || ''}
                             onChange={(event) => updateActiveWebSearchProvider({ apiKey: event.target.value })}
-                            placeholder={activeWebSearchProvider.apiKeyConfigured ? '已配置，留空则沿用' : activeWebSearchProviderMeta.keyPlaceholder}
+                            onBlur={() => markSettingsChanged(0)}
+                            placeholder={activeWebSearchProvider.apiKeyConfigured ? '已配置，点击眼睛查看' : activeWebSearchProviderMeta.keyPlaceholder}
                             autoComplete="current-password"
                             type={showWebSearchApiKey ? 'text' : 'password'}
+                            data-autosave-mode="blur"
                           />
                           <button
                             className="secret-toggle-button"
                             type="button"
-                            onClick={() => setShowWebSearchApiKey((current) => !current)}
-                            aria-label={showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
-                            title={showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
+                            data-autosave-ignore="true"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={toggleWebSearchApiKey}
+                            disabled={webSearchKeyRevealing}
+                            aria-label={webSearchKeyRevealing ? '正在读取联网搜索 API Key' : showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
+                            title={webSearchKeyRevealing ? '正在读取' : showWebSearchApiKey ? '隐藏联网搜索 API Key' : '显示联网搜索 API Key'}
                           >
                             {showWebSearchApiKey ? (
                               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3833,7 +3885,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             )}
                           </button>
                         </div>
-                        <p className="field-hint">密钥不会回显；保存时留空会继续使用现有密钥。</p>
+                        <p className="field-hint">输入完成并离开字段后自动保存；点击眼睛可查看已保存的密钥。</p>
                       </label>
 
                       <label className="field">

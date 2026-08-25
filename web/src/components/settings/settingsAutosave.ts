@@ -9,7 +9,8 @@ export function settingsAutosaveState(dirty: boolean, saving: boolean, failure: 
   return 'saved';
 }
 
-export function settingsAutosaveDelay(controlType: string, tagName: string) {
+export function settingsAutosaveDelay(controlType: string, tagName: string, mode = ''): number | null {
+  if (mode === 'blur') return null;
   const normalizedTagName = tagName.toLowerCase();
   if (normalizedTagName === 'textarea') return SETTINGS_AUTOSAVE_DELAY_MS;
   if (normalizedTagName === 'select') return 0;

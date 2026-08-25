@@ -1152,6 +1152,14 @@ export async function saveWebSearchSettings(settings: WebSearchSettings): Promis
   return payload.settings;
 }
 
+export async function revealWebSearchApiKey(provider: WebSearchSettings['provider']): Promise<string> {
+  const payload = await request<{ apiKey: string }>('/api/settings/web-search/reveal', {
+    method: 'POST',
+    body: JSON.stringify({ provider }),
+  });
+  return payload.apiKey || '';
+}
+
 export async function testWebSearchSettings(settings: WebSearchSettings): Promise<void> {
   const providerSettings = settings.providers[settings.provider];
   await request<{ ok: boolean }>('/api/settings/web-search/test', {

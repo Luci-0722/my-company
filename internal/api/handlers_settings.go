@@ -1245,6 +1245,46 @@ func (s *Server) handleTestWebSearchSettings(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "resultCount": len(results)})
 }
 
+func (s *Server) handleRevealWebSearchAPIKey(w http.ResponseWriter, r *http.Request) {
+	if !localSettingsOrigin(r.Header.Get("Origin")) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "只能在本机应用中查看搜索密钥"})
+		return
+	}
+	var req revealWebSearchAPIKeyRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	providerID := strings.ToLower(strings.TrimSpace(req.Provider))
+	if !supportedWebSearchProvider(providerID) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "暂不支持该搜索服务"})
+		return
+	}
+	settings, err := s.store.GetSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"apiKey": settings.WebSearch.Providers[providerID].APIKey})
+}
+
+func localSettingsOrigin(origin string) bool {
+	origin = strings.TrimSpace(origin)
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "localhost", "127.0.0.1", "::1":
+		return parsed.Scheme == "http" || parsed.Scheme == "https"
+	default:
+		return false
+	}
+}
+
 func webSearchSettingsPayload(settings domain.WebSearchSettings) map[string]any {
 	providers := make(map[string]any, 2)
 	for _, providerID := range []string{"tavily", "brave"} {

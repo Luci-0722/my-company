@@ -108,6 +108,10 @@ type testWebSearchSettingsRequest struct {
 	SearchDepth string `json:"searchDepth"`
 }
 
+type revealWebSearchAPIKeyRequest struct {
+	Provider string `json:"provider"`
+}
+
 type compatPickWorkspaceRequest struct {
 	InitialPath string `json:"initial_path"`
 }

@@ -66,6 +66,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings/proxy", s.handleCompatSaveProxySettings)
 	mux.HandleFunc("GET /api/settings/web-search", s.handleWebSearchSettings)
 	mux.HandleFunc("PUT /api/settings/web-search", s.handleSaveWebSearchSettings)
+	mux.HandleFunc("POST /api/settings/web-search/reveal", s.handleRevealWebSearchAPIKey)
 	mux.HandleFunc("POST /api/settings/web-search/test", s.handleTestWebSearchSettings)
 	mux.HandleFunc("GET /api/settings/mcp", s.handleCompatMcpSettings)
 	mux.HandleFunc("PUT /api/settings/mcp", s.handleCompatSaveMcpSettings)

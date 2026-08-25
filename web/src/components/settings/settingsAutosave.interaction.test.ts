@@ -24,6 +24,10 @@ if (settingsAutosaveDelay('checkbox', 'input') !== 0 || settingsAutosaveDelay(''
   throw new Error('选择项和开关应立即自动保存');
 }
 
+if (settingsAutosaveDelay('password', 'input', 'blur') !== null) {
+  throw new Error('密钥输入过程中不应触发定时自动保存');
+}
+
 if (settingsAutosaveStateLabel('saving') !== '正在自动保存…') {
   throw new Error('自动保存状态应使用面向用户的中文文案');
 }
