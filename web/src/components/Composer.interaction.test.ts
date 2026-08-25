@@ -54,16 +54,19 @@ for (const value of ['pendingPermissions={officeChatPendingPermissions}', 'onApp
   }
 }
 
-if (!composerSource.includes('className="composer-model-indicator"')
-  || !composerSource.includes('<span>当前模型</span>')
-  || !appSource.includes('currentModel={officeChatCurrentModel}')
-  || !responsiveCss.includes('.composer-model-indicator {')) {
-  throw new Error('输入框工具栏必须展示当前会话实际使用的模型');
+if (!composerSource.includes('className="composer-model-control"')
+  || !composerSource.includes('className="composer-model-trigger"')
+  || !composerSource.includes('aria-label="切换模型和思考强度"')
+  || !composerSource.includes('selectComposerModel')
+  || !composerSource.includes('selectComposerReasoningEffort')
+  || !appSource.includes('onModelConfigChange={officeChatEmployee ? updateOfficeChatModelConfig : undefined}')
+  || !responsiveCss.includes('.composer-model-menu {')) {
+  throw new Error('输入框工具栏必须支持切换当前员工的模型和思考强度');
 }
 
 const composerToolbarIndex = composerSource.indexOf('<div className="composer-toolbar"');
 const contextUsageIndex = composerSource.indexOf('{contextUsageDetails && (', composerToolbarIndex);
-const currentModelIndex = composerSource.indexOf('className="composer-model-indicator"', composerToolbarIndex);
+const currentModelIndex = composerSource.indexOf('className="composer-model-control"', composerToolbarIndex);
 const composerSpacerIndex = composerSource.indexOf('<div className="composer-spacer"', composerToolbarIndex);
 if (!(composerToolbarIndex < contextUsageIndex && contextUsageIndex < currentModelIndex && currentModelIndex < composerSpacerIndex)) {
   throw new Error('当前模型必须位于输入框最下层工具栏，并紧跟在上下文占用百分比右侧');

@@ -206,30 +206,164 @@
   font-weight: 650;
 }
 
-.composer-model-indicator {
-  display: flex;
+.composer-model-control {
+  position: relative;
   flex: 0 1 auto;
-  align-items: center;
   min-width: 0;
   max-width: min(360px, 34vw);
-  gap: 6px;
-  color: var(--muted-2);
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 0;
 }
 
-.composer-model-indicator span {
+.composer .composer-model-trigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 0 8px;
+}
+
+.composer .composer-model-trigger:not(:disabled):hover,
+.composer .composer-model-trigger:not(:disabled):focus-visible,
+.composer .composer-model-trigger[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--canvas) 64%, transparent);
+  outline: 0;
+}
+
+.composer-model-trigger strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-model-trigger > span:not(.composer-model-caret) {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+  font-size: 13px;
+}
+
+.composer-model-caret {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+
+.composer-model-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  display: grid;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(520px, calc(100vh - 180px));
+  overflow: hidden;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 18%);
+  color: var(--text);
+  padding: 10px;
+}
+
+.composer-model-menu-title {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+}
+
+.composer-model-options {
+  display: grid;
+  max-height: 250px;
+  overflow-y: auto;
+  gap: 2px;
+}
+
+.composer .composer-model-options button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  padding: 7px 9px;
+  text-align: left;
+}
+
+.composer .composer-model-options button:hover,
+.composer .composer-model-options button:focus-visible,
+.composer .composer-model-options button.active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  outline: 0;
+}
+
+.composer-model-options button strong {
   flex: 0 0 auto;
 }
 
-.composer-model-indicator strong {
+.composer-model-options button span {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-soft);
-  font-weight: 700;
+  color: var(--muted-2);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composer-reasoning-section {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.composer-reasoning-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.composer .composer-reasoning-options button {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+.composer .composer-reasoning-options button:hover,
+.composer .composer-reasoning-options button:focus-visible,
+.composer .composer-reasoning-options button.active {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  outline: 0;
+}
+
+.composer-reasoning-unsupported {
+  color: var(--muted-2);
+  font-size: 12px;
+  padding: 2px 6px 5px;
 }
 
 .composer-toolbar {

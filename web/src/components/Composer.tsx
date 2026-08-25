@@ -1,7 +1,8 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listPluginMentions, listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, MessageSubmitOptions, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
+import type { ImageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
+import { employeeModelOptionValue, employeeModelSupportsReasoningEffort, employeeReasoningEffortLabel } from './EmployeeManagementPanel.helpers';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
@@ -19,6 +20,13 @@ type Props = {
   queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
   currentModel?: string;
+  configuredModel?: string;
+  reasoningEffort?: string;
+  defaultModel?: string;
+  defaultReasoningEffort?: string;
+  modelOptions?: ModelOption[];
+  modelConfigurationDisabled?: boolean;
+  onModelConfigChange?: (modelName: string, reasoningEffort: string) => Promise<void>;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onApprovePermission: (permissionId: string) => Promise<void>;
   onRejectPermission: (permissionId: string) => Promise<void>;
@@ -234,6 +242,13 @@ export function Composer({
   queuedMessages = [],
   contextUsage,
   currentModel,
+  configuredModel = '',
+  reasoningEffort = '',
+  defaultModel = '',
+  defaultReasoningEffort = '',
+  modelOptions = [],
+  modelConfigurationDisabled = false,
+  onModelConfigChange,
   onToolPermissionModeChange,
   onApprovePermission,
   onRejectPermission,
@@ -258,6 +273,8 @@ export function Composer({
   const [pluginTrigger, setPluginTrigger] = useState<PluginMentionTrigger | null>(null);
   const [activePluginIndex, setActivePluginIndex] = useState(0);
   const [permissionPickerOpen, setPermissionPickerOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelConfigBusy, setModelConfigBusy] = useState(false);
   const [resolvingPermissionId, setResolvingPermissionId] = useState('');
   const [expandedPermissionId, setExpandedPermissionId] = useState('');
   const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
@@ -270,6 +287,7 @@ export function Composer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contextUsageTriggerRef = useRef<HTMLDivElement | null>(null);
   const contextUsagePopoverRef = useRef<HTMLDivElement | null>(null);
+  const modelControlRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pluginPickerOpenRef = useRef(false);
   const voiceSessionRef = useRef<VoiceRecordingSession | null>(null);
@@ -284,6 +302,22 @@ export function Composer({
   const pendingPermissionApplicant = pendingPermission?.context.agentName || '未知员工';
   const permissionExpanded = Boolean(pendingPermission && expandedPermissionId === pendingPermission.request.id);
   const permissionDetailsId = useId();
+  const selectableModels = useMemo(() => {
+    const values = modelOptions.map(employeeModelOptionValue).filter(Boolean);
+    if (configuredModel && !values.includes(configuredModel)) values.push(configuredModel);
+    return [...new Set(values)];
+  }, [configuredModel, modelOptions]);
+  const currentModelOption = modelOptions.find((option) => employeeModelOptionValue(option) === currentModel);
+  const currentModelLabel = currentModelOption?.display_name?.trim()
+    || currentModel?.split('/').pop()?.trim()
+    || currentModel;
+  const reasoningEffortSupported = employeeModelSupportsReasoningEffort(modelOptions, currentModel || '');
+  const effectiveReasoningEffort = reasoningEffort || defaultReasoningEffort;
+  const reasoningEffortLabel = effectiveReasoningEffort
+    ? employeeReasoningEffortLabel(effectiveReasoningEffort)
+    : '默认';
+  const modelControlUnavailable = modelConfigurationDisabled || !onModelConfigChange;
+  const modelControlDisabled = modelControlUnavailable || modelConfigBusy;
 
   const filteredSkills = useMemo(
     () => skills.filter((skill) => matchesSkill(skill, skillQuery)),
@@ -391,6 +425,24 @@ export function Composer({
   }, [contextUsagePopoverOpen, updateContextUsagePopoverPosition]);
 
   useEffect(() => {
+    if (!modelMenuOpen) return;
+    const closeModelMenu = (event: PointerEvent) => {
+      if (!modelControlRef.current?.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const closeModelMenuOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setModelMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeModelMenu);
+    window.addEventListener('keydown', closeModelMenuOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeModelMenu);
+      window.removeEventListener('keydown', closeModelMenuOnEscape);
+    };
+  }, [modelMenuOpen]);
+
+  useEffect(() => {
     if (!contextUsageDetails) {
       setContextUsagePopoverOpen(false);
       setContextUsagePopoverPosition(null);
@@ -489,6 +541,30 @@ export function Composer({
   function selectToolPermissionMode(mode: ToolPermissionMode) {
     onToolPermissionModeChange(mode);
     setPermissionPickerOpen(false);
+  }
+
+  async function selectComposerModel(modelName: string) {
+    if (!onModelConfigChange || modelConfigBusy) return;
+    const effectiveModel = modelName || defaultModel;
+    const nextReasoningEffort = employeeModelSupportsReasoningEffort(modelOptions, effectiveModel)
+      ? reasoningEffort
+      : '';
+    setModelConfigBusy(true);
+    try {
+      await onModelConfigChange(modelName, nextReasoningEffort);
+    } finally {
+      setModelConfigBusy(false);
+    }
+  }
+
+  async function selectComposerReasoningEffort(nextReasoningEffort: string) {
+    if (!onModelConfigChange || modelConfigBusy || !reasoningEffortSupported) return;
+    setModelConfigBusy(true);
+    try {
+      await onModelConfigChange(configuredModel, nextReasoningEffort);
+    } finally {
+      setModelConfigBusy(false);
+    }
   }
 
   async function resolvePendingPermission(action: 'approve' | 'reject') {
@@ -1182,9 +1258,81 @@ export function Composer({
             </div>
           )}
           {currentModel && (
-            <div className="composer-model-indicator" title={currentModel}>
-              <span>当前模型</span>
-              <strong>{currentModel}</strong>
+            <div className="composer-model-control" ref={modelControlRef}>
+              <button
+                className="composer-model-trigger"
+                type="button"
+                aria-label={`当前模型 ${currentModel}${reasoningEffortSupported ? `，思考强度${reasoningEffortLabel}` : ''}`}
+                aria-expanded={modelMenuOpen}
+                disabled={modelControlDisabled}
+                onClick={() => {
+                  setPermissionPickerOpen(false);
+                  setModelMenuOpen((current) => !current);
+                }}
+                title={modelControlDisabled ? currentModel : `切换模型和思考强度（当前：${currentModel}）`}
+              >
+                <strong>{modelConfigBusy ? '切换中…' : currentModelLabel}</strong>
+                {reasoningEffortSupported && <span>{reasoningEffortLabel}</span>}
+                {!modelControlDisabled && <span className="composer-model-caret" aria-hidden="true" />}
+              </button>
+              {modelMenuOpen && !modelControlUnavailable && (
+                <div className="composer-model-menu" role="dialog" aria-label="切换模型和思考强度">
+                  <div className="composer-model-menu-title">模型</div>
+                  <div className="composer-model-options" role="listbox" aria-label="可用模型">
+                    <button
+                      className={!configuredModel ? 'active' : ''}
+                      type="button"
+                      role="option"
+                      aria-selected={!configuredModel}
+                      disabled={modelConfigBusy}
+                      onClick={() => void selectComposerModel('')}
+                    >
+                      <strong>公司默认</strong>
+                      <span>{defaultModel || '未配置'}</span>
+                    </button>
+                    {selectableModels.map((modelName) => (
+                      <button
+                        className={configuredModel === modelName ? 'active' : ''}
+                        key={modelName}
+                        type="button"
+                        role="option"
+                        aria-selected={configuredModel === modelName}
+                        disabled={modelConfigBusy}
+                        onClick={() => void selectComposerModel(modelName)}
+                      >
+                        {modelName}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="composer-reasoning-section">
+                    <div className="composer-model-menu-title">思考强度</div>
+                    {reasoningEffortSupported ? (
+                      <div className="composer-reasoning-options" role="group" aria-label="思考强度">
+                        {[
+                          { value: '', label: defaultReasoningEffort ? `默认（${employeeReasoningEffortLabel(defaultReasoningEffort)}）` : '默认' },
+                          { value: 'low', label: '低' },
+                          { value: 'medium', label: '中' },
+                          { value: 'high', label: '高' },
+                          { value: 'xhigh', label: '很高' },
+                        ].map((option) => (
+                          <button
+                            className={reasoningEffort === option.value ? 'active' : ''}
+                            key={option.value || 'default'}
+                            type="button"
+                            aria-pressed={reasoningEffort === option.value}
+                            disabled={modelConfigBusy}
+                            onClick={() => void selectComposerReasoningEffort(option.value)}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="composer-reasoning-unsupported">当前模型不支持思考强度</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <div className="composer-spacer" />

@@ -294,11 +294,22 @@
 .composer textarea::placeholder {
   color: #98856a;
 }
-.composer-model-indicator {
-  color: #74654f;
+.composer .composer-model-trigger {
+  color: var(--pixel-ink);
   font-weight: 800;
 }
-.composer-model-indicator strong {
+.composer .composer-model-trigger > span:not(.composer-model-caret) {
+  color: #74654f;
+}
+.composer-model-menu {
+  border: 2px solid var(--pixel-ink);
+  border-radius: 4px;
+  background: #ead6b4;
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+.composer .composer-model-options button.active,
+.composer .composer-reasoning-options button.active {
+  background: #f0b446;
   color: var(--pixel-ink);
 }
 .composer .composer-permission-trigger,
@@ -650,10 +661,19 @@ button.composer-stop:not(:disabled):hover {
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer textarea::placeholder {
   color: var(--office-ui-muted);
 }
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-indicator {
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-model-trigger {
+  color: var(--office-ui-text);
+}
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer .composer-model-trigger > span:not(.composer-model-caret),
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-menu-title,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-options button span,
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-reasoning-unsupported {
   color: var(--office-ui-muted);
 }
-:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-indicator strong {
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-menu {
+  border-color: var(--office-ui-border);
+  background: var(--office-ui-panel-soft);
+  box-shadow: 3px 3px 0 var(--office-ui-shadow);
   color: var(--office-ui-text);
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send {

@@ -18,6 +18,7 @@ import {
   listChairmanTodos,
   listEmployees,
   listReminderTasks,
+  listAllModelOptions,
   loadCompanySettings,
   loadTextToSpeechSettings,
   loadAgentSettings,
@@ -39,6 +40,7 @@ import {
   saveCompanySettings,
   saveTextToSpeechSettings,
   updateChairmanTodo,
+  updateEmployeeModelConfig,
   updateConversationSidebarOrder,
   type ConversationCreationMode,
   type ReminderTaskCreateInput,
@@ -73,7 +75,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { conversationHistoryLoadRequest, DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelSettings, PermissionRecord, PluginMention, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelOption, ModelSettings, PermissionRecord, PluginMention, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
   agentSelectValueForConversation,
@@ -1218,6 +1220,7 @@ function App() {
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
   const [modelSettings, setModelSettings] = useState<ModelSettings | null>(null);
+  const [modelCatalogOptions, setModelCatalogOptions] = useState<ModelOption[]>([]);
   const [companyEmployees, setCompanyEmployees] = useState<Employee[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [chairmanTodos, setChairmanTodos] = useState<ChairmanTodo[]>([]);
@@ -1718,6 +1721,9 @@ function App() {
       .catch((caught) => setError(errorMessage(caught)));
     listEmployees()
       .then(setCompanyEmployees)
+      .catch((caught) => setError(errorMessage(caught)));
+    listAllModelOptions()
+      .then(setModelCatalogOptions)
       .catch((caught) => setError(errorMessage(caught)));
     loadModelSettings()
       .then((settings) => {
@@ -3595,6 +3601,19 @@ function App() {
     companyEmployees,
     modelSettings?.defaultModel || '',
   ) || '未配置模型';
+  const officeChatParticipant = officeChatAgents.find((agent) => agent.id === officeChatSelectedAgentId);
+  const officeChatEmployee = officeChatParticipant?.employeeId
+    ? companyEmployees.find((employee) => employee.id === officeChatParticipant.employeeId)
+    : undefined;
+  async function updateOfficeChatModelConfig(modelName: string, reasoningEffort: string) {
+    if (!officeChatEmployee) return;
+    try {
+      const updated = await updateEmployeeModelConfig(officeChatEmployee.id, modelName, reasoningEffort);
+      handleEmployeeUpdated(updated);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }
   const officeChatVisibleItems = officeChatUsesExternalConversation
     ? itemsForAgent(officeChatItems, officeChatSelectedAgentId, officeChatAgents.length <= 1)
     : officeChatTarget
@@ -3710,6 +3729,13 @@ function App() {
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
         currentModel={officeChatCurrentModel}
+        configuredModel={officeChatEmployee?.modelName || ''}
+        reasoningEffort={officeChatEmployee?.reasoningEffort || ''}
+        defaultModel={modelSettings?.defaultModel || ''}
+        defaultReasoningEffort={modelSettings?.defaultReasoningEffort || ''}
+        modelOptions={modelCatalogOptions}
+        modelConfigurationDisabled={officeChatRunning || !officeChatEmployee}
+        onModelConfigChange={officeChatEmployee ? updateOfficeChatModelConfig : undefined}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}
         onRejectPermission={rejectToolPermission}
@@ -3747,6 +3773,7 @@ function App() {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         setModelConfigured(hasConfiguredModel(settings));
         setModelSettings(settings);
+        listAllModelOptions().then(setModelCatalogOptions).catch(() => undefined);
         loadCompanySettings().then(setCompanySettings).catch(() => undefined);
       }}
       onCompanySaved={setCompanySettings}
@@ -4117,6 +4144,7 @@ function App() {
           setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
           setModelConfigured(hasConfiguredModel(settings));
           setModelSettings(settings);
+          listAllModelOptions().then(setModelCatalogOptions).catch(() => undefined);
           setModelSetupDialogOpen(false);
           loadCompanySettings().then(setCompanySettings).catch(() => undefined);
         }}
