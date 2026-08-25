@@ -3914,7 +3914,6 @@ function App() {
         onReorderConversations={reorderConversationSidebar}
         onDeleteTeam={setDeleteTeamConfirmationId}
         onTeamOperationError={(caught) => setError(errorMessage(caught))}
-        onClearMessageNotices={() => clearUnreadMessageNotices().catch(() => undefined)}
       />
     ) : (
       <EmployeeManagementPanel

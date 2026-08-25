@@ -184,7 +184,10 @@ if (!workspaceSource.includes('aria-label="通讯范围"')
   || !workspaceSource.includes('communication-team-actions-trigger')
   || !workspaceSource.includes('修改团队名称')
   || !workspaceSource.includes('解散团队')
-  || !workspaceSource.includes('communication-team-rename')) {
+  || !workspaceSource.includes('communication-team-rename')
+  || workspaceSource.includes('communication-navigation-footer')
+  || workspaceSource.includes('暂无未读提醒')
+  || !stylesSource.includes('grid-template-rows: auto minmax(0, 1fr)')) {
   throw new Error('通讯工作区必须统一董事长办公室与普通团队目录、五个页签和默认成员选择');
 }
 

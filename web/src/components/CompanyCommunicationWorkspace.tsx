@@ -113,7 +113,6 @@ type Props = {
   onReorderConversations: (conversationIds: string[]) => Promise<void>;
   onDeleteTeam: (conversationId: string) => void;
   onTeamOperationError: (error: unknown) => void;
-  onClearMessageNotices?: () => void;
 };
 
 function NoticeBadge({ count }: { count: number }) {
@@ -179,7 +178,6 @@ export function CompanyCommunicationWorkspace({
   onReorderConversations,
   onDeleteTeam,
   onTeamOperationError,
-  onClearMessageNotices,
 }: Props) {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
@@ -247,8 +245,6 @@ export function CompanyCommunicationWorkspace({
   const groupUnread = teamConversation
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
-  const clearNoticeCount = Math.max(0, messageNoticeSummary?.totalUnread || 0);
-
   useEffect(() => {
     try {
       window.localStorage.setItem(COLLAPSED_PROJECTS_STORAGE_KEY, JSON.stringify([...collapsedProjectKeys]));
@@ -700,11 +696,6 @@ export function CompanyCommunicationWorkspace({
                 <button type="button" onClick={onCreateTeam}>创建团队</button>
               </div>
             )}
-          </div>
-          <div className="communication-navigation-footer">
-            <button type="button" onClick={onClearMessageNotices} disabled={!clearNoticeCount || !onClearMessageNotices}>
-              {clearNoticeCount ? `清空 ${clearNoticeCount} 条提醒` : '暂无未读提醒'}
-            </button>
           </div>
         </aside>}
 
