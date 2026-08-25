@@ -9,7 +9,7 @@ if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label
 }
 
 if (SETTINGS_NAV_ITEMS[1]?.tab !== 'longMemory' || SETTINGS_NAV_ITEMS[1]?.label !== '长期记忆') {
-  throw new Error('长期记忆必须作为公司级只读栏目紧跟公司信息');
+  throw new Error('长期记忆必须作为独立公司级栏目紧跟公司信息');
 }
 
 if (SETTINGS_NAV_ITEMS[2]?.tab !== 'appearance' || SETTINGS_NAV_ITEMS[2]?.label !== '公司形象') {

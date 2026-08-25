@@ -2139,7 +2139,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       }
       onCompanySaved(normalized);
     } catch (caught) {
-      throw new Error(userFacingError(caught, '公司形象暂时保存失败，请稍后再试。'));
+      throw new Error(userFacingError(caught, '公司设置暂时保存失败，请稍后再试。'));
     } finally {
       setCompanySaving(false);
     }
@@ -2639,7 +2639,20 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
           <div className="settings-content">
             {tab === 'plugins' && <PluginCenter />}
-            {tab === 'longMemory' && <LongMemoryPanel />}
+            {tab === 'longMemory' && (
+              <LongMemoryPanel
+                enabled={Boolean(companySettings?.longMemory?.enabled)}
+                saving={companySaving}
+                disabled={!companySettings || companySaving}
+                onEnabledChange={(enabled) => {
+                  setCompanySettings((current) => current ? {
+                    ...current,
+                    longMemory: { ...current.longMemory, enabled },
+                  } : current);
+                  markSettingsChanged();
+                }}
+              />
+            )}
             {tab === 'companyInfo' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司信息</h3>
@@ -2715,24 +2728,6 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       </button>
                     </div>
                   </div>
-                </section>
-                <section className="appearance-settings appearance-row" aria-label="长期记忆">
-                  <div>
-                    <span className="appearance-label">长期记忆</span>
-                    <p className="appearance-hint">会话空闲 6 小时后，按项目整理知识和董事长偏好。关闭后保留已有记忆，但停止提炼和召回。</p>
-                  </div>
-                  <label className="settings-checkbox-line">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(companySettings?.longMemory?.enabled)}
-                      onChange={(event) => setCompanySettings((current) => current ? {
-                        ...current,
-                        longMemory: { ...current.longMemory, enabled: event.target.checked },
-                      } : current)}
-                      disabled={!companySettings}
-                    />
-                    {companySettings?.longMemory?.enabled ? '已开启' : '已关闭'}
-                  </label>
                 </section>
                 {message && <div className="settings-message">{message}</div>}
               </div>

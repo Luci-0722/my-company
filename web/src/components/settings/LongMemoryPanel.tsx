@@ -20,6 +20,13 @@ export type MemoryTaskGroup = {
   content: string;
 };
 
+type Props = {
+  enabled: boolean;
+  saving: boolean;
+  disabled: boolean;
+  onEnabledChange: (enabled: boolean) => void;
+};
+
 export function parseMemoryTaskGroups(content: string): MemoryTaskGroup[] {
   const matches = Array.from(content.matchAll(/^# Task Group:\s*(.+)$/gm));
   return matches.map((match, index) => {
@@ -67,7 +74,7 @@ function taskGroupKey(group: MemoryTaskGroup) {
   return `${group.scope}\u0000${group.appliesTo}\u0000${group.title}`;
 }
 
-export function LongMemoryPanel() {
+export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: Props) {
   const [overview, setOverview] = useState<LongMemoryOverview | null>(null);
   const [files, setFiles] = useState<LongMemoryFile[]>([]);
   const [memory, setMemory] = useState('');
@@ -119,6 +126,10 @@ export function LongMemoryPanel() {
     // 页面首次进入时读取当前 generation；后续只由用户主动刷新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setOverview((current) => current ? { ...current, enabled } : current);
+  }, [enabled]);
 
   const taskGroups = useMemo(() => parseMemoryTaskGroups(memory), [memory]);
   const projects = useMemo(() => Array.from(new Set(taskGroups
@@ -175,6 +186,17 @@ export function LongMemoryPanel() {
           {loading ? '读取中…' : '刷新状态'}
         </button>
       </header>
+
+      <section className="long-memory-control" aria-label="长期记忆开关">
+        <div>
+          <strong>长期记忆服务</strong>
+          <span>开启后，会话空闲 6 小时将自动提炼项目知识和董事长偏好。关闭只会停止提炼与召回，不删除已有文件。</span>
+        </div>
+        <label className="settings-checkbox-line">
+          <input type="checkbox" checked={enabled} onChange={(event) => onEnabledChange(event.target.checked)} disabled={disabled} />
+          {saving ? '保存中…' : enabled ? '已开启' : '已关闭'}
+        </label>
+      </section>
 
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
 
