@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/extensions"
 )
 
 const defaultContextCompressionTriggerPercent = 0.50
@@ -205,6 +206,35 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 			Role:         domain.ContextBlockStable,
 			MessageCount: 1,
 		})
+	}
+	if runtime.Extensions != nil {
+		settings := domain.DefaultSettings()
+		if snapshot := runtime.snapshot(state); snapshot != nil {
+			settings = snapshot.Settings
+		}
+		contributions, err := runtime.Extensions.ContributeContext(ctx, extensions.ContextRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Settings:     settings,
+		})
+		if err != nil {
+			runLogger(state).Warn("扩展上下文组装失败，本次 run 跳过该扩展", "operation", "extension_context", "error", err)
+		} else {
+			for index, contribution := range contributions {
+				messages = append(messages, domain.Message{
+					ID:             domain.ID(fmt.Sprintf("extension-context-%d", index)),
+					ConversationID: state.Conversation.ID,
+					AgentID:        state.AgentConfig.ID,
+					Role:           domain.RoleSystem,
+					Content:        textContent(contribution.Text),
+				})
+				blocks = append(blocks, domain.ContextBlock{
+					Name:         "extension:" + contribution.Name,
+					Role:         domain.ContextBlockConversation,
+					MessageCount: 1,
+				})
+			}
+		}
 	}
 	if boardContext := renderTeamBoardContext(ctx, runtime, state); boardContext != "" {
 		messages = append(messages, domain.Message{

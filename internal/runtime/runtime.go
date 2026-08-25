@@ -15,6 +15,7 @@ import (
 	"nocode_go/internal/agent"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/extensions"
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/logging"
@@ -99,7 +100,9 @@ type Runtime struct {
 	// Sessions 管理会话级对象和主 agent。
 	Sessions *session.SessionManager
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
-	ContextManager     ContextManager
+	ContextManager ContextManager
+	// Extensions 保存长期记忆等内部同进程扩展点。
+	Extensions         *extensions.Registry
 	runConversationIDs sync.Map
 	runSnapshots       sync.Map
 }
@@ -479,6 +482,38 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 		return modelTurn{}, err
 	}
 	defer stream.Close()
+	var streamFilter extensions.AssistantStreamFilter
+	if r.Extensions != nil {
+		settings := domain.DefaultSettings()
+		if snapshot := r.snapshot(state); snapshot != nil {
+			settings = snapshot.Settings
+		}
+		streamFilter = r.Extensions.NewAssistantStreamFilter(extensions.AssistantStreamRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Run:          state.Run,
+			Settings:     settings,
+		})
+	}
+	publishVisibleText := func(text string) error {
+		if streamFilter != nil {
+			text = streamFilter.Push(text)
+		}
+		if text == "" {
+			return nil
+		}
+		return r.publish(ctx, domain.EventAssistantDelta, state.Run.ID, map[string]any{"text": text})
+	}
+	finishVisibleText := func() error {
+		if streamFilter == nil {
+			return nil
+		}
+		text := streamFilter.Finish()
+		if text == "" {
+			return nil
+		}
+		return r.publish(ctx, domain.EventAssistantDelta, state.Run.ID, map[string]any{"text": text})
+	}
 
 	var text strings.Builder
 	var thinking strings.Builder
@@ -487,6 +522,9 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 	for {
 		chunk, err := recvModelChunk(ctx, stream, streamChunkIdleTimeout)
 		if errors.Is(err, io.EOF) {
+			if flushErr := finishVisibleText(); flushErr != nil {
+				return modelTurn{}, flushErr
+			}
 			break
 		}
 		if err != nil {
@@ -507,9 +545,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				continue
 			}
 			text.WriteString(chunk.Text)
-			if err := r.publish(ctx, domain.EventAssistantDelta, state.Run.ID, map[string]any{
-				"text": chunk.Text,
-			}); err != nil {
+			if err := publishVisibleText(chunk.Text); err != nil {
 				return modelTurn{}, err
 			}
 		case llm.ChunkThinking:
@@ -538,6 +574,9 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 						return modelTurn{}, err
 					}
 				}
+			}
+			if err := finishVisibleText(); err != nil {
+				return modelTurn{}, err
 			}
 			return modelTurn{Text: text.String(), Thinking: thinking.String(), ToolCalls: toolCalls, ProviderMetadata: providerMetadata}, nil
 		}
@@ -797,6 +836,24 @@ func (r *Runtime) completeRun(ctx context.Context, state *domain.AgentState, tur
 }
 
 func (r *Runtime) persistCompletedAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
+	if r.Extensions != nil {
+		settings := domain.DefaultSettings()
+		if snapshot := r.snapshot(state); snapshot != nil {
+			settings = snapshot.Settings
+		}
+		text, err := r.Extensions.ProcessAssistantResponse(ctx, extensions.AssistantResponseRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Run:          state.Run,
+			Settings:     settings,
+			Text:         turn.Text,
+			Final:        true,
+		})
+		if err != nil {
+			return r.failRun(ctx, state, err)
+		}
+		turn.Text = text
+	}
 	message := domain.Message{
 		ID:               domain.NewID("msg"),
 		ConversationID:   state.Conversation.ID,
@@ -1016,6 +1073,24 @@ func isAgentMessageNotice(message domain.Message) bool {
 }
 
 func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentState, turn modelTurn) error {
+	if r.Extensions != nil {
+		settings := domain.DefaultSettings()
+		if snapshot := r.snapshot(state); snapshot != nil {
+			settings = snapshot.Settings
+		}
+		text, err := r.Extensions.ProcessAssistantResponse(ctx, extensions.AssistantResponseRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Run:          state.Run,
+			Settings:     settings,
+			Text:         turn.Text,
+			Final:        false,
+		})
+		if err != nil {
+			return err
+		}
+		turn.Text = text
+	}
 	message := domain.Message{
 		ID:               domain.NewID("msg"),
 		ConversationID:   state.Conversation.ID,
@@ -1688,10 +1763,18 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 		settings = loaded
 	}
 	enabledTools := map[string]bool{}
+	extensionTools := map[string]bool{}
+	if r.Extensions != nil {
+		extensionTools = r.Extensions.EnabledToolNames(ctx, extensions.ToolRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Settings:     settings,
+		})
+	}
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) {
+			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) || extensionTools[spec.Name] {
 				enabledTools[spec.Name] = true
 				specs = append(specs, spec)
 			}
