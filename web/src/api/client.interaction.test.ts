@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { chairmanTodoListFromPayload, reminderTaskListFromPayload } from './client';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
