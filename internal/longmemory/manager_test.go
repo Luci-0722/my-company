@@ -52,6 +52,21 @@ type fixedModel struct {
 	calls int
 }
 
+type queuedModel struct {
+	texts    []string
+	requests []llm.Request
+}
+
+func (m *queuedModel) Stream(_ context.Context, request llm.Request) (llm.Stream, error) {
+	m.requests = append(m.requests, request)
+	if len(m.texts) == 0 {
+		return nil, fmt.Errorf("没有预设模型输出")
+	}
+	text := m.texts[0]
+	m.texts = m.texts[1:]
+	return &textStream{text: text}, nil
+}
+
 func (m *fixedModel) Stream(context.Context, llm.Request) (llm.Stream, error) {
 	m.calls++
 	return &textStream{text: m.text}, nil
@@ -62,7 +77,7 @@ func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream
 	defer m.mu.Unlock()
 	m.calls++
 	if m.calls%2 == 1 {
-		return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design"}`}, nil
+		return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design","direct_human_message_ids":["msg-user"]}`}, nil
 	}
 	input := messageText(request.Messages[len(request.Messages)-1])
 	var payload struct {
@@ -75,7 +90,7 @@ func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream
 	output := Phase2Output{
 		Items: []Phase2Item{
 			{ID: "memory-project", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "长期记忆在会话空闲 6 小时后整理。", SourceRolloutIDs: []string{rolloutID}},
-			{ID: "memory-boss", Scope: ScopeBossPreference, Content: "老板偏好直接采用新架构。", SourceRolloutIDs: []string{rolloutID}},
+			{ID: "memory-boss", Scope: ScopeBossPreference, Content: "老板偏好直接采用新架构。", SourceRolloutIDs: []string{rolloutID}, DirectHumanMessageIDs: []string{"msg-user"}},
 		},
 		MemorySummary: "## Boss Preferences\n- 直接采用新架构\n\n## Projects\n### /workspace/a\n- 长期记忆空闲整理",
 	}
@@ -217,6 +232,51 @@ func TestCitationStreamFilterHidesMarkerAcrossChunks(t *testing.T) {
 	}
 }
 
+func TestPhase1IncrementallyUpdatesStableRollout(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	conversation := domain.Conversation{ID: "conv-incremental", WorkspacePath: "/workspace/a"}
+	source := &fakeSource{
+		settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{},
+		turns: map[domain.ID]domain.ConversationTurn{
+			"turn-1": {ID: "turn-1", Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman}},
+			"turn-2": {ID: "turn-2", Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman}},
+		},
+	}
+	model := &queuedModel{texts: []string{
+		`{"no_memory":false,"raw_memory":"旧决定","rollout_summary":"旧摘要","rollout_slug":"stable-topic","direct_human_message_ids":["msg-1"]}`,
+		`{"no_memory":false,"raw_memory":"旧决定已被新决定纠正","rollout_summary":"当前完整摘要","rollout_slug":"stable-topic","direct_human_message_ids":["msg-2"]}`,
+	}}
+	manager, err := NewManager(t.TempDir(), source, model, DefaultConfig(), slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	first := domain.Message{ID: "msg-1", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleUser, TurnID: "turn-1", Content: textBlocks("采用旧决定"), CreatedAt: now}
+	second := domain.Message{ID: "msg-2", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleUser, TurnID: "turn-2", Content: textBlocks("纠正为新决定"), CreatedAt: now.Add(time.Hour)}
+	if created, err := manager.extractStream(t.Context(), settings, conversation, "agent", []domain.Message{first}, now); err != nil || !created {
+		t.Fatalf("首次提炼: created=%v err=%v", created, err)
+	}
+	initial, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created, err := manager.extractStream(t.Context(), settings, conversation, "agent", []domain.Message{second}, now.Add(time.Hour)); err != nil || !created {
+		t.Fatalf("增量提炼: created=%v err=%v", created, err)
+	}
+	updated, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ID != initial.ID || updated.SourceRevision != 2 || updated.FromMessageID != "msg-1" || updated.ThroughMessageID != "msg-2" {
+		t.Fatalf("稳定 rollout 更新错误: initial=%#v updated=%#v", initial, updated)
+	}
+	if len(model.requests) != 2 || !strings.Contains(messageText(model.requests[1].Messages[len(model.requests[1].Messages)-1]), `"raw_memory":"旧决定"`) {
+		t.Fatalf("第二次提炼没有携带上一版完整结果: %#v", model.requests)
+	}
+}
+
 func TestManagerDoesNotBackfillMessagesBeforeEnabledAt(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
@@ -324,16 +384,17 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	rollout := Rollout{
 		ID: "rollout-existing", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/workspace/a",
 		FromMessageID: "msg-1", ThroughMessageID: "msg-2", ThroughMessageTime: now.Add(-7 * time.Hour),
-		RawMemory: "已有详细记忆", RolloutSummary: "已有摘要", RolloutSlug: "existing", HasDirectHuman: true, CreatedAt: now.Add(-7 * time.Hour),
+		RawMemory: "已有详细记忆", RolloutSummary: "已有摘要", RolloutSlug: "existing", HasDirectHuman: true,
+		DirectHumanMessageIDs: []string{"msg-1"}, CreatedAt: now.Add(-7 * time.Hour), SourceUpdatedAt: now.Add(-7 * time.Hour),
 	}
-	if err := manager.store.SaveRollout(t.Context(), rollout); err != nil {
+	if saved, err := manager.store.SaveRollout(t.Context(), rollout, 0); err != nil || !saved {
 		t.Fatal(err)
 	}
 	item := MemoryItem{ID: "memory-existing", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "已有有效记忆", SourceRolloutIDs: []string{rollout.ID}, CreatedAt: now, UpdatedAt: now}
 	if _, err := manager.workspace.StageGeneration("generation-existing", []Rollout{rollout}, []MemoryItem{item}, "- 已有记忆"); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.store.ReplaceMemoryItems(t.Context(), "generation-existing", []MemoryItem{item}, now); err != nil {
+	if err := manager.store.PublishGeneration(t.Context(), "generation-existing", []Rollout{rollout}, []MemoryItem{item}, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.Consolidate(t.Context()); err == nil {

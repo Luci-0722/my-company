@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -33,7 +32,7 @@ func NewWorkspace(root string) (*Workspace, error) {
 func (w *Workspace) Root() string { return w.root }
 
 // StageGeneration 在 staging 中生成一代完整文件，然后以目录 rename 发布为不可变 generation。
-func (w *Workspace) StageGeneration(generationID string, rollouts []Rollout, items []MemoryItem, summary string) (string, error) {
+func (w *Workspace) StageGeneration(generationID string, rollouts []Rollout, items []MemoryItem, _ string) (string, error) {
 	if w == nil {
 		return "", fmt.Errorf("长期记忆工作区未初始化")
 	}
@@ -56,8 +55,8 @@ func (w *Workspace) StageGeneration(generationID string, rollouts []Rollout, ite
 		return "", err
 	}
 	files := map[string]string{
-		"MEMORY.md":         renderMemory(items),
-		"memory_summary.md": normalizeMemorySummary(summary, items),
+		"MEMORY.md":         renderMemoryArtifact(items),
+		"memory_summary.md": renderSummaryArtifact(items),
 		"raw_memories.md":   renderRawMemories(rollouts),
 	}
 	for name, content := range files {
@@ -92,6 +91,13 @@ func (w *Workspace) MaterializeGeneration(generationID string) error {
 			return err
 		}
 	}
+	targetRollouts := filepath.Join(w.root, "rollout_summaries")
+	if err := os.RemoveAll(targetRollouts); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(targetRollouts, 0755); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(filepath.Join(generationPath, "rollout_summaries"))
 	if err != nil {
 		return err
@@ -104,7 +110,7 @@ func (w *Workspace) MaterializeGeneration(generationID string) error {
 		if err != nil {
 			return err
 		}
-		if err := atomicWriteFile(filepath.Join(w.root, "rollout_summaries", entry.Name()), data, 0644); err != nil {
+		if err := atomicWriteFile(filepath.Join(targetRollouts, entry.Name()), data, 0644); err != nil {
 			return err
 		}
 	}
@@ -129,73 +135,6 @@ func (w *Workspace) ReadActiveFile(ctx context.Context, store *Store, name strin
 	return string(data), nil
 }
 
-func renderMemory(items []MemoryItem) string {
-	items = append([]MemoryItem(nil), items...)
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Scope != items[j].Scope {
-			return items[i].Scope < items[j].Scope
-		}
-		if items[i].WorkspacePath != items[j].WorkspacePath {
-			return items[i].WorkspacePath < items[j].WorkspacePath
-		}
-		return items[i].ID < items[j].ID
-	})
-	var builder strings.Builder
-	builder.WriteString("# Long-term Memory\n\n")
-	builder.WriteString("此文件由长期记忆 Phase 2 自动整理。原始聊天仍保存在 nocode state.db。\n")
-	currentScope := Scope("")
-	currentWorkspace := ""
-	for _, item := range items {
-		if item.Scope != currentScope {
-			currentScope = item.Scope
-			currentWorkspace = ""
-			switch item.Scope {
-			case ScopeBossPreference:
-				builder.WriteString("\n## Boss Preferences\n\n")
-			case ScopeProject:
-				builder.WriteString("\n## Projects\n")
-			}
-		}
-		if item.Scope == ScopeProject && item.WorkspacePath != currentWorkspace {
-			currentWorkspace = item.WorkspacePath
-			builder.WriteString("\n### " + item.WorkspacePath + "\n\n")
-		}
-		builder.WriteString("- " + strings.TrimSpace(item.Content) + "\n")
-		builder.WriteString("  <!-- memory_item_id: " + item.ID + "; source_rollout_ids: " + strings.Join(uniqueStrings(item.SourceRolloutIDs), ","))
-		if superseded := uniqueStrings(item.SupersededRolloutIDs); len(superseded) > 0 {
-			builder.WriteString("; superseded_rollout_ids: " + strings.Join(superseded, ","))
-		}
-		builder.WriteString(" -->\n")
-	}
-	if len(items) == 0 {
-		builder.WriteString("\n当前还没有已整理的长期记忆。\n")
-	}
-	return builder.String()
-}
-
-func normalizeMemorySummary(summary string, items []MemoryItem) string {
-	summary = strings.TrimSpace(summary)
-	if summary == "" {
-		var lines []string
-		for _, item := range items {
-			content := strings.TrimSpace(item.Content)
-			if len([]rune(content)) > 120 {
-				content = string([]rune(content)[:120]) + "…"
-			}
-			lines = append(lines, "- "+content)
-		}
-		summary = strings.Join(lines, "\n")
-	}
-	var sources strings.Builder
-	if len(items) > 0 {
-		sources.WriteString("\n## Source Index\n\n")
-		for _, item := range items {
-			sources.WriteString("<!-- memory_item_id: " + item.ID + "; source_rollout_ids: " + strings.Join(uniqueStrings(item.SourceRolloutIDs), ",") + " -->\n")
-		}
-	}
-	return "v1\n\n# Memory Navigation\n\n" + summary + "\n" + sources.String()
-}
-
 func renderRawMemories(rollouts []Rollout) string {
 	var builder strings.Builder
 	builder.WriteString("# Raw Memories\n\n")
@@ -217,12 +156,7 @@ func renderRolloutSummary(rollout Rollout) string {
 }
 
 func rolloutSummaryFileName(rollout Rollout) string {
-	date := rollout.CreatedAt.UTC().Format("2006-01-02T15-04-05")
-	id := safeName(rollout.ID)
-	if len(id) > 16 {
-		id = id[len(id)-16:]
-	}
-	return date + "-" + safeName(rollout.RolloutSlug) + "-" + id + ".md"
+	return safeName(rollout.ID) + ".md"
 }
 
 func safeName(value string) string {

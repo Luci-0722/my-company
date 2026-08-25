@@ -21,13 +21,14 @@ func (m *Manager) ContributeContext(ctx context.Context, request extensions.Cont
 	if !request.Settings.Company.LongMemory.Enabled {
 		return nil, nil
 	}
-	items, err := m.store.ListMemoryItems(ctx, request.Conversation.WorkspacePath, true)
+	items, err := m.activeArtifactItems(ctx, "memory_summary.md")
 	if err != nil {
 		if errorsIsNotFound(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	items = accessibleMemoryItems(items, request.Conversation.WorkspacePath)
 	if len(items) == 0 {
 		return nil, nil
 	}
@@ -38,21 +39,9 @@ func (m *Manager) ContributeContext(ctx context.Context, request extensions.Cont
 	var builder strings.Builder
 	builder.WriteString("<memory_summary>\n")
 	builder.WriteString("下面是当前项目和老板偏好的长期记忆导航。需要更多细节或来源时使用 memory_search / memory_read；不要把其他项目的记忆用于当前项目。\n")
-	currentScope := Scope("")
 	for _, item := range items {
-		if item.Scope != currentScope {
-			currentScope = item.Scope
-			if item.Scope == ScopeBossPreference {
-				builder.WriteString("\n## Boss Preferences\n")
-			} else {
-				builder.WriteString("\n## Current Project\n")
-			}
-		}
 		content := strings.TrimSpace(item.Content)
-		if runes := []rune(content); len(runes) > 180 {
-			content = string(runes[:180]) + "…"
-		}
-		builder.WriteString("- [" + item.ID + "; active_source_rollout_ids=" + strings.Join(item.SourceRolloutIDs, ",") + "] " + content + "\n")
+		builder.WriteString("\n[" + item.ID + "; active_source_rollout_ids=" + strings.Join(item.SourceRolloutIDs, ",") + "]\n" + content + "\n")
 	}
 	builder.WriteString("\n如果最终回答实际使用了某条长期记忆，在回答末尾附加内部标记 <!--longmemory-rollouts: rollout-id-1,rollout-id-2-->。标记不会展示给用户；只填写 memory_search 或 memory_read 返回的 active source_rollout_ids。\n")
 	builder.WriteString("</memory_summary>")
@@ -80,7 +69,7 @@ func (m *Manager) ProcessAssistantResponse(ctx context.Context, request extensio
 		m.logger.Warn("长期记忆引用校验失败", "run_id", request.Run.ID, "error", err)
 		return clean, nil
 	}
-	if err := m.store.MarkRolloutsUsed(ctx, accessible, time.Now().UTC()); err != nil {
+	if err := m.store.MarkRolloutsUsed(ctx, accessible, string(request.Run.ID), time.Now().UTC()); err != nil {
 		m.logger.Warn("长期记忆使用次数记账失败", "run_id", request.Run.ID, "error", err)
 	}
 	return clean, nil
@@ -148,10 +137,11 @@ func partialPrefixLength(text, prefix string) int {
 
 // Search 在当前项目和老板偏好中执行轻量文本检索。
 func (m *Manager) Search(ctx context.Context, workspacePath, query string, limit int) ([]SearchResult, error) {
-	items, err := m.store.ListMemoryItems(ctx, workspacePath, true)
+	items, err := m.activeArtifactItems(ctx, "MEMORY.md")
 	if err != nil {
 		return nil, err
 	}
+	items = accessibleMemoryItems(items, workspacePath)
 	query = strings.TrimSpace(strings.ToLower(query))
 	if limit <= 0 || limit > 20 {
 		limit = 8
@@ -218,14 +208,35 @@ func errorsIsNotFound(err error) bool {
 }
 
 func (m *Manager) readMemoryItem(ctx context.Context, workspacePath, id string) (MemoryItem, error) {
-	item, err := m.store.MemoryItem(ctx, id)
+	items, err := m.activeArtifactItems(ctx, "MEMORY.md")
 	if err != nil {
 		return MemoryItem{}, err
 	}
-	if item.Scope != ScopeBossPreference && item.WorkspacePath != workspacePath {
-		return MemoryItem{}, fmt.Errorf("该记忆不属于当前项目")
+	for _, item := range items {
+		if item.ID != id {
+			continue
+		}
+		if item.Scope != ScopeBossPreference && item.WorkspacePath != workspacePath {
+			return MemoryItem{}, fmt.Errorf("该记忆不属于当前项目")
+		}
+		return item, nil
 	}
-	return item, nil
+	return MemoryItem{}, errNotFound
+}
+
+func (m *Manager) activeArtifactItems(ctx context.Context, name string) ([]MemoryItem, error) {
+	content, err := m.workspace.ReadActiveFile(ctx, m.store, name)
+	if err != nil {
+		return nil, err
+	}
+	rollouts, err := m.store.ListAllRollouts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if name == "memory_summary.md" {
+		return parseSummaryArtifact(content, knownRollouts(rollouts), m.now())
+	}
+	return parseMemoryArtifact(content, knownRollouts(rollouts), m.now())
 }
 
 var _ extensions.ContextContributor = (*Manager)(nil)

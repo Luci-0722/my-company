@@ -47,9 +47,12 @@ func (m *Manager) Consolidate(ctx context.Context) (returnErr error) {
 		jobStatus = "no_output"
 		return nil
 	}
-	existing, err := m.store.ListAllMemoryItems(ctx)
-	if err != nil {
-		return err
+	var existing []MemoryItem
+	if current, readErr := m.workspace.ReadActiveFile(ctx, m.store, "MEMORY.md"); readErr == nil {
+		existing, err = parseMemoryArtifact(current, knownRollouts(rollouts), now)
+		if err != nil {
+			return err
+		}
 	}
 	input := struct {
 		Existing []MemoryItem `json:"existing_memory_items"`
@@ -74,7 +77,7 @@ func (m *Manager) Consolidate(ctx context.Context) (returnErr error) {
 	if _, err := m.workspace.StageGeneration(generationID, rollouts, items, output.MemorySummary); err != nil {
 		return err
 	}
-	if err := m.store.ReplaceMemoryItems(ctx, generationID, items, now); err != nil {
+	if err := m.store.PublishGeneration(ctx, generationID, rollouts, items, now); err != nil {
 		return err
 	}
 	if err := m.workspace.MaterializeGeneration(generationID); err != nil {
@@ -89,7 +92,7 @@ const phase2SystemPrompt = `你是 NoCode 长期记忆 Phase 2 整理 Agent。�
 你的工作是重新合并整套知识，而不是把新内容直接追加到旧内容：
 1. 合并语义重复项；新证据可以补充旧记忆的条件和细节。
 2. 冲突时，真实老板的最新直接表达高于 Agent 总结和工具输出；明确纠正覆盖旧决定。
-3. boss_preference 只能由 has_direct_human=true 的 rollout 支撑；不能把员工推测提升为老板偏好。
+3. boss_preference 只能由直接真人消息支撑；必须填写支撑结论的 direct_human_message_ids，不能把员工推测提升为老板偏好。
 4. project 记忆必须保留 workspace_path，绝不跨项目合并同名事物。
 5. 每条当前有效记忆必须列出 active source_rollout_ids；被覆盖的旧证据放入 superseded_rollout_ids。
 6. 已有 item 语义未变化时保留其 id；新 item 的 id 可以为空，由宿主生成。
@@ -97,7 +100,7 @@ const phase2SystemPrompt = `你是 NoCode 长期记忆 Phase 2 整理 Agent。�
 8. 不得包含密钥、口令、访问令牌或原始推理文本。
 
 只返回 JSON：
-{"items":[{"id":"memory-...","scope":"project|boss_preference","workspace_path":"...","content":"...","source_rollout_ids":["rollout-..."],"superseded_rollout_ids":[]}],"memory_summary":"..."}
+{"items":[{"id":"memory-...","scope":"project|boss_preference","workspace_path":"...","content":"...","source_rollout_ids":["rollout-..."],"superseded_rollout_ids":[],"direct_human_message_ids":[]}],"memory_summary":"..."}
 
 不要输出 MEMORY.md；宿主会根据结构化 items 确定性生成 Markdown 并保存来源关系。`
 
@@ -117,6 +120,7 @@ func validatePhase2Output(output Phase2Output, existing []MemoryItem, rollouts [
 		candidate.WorkspacePath = strings.TrimSpace(candidate.WorkspacePath)
 		candidate.SourceRolloutIDs = uniqueStrings(candidate.SourceRolloutIDs)
 		candidate.SupersededRolloutIDs = uniqueStrings(candidate.SupersededRolloutIDs)
+		candidate.DirectHumanMessageIDs = uniqueStrings(candidate.DirectHumanMessageIDs)
 		if candidate.Content == "" || len(candidate.SourceRolloutIDs) == 0 {
 			return nil, fmt.Errorf("Phase 2 记忆缺少内容或 active source")
 		}
@@ -135,9 +139,21 @@ func validatePhase2Output(output Phase2Output, existing []MemoryItem, rollouts [
 			}
 		}
 		if candidate.Scope == ScopeBossPreference {
+			allowedHumanIDs := map[string]bool{}
 			for _, sourceID := range candidate.SourceRolloutIDs {
 				if !knownRollouts[sourceID].HasDirectHuman {
 					return nil, fmt.Errorf("老板偏好引用了没有真人输入的 rollout %q", sourceID)
+				}
+				for _, messageID := range knownRollouts[sourceID].DirectHumanMessageIDs {
+					allowedHumanIDs[messageID] = true
+				}
+			}
+			if len(candidate.DirectHumanMessageIDs) == 0 {
+				return nil, fmt.Errorf("老板偏好缺少直接真人 message ID")
+			}
+			for _, messageID := range candidate.DirectHumanMessageIDs {
+				if !allowedHumanIDs[messageID] {
+					return nil, fmt.Errorf("老板偏好引用了未知真人消息 %q", messageID)
 				}
 			}
 		}
@@ -156,7 +172,8 @@ func validatePhase2Output(output Phase2Output, existing []MemoryItem, rollouts [
 		result = append(result, MemoryItem{
 			ID: id, Scope: candidate.Scope, WorkspacePath: candidate.WorkspacePath, Content: candidate.Content,
 			SourceRolloutIDs: candidate.SourceRolloutIDs, SupersededRolloutIDs: candidate.SupersededRolloutIDs,
-			CreatedAt: createdAt, UpdatedAt: now,
+			DirectHumanMessageIDs: candidate.DirectHumanMessageIDs,
+			CreatedAt:             createdAt, UpdatedAt: now,
 		})
 	}
 	if len(existing) > 0 && len(result) == 0 {

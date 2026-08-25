@@ -294,7 +294,7 @@ type extractionEvidence struct {
 
 func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, conversation domain.Conversation, agentID string, messages []domain.Message, now time.Time) (bool, error) {
 	evidence := make([]extractionEvidence, 0, len(messages))
-	hasDirectHuman := false
+	currentDirectHumanIDs := map[string]bool{}
 	for _, message := range messages {
 		sourceKind := "agent_output"
 		if message.Role == domain.RoleUser {
@@ -304,7 +304,7 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 				if err == nil {
 					sourceKind = string(turn.Source.Kind)
 					if turn.Source.Kind == domain.ConversationTurnSourceHuman {
-						hasDirectHuman = true
+						currentDirectHumanIDs[string(message.ID)] = true
 					}
 				}
 			}
@@ -324,11 +324,35 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 		last := messages[len(messages)-1]
 		return false, m.store.AdvanceCursor(ctx, Cursor{ConversationID: string(conversation.ID), AgentID: agentID, ThroughMessageID: string(last.ID), ThroughCreatedAt: last.CreatedAt, UpdatedAt: now})
 	}
+	previous, previousErr := m.store.RolloutForStream(ctx, string(conversation.ID), agentID)
+	if previousErr != nil && !errors.Is(previousErr, errNotFound) {
+		return false, previousErr
+	}
+	hasPrevious := previousErr == nil
+	allowedDirectHumanIDs := map[string]bool{}
+	if hasPrevious {
+		for _, id := range previous.DirectHumanMessageIDs {
+			allowedDirectHumanIDs[id] = true
+		}
+	}
+	for id := range currentDirectHumanIDs {
+		allowedDirectHumanIDs[id] = true
+	}
 	data, _ := json.Marshal(evidence)
+	previousData := "null"
+	if hasPrevious {
+		encoded, _ := json.Marshal(map[string]any{
+			"rollout_id": previous.ID, "source_revision": previous.SourceRevision,
+			"raw_memory": previous.RawMemory, "rollout_summary": previous.RolloutSummary,
+			"rollout_slug":             previous.RolloutSlug,
+			"direct_human_message_ids": previous.DirectHumanMessageIDs,
+		})
+		previousData = string(encoded)
+	}
 	modelName := m.modelName(settings)
 	callCtx, cancel := context.WithTimeout(ctx, m.config.ExtractionTimeout)
 	defer cancel()
-	text, err := complete(callCtx, m.llm, modelName, m.config.ReasoningEffort, phase1SystemPrompt, fmt.Sprintf("workspace_path: %s\nconversation_id: %s\nagent_id: %s\n\nmessages_json:\n%s", conversation.WorkspacePath, conversation.ID, agentID, data))
+	text, err := complete(callCtx, m.llm, modelName, m.config.ReasoningEffort, phase1SystemPrompt, fmt.Sprintf("workspace_path: %s\nconversation_id: %s\nagent_id: %s\n\nprevious_stage1_output:\n%s\n\nnew_messages_json:\n%s", conversation.WorkspacePath, conversation.ID, agentID, previousData, data))
 	if err != nil {
 		return false, err
 	}
@@ -345,30 +369,60 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 	}
 	slug := safeName(output.RolloutSlug)
 	if slug == "" {
-		slug = "memory-" + now.Format("20060102")
+		if hasPrevious {
+			slug = previous.RolloutSlug
+		} else {
+			slug = "memory-" + now.Format("20060102")
+		}
+	}
+	directHumanIDs := uniqueStrings(output.DirectHumanMessageIDs)
+	for _, id := range directHumanIDs {
+		if !allowedDirectHumanIDs[id] {
+			return false, fmt.Errorf("Phase 1 引用了非真人或未知消息 %q", id)
+		}
+	}
+	rolloutID := string(domain.NewID("rollout"))
+	fromMessageID := string(messages[0].ID)
+	createdAt := now
+	expectedRevision := int64(0)
+	if hasPrevious {
+		rolloutID = previous.ID
+		fromMessageID = previous.FromMessageID
+		createdAt = previous.CreatedAt
+		expectedRevision = previous.SourceRevision
 	}
 	rollout := Rollout{
-		ID: string(domain.NewID("rollout")), ConversationID: string(conversation.ID), AgentID: agentID,
-		WorkspacePath: conversation.WorkspacePath, FromMessageID: string(messages[0].ID), ThroughMessageID: string(last.ID),
+		ID: rolloutID, ConversationID: string(conversation.ID), AgentID: agentID,
+		WorkspacePath: conversation.WorkspacePath, FromMessageID: fromMessageID, ThroughMessageID: string(last.ID),
 		RawMemory: strings.TrimSpace(output.RawMemory), RolloutSummary: strings.TrimSpace(output.RolloutSummary),
-		RolloutSlug: slug, HasDirectHuman: hasDirectHuman, CreatedAt: now, ThroughMessageTime: last.CreatedAt,
+		RolloutSlug: slug, HasDirectHuman: len(directHumanIDs) > 0,
+		DirectHumanMessageIDs: directHumanIDs, CreatedAt: createdAt, SourceUpdatedAt: now,
+		ThroughMessageTime: last.CreatedAt,
 	}
-	return true, m.store.SaveRollout(ctx, rollout)
+	saved, err := m.store.SaveRollout(ctx, rollout, expectedRevision)
+	if err != nil {
+		return false, err
+	}
+	if !saved {
+		return false, fmt.Errorf("Phase 1 输出版本冲突，将在下次扫描重试")
+	}
+	return true, nil
 }
 
-const phase1SystemPrompt = `你是 NoCode 长期记忆 Phase 1 提炼器。只处理给定的增量消息批次，不回答用户问题。
+const phase1SystemPrompt = `你是 NoCode 长期记忆 Phase 1 提炼器。输入包含上一版完整提炼结果和一批新增消息，不回答用户问题。
 
-提取能够在未来任务中复用的项目决定、约束、失败经验、当前状态和老板偏好候选。遵守：
-1. raw_memory 是详细 Markdown 提炼结果，不是聊天复述；保留条件、时间、来源身份和不确定性。
-2. rollout_summary 是这一批材料的一段简短中文回顾，不能代替 raw_memory。
-3. rollout_slug 是小写英文、数字和连字符组成的简短文件名标识。
-4. 只有 role=user 且 source_kind=human 的直接表达才能成为老板偏好；agent、assistant、tool 或引述不能建立老板偏好。
-5. 员工和工具内容可以贡献项目事实，但必须保留其证据强度，不得伪装成老板决定。
-6. 忽略寒暄、临时状态、密钥、口令、访问令牌和大段工具噪声。
-7. 没有可复用记忆时设置 no_memory=true。
+请返回合并后的完整最新版，而不是增量补丁。遵守：
+1. 保留上一版仍有效的项目决定、约束、失败经验、当前状态和老板偏好候选；新增证据用于补充，最新明确纠正覆盖旧结论。
+2. raw_memory 是详细 Markdown 提炼结果，不是聊天复述；保留条件、时间、来源身份和不确定性。
+3. rollout_summary 是整个当前 rollout 的简短中文回顾，不能只总结新增消息，也不能代替 raw_memory。
+4. rollout_slug 是小写英文、数字和连字符组成的简短稳定标识；主题未改变时沿用旧 slug。
+5. 只有 role=user 且 source_kind=human 的直接表达才能成为老板偏好；把支撑当前老板偏好的 message ID 完整列入 direct_human_message_ids。
+6. agent、assistant、tool 或引述不能建立老板偏好。员工和工具内容可以贡献项目事实，但必须保留证据强度。
+7. 忽略寒暄、临时状态、密钥、口令、访问令牌和大段工具噪声。
+8. 只有新增消息没有带来任何可复用变化时设置 no_memory=true；此时宿主保留上一版不变。
 
 只返回 JSON：
-{"no_memory":false,"raw_memory":"...","rollout_summary":"...","rollout_slug":"..."}`
+{"no_memory":false,"raw_memory":"...","rollout_summary":"...","rollout_slug":"...","direct_human_message_ids":["msg-..."]}`
 
 func (m *Manager) modelName(settings domain.Settings) string {
 	if value := strings.TrimSpace(settings.Model.DefaultModel); value != "" {

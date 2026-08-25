@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestStoreKeepsRawRolloutAndTracksMemorySources(t *testing.T) {
+func TestStoreKeepsLatestStableRolloutAndDeduplicatesUsage(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "memory.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -19,37 +19,36 @@ func TestStoreKeepsRawRolloutAndTracksMemorySources(t *testing.T) {
 		ID: "rollout-old", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/project",
 		FromMessageID: "msg-1", ThroughMessageID: "msg-2", ThroughMessageTime: now.Add(-60 * 24 * time.Hour),
 		RawMemory: "详细 Phase 1 结果", RolloutSummary: "批次摘要", RolloutSlug: "memory-design",
-		HasDirectHuman: true, CreatedAt: now.Add(-60 * 24 * time.Hour),
+		HasDirectHuman: true, DirectHumanMessageIDs: []string{"msg-1"},
+		CreatedAt: now.Add(-60 * 24 * time.Hour), SourceUpdatedAt: now,
 	}
-	if err := store.SaveRollout(t.Context(), rollout); err != nil {
+	if saved, err := store.SaveRollout(t.Context(), rollout, 0); err != nil || !saved {
 		t.Fatal(err)
 	}
-	item := MemoryItem{
-		ID: "memory-1", Scope: ScopeProject, WorkspacePath: "/project", Content: "当前有效结论",
-		SourceRolloutIDs: []string{rollout.ID}, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := store.ReplaceMemoryItems(t.Context(), "generation-1", []MemoryItem{item}, now); err != nil {
-		t.Fatal(err)
-	}
-
 	stored, err := store.Rollout(t.Context(), rollout.ID)
-	if err != nil || stored.RawMemory != rollout.RawMemory {
-		t.Fatalf("Phase 2 后 raw_memory 丢失: %#v, %v", stored, err)
+	if err != nil || stored.SourceRevision != 1 || stored.RawMemory != rollout.RawMemory {
+		t.Fatalf("首次 Stage 1 输出错误: %#v, %v", stored, err)
 	}
-	selected, err := store.ListRollouts(t.Context(), 10, 30*24*time.Hour, now)
-	if err != nil || len(selected) != 1 {
-		t.Fatalf("仍被有效记忆引用的旧 rollout 必须保留在 Phase 2 输入: %#v, %v", selected, err)
+	rollout.RawMemory = "更新后的详细结果"
+	rollout.ThroughMessageID = "msg-3"
+	rollout.ThroughMessageTime = now.Add(time.Minute)
+	rollout.SourceUpdatedAt = now.Add(time.Minute)
+	if saved, err := store.SaveRollout(t.Context(), rollout, stored.SourceRevision); err != nil || !saved {
+		t.Fatalf("更新稳定 rollout: saved=%v err=%v", saved, err)
 	}
-	items, err := store.ListMemoryItems(t.Context(), "/project", true)
-	if err != nil || len(items) != 1 || len(items[0].SourceRolloutIDs) != 1 || items[0].SourceRolloutIDs[0] != rollout.ID {
-		t.Fatalf("source_rollout_ids 未保存: %#v, %v", items, err)
+	updated, err := store.RolloutForStream(t.Context(), "conv", "agent")
+	if err != nil || updated.ID != rollout.ID || updated.SourceRevision != 2 || updated.RawMemory != rollout.RawMemory {
+		t.Fatalf("稳定 rollout 未原位更新: %#v, %v", updated, err)
 	}
-	if err := store.MarkRolloutsUsed(t.Context(), []string{rollout.ID, rollout.ID}, now); err != nil {
+	if err := store.MarkRolloutsUsed(t.Context(), []string{rollout.ID, rollout.ID}, "run-1", now); err != nil {
 		t.Fatal(err)
 	}
-	stored, _ = store.Rollout(t.Context(), rollout.ID)
-	if stored.UsageCount != 1 {
-		t.Fatalf("同一回答中的重复引用只能计数一次: %d", stored.UsageCount)
+	if err := store.MarkRolloutsUsed(t.Context(), []string{rollout.ID}, "run-1", now); err != nil {
+		t.Fatal(err)
+	}
+	updated, _ = store.Rollout(t.Context(), rollout.ID)
+	if updated.UsageCount != 1 {
+		t.Fatalf("同一 run 中的重复引用只能计数一次: %d", updated.UsageCount)
 	}
 }
 
@@ -60,7 +59,9 @@ func TestWorkspaceMemoryMarkdownContainsSourceRolloutIDs(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	rollout := Rollout{ID: "rollout-a", RolloutSlug: "long-memory", RawMemory: "详细结果", RolloutSummary: "摘要", CreatedAt: now}
-	item := MemoryItem{ID: "memory-a", Scope: ScopeBossPreference, Content: "老板偏好新架构", SourceRolloutIDs: []string{"rollout-a"}, UpdatedAt: now, CreatedAt: now}
+	rollout.DirectHumanMessageIDs = []string{"msg-human"}
+	rollout.HasDirectHuman = true
+	item := MemoryItem{ID: "memory-a", Scope: ScopeBossPreference, Content: "老板偏好新架构", SourceRolloutIDs: []string{"rollout-a"}, DirectHumanMessageIDs: []string{"msg-human"}, UpdatedAt: now, CreatedAt: now}
 	generationPath, err := workspace.StageGeneration("generation-a", []Rollout{rollout}, []MemoryItem{item}, "- 新架构")
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +71,7 @@ func TestWorkspaceMemoryMarkdownContainsSourceRolloutIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(data)
-	if !strings.Contains(content, "memory_item_id: memory-a") || !strings.Contains(content, "source_rollout_ids: rollout-a") {
+	if !strings.Contains(content, `"id":"memory-a"`) || !strings.Contains(content, `"source_rollout_ids":["rollout-a"]`) {
 		t.Fatalf("MEMORY.md 缺少来源关系: %s", content)
 	}
 }
