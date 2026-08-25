@@ -71,7 +71,7 @@ makensis \
 echo "[5/9] 编译 macOS Apple Silicon 主程序和桌宠"
 APP_DIR="${WORK_DIR}/My Company.app"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
-(cd "${ROOT_DIR}" && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="${LDFLAGS}" -o "${APP_DIR}/Contents/MacOS/My Company" ./cmd/nocode)
+(cd "${ROOT_DIR}" && MACOSX_DEPLOYMENT_TARGET=12.0 CGO_CFLAGS="-mmacosx-version-min=12.0" CGO_LDFLAGS="-mmacosx-version-min=12.0" GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -trimpath -ldflags="${LDFLAGS}" -o "${APP_DIR}/Contents/MacOS/My Company" ./cmd/nocode)
 (cd "${ROOT_DIR}" && MACOSX_DEPLOYMENT_TARGET=12.0 CGO_CFLAGS="-mmacosx-version-min=12.0" CGO_LDFLAGS="-mmacosx-version-min=12.0" GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o "${APP_DIR}/Contents/MacOS/nocode-pet" ./cmd/nocode-pet)
 cp "${FFMPEG_MACOS}" "${APP_DIR}/Contents/MacOS/ffmpeg"
 chmod 0755 "${APP_DIR}/Contents/MacOS/ffmpeg"

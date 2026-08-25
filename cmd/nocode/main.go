@@ -135,16 +135,18 @@ func main() {
 	go func() {
 		errCh <- fmt.Errorf("主服务监听失败: %w", http.Serve(mainListener, server.Routes()))
 	}()
-	if distributionMode == "desktop" {
-		appURL := desktopPetServerURL(cfg.Host, cfg.Port)
-		if err := openSystemBrowser(appURL); err != nil {
-			logger.Warn("自动打开 My Company 页面失败", logging.ErrorAttr(err), "version", releaseVersion)
-		}
-	}
 	if err := startDesktopPetAutomatically(context.Background(), settings.Company, desktopPetServerURL(cfg.Host, cfg.Port), desktoppet.Launch); err != nil {
 		logger.Warn("自动启动秘书桌宠失败", logging.ErrorAttr(err))
 	} else if settings.Company.DesktopPetAutoStart {
 		logger.Info("秘书桌宠已自动启动")
+	}
+	if distributionMode == "desktop" {
+		appURL := desktopPetServerURL(cfg.Host, cfg.Port)
+		if err := runDesktopWindow(appURL); err != nil {
+			logger.Error("桌面窗口启动失败", logging.ErrorAttr(err), "version", releaseVersion)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := <-errCh; err != nil {
 		logger.Error("NoCode Go 后端监听失败", logging.ErrorAttr(err))
