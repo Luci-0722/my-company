@@ -1,0 +1,357 @@
+package longmemory
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"nocode_go/internal/domain"
+	"nocode_go/internal/extensions"
+	"nocode_go/internal/llm"
+)
+
+type fakeSource struct {
+	settings      domain.Settings
+	conversations []domain.Conversation
+	messages      map[domain.ID][]domain.Message
+	runs          map[domain.ID][]domain.Run
+	turns         map[domain.ID]domain.ConversationTurn
+}
+
+func (s *fakeSource) ListConversations(context.Context) ([]domain.Conversation, error) {
+	return append([]domain.Conversation(nil), s.conversations...), nil
+}
+func (s *fakeSource) ListMessages(_ context.Context, id domain.ID) ([]domain.Message, error) {
+	return append([]domain.Message(nil), s.messages[id]...), nil
+}
+func (s *fakeSource) ListRunsByConversation(_ context.Context, id domain.ID) ([]domain.Run, error) {
+	return append([]domain.Run(nil), s.runs[id]...), nil
+}
+func (s *fakeSource) GetConversationTurn(_ context.Context, id domain.ID) (domain.ConversationTurn, error) {
+	turn, ok := s.turns[id]
+	if !ok {
+		return domain.ConversationTurn{}, fmt.Errorf("turn not found")
+	}
+	return turn, nil
+}
+func (s *fakeSource) GetSettings(context.Context) (domain.Settings, error) { return s.settings, nil }
+
+type memoryModel struct {
+	mu    sync.Mutex
+	calls int
+}
+
+type fixedModel struct {
+	text  string
+	calls int
+}
+
+func (m *fixedModel) Stream(context.Context, llm.Request) (llm.Stream, error) {
+	m.calls++
+	return &textStream{text: m.text}, nil
+}
+
+func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.calls++
+	if m.calls%2 == 1 {
+		return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design"}`}, nil
+	}
+	input := messageText(request.Messages[len(request.Messages)-1])
+	var payload struct {
+		Rollouts []Rollout `json:"raw_memory_rollouts"`
+	}
+	if err := json.Unmarshal([]byte(input), &payload); err != nil || len(payload.Rollouts) == 0 {
+		return nil, fmt.Errorf("unexpected phase2 input: %v, %s", err, input)
+	}
+	rolloutID := payload.Rollouts[len(payload.Rollouts)-1].ID
+	output := Phase2Output{
+		Items: []Phase2Item{
+			{ID: "memory-project", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "长期记忆在会话空闲 6 小时后整理。", SourceRolloutIDs: []string{rolloutID}},
+			{ID: "memory-boss", Scope: ScopeBossPreference, Content: "老板偏好直接采用新架构。", SourceRolloutIDs: []string{rolloutID}},
+		},
+		MemorySummary: "## Boss Preferences\n- 直接采用新架构\n\n## Projects\n### /workspace/a\n- 长期记忆空闲整理",
+	}
+	data, _ := json.Marshal(output)
+	return &textStream{text: string(data)}, nil
+}
+
+type textStream struct {
+	text string
+	step int
+}
+
+func (s *textStream) Recv() (llm.Chunk, error) {
+	s.step++
+	switch s.step {
+	case 1:
+		return llm.Chunk{Type: llm.ChunkText, Text: s.text}, nil
+	case 2:
+		return llm.Chunk{Type: llm.ChunkDone}, nil
+	default:
+		return llm.Chunk{}, io.EOF
+	}
+}
+func (s *textStream) Close() error { return nil }
+
+func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	conversation := domain.Conversation{ID: "conv-a", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{
+			conversation.ID: {
+				{ID: "msg-user", ConversationID: conversation.ID, AgentID: "agent-a", Role: domain.RoleUser, TurnID: "turn-human", Content: textBlocks("长期记忆空闲 6 小时后整理，新架构直接做。"), CreatedAt: now.Add(-7 * time.Hour)},
+				{ID: "msg-assistant", ConversationID: conversation.ID, AgentID: "agent-a", Role: domain.RoleAssistant, TurnID: "turn-human", Content: textBlocks("已确认。"), CreatedAt: now.Add(-7*time.Hour + time.Minute)},
+			},
+		},
+		runs: map[domain.ID][]domain.Run{},
+		turns: map[domain.ID]domain.ConversationTurn{
+			"turn-human": {ID: "turn-human", Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceHuman}},
+		},
+	}
+	model := &memoryModel{}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.now = func() time.Time { return now }
+
+	created, err := manager.ScanOnce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created != 1 || model.calls != 2 {
+		t.Fatalf("created=%d model.calls=%d", created, model.calls)
+	}
+	if len(source.messages[conversation.ID]) != 2 {
+		t.Fatal("提炼不得修改原始 messages")
+	}
+	rollouts, err := manager.store.ListRollouts(t.Context(), 10, 30*24*time.Hour, now)
+	if err != nil || len(rollouts) != 1 {
+		t.Fatalf("rollouts=%#v err=%v", rollouts, err)
+	}
+	if !rollouts[0].HasDirectHuman || !strings.Contains(rollouts[0].RawMemory, "老板偏好候选") {
+		t.Fatalf("rollout 未保留 Phase 1 详细输出: %#v", rollouts[0])
+	}
+	for _, name := range []string{"MEMORY.md", "memory_summary.md", "raw_memories.md"} {
+		content, err := manager.workspace.ReadActiveFile(t.Context(), manager.store, name)
+		if err != nil || strings.TrimSpace(content) == "" {
+			t.Fatalf("%s 未发布: %v", name, err)
+		}
+	}
+
+	contributions, err := manager.ContributeContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
+	if err != nil || len(contributions) != 1 || !strings.Contains(contributions[0].Text, "空闲 6 小时") {
+		t.Fatalf("context=%#v err=%v", contributions, err)
+	}
+	search, err := manager.Search(t.Context(), conversation.WorkspacePath, "空闲 6 小时", 8)
+	if err != nil || len(search) == 0 {
+		t.Fatalf("search=%#v err=%v", search, err)
+	}
+	before, _ := manager.store.Rollout(t.Context(), rollouts[0].ID)
+	if before.UsageCount != 0 {
+		t.Fatalf("搜索不应增加 usage_count: %d", before.UsageCount)
+	}
+	visible, err := manager.ProcessAssistantResponse(t.Context(), extensions.AssistantResponseRequest{
+		Conversation: conversation, Settings: settings, Run: domain.Run{ID: "run-a"},
+		Text: "采用 6 小时规则。\n<!--longmemory-rollouts: " + rollouts[0].ID + "-->", Final: true,
+	})
+	if err != nil || visible != "采用 6 小时规则。" {
+		t.Fatalf("visible=%q err=%v", visible, err)
+	}
+	after, _ := manager.store.Rollout(t.Context(), rollouts[0].ID)
+	if after.UsageCount != 1 {
+		t.Fatalf("usage_count=%d", after.UsageCount)
+	}
+
+	created, err = manager.ScanOnce(t.Context())
+	if err != nil || created != 0 || model.calls != 2 {
+		t.Fatalf("同一批次被重复提炼: created=%d calls=%d err=%v", created, model.calls, err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := NewManager(manager.workspace.Root()+"/..", source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reloaded.Close()
+	reloadedContext, err := reloaded.ContributeContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
+	if err != nil || len(reloadedContext) != 1 || !strings.Contains(reloadedContext[0].Text, "新架构") {
+		t.Fatalf("重载后未恢复长期记忆: %#v, %v", reloadedContext, err)
+	}
+}
+
+func TestPhase2RejectsBossPreferenceWithoutDirectHumanSource(t *testing.T) {
+	now := time.Now().UTC()
+	_, err := validatePhase2Output(Phase2Output{Items: []Phase2Item{{
+		Scope: ScopeBossPreference, Content: "老板偏好某项规则", SourceRolloutIDs: []string{"rollout-agent"},
+	}}}, nil, []Rollout{{ID: "rollout-agent", HasDirectHuman: false}}, now)
+	if err == nil {
+		t.Fatal("没有真人直接输入的 rollout 不得建立老板偏好")
+	}
+}
+
+func TestCitationStreamFilterHidesMarkerAcrossChunks(t *testing.T) {
+	filter := &citationStreamFilter{}
+	var visible strings.Builder
+	for _, chunk := range []string{"依据记忆回答。\n<", "!--longmemory-", "rollouts: rollout-a,", "rollout-b-->", ""} {
+		visible.WriteString(filter.Push(chunk))
+	}
+	visible.WriteString(filter.Finish())
+	if visible.String() != "依据记忆回答。\n" {
+		t.Fatalf("流式可见文本 = %q", visible.String())
+	}
+}
+
+func TestManagerDoesNotBackfillMessagesBeforeEnabledAt(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-2 * time.Hour)}
+	conversation := domain.Conversation{ID: "conv-old", WorkspacePath: "/workspace/old", UpdatedAt: now.Add(-12 * time.Hour)}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: {
+			{ID: "msg-before-enable", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleUser, Content: textBlocks("关闭期间的旧消息"), CreatedAt: now.Add(-12 * time.Hour)},
+		}},
+		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &memoryModel{}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	created, err := manager.ScanOnce(t.Context())
+	if err != nil || created != 0 || model.calls != 0 {
+		t.Fatalf("关闭期间历史不应回填: created=%d calls=%d err=%v", created, model.calls, err)
+	}
+}
+
+func TestPhase1NoOutputAdvancesCursorWithoutCreatingRollout(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	conversation := domain.Conversation{ID: "conv-no-output", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: {
+			{ID: "msg-chitchat", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleUser, Content: textBlocks("你好"), CreatedAt: now.Add(-7 * time.Hour)},
+		}},
+		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &fixedModel{text: `{"no_memory":true,"raw_memory":"","rollout_summary":"","rollout_slug":""}`}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	for attempt := 0; attempt < 2; attempt++ {
+		created, err := manager.ScanOnce(t.Context())
+		if err != nil || created != 0 {
+			t.Fatalf("scan %d created=%d err=%v", attempt, created, err)
+		}
+	}
+	if model.calls != 1 {
+		t.Fatalf("no_output 截止点未生效，模型调用=%d", model.calls)
+	}
+	rollouts, err := manager.store.ListRollouts(t.Context(), 10, 30*24*time.Hour, now)
+	if err != nil || len(rollouts) != 0 {
+		t.Fatalf("no_output 不应创建 rollout: %#v, %v", rollouts, err)
+	}
+}
+
+func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
+	now := time.Now().UTC()
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	conversation := domain.Conversation{ID: "conv-running", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: {
+			{ID: "msg", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleUser, Content: textBlocks("一条决定"), CreatedAt: now.Add(-7 * time.Hour)},
+		}},
+		runs: map[domain.ID][]domain.Run{conversation.ID: {{ID: "run", Status: domain.RunRunning}}}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &fixedModel{text: `{}`}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	created, err := manager.ScanOnce(t.Context())
+	if err != nil || created != 0 || model.calls != 0 {
+		t.Fatalf("活动 run 不应提炼: created=%d calls=%d err=%v", created, model.calls, err)
+	}
+}
+
+func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	source := &fakeSource{settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{}}
+	model := &fixedModel{text: `{}`}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	rollout := Rollout{
+		ID: "rollout-existing", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/workspace/a",
+		FromMessageID: "msg-1", ThroughMessageID: "msg-2", ThroughMessageTime: now.Add(-7 * time.Hour),
+		RawMemory: "已有详细记忆", RolloutSummary: "已有摘要", RolloutSlug: "existing", HasDirectHuman: true, CreatedAt: now.Add(-7 * time.Hour),
+	}
+	if err := manager.store.SaveRollout(t.Context(), rollout); err != nil {
+		t.Fatal(err)
+	}
+	item := MemoryItem{ID: "memory-existing", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "已有有效记忆", SourceRolloutIDs: []string{rollout.ID}, CreatedAt: now, UpdatedAt: now}
+	if _, err := manager.workspace.StageGeneration("generation-existing", []Rollout{rollout}, []MemoryItem{item}, "- 已有记忆"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.store.ReplaceMemoryItems(t.Context(), "generation-existing", []MemoryItem{item}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Consolidate(t.Context()); err == nil {
+		t.Fatal("无效 Phase 2 输出应失败")
+	}
+	generation, err := manager.store.ActiveGeneration(t.Context())
+	if err != nil || generation != "generation-existing" {
+		t.Fatalf("Phase 2 失败改变了生效 generation: %q, %v", generation, err)
+	}
+}
+
+func textBlocks(text string) []domain.ContentBlock {
+	return []domain.ContentBlock{{Type: domain.ContentText, Text: text}}
+}
+
+func messageText(message domain.Message) string {
+	if len(message.Content) == 0 {
+		return ""
+	}
+	return message.Content[0].Text
+}

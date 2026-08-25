@@ -6,6 +6,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 )
 
 const (
@@ -33,13 +34,21 @@ type Settings struct {
 
 // CompanySettings 保存公司级游戏状态。
 type CompanySettings struct {
-	Name                string           `json:"name" yaml:"name"`
-	DecorationTheme     string           `json:"decorationTheme" yaml:"decorationTheme"`
-	ChairmanOfficeStyle string           `json:"chairmanOfficeStyle" yaml:"chairmanOfficeStyle"`
-	ProjectOfficeStyle  string           `json:"projectOfficeStyle" yaml:"projectOfficeStyle"`
-	DesktopPetAutoStart bool             `json:"desktopPetAutoStart" yaml:"desktopPetAutoStart"`
-	Owner               OwnerProfile     `json:"owner" yaml:"owner"`
-	Assistant           AssistantProfile `json:"assistant" yaml:"assistant"`
+	Name                string             `json:"name" yaml:"name"`
+	DecorationTheme     string             `json:"decorationTheme" yaml:"decorationTheme"`
+	ChairmanOfficeStyle string             `json:"chairmanOfficeStyle" yaml:"chairmanOfficeStyle"`
+	ProjectOfficeStyle  string             `json:"projectOfficeStyle" yaml:"projectOfficeStyle"`
+	DesktopPetAutoStart bool               `json:"desktopPetAutoStart" yaml:"desktopPetAutoStart"`
+	LongMemory          LongMemorySettings `json:"longMemory" yaml:"longMemory"`
+	Owner               OwnerProfile       `json:"owner" yaml:"owner"`
+	Assistant           AssistantProfile   `json:"assistant" yaml:"assistant"`
+}
+
+// LongMemorySettings 保存公司级长期记忆开关和本轮启用起点。
+// EnabledAt 用于保证重新启用后不会回填关闭期间产生的历史消息。
+type LongMemorySettings struct {
+	Enabled   bool      `json:"enabled" yaml:"enabled"`
+	EnabledAt time.Time `json:"enabledAt,omitempty" yaml:"enabledAt,omitempty"`
 }
 
 // OwnerProfile 保存董事长档案；首次确认后由后端锁定。

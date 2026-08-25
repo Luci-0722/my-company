@@ -1779,6 +1779,55 @@ func TestCompanySettingsPersistsDesktopPetAutoStart(t *testing.T) {
 	}
 }
 
+func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
+	server := newTestServer()
+	company := domain.DefaultSettings().Company
+	company.LongMemory.Enabled = true
+
+	first := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/company", company)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first enable status = %d body=%s", first.Code, first.Body.String())
+	}
+	var firstBody struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, first, &firstBody)
+	if !firstBody.Settings.LongMemory.Enabled || firstBody.Settings.LongMemory.EnabledAt.IsZero() {
+		t.Fatalf("first enable settings = %#v", firstBody.Settings.LongMemory)
+	}
+
+	resave := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/company", firstBody.Settings)
+	var resaveBody struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, resave, &resaveBody)
+	if !resaveBody.Settings.LongMemory.EnabledAt.Equal(firstBody.Settings.LongMemory.EnabledAt) {
+		t.Fatalf("持续开启时不应改变 enabledAt: first=%s resave=%s", firstBody.Settings.LongMemory.EnabledAt, resaveBody.Settings.LongMemory.EnabledAt)
+	}
+
+	disabled := resaveBody.Settings
+	disabled.LongMemory.Enabled = false
+	disableResponse := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/company", disabled)
+	var disableBody struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, disableResponse, &disableBody)
+	if disableBody.Settings.LongMemory.Enabled || !disableBody.Settings.LongMemory.EnabledAt.IsZero() {
+		t.Fatalf("关闭后设置 = %#v", disableBody.Settings.LongMemory)
+	}
+
+	reenabled := disableBody.Settings
+	reenabled.LongMemory.Enabled = true
+	reenableResponse := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/company", reenabled)
+	var reenableBody struct {
+		Settings domain.CompanySettings `json:"settings"`
+	}
+	decodeBody(t, reenableResponse, &reenableBody)
+	if !reenableBody.Settings.LongMemory.Enabled || !reenableBody.Settings.LongMemory.EnabledAt.After(firstBody.Settings.LongMemory.EnabledAt) {
+		t.Fatalf("重新开启应建立新的提炼起点: first=%s reenabled=%s", firstBody.Settings.LongMemory.EnabledAt, reenableBody.Settings.LongMemory.EnabledAt)
+	}
+}
+
 func TestCompanyOwnerAppearanceCanChangeWhenOwnerProfileLocked(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

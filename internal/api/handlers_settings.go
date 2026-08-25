@@ -191,6 +191,15 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 		if settings.Company.Owner.Locked && !sameOwnerProfile(settings.Company.Owner, req.Owner) {
 			return domain.Settings{}, fmt.Errorf("董事长档案已锁定，不能修改")
 		}
+		if req.LongMemory.Enabled {
+			if settings.Company.LongMemory.Enabled {
+				req.LongMemory.EnabledAt = settings.Company.LongMemory.EnabledAt
+			} else {
+				req.LongMemory.EnabledAt = time.Now().UTC()
+			}
+		} else {
+			req.LongMemory.EnabledAt = time.Time{}
+		}
 		settings.Company = req
 		return settings, nil
 	})

@@ -17,9 +17,11 @@ import (
 	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/events"
+	"nocode_go/internal/extensions"
 	"nocode_go/internal/httpclient"
 	"nocode_go/internal/llm/configured"
 	"nocode_go/internal/logging"
+	"nocode_go/internal/longmemory"
 	"nocode_go/internal/mcp"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
@@ -62,8 +64,30 @@ func main() {
 	model := &configured.Client{Store: appStore, OpenAICodex: codexManager}
 	permissionService := permissions.NewInteractiveService()
 	pluginService := plugins.New(cfg.StatePath, appStore)
-	baseTools := tools.NewStaticRegistry(tools.Builtins()...)
 	settings, _ := appStore.GetSettings(context.Background())
+	extensionRegistry := extensions.NewRegistry()
+	memoryConfig := longmemory.DefaultConfig()
+	memoryConfig.ModelName = defaultModel(settings.Model, cfg.DefaultModel)
+	memoryManager, err := longmemory.NewManager(cfg.StatePath, appStore, model, memoryConfig, logger)
+	if err != nil {
+		logger.Error("初始化长期记忆失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
+	if err := extensionRegistry.Register(memoryManager); err != nil {
+		logger.Error("注册长期记忆扩展失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := extensionRegistry.Close(); err != nil {
+			logger.Warn("关闭内部扩展失败", logging.ErrorAttr(err))
+		}
+	}()
+	extensionTools, err := extensionRegistry.Tools()
+	if err != nil {
+		logger.Error("加载扩展工具失败", logging.ErrorAttr(err))
+		os.Exit(1)
+	}
+	baseTools := tools.NewStaticRegistry(tools.Builtins()...).With(extensionTools...)
 	if mcpTools, err := mcp.LoadTools(context.Background(), settings.MCP); err == nil {
 		baseTools = baseTools.With(mcpTools...)
 	} else {
@@ -92,6 +116,7 @@ func main() {
 				LLMSummaryMaxRetries:       2,
 			},
 		},
+		Extensions: extensionRegistry,
 		Limits: runtime.Limits{
 			MaxIterations: cfg.MaxIterations,
 			MaxToolCalls:  cfg.MaxToolCalls,
@@ -124,6 +149,8 @@ func main() {
 	}
 	remindScanner.Start(context.Background())
 	logger.Info("提醒扫描器已启动，周期 1 秒")
+	extensionRegistry.Start(context.Background())
+	logger.Info("内部扩展已启动", "long_memory_idle_hours", memoryConfig.IdleAfter.Hours())
 	go cloudNodeConnector.Run(context.Background())
 	errCh := make(chan error, 1)
 	mainListener, err := net.Listen("tcp", cfg.Addr())
