@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +57,21 @@ type fixedModel struct {
 type queuedModel struct {
 	texts    []string
 	requests []llm.Request
+}
+
+type testInternalAgentRunner struct {
+	calls int
+	run   func(extensions.InternalAgentRequest) error
+}
+
+func (runner *testInternalAgentRunner) RunInternalAgent(_ context.Context, request extensions.InternalAgentRequest) (extensions.InternalAgentResult, error) {
+	runner.calls++
+	if runner.run != nil {
+		if err := runner.run(request); err != nil {
+			return extensions.InternalAgentResult{}, err
+		}
+	}
+	return extensions.InternalAgentResult{Text: "done", Iterations: 1}, nil
 }
 
 func (m *queuedModel) Stream(_ context.Context, request llm.Request) (llm.Stream, error) {
@@ -142,13 +159,35 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager.now = func() time.Time { return now }
+	phase2Runner := &testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		raw, err := os.ReadFile(filepath.Join(request.WorkspacePath, "raw_memories.md"))
+		if err != nil {
+			return err
+		}
+		rolloutID := ""
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(line, "- rollout_id: ") {
+				rolloutID = strings.TrimSpace(strings.TrimPrefix(line, "- rollout_id: "))
+				break
+			}
+		}
+		items := []MemoryItem{
+			{ID: "memory-project", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "# Task Group: 长期记忆\n\n- 会话空闲 6 小时后整理。", SourceRolloutIDs: []string{rolloutID}},
+			{ID: "memory-boss", Scope: ScopeBossPreference, Content: "# Task Group: 老板偏好\n\n- 直接采用新架构。", SourceRolloutIDs: []string{rolloutID}, DirectHumanMessageIDs: []string{"msg-user"}},
+		}
+		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte(renderMemoryArtifact(items)), 0644); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte(renderSummaryArtifact(items)), 0644)
+	}}
+	manager.SetInternalAgentRunner(phase2Runner)
 
 	created, err := manager.ScanOnce(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created != 1 || model.calls != 2 {
-		t.Fatalf("created=%d model.calls=%d", created, model.calls)
+	if created != 1 || model.calls != 1 || phase2Runner.calls != 1 {
+		t.Fatalf("created=%d model.calls=%d phase2.calls=%d", created, model.calls, phase2Runner.calls)
 	}
 	if len(source.messages[conversation.ID]) != 2 {
 		t.Fatal("提炼不得修改原始 messages")
@@ -192,7 +231,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 
 	created, err = manager.ScanOnce(t.Context())
-	if err != nil || created != 0 || model.calls != 2 {
+	if err != nil || created != 0 || model.calls != 1 || phase2Runner.calls != 1 {
 		t.Fatalf("同一批次被重复提炼: created=%d calls=%d err=%v", created, model.calls, err)
 	}
 	if err := manager.Close(); err != nil {
@@ -381,6 +420,9 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	}
 	defer manager.Close()
 	manager.now = func() time.Time { return now }
+	manager.SetInternalAgentRunner(&testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		return os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte("invalid"), 0644)
+	}})
 	rollout := Rollout{
 		ID: "rollout-existing", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/workspace/a",
 		FromMessageID: "msg-1", ThroughMessageID: "msg-2", ThroughMessageTime: now.Add(-7 * time.Hour),
@@ -396,6 +438,15 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	}
 	if err := manager.store.PublishGeneration(t.Context(), "generation-existing", []Rollout{rollout}, []MemoryItem{item}, now); err != nil {
 		t.Fatal(err)
+	}
+	stored, err := manager.store.Rollout(t.Context(), rollout.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollout.RawMemory = "发生变化的详细记忆"
+	rollout.SourceUpdatedAt = now
+	if saved, err := manager.store.SaveRollout(t.Context(), rollout, stored.SourceRevision); err != nil || !saved {
+		t.Fatalf("更新 Phase 2 输入: saved=%v err=%v", saved, err)
 	}
 	if err := manager.Consolidate(t.Context()); err == nil {
 		t.Fatal("无效 Phase 2 输出应失败")

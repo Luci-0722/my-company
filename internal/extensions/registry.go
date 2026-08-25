@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/tools"
@@ -92,6 +93,32 @@ type ServiceContributor interface {
 	Contributor
 	Start(context.Context)
 	Close() error
+}
+
+// InternalAgentRequest 描述扩展发起的无普通会话副作用 Agent 任务。
+// 工具集合由调用方显式提供，Runtime 不会混入员工工具、插件、MCP 或其他扩展。
+type InternalAgentRequest struct {
+	Purpose         string
+	WorkspacePath   string
+	SystemPrompt    string
+	Prompt          string
+	Model           string
+	ReasoningEffort string
+	Timeout         time.Duration
+	MaxIterations   int
+	Tools           []tools.Tool
+}
+
+// InternalAgentResult 保存内部 Agent 的最终文本和资源使用规模。
+type InternalAgentResult struct {
+	Text       string
+	Iterations int
+	ToolCalls  int
+}
+
+// InternalAgentRunner 是 Extension 可以复用的受限 Runtime Agent 执行边界。
+type InternalAgentRunner interface {
+	RunInternalAgent(context.Context, InternalAgentRequest) (InternalAgentResult, error)
 }
 
 // Registry 保存所有同进程内建扩展。

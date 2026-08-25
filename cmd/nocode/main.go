@@ -123,6 +123,7 @@ func main() {
 			Timeout:       cfg.RunTimeout,
 		},
 	}
+	memoryManager.SetInternalAgentRunner(rt)
 	rt.Outbound = channels.NewOutboundHook(appStore, weixinClient)
 	server := api.NewServer(appStore, bus, rt, permissionService)
 	server.SetPluginService(pluginService)

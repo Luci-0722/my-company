@@ -29,18 +29,32 @@ type Source interface {
 
 // Manager 协调空闲扫描、两阶段提炼、召回和引用记账。
 type Manager struct {
-	source    Source
-	store     *Store
-	workspace *Workspace
-	llm       llm.Client
-	config    Config
-	logger    *slog.Logger
-	owner     string
-	now       func() time.Time
+	source        Source
+	store         *Store
+	workspace     *Workspace
+	llm           llm.Client
+	internalAgent extensions.InternalAgentRunner
+	config        Config
+	logger        *slog.Logger
+	owner         string
+	now           func() time.Time
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
 	done   chan struct{}
+}
+
+// SetInternalAgentRunner 注入 Phase 2 使用的受限 Runtime Agent。
+func (m *Manager) SetInternalAgentRunner(runner extensions.InternalAgentRunner) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.internalAgent = runner
+}
+
+func (m *Manager) internalAgentRunner() extensions.InternalAgentRunner {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.internalAgent
 }
 
 // NewManager 在 statePath/memories 下创建独立长期记忆系统。
@@ -179,10 +193,8 @@ func (m *Manager) ScanOnce(ctx context.Context) (int, error) {
 		}
 		created += count
 	}
-	if created > 0 {
-		if err := m.Consolidate(ctx); err != nil {
-			return created, err
-		}
+	if err := m.Consolidate(ctx); err != nil {
+		return created, err
 	}
 	return created, nil
 }

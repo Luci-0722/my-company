@@ -86,8 +86,12 @@ func parseArtifactBlocks(content, marker string, known map[string]Rollout, now t
 			metadata.WorkspacePath = ""
 		}
 		for _, rolloutID := range append(append([]string(nil), metadata.SourceRolloutIDs...), metadata.SupersededRolloutIDs...) {
-			if _, ok := known[rolloutID]; !ok {
+			rollout, ok := known[rolloutID]
+			if !ok {
 				return nil, fmt.Errorf("长期记忆块 %s 引用了未知 rollout %s", metadata.ID, rolloutID)
+			}
+			if metadata.Scope == ScopeProject && strings.TrimSpace(rollout.WorkspacePath) != metadata.WorkspacePath {
+				return nil, fmt.Errorf("项目记忆块 %s 引用了其他项目 rollout %s", metadata.ID, rolloutID)
 			}
 		}
 		if metadata.Scope == ScopeBossPreference {

@@ -3,8 +3,10 @@ package longmemory
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -30,6 +32,109 @@ func NewWorkspace(root string) (*Workspace, error) {
 
 // Root 返回长期记忆根目录。
 func (w *Workspace) Root() string { return w.root }
+
+// PreparePhase2Staging 复制上一成功代次，机械同步本次 Phase 1 输入并生成有界 diff。
+func (w *Workspace) PreparePhase2Staging(ctx context.Context, store *Store, jobID string, rollouts []Rollout) (string, string, error) {
+	jobID = safeName(jobID)
+	if jobID == "" {
+		return "", "", fmt.Errorf("Phase 2 job ID 不能为空")
+	}
+	stagePath := filepath.Join(w.root, "staging", jobID)
+	if err := os.Mkdir(stagePath, 0755); err != nil {
+		return "", "", err
+	}
+	failed := true
+	defer func() {
+		if failed {
+			_ = os.RemoveAll(stagePath)
+		}
+	}()
+	if active, err := store.ActiveGeneration(ctx); err == nil {
+		if err := copyTree(filepath.Join(w.root, "generations", safeName(active)), stagePath); err != nil {
+			return "", "", err
+		}
+	} else if err != errNotFound {
+		return "", "", err
+	}
+	before, err := snapshotTextTree(stagePath)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := os.Stat(filepath.Join(stagePath, "MEMORY.md")); os.IsNotExist(err) {
+		if err := os.WriteFile(filepath.Join(stagePath, "MEMORY.md"), []byte("# NoCode Long-term Memory\n"), 0644); err != nil {
+			return "", "", err
+		}
+	}
+	if _, err := os.Stat(filepath.Join(stagePath, "memory_summary.md")); os.IsNotExist(err) {
+		if err := os.WriteFile(filepath.Join(stagePath, "memory_summary.md"), []byte("v1\n\n# Memory Navigation\n"), 0644); err != nil {
+			return "", "", err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(stagePath, "raw_memories.md"), []byte(renderRawMemories(rollouts)), 0644); err != nil {
+		return "", "", err
+	}
+	rolloutDir := filepath.Join(stagePath, "rollout_summaries")
+	if err := os.RemoveAll(rolloutDir); err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(rolloutDir, 0755); err != nil {
+		return "", "", err
+	}
+	for _, rollout := range rollouts {
+		if err := os.WriteFile(filepath.Join(rolloutDir, rolloutSummaryFileName(rollout)), []byte(renderRolloutSummary(rollout)), 0644); err != nil {
+			return "", "", err
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(stagePath, "skills"), 0755); err != nil {
+		return "", "", err
+	}
+	after, err := snapshotTextTree(stagePath)
+	if err != nil {
+		return "", "", err
+	}
+	diff := renderWorkspaceDiff(before, after)
+	if err := os.WriteFile(filepath.Join(stagePath, "phase2_workspace_diff.md"), []byte(diff), 0644); err != nil {
+		return "", "", err
+	}
+	failed = false
+	return stagePath, diff, nil
+}
+
+// PublishStaging 以目录 rename 把校验成功的 staging 发布为不可变 generation。
+func (w *Workspace) PublishStaging(stagePath, generationID string) (string, error) {
+	generationID = safeName(generationID)
+	if generationID == "" || filepath.Dir(filepath.Clean(stagePath)) != filepath.Join(w.root, "staging") {
+		return "", fmt.Errorf("Phase 2 staging 或 generation 无效")
+	}
+	_ = os.Remove(filepath.Join(stagePath, "phase2_workspace_diff.md"))
+	target := filepath.Join(w.root, "generations", generationID)
+	if err := os.Rename(stagePath, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// PruneGenerations 只保留明确列出的当前代与上一成功代。
+func (w *Workspace) PruneGenerations(keep ...string) error {
+	allowed := map[string]bool{}
+	for _, generation := range keep {
+		if generation = safeName(generation); generation != "" {
+			allowed[generation] = true
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(w.root, "generations"))
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !allowed[entry.Name()] {
+			if err := os.RemoveAll(filepath.Join(w.root, "generations", entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // StageGeneration 在 staging 中生成一代完整文件，然后以目录 rename 发布为不可变 generation。
 func (w *Workspace) StageGeneration(generationID string, rollouts []Rollout, items []MemoryItem, _ string) (string, error) {
@@ -114,6 +219,17 @@ func (w *Workspace) MaterializeGeneration(generationID string) error {
 			return err
 		}
 	}
+	targetSkills := filepath.Join(w.root, "skills")
+	if err := os.RemoveAll(targetSkills); err != nil {
+		return err
+	}
+	if sourceSkills := filepath.Join(generationPath, "skills"); directoryExists(sourceSkills) {
+		if err := copyTree(sourceSkills, targetSkills); err != nil {
+			return err
+		}
+	} else if err := os.MkdirAll(targetSkills, 0755); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -142,6 +258,7 @@ func renderRawMemories(rollouts []Rollout) string {
 	for _, rollout := range rollouts {
 		builder.WriteString("\n## " + rollout.RolloutSlug + "\n\n")
 		builder.WriteString("- rollout_id: " + rollout.ID + "\n")
+		builder.WriteString(fmt.Sprintf("- source_revision: %d\n", rollout.SourceRevision))
 		builder.WriteString("- workspace: " + rollout.WorkspacePath + "\n")
 		builder.WriteString("- messages: " + rollout.FromMessageID + " ... " + rollout.ThroughMessageID + "\n\n")
 		builder.WriteString(strings.TrimSpace(rollout.RawMemory) + "\n")
@@ -201,4 +318,142 @@ func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(temporaryName, path)
+}
+
+func directoryExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+func copyTree(source, target string) error {
+	return filepath.WalkDir(source, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("长期记忆工作区不允许符号链接: %s", path)
+		}
+		relative, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		destination := filepath.Join(target, relative)
+		if entry.IsDir() {
+			return os.MkdirAll(destination, 0755)
+		}
+		input, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		output, err := os.OpenFile(destination, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+		if err != nil {
+			_ = input.Close()
+			return err
+		}
+		_, copyErr := io.Copy(output, input)
+		inputErr := input.Close()
+		outputErr := output.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if inputErr != nil {
+			return inputErr
+		}
+		if outputErr != nil {
+			return outputErr
+		}
+		return nil
+	})
+}
+
+func snapshotTextTree(root string) (map[string]string, error) {
+	result := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("长期记忆工作区不允许符号链接: %s", path)
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if filepath.Base(relative) == "phase2_workspace_diff.md" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		result[filepath.ToSlash(relative)] = string(data)
+		return nil
+	})
+	return result, err
+}
+
+func renderWorkspaceDiff(before, after map[string]string) string {
+	paths := map[string]bool{}
+	for path := range before {
+		paths[path] = true
+	}
+	for path := range after {
+		paths[path] = true
+	}
+	ordered := make([]string, 0, len(paths))
+	for path := range paths {
+		ordered = append(ordered, path)
+	}
+	sort.Strings(ordered)
+	var builder strings.Builder
+	builder.WriteString("# Phase 2 Workspace Diff\n\n")
+	changed := 0
+	for _, path := range ordered {
+		oldText, oldExists := before[path]
+		newText, newExists := after[path]
+		if oldExists && newExists && oldText == newText {
+			continue
+		}
+		changed++
+		status := "M"
+		if !oldExists {
+			status = "A"
+		} else if !newExists {
+			status = "D"
+		}
+		builder.WriteString("## " + status + " " + path + "\n\n```diff\n")
+		if oldExists {
+			builder.WriteString("--- a/" + path + "\n")
+			appendDiffLines(&builder, "-", oldText, 240)
+		}
+		if newExists {
+			builder.WriteString("+++ b/" + path + "\n")
+			appendDiffLines(&builder, "+", newText, 240)
+		}
+		builder.WriteString("```\n\n")
+		if builder.Len() > 256*1024 {
+			builder.WriteString("后续 diff 因大小限制已省略；请直接读取对应输入文件。\n")
+			break
+		}
+	}
+	if changed == 0 {
+		builder.WriteString("工作区输入没有变化。\n")
+	}
+	return builder.String()
+}
+
+func appendDiffLines(builder *strings.Builder, prefix, content string, limit int) {
+	lines := strings.Split(content, "\n")
+	if len(lines) > limit {
+		lines = lines[:limit]
+	}
+	for _, line := range lines {
+		builder.WriteString(prefix + line + "\n")
+	}
+	if len(strings.Split(content, "\n")) > limit {
+		builder.WriteString(prefix + "... [truncated]\n")
+	}
 }
