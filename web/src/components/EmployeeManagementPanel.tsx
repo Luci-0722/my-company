@@ -745,6 +745,7 @@ export function EmployeeManagementPanel({
     try {
       const updated = await updateEmployeeModelConfig(employee.id, modelName, reasoningEffort);
       setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onEmployeeUpdated?.(updated);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {

@@ -294,6 +294,13 @@
 .composer textarea::placeholder {
   color: #98856a;
 }
+.composer-model-indicator {
+  color: #74654f;
+  font-weight: 800;
+}
+.composer-model-indicator strong {
+  color: var(--pixel-ink);
+}
 .composer .composer-permission-trigger,
 .composer-permission-menu,
 .context-usage-popover {
@@ -642,6 +649,12 @@ button.composer-stop:not(:disabled):hover {
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer textarea::placeholder {
   color: var(--office-ui-muted);
+}
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-indicator {
+  color: var(--office-ui-muted);
+}
+:where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel .composer-model-indicator strong {
+  color: var(--office-ui-text);
 }
 :where(.pixel-office-page, .employee-management-page)[data-decoration-theme] .pixel-office-chat-panel button.composer-send {
   border-color: var(--office-ui-accent);

@@ -54,6 +54,13 @@ for (const value of ['pendingPermissions={officeChatPendingPermissions}', 'onApp
   }
 }
 
+if (!composerSource.includes('className="composer-model-indicator"')
+  || !composerSource.includes('<span>当前模型</span>')
+  || !appSource.includes('currentModel={officeChatCurrentModel}')
+  || !responsiveCss.includes('.composer-model-indicator {')) {
+  throw new Error('输入框下方必须展示当前会话实际使用的模型');
+}
+
 const permissionRecord = {
   request: {
     toolCall: { arguments: { command: 'echo test', timeout: 30 } },

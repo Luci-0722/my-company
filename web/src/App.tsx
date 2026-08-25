@@ -16,6 +16,7 @@ import {
   approvePermission,
   listConversations,
   listChairmanTodos,
+  listEmployees,
   listReminderTasks,
   loadCompanySettings,
   loadTextToSpeechSettings,
@@ -77,6 +78,7 @@ import type { ChairmanTodoFormInput } from './components/pixel-office/officeScen
 import {
   agentSelectValueForConversation,
   clearFriendUnread,
+  composerModelName,
   conversationHistoryAgentId,
   conversationsWithEmployeeProfile,
   incrementFriendUnread,
@@ -1215,6 +1217,8 @@ function App() {
   const [defaultTeamTemplateId, setDefaultTeamTemplateId] = useState('');
   const [teamOptions, setTeamOptions] = useState<TeamConfig[]>([]);
   const [modelConfigured, setModelConfigured] = useState(false);
+  const [modelSettings, setModelSettings] = useState<ModelSettings | null>(null);
+  const [companyEmployees, setCompanyEmployees] = useState<Employee[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [chairmanTodos, setChairmanTodos] = useState<ChairmanTodo[]>([]);
   const [chairmanTodosLoading, setChairmanTodosLoading] = useState(false);
@@ -1485,7 +1489,10 @@ function App() {
   }
 
   function refreshCompanyDirectory() {
-    refreshConversations()
+    Promise.all([
+      refreshConversations(),
+      listEmployees().then(setCompanyEmployees),
+    ])
       .catch(() => undefined)
       .finally(() => setEmployeeDirectoryRefreshVersion((current) => current + 1));
   }
@@ -1559,6 +1566,9 @@ function App() {
   function handleEmployeeUpdated(employee: Employee) {
     const appearance = employee.appearance?.trim();
     const customAppearanceImage = employee.customAppearanceImage?.trim() || '';
+    setCompanyEmployees((current) => current.some((item) => item.id === employee.id)
+      ? current.map((item) => item.id === employee.id ? employee : item)
+      : [...current, employee]);
     setConversations((current) => conversationsWithEmployeeProfile(current, employee));
     setCompanySettings((current) => {
       if (!current) {
@@ -1706,10 +1716,14 @@ function App() {
     loadCompanySettings()
       .then(setCompanySettings)
       .catch((caught) => setError(errorMessage(caught)));
+    listEmployees()
+      .then(setCompanyEmployees)
+      .catch((caught) => setError(errorMessage(caught)));
     loadModelSettings()
       .then((settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         setModelConfigured(hasConfiguredModel(settings));
+        setModelSettings(settings);
       })
       .catch((caught) => setError(errorMessage(caught)));
     return () => eventSource.current?.close();
@@ -2035,6 +2049,7 @@ function App() {
   async function startConversation(workspacePath: string, creationMode: ConversationCreationMode, teamTemplateId: string, title: string) {
     const conversation = await createConversation(workspacePath, creationMode, teamTemplateId, title);
     await refreshConversations(conversation.id);
+    setCompanyEmployees(await listEmployees());
     await refreshWorkspaceOptions();
     setEmployeeDirectoryRefreshVersion((current) => current + 1);
     setItems([]);
@@ -2055,6 +2070,7 @@ function App() {
   }
 
   function handleEmployeeCreated(result: { employee: Employee; participant: ConversationAgent; conversation: Conversation }) {
+    setCompanyEmployees((current) => [...current.filter((item) => item.id !== result.employee.id), result.employee]);
     setConversations((current) => current.some((conversation) => conversation.id === result.conversation.id)
       ? current.map((conversation) => conversation.id === result.conversation.id ? result.conversation : conversation)
       : [result.conversation, ...current]);
@@ -2080,6 +2096,7 @@ function App() {
       const result = await generateAssistantProfile(workspacePath);
       setCompanySettings(result.settings);
       await refreshConversations(result.conversation.id, { selectFallback: false });
+      setCompanyEmployees(await listEmployees());
       setActiveAgentId(selectConversationAgent(result.conversation.participants || [], result.conversation.participants?.[0]?.id || ''));
       setSessionView('office');
     } catch (caught) {
@@ -3572,6 +3589,12 @@ function App() {
   const officeChatUsesExternalConversation = Boolean(officeChatTarget && officeChatTarget.conversationId !== activeId);
   const officeChatSelectedAgentId = officeChatTarget ? officeChatTarget.agentId : agentSelectValue;
   const officeChatAgents = officeChatUsesExternalConversation ? officeChatConversation?.participants || [] : conversationAgents;
+  const officeChatCurrentModel = composerModelName(
+    officeChatAgents,
+    officeChatSelectedAgentId,
+    companyEmployees,
+    modelSettings?.defaultModel || '',
+  ) || '未配置模型';
   const officeChatVisibleItems = officeChatUsesExternalConversation
     ? itemsForAgent(officeChatItems, officeChatSelectedAgentId, officeChatAgents.length <= 1)
     : officeChatTarget
@@ -3686,6 +3709,7 @@ function App() {
         pendingPermissions={officeChatPendingPermissions}
         queuedMessages={officeChatQueuedMessages}
         contextUsage={officeChatComposerContextUsage}
+        currentModel={officeChatCurrentModel}
         onToolPermissionModeChange={setToolPermissionMode}
         onApprovePermission={approveToolPermission}
         onRejectPermission={rejectToolPermission}
@@ -3722,6 +3746,7 @@ function App() {
       onSaved={(settings) => {
         setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
         setModelConfigured(hasConfiguredModel(settings));
+        setModelSettings(settings);
         loadCompanySettings().then(setCompanySettings).catch(() => undefined);
       }}
       onCompanySaved={setCompanySettings}
@@ -4091,6 +4116,7 @@ function App() {
         onSaved={(settings) => {
           setSessionReasoningEffort((current) => current || settings.defaultReasoningEffort || '');
           setModelConfigured(hasConfiguredModel(settings));
+          setModelSettings(settings);
           setModelSetupDialogOpen(false);
           loadCompanySettings().then(setCompanySettings).catch(() => undefined);
         }}

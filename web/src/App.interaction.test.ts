@@ -5,6 +5,7 @@ import {
   agentMessageNoticeText,
   agentSelectValueForConversation,
   clearFriendUnread,
+  composerModelName,
   conversationHistoryAgentId,
   conversationsWithEmployeeProfile,
   incrementFriendUnread,
@@ -143,6 +144,7 @@ const updatedEmployee: Employee = {
   role: 'employee',
   status: 'active',
   appearance: 'style-06',
+  modelName: 'anthropic/claude-sonnet-4-6',
   createdAt: '',
   updatedAt: '',
 };
@@ -163,6 +165,18 @@ if (updatedConversations[0]?.participants[1]?.appearance !== 'style-03') {
 
 if (updatedConversations[1] !== conversations[1]) {
   throw new Error('同步员工整容结果时不应改动无关会话对象');
+}
+
+if (composerModelName(conversations[0].participants, 'agent-a', [updatedEmployee], 'openai/gpt-5.2') !== 'anthropic/claude-sonnet-4-6') {
+  throw new Error('输入框下方应优先展示当前员工自己的模型');
+}
+
+if (composerModelName(conversations[0].participants, 'agent-b', [updatedEmployee], 'openai/gpt-5.2') !== 'openai/gpt-5.2') {
+  throw new Error('员工没有单独配置模型时应展示公司默认模型');
+}
+
+if (composerModelName(conversations[0].participants, 'group', [updatedEmployee], 'openai/gpt-5.2') !== '按成员各自配置') {
+  throw new Error('群聊输入框不能误报为某一名员工的模型');
 }
 
 const pendingAgentSelection = agentSelectValueForConversation('', conversations[0], 'agent-b');

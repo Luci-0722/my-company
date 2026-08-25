@@ -18,6 +18,7 @@ type Props = {
   pendingPermissions: PermissionRecord[];
   queuedMessages?: ComposerQueueItem[];
   contextUsage: ContextUsage | null;
+  currentModel?: string;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
   onApprovePermission: (permissionId: string) => Promise<void>;
   onRejectPermission: (permissionId: string) => Promise<void>;
@@ -232,6 +233,7 @@ export function Composer({
   pendingPermissions,
   queuedMessages = [],
   contextUsage,
+  currentModel,
   onToolPermissionModeChange,
   onApprovePermission,
   onRejectPermission,
@@ -1096,6 +1098,12 @@ export function Composer({
           rows={3}
           disabled={disabled || voiceBusy}
         />
+        {currentModel && (
+          <div className="composer-model-indicator" title={currentModel}>
+            <span>当前模型</span>
+            <strong>{currentModel}</strong>
+          </div>
+        )}
         <div className="composer-toolbar" aria-label="当前会话配置">
           <button className="composer-add-image" disabled={disabled || running || voiceBusy} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
             +

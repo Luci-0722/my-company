@@ -95,6 +95,22 @@ export function agentSelectValueForConversation(activeAgentId: string, conversat
   return agents[0]?.id || activeAgentId;
 }
 
+export function composerModelName(
+  agents: Conversation['participants'],
+  selectedAgentId: string,
+  employees: Employee[],
+  defaultModel: string,
+) {
+  if (selectedAgentId === GROUP_CHAT_ID) {
+    return agents.length > 0 ? '按成员各自配置' : defaultModel.trim();
+  }
+  const participant = agents.find((agent) => agent.id === selectedAgentId);
+  const employee = participant?.employeeId
+    ? employees.find((item) => item.id === participant.employeeId)
+    : undefined;
+  return employee?.modelName?.trim() || defaultModel.trim();
+}
+
 export function nextDefaultTeamName(conversations: Conversation[]) {
   const teamNames = conversations
     .filter((conversation) => conversation.kind !== 'company')
