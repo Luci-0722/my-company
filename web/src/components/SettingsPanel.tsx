@@ -8,6 +8,7 @@ import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 import { SettingsNav } from './settings/SettingsNav';
 import { PluginCenter } from './settings/PluginCenter';
+import { LongMemoryPanel } from './settings/LongMemoryPanel';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
@@ -2216,6 +2217,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function handleSettingsChangeCapture(event: FormEvent<HTMLFormElement>) {
+    if ((event.target as HTMLElement).closest('[data-autosave-scope="ignore"]')) return;
     const target = event.target as unknown as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
     const delay = settingsAutosaveDelay(target.type || '', target.tagName, target.dataset.autosaveMode || '');
     if (delay === null) {
@@ -2227,6 +2229,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function handleSettingsBlurCapture(event: FocusEvent<HTMLFormElement>) {
+    if ((event.target as HTMLElement).closest('[data-autosave-scope="ignore"]')) return;
     const target = event.target as unknown as HTMLInputElement | HTMLTextAreaElement;
     if (target.matches('input, textarea')) {
       markSettingsChanged(0);
@@ -2234,6 +2237,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   }
 
   function handleSettingsClickCapture(event: ReactMouseEvent<HTMLFormElement>) {
+    if ((event.target as HTMLElement).closest('[data-autosave-scope="ignore"]')) return;
     const button = (event.target as HTMLElement).closest('button');
     if (!button || button.dataset.autosaveIgnore === 'true') return;
     markSettingsChanged(0);
@@ -2635,6 +2639,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
           <div className="settings-content">
             {tab === 'plugins' && <PluginCenter />}
+            {tab === 'longMemory' && <LongMemoryPanel />}
             {tab === 'companyInfo' && (
               <div className="settings-section">
                 <h3 className="settings-section-title">公司信息</h3>

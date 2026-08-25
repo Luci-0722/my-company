@@ -1,0 +1,297 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import {
+  loadLongMemoryOverview,
+  readLongMemoryFile,
+  searchLongMemory,
+  type LongMemoryFile,
+  type LongMemoryOverview,
+  type LongMemorySearchMatch,
+} from '../../api/client';
+import { MarkdownContent } from '../MarkdownContent';
+
+type MemoryView = 'map' | 'summary' | 'files';
+type ProjectFilter = 'all' | 'boss' | string;
+
+export type MemoryTaskGroup = {
+  title: string;
+  scope: string;
+  appliesTo: string;
+  content: string;
+};
+
+export function parseMemoryTaskGroups(content: string): MemoryTaskGroup[] {
+  const matches = Array.from(content.matchAll(/^# Task Group:\s*(.+)$/gm));
+  return matches.map((match, index) => {
+    const start = match.index || 0;
+    const end = matches[index + 1]?.index ?? content.length;
+    const block = content.slice(start, end).trim();
+    const scope = /^scope:\s*(.+)$/m.exec(block)?.[1]?.trim() || 'project';
+    const appliesTo = /^applies_to:\s*(.+)$/m.exec(block)?.[1]?.trim() || '';
+    return { title: match[1].trim(), scope, appliesTo, content: block };
+  });
+}
+
+function phase2StatusLabel(status: string) {
+  switch (status) {
+    case 'running': return '正在整理';
+    case 'retry_wait': return '等待重试';
+    case 'failed': return '整理失败';
+    case 'published':
+    case 'completed': return '已发布';
+    default: return '空闲';
+  }
+}
+
+function formatDate(value?: string) {
+  if (!value) return '尚未发布';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  if (parsed.getFullYear() < 2000) return '尚未发布';
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(parsed);
+}
+
+function shortGeneration(value?: string) {
+  if (!value) return '—';
+  return value.length > 22 ? `${value.slice(0, 12)}…${value.slice(-7)}` : value;
+}
+
+function readableBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+}
+
+function taskGroupKey(group: MemoryTaskGroup) {
+  return `${group.scope}\u0000${group.appliesTo}\u0000${group.title}`;
+}
+
+export function LongMemoryPanel() {
+  const [overview, setOverview] = useState<LongMemoryOverview | null>(null);
+  const [files, setFiles] = useState<LongMemoryFile[]>([]);
+  const [memory, setMemory] = useState('');
+  const [summary, setSummary] = useState('');
+  const [view, setView] = useState<MemoryView>('map');
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>('all');
+  const [selectedTask, setSelectedTask] = useState('');
+  const [selectedFile, setSelectedFile] = useState('MEMORY.md');
+  const [selectedFileContent, setSelectedFileContent] = useState('');
+  const [showSource, setShowSource] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [fileLoading, setFileLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [matches, setMatches] = useState<LongMemorySearchMatch[]>([]);
+
+  async function loadMemory() {
+    setLoading(true);
+    setError('');
+    try {
+      const payload = await loadLongMemoryOverview();
+      const nextFiles = payload.files || [];
+      setOverview(payload.overview);
+      setFiles(nextFiles);
+      if (!payload.overview.activeGeneration) {
+        setMemory('');
+        setSummary('');
+        setSelectedFileContent('');
+        return;
+      }
+      const [nextMemory, nextSummary] = await Promise.all([
+        readLongMemoryFile('MEMORY.md'),
+        readLongMemoryFile('memory_summary.md'),
+      ]);
+      setMemory(nextMemory);
+      setSummary(nextSummary);
+      setSelectedFile('MEMORY.md');
+      setSelectedFileContent(nextMemory);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : '长期记忆加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadMemory();
+    // 页面首次进入时读取当前 generation；后续只由用户主动刷新。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const taskGroups = useMemo(() => parseMemoryTaskGroups(memory), [memory]);
+  const projects = useMemo(() => Array.from(new Set(taskGroups
+    .filter((group) => group.scope !== 'boss_preference' && group.appliesTo)
+    .map((group) => group.appliesTo))).sort(), [taskGroups]);
+  const visibleTaskGroups = useMemo(() => taskGroups.filter((group) => {
+    if (projectFilter === 'all') return true;
+    if (projectFilter === 'boss') return group.scope === 'boss_preference';
+    return group.appliesTo === projectFilter;
+  }), [projectFilter, taskGroups]);
+  const activeTask = visibleTaskGroups.find((group) => taskGroupKey(group) === selectedTask) || visibleTaskGroups[0];
+
+  async function openFile(path: string, lineStart?: number) {
+    setView('files');
+    setSelectedFile(path);
+    setShowSource(Boolean(lineStart));
+    setFileLoading(true);
+    setError('');
+    try {
+      const content = path === 'MEMORY.md' ? memory : path === 'memory_summary.md' ? summary : await readLongMemoryFile(path);
+      setSelectedFileContent(content);
+    } catch (readError) {
+      setError(readError instanceof Error ? readError.message : '记忆文件读取失败');
+    } finally {
+      setFileLoading(false);
+    }
+  }
+
+  async function handleSearch() {
+    const keyword = query.trim();
+    if (!keyword) {
+      setMatches([]);
+      return;
+    }
+    setSearching(true);
+    setError('');
+    try {
+      setMatches(await searchLongMemory(keyword));
+    } catch (searchError) {
+      setError(searchError instanceof Error ? searchError.message : '长期记忆搜索失败');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <div className="settings-section long-memory-section" data-autosave-scope="ignore">
+      <header className="long-memory-heading">
+        <div>
+          <h3 className="settings-section-title">长期记忆</h3>
+          <p className="settings-section-desc">全公司共享的知识地图。这里仅用于查看整理结果，不会修改记忆或触发重新整理。</p>
+        </div>
+        <button className="secondary-button" type="button" onClick={() => void loadMemory()} disabled={loading}>
+          {loading ? '读取中…' : '刷新状态'}
+        </button>
+      </header>
+
+      {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
+
+      {overview?.recallSuspended && (
+        <div className="long-memory-notice pending" role="status">
+          <span><strong>Agent 召回已暂停。</strong> 正在删除已忘记来源并从剩余材料重建；下方旧 generation 仅供管理员检查。</span>
+        </div>
+      )}
+
+      {overview && (
+        <dl className="long-memory-status" aria-label="长期记忆运行状态">
+          <div><dt>记忆服务</dt><dd><i className={overview.enabled ? 'online' : ''} />{overview.enabled ? '已开启' : '已关闭'}</dd></div>
+          <div><dt>当前版本</dt><dd title={overview.activeGeneration}>{shortGeneration(overview.activeGeneration)}</dd></div>
+          <div><dt>最近发布</dt><dd>{formatDate(overview.lastPublishedAt)}</dd></div>
+          <div><dt>整理任务</dt><dd>{phase2StatusLabel(overview.phase2Status)}</dd></div>
+          <div><dt>来源规模</dt><dd>{overview.rolloutCount} 条 / {overview.projectCount} 个项目</dd></div>
+          <div><dt>摘要预算</dt><dd>{overview.summaryTokens.toLocaleString()} / {overview.summaryBudget.toLocaleString()} tokens</dd></div>
+        </dl>
+      )}
+
+      {!loading && overview && !overview.activeGeneration && (
+        <div className="long-memory-empty">
+          <strong>{overview.enabled ? '还没有形成第一版长期记忆' : '长期记忆当前未开启'}</strong>
+          <p>{overview.enabled ? '会话空闲 6 小时并完成两阶段整理后，这里会出现知识地图。' : '可以在“公司信息”中开启；已有文件不会在关闭时被删除。'}</p>
+        </div>
+      )}
+
+      {overview?.activeGeneration && (
+        <>
+          <div className="long-memory-toolbar">
+            <div className="long-memory-tabs" role="tablist" aria-label="长期记忆视图">
+              {([['map', '记忆地图'], ['summary', '上下文摘要'], ['files', '来源文件']] as const).map(([value, label]) => (
+                <button key={value} className={view === value ? 'active' : ''} type="button" role="tab" aria-selected={view === value} onClick={() => setView(value)}>{label}</button>
+              ))}
+            </div>
+            <div className="long-memory-search">
+              <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void handleSearch(); } }} placeholder="搜索决策、偏好或失败经验" aria-label="搜索长期记忆" />
+              <button type="button" onClick={() => void handleSearch()} disabled={searching}>{searching ? '搜索中…' : '搜索'}</button>
+            </div>
+          </div>
+
+          {matches.length > 0 && (
+            <section className="long-memory-search-results" aria-label="搜索结果">
+              <header><strong>搜索结果</strong><button type="button" onClick={() => setMatches([])}>收起</button></header>
+              {matches.map((match, index) => (
+                <button type="button" key={`${match.path}-${match.lineStart}-${index}`} onClick={() => void openFile(match.path, match.lineStart)}>
+                  <span>{match.path} · 第 {match.lineStart}–{match.lineEnd} 行</span>
+                  <p>{match.snippet.replace(/[#*_`>-]/g, ' ').replace(/\s+/g, ' ').trim()}</p>
+                </button>
+              ))}
+            </section>
+          )}
+
+          {view === 'map' && (
+            <div className="long-memory-map">
+              <aside className="long-memory-projects" aria-label="项目分类">
+                <span className="long-memory-column-label">适用范围</span>
+                <button className={projectFilter === 'all' ? 'active' : ''} type="button" onClick={() => setProjectFilter('all')}><strong>全部记忆</strong><em>{taskGroups.length}</em></button>
+                <button className={projectFilter === 'boss' ? 'active' : ''} type="button" onClick={() => setProjectFilter('boss')}><strong>董事长偏好</strong><em>{taskGroups.filter((group) => group.scope === 'boss_preference').length}</em></button>
+                {projects.map((project) => (
+                  <button className={projectFilter === project ? 'active' : ''} type="button" key={project} onClick={() => setProjectFilter(project)} title={project}>
+                    <strong>{project.split('/').filter(Boolean).at(-1) || project}</strong><small>{project}</small>
+                  </button>
+                ))}
+              </aside>
+              <section className="long-memory-task-list" aria-label="记忆主题">
+                <span className="long-memory-column-label">记忆主题</span>
+                {visibleTaskGroups.map((group) => (
+                  <button className={activeTask && taskGroupKey(activeTask) === taskGroupKey(group) ? 'active' : ''} type="button" key={taskGroupKey(group)} onClick={() => setSelectedTask(taskGroupKey(group))}>
+                    <strong>{group.title}</strong>
+                    <span>{group.scope === 'boss_preference' ? '跨项目偏好' : group.appliesTo || '全局项目知识'}</span>
+                  </button>
+                ))}
+                {visibleTaskGroups.length === 0 && <p className="long-memory-list-empty">这个范围暂时没有记忆。</p>}
+              </section>
+              <article className="long-memory-detail">
+                {activeTask ? <MarkdownContent>{activeTask.content}</MarkdownContent> : <p>请选择一条记忆主题。</p>}
+              </article>
+            </div>
+          )}
+
+          {view === 'summary' && (
+            <section className="long-memory-summary-view">
+              <div className="long-memory-context-note">
+                <strong>这是每个 Session 的全局导航</strong>
+                <span>同一 Session 只加载一份；新 Session、进程恢复或上下文重建时才读取最新版本。</span>
+              </div>
+              <article className="long-memory-document"><MarkdownContent>{summary}</MarkdownContent></article>
+            </section>
+          )}
+
+          {view === 'files' && (
+            <div className="long-memory-files-view">
+              <aside className="long-memory-file-list">
+                <span className="long-memory-column-label">当前 generation</span>
+                {files.map((file) => (
+                  <button className={selectedFile === file.path ? 'active' : ''} type="button" key={file.path} onClick={() => void openFile(file.path)}>
+                    <strong>{file.path}</strong><em>{readableBytes(file.bytes)}</em>
+                  </button>
+                ))}
+              </aside>
+              <section className="long-memory-file-preview">
+                <header>
+                  <div><strong>{selectedFile}</strong><span>只读</span></div>
+                  <div className="long-memory-view-toggle">
+                    <button className={!showSource ? 'active' : ''} type="button" onClick={() => setShowSource(false)}>渲染</button>
+                    <button className={showSource ? 'active' : ''} type="button" onClick={() => setShowSource(true)}>源码</button>
+                  </div>
+                </header>
+                {fileLoading ? <p className="long-memory-file-loading">正在读取文件…</p> : showSource
+                  ? <pre>{selectedFileContent}</pre>
+                  : <article className="long-memory-document"><MarkdownContent>{selectedFileContent}</MarkdownContent></article>}
+              </section>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

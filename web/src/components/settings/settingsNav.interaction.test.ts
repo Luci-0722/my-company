@@ -1,22 +1,26 @@
 import { SETTINGS_NAV_ITEMS } from './SettingsNav';
 
-if (SETTINGS_NAV_ITEMS.length !== 10) {
-  throw new Error('设置侧栏必须包含 10 个导航选项');
+if (SETTINGS_NAV_ITEMS.length !== 12) {
+  throw new Error('设置侧栏必须包含 12 个导航选项');
 }
 
 if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label !== '公司信息') {
   throw new Error('公司信息必须作为独立设置栏目放在公司形象之前');
 }
 
-if (SETTINGS_NAV_ITEMS[1]?.tab !== 'appearance' || SETTINGS_NAV_ITEMS[1]?.label !== '公司形象') {
+if (SETTINGS_NAV_ITEMS[1]?.tab !== 'longMemory' || SETTINGS_NAV_ITEMS[1]?.label !== '长期记忆') {
+  throw new Error('长期记忆必须作为公司级只读栏目紧跟公司信息');
+}
+
+if (SETTINGS_NAV_ITEMS[2]?.tab !== 'appearance' || SETTINGS_NAV_ITEMS[2]?.label !== '公司形象') {
   throw new Error('公司形象栏目只应保留装修、字体和桌宠设置');
 }
 
-if (SETTINGS_NAV_ITEMS[3]?.tab !== 'speech' || SETTINGS_NAV_ITEMS[3]?.label !== '语音设置') {
+if (SETTINGS_NAV_ITEMS[4]?.tab !== 'speech' || SETTINGS_NAV_ITEMS[4]?.label !== '语音设置') {
   throw new Error('语音设置必须作为独立栏目放在模型配置之后');
 }
 
-if (!SETTINGS_NAV_ITEMS[3]?.description.includes('转写')) {
+if (!SETTINGS_NAV_ITEMS[4]?.description.includes('转写')) {
   throw new Error('语音设置说明必须包含语音转文字配置');
 }
 
@@ -24,8 +28,8 @@ for (const item of SETTINGS_NAV_ITEMS) {
   if (!item.artworkSrc.startsWith('/assets/settings-nav/')) {
     throw new Error(`${item.label} 必须配置专属设置导航美术图片`);
   }
-  if (!item.artworkSrc.endsWith('.png')) {
-    throw new Error(`${item.label} 的设置导航美术图片必须使用 PNG`);
+  if (!/\.(png|svg)$/.test(item.artworkSrc)) {
+    throw new Error(`${item.label} 的设置导航美术图片必须使用 PNG 或 SVG`);
   }
   if (!/[\u4e00-\u9fff]/.test(item.description)) {
     throw new Error(`${item.label} 必须提供中文文字指引`);

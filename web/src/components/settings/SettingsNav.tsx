@@ -9,6 +9,7 @@ type SettingsNavItem = {
 
 export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { tab: 'companyInfo', label: '公司信息', description: '名称、人数和办公室路径', artworkSrc: '/assets/settings-nav/company-info.png' },
+  { tab: 'longMemory', label: '长期记忆', description: '查看全公司的知识与偏好', artworkSrc: '/assets/settings-nav/long-memory.svg' },
   { tab: 'appearance', label: '公司形象', description: '装修、字体和桌宠', artworkSrc: '/assets/settings-nav/appearance.png' },
   { tab: 'model', label: '模型配置', description: '对话模型、密钥和推理', artworkSrc: '/assets/settings-nav/model.png' },
   { tab: 'speech', label: '语音设置', description: '转写、播报和播放方式', artworkSrc: '/assets/settings-nav/speech.png' },

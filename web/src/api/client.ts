@@ -80,6 +80,56 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
   return payload.settings;
 }
 
+export type LongMemoryOverview = {
+  enabled: boolean;
+  activeGeneration?: string;
+  lastPublishedAt?: string;
+  phase2Status: string;
+  lastError?: string;
+  retryAfter?: string;
+  attemptCount: number;
+  rolloutCount: number;
+  projectCount: number;
+  summaryTokens: number;
+  summaryBudget: number;
+  recallSuspended: boolean;
+};
+
+export type LongMemoryFile = {
+  path: string;
+  bytes: number;
+};
+
+export type LongMemoryPayload = {
+  overview: LongMemoryOverview;
+  files: LongMemoryFile[] | null;
+};
+
+export type LongMemorySearchMatch = {
+  path: string;
+  lineStart: number;
+  lineEnd: number;
+  snippet: string;
+  sourceRolloutIds?: string[];
+};
+
+export async function loadLongMemoryOverview(): Promise<LongMemoryPayload> {
+  return request<LongMemoryPayload>('/api/company/long-memory');
+}
+
+export async function readLongMemoryFile(path: string): Promise<string> {
+  const query = new URLSearchParams({ path });
+  const payload = await request<{ path: string; content: string }>(`/api/company/long-memory/file?${query.toString()}`);
+  return payload.content;
+}
+
+export async function searchLongMemory(queryText: string, path = '', limit = 12): Promise<LongMemorySearchMatch[]> {
+  const query = new URLSearchParams({ q: queryText, limit: String(limit) });
+  if (path) query.set('path', path);
+  const payload = await request<{ matches: LongMemorySearchMatch[] | null }>(`/api/company/long-memory/search?${query.toString()}`);
+  return payload.matches || [];
+}
+
 export async function updateCompanyName(name: string): Promise<CompanySettings> {
   const payload = await request<{ settings: CompanySettings }>('/api/settings/company/name', {
     method: 'PATCH',
