@@ -82,7 +82,7 @@ Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通
 从官网下载 Windows x64 安装程序：
 
 ```text
-https://usemycompany.com/downloads/v1.4.7/MyCompany-Setup-v1.4.7-windows-amd64.exe
+https://usemycompany.com/downloads/v1.4.8/MyCompany-Setup-v1.4.8-windows-amd64.exe
 ```
 
 双击安装后，从桌面或开始菜单打开“My Company”。主程序会自动打开本地管理页面，桌宠组件会随安装程序一起安装，不需要单独下载。当前安装程序尚未配置 Windows 代码签名；如果 SmartScreen 弹出保护提示，请选择“更多信息 → 仍要运行”。
@@ -92,7 +92,7 @@ https://usemycompany.com/downloads/v1.4.7/MyCompany-Setup-v1.4.7-windows-amd64.e
 从官网下载 Apple Silicon 版本：
 
 ```text
-https://usemycompany.com/downloads/v1.4.7/MyCompany-v1.4.7-macos-arm64.dmg
+https://usemycompany.com/downloads/v1.4.8/MyCompany-v1.4.8-macos-arm64.dmg
 ```
 
 打开 DMG 后，把 `My Company.app` 拖入“应用程序”。当前公开安装包尚未完成 Apple Developer ID 公证，首次启动时请在应用程序目录右键 My Company 并选择“打开”。安装包已包含桌宠组件。
@@ -284,15 +284,15 @@ dist/darwin-arm64/nocode-pet
 正式发布时在 macOS 上运行统一打包脚本：
 
 ```bash
-./scripts/release/build-release.sh 1.4.7
+./scripts/release/build-release.sh 1.4.8
 ```
 
 脚本会完成前端构建、Go 测试、四个二进制编译，并生成用户只需下载一次的安装包：
 
 ```text
-dist/releases/v1.4.7/MyCompany-Setup-v1.4.7-windows-amd64.exe
-dist/releases/v1.4.7/MyCompany-v1.4.7-macos-arm64.dmg
-dist/releases/v1.4.7/SHA256SUMS.txt
+dist/releases/v1.4.8/MyCompany-Setup-v1.4.8-windows-amd64.exe
+dist/releases/v1.4.8/MyCompany-v1.4.8-macos-arm64.dmg
+dist/releases/v1.4.8/SHA256SUMS.txt
 ```
 
 ## 项目结构
