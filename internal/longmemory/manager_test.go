@@ -477,6 +477,61 @@ func TestPhase1NoOutputAdvancesCursorWithoutCreatingRollout(t *testing.T) {
 	}
 }
 
+func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	conversation := domain.Conversation{ID: "conv-batched", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
+	messages := []domain.Message{
+		{ID: "msg-1", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleAssistant, Content: textBlocks(strings.Repeat("甲", 5_000)), CreatedAt: now.Add(-9 * time.Hour)},
+		{ID: "msg-2", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleAssistant, Content: textBlocks(strings.Repeat("乙", 5_000)), CreatedAt: now.Add(-8 * time.Hour)},
+		{ID: "msg-3", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleAssistant, Content: textBlocks(strings.Repeat("丙", 5_000)), CreatedAt: now.Add(-7 * time.Hour)},
+	}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: messages},
+		runs:     map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &queuedModel{texts: []string{
+		`{"no_memory":false,"raw_memory":"第一批","rollout_summary":"第一批摘要","rollout_slug":"batched"}`,
+		`{"no_memory":false,"raw_memory":"完整结果","rollout_summary":"完整摘要","rollout_slug":"batched"}`,
+	}}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	config.MaxRolloutsPerScan = 1
+	config.Phase1BatchTokens = 2_000
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+
+	if created, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 {
+		t.Fatalf("第一批提炼: created=%d err=%v", created, err)
+	}
+	first, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ThroughMessageID != "msg-1" {
+		t.Fatalf("第一批游标应停在 msg-1，实际=%s", first.ThroughMessageID)
+	}
+	if created, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 {
+		t.Fatalf("第二批提炼: created=%d err=%v", created, err)
+	}
+	second, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID || second.ThroughMessageID != "msg-2" {
+		t.Fatalf("第二批应保持 rollout 并推进到 msg-2: first=%#v second=%#v", first, second)
+	}
+	if len(model.requests) != 2 || strings.Contains(messageText(model.requests[0].Messages[len(model.requests[0].Messages)-1]), "msg-2") {
+		t.Fatalf("第一批不应越过冻结截止点: %#v", model.requests)
+	}
+}
+
 func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
 	now := time.Now().UTC()
 	settings := domain.DefaultSettings()

@@ -117,6 +117,9 @@ func normalizeConfig(config Config) Config {
 	if config.ExtractionTimeout <= 0 {
 		config.ExtractionTimeout = defaults.ExtractionTimeout
 	}
+	if config.Phase1BatchTokens <= 0 {
+		config.Phase1BatchTokens = defaults.Phase1BatchTokens
+	}
 	if strings.TrimSpace(config.ReasoningEffort) == "" {
 		config.ReasoningEffort = defaults.ReasoningEffort
 	}
@@ -315,6 +318,24 @@ type extractionEvidence struct {
 }
 
 func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, conversation domain.Conversation, agentID string, messages []domain.Message, now time.Time) (bool, error) {
+	previous, previousErr := m.store.RolloutForStream(ctx, string(conversation.ID), agentID)
+	if previousErr != nil && !errors.Is(previousErr, errNotFound) {
+		return false, previousErr
+	}
+	hasPrevious := previousErr == nil
+	previousData := "null"
+	if hasPrevious {
+		encoded, _ := json.Marshal(map[string]any{
+			"rollout_id": previous.ID, "source_revision": previous.SourceRevision,
+			"raw_memory": previous.RawMemory, "rollout_summary": previous.RolloutSummary,
+			"rollout_slug":             previous.RolloutSlug,
+			"direct_human_message_ids": previous.DirectHumanMessageIDs,
+		})
+		previousData = string(encoded)
+	}
+	// 冻结本批截止点。单批只取能放入模型输入预算的连续消息前缀，
+	// 后续消息仍留在原始会话中，并由下一次扫描从本批游标后继续提炼。
+	messages = freezePhase1Batch(messages, previousData, m.config.Phase1BatchTokens)
 	evidence := make([]extractionEvidence, 0, len(messages))
 	currentDirectHumanIDs := map[string]bool{}
 	for _, message := range messages {
@@ -346,11 +367,6 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 		last := messages[len(messages)-1]
 		return false, m.store.AdvanceCursor(ctx, Cursor{ConversationID: string(conversation.ID), AgentID: agentID, ThroughMessageID: string(last.ID), ThroughCreatedAt: last.CreatedAt, UpdatedAt: now})
 	}
-	previous, previousErr := m.store.RolloutForStream(ctx, string(conversation.ID), agentID)
-	if previousErr != nil && !errors.Is(previousErr, errNotFound) {
-		return false, previousErr
-	}
-	hasPrevious := previousErr == nil
 	allowedDirectHumanIDs := map[string]bool{}
 	if hasPrevious {
 		for _, id := range previous.DirectHumanMessageIDs {
@@ -361,16 +377,6 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 		allowedDirectHumanIDs[id] = true
 	}
 	data, _ := json.Marshal(evidence)
-	previousData := "null"
-	if hasPrevious {
-		encoded, _ := json.Marshal(map[string]any{
-			"rollout_id": previous.ID, "source_revision": previous.SourceRevision,
-			"raw_memory": previous.RawMemory, "rollout_summary": previous.RolloutSummary,
-			"rollout_slug":             previous.RolloutSlug,
-			"direct_human_message_ids": previous.DirectHumanMessageIDs,
-		})
-		previousData = string(encoded)
-	}
 	modelName := m.modelName(settings)
 	callCtx, cancel := context.WithTimeout(ctx, m.config.ExtractionTimeout)
 	defer cancel()
@@ -429,6 +435,33 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 		return false, fmt.Errorf("Phase 1 输出版本冲突，将在下次扫描重试")
 	}
 	return true, nil
+}
+
+func freezePhase1Batch(messages []domain.Message, previousData string, tokenBudget int) []domain.Message {
+	if len(messages) <= 1 || tokenBudget <= 0 {
+		return messages
+	}
+	// 与 Runtime 当前 ledger 使用同一保守换算：约四个字符一个 token。
+	usedRunes := len([]rune(phase1SystemPrompt)) + len([]rune(previousData)) + 2_000
+	limitRunes := tokenBudget * 4
+	end := 0
+	for index, message := range messages {
+		contentRunes := len([]rune(messagePlainText(message)))
+		if contentRunes > 6_000 {
+			contentRunes = 6_000
+		}
+		// JSON 字段、message ID、角色和来源类型预留固定开销。
+		nextRunes := usedRunes + contentRunes + 256
+		if index > 0 && nextRunes > limitRunes {
+			break
+		}
+		usedRunes = nextRunes
+		end = index + 1
+	}
+	if end == 0 {
+		end = 1
+	}
+	return messages[:end]
 }
 
 const phase1SystemPrompt = `你是 NoCode 长期记忆 Phase 1 提炼器。输入包含上一版完整提炼结果和一批新增消息，不回答用户问题。

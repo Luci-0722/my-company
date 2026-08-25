@@ -36,6 +36,7 @@ type Config struct {
 	MaxRawMemories      int
 	UnusedRetention     time.Duration
 	ExtractionTimeout   time.Duration
+	Phase1BatchTokens   int
 	ModelName           string
 	ReasoningEffort     string
 }
@@ -53,6 +54,7 @@ func DefaultConfig() Config {
 		MaxRawMemories:      256,
 		UnusedRetention:     30 * 24 * time.Hour,
 		ExtractionTimeout:   3 * time.Minute,
+		Phase1BatchTokens:   60_000,
 		ReasoningEffort:     "low",
 	}
 }
