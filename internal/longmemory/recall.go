@@ -2,7 +2,6 @@ package longmemory
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -12,38 +11,31 @@ import (
 	"nocode_go/internal/extensions"
 )
 
-var citationPattern = regexp.MustCompile(`(?is)\s*<!--\s*longmemory-rollouts\s*:\s*([^>]*)-->`)
+var citationPattern = regexp.MustCompile(`(?is)\s*<oai-mem-citation>.*?<rollout_ids>(.*?)</rollout_ids>.*?</oai-mem-citation>`)
 
-const citationStreamPrefix = "<!--longmemory-rollouts:"
+const citationStreamPrefix = "<oai-mem-citation>"
 
-// ContributeThreadContext 注入当前项目和老板偏好的小型导航，不注入其他项目正文。
+// ContributeThreadContext 为一个 Session 注入一份全项目共享导航。
 func (m *Manager) ContributeThreadContext(ctx context.Context, request extensions.ContextRequest) ([]extensions.ContextContribution, error) {
 	if !request.Settings.Company.LongMemory.Enabled {
 		return nil, nil
 	}
-	items, err := m.activeArtifactItems(ctx, "memory_summary.md")
+	content, err := m.workspace.ReadActiveFile(ctx, m.store, "memory_summary.md")
 	if err != nil {
 		if errorsIsNotFound(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	items = accessibleMemoryItems(items, request.Conversation.WorkspacePath)
-	if len(items) == 0 {
+	content = strings.TrimSpace(content)
+	if content == "" || content == "v1" {
 		return nil, nil
-	}
-	const maxItems = 40
-	if len(items) > maxItems {
-		items = items[:maxItems]
 	}
 	var builder strings.Builder
 	builder.WriteString("<memory_summary>\n")
-	builder.WriteString("下面是当前项目和老板偏好的长期记忆导航。需要更多细节或来源时使用 memory_search / memory_read；不要把其他项目的记忆用于当前项目。\n")
-	for _, item := range items {
-		content := strings.TrimSpace(item.Content)
-		builder.WriteString("\n[" + item.ID + "; active_source_rollout_ids=" + strings.Join(item.SourceRolloutIDs, ",") + "]\n" + content + "\n")
-	}
-	builder.WriteString("\n如果最终回答实际使用了某条长期记忆，在回答末尾附加内部标记 <!--longmemory-rollouts: rollout-id-1,rollout-id-2-->。标记不会展示给用户；只填写 memory_search 或 memory_read 返回的 active source_rollout_ids。\n")
+	builder.WriteString("下面是全公司、全项目共享的长期记忆导航。它只用于定位；需要用记忆支撑回答时，先使用 memory_search / memory_read 读取详细块和来源。\n\n")
+	builder.WriteString(content)
+	builder.WriteString("\n\n最终回答实际使用详细记忆时，附加 memory 工具返回格式中的隐藏 <oai-mem-citation> 引用；不要为仅注入的导航记账。\n")
 	builder.WriteString("</memory_summary>")
 	return []extensions.ContextContribution{{Name: "memory_summary", Text: builder.String()}}, nil
 }
@@ -64,7 +56,7 @@ func (m *Manager) ProcessAssistantResponse(ctx context.Context, request extensio
 			return current == ',' || current == '，' || unicode.IsSpace(current)
 		})...)
 	}
-	accessible, err := m.store.AccessibleRolloutIDs(ctx, request.Conversation.WorkspacePath, ids)
+	accessible, err := m.store.AccessibleRolloutIDs(ctx, ids)
 	if err != nil {
 		m.logger.Warn("长期记忆引用校验失败", "run_id", request.Run.ID, "error", err)
 		return clean, nil
@@ -90,11 +82,11 @@ func (f *citationStreamFilter) Push(text string) string {
 	var output strings.Builder
 	for f.pending != "" {
 		if f.inside {
-			end := strings.Index(f.pending, "-->")
+			end := strings.Index(f.pending, "</oai-mem-citation>")
 			if end < 0 {
 				return output.String()
 			}
-			f.pending = f.pending[end+3:]
+			f.pending = f.pending[end+len("</oai-mem-citation>"):]
 			f.inside = false
 			continue
 		}
@@ -135,13 +127,12 @@ func partialPrefixLength(text, prefix string) int {
 	return 0
 }
 
-// Search 在当前项目和老板偏好中执行轻量文本检索。
-func (m *Manager) Search(ctx context.Context, workspacePath, query string, limit int) ([]SearchResult, error) {
+// Search 在全局 MEMORY.md 中执行轻量文本检索。
+func (m *Manager) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
 	items, err := m.activeArtifactItems(ctx, "MEMORY.md")
 	if err != nil {
 		return nil, err
 	}
-	items = accessibleMemoryItems(items, workspacePath)
 	query = strings.TrimSpace(strings.ToLower(query))
 	if limit <= 0 || limit > 20 {
 		limit = 8
@@ -207,7 +198,7 @@ func errorsIsNotFound(err error) bool {
 	return err == errNotFound
 }
 
-func (m *Manager) readMemoryItem(ctx context.Context, workspacePath, id string) (MemoryItem, error) {
+func (m *Manager) readMemoryItem(ctx context.Context, id string) (MemoryItem, error) {
 	items, err := m.activeArtifactItems(ctx, "MEMORY.md")
 	if err != nil {
 		return MemoryItem{}, err
@@ -215,9 +206,6 @@ func (m *Manager) readMemoryItem(ctx context.Context, workspacePath, id string) 
 	for _, item := range items {
 		if item.ID != id {
 			continue
-		}
-		if item.Scope != ScopeBossPreference && item.WorkspacePath != workspacePath {
-			return MemoryItem{}, fmt.Errorf("该记忆不属于当前项目")
 		}
 		return item, nil
 	}
@@ -233,10 +221,15 @@ func (m *Manager) activeArtifactItems(ctx context.Context, name string) ([]Memor
 	if err != nil {
 		return nil, err
 	}
-	if name == "memory_summary.md" {
-		return parseSummaryArtifact(content, knownRollouts(rollouts), m.now())
+	known := knownRollouts(rollouts)
+	// 已显式遗忘但尚待 Phase 2 清理时，旧 generation 仍可只读展示；
+	// 引用计数仍由 phase2_selection 拒绝这些已删除来源。
+	for _, match := range rolloutFilePattern.FindAllStringSubmatch(content, -1) {
+		if _, ok := known[match[1]]; !ok {
+			known[match[1]] = Rollout{ID: match[1], HasDirectHuman: true, DirectHumanMessageIDs: []string{"pending-forget"}}
+		}
 	}
-	return parseMemoryArtifact(content, knownRollouts(rollouts), m.now())
+	return parseMemoryArtifact(content, known, m.now())
 }
 
 var _ extensions.ThreadContextContributor = (*Manager)(nil)

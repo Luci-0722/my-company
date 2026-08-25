@@ -39,25 +39,44 @@ func (w *Workspace) PreparePhase2Staging(ctx context.Context, store *Store, jobI
 	if jobID == "" {
 		return "", "", fmt.Errorf("Phase 2 job ID 不能为空")
 	}
-	stagePath := filepath.Join(w.root, "staging", jobID)
-	if err := os.Mkdir(stagePath, 0755); err != nil {
-		return "", "", err
+	stagePath := filepath.Join(w.root, "staging", "phase2-global")
+	active, activeErr := store.ActiveGeneration(ctx)
+	if activeErr != nil && activeErr != errNotFound {
+		return "", "", activeErr
 	}
-	failed := true
-	defer func() {
-		if failed {
-			_ = os.RemoveAll(stagePath)
-		}
-	}()
-	if active, err := store.ActiveGeneration(ctx); err == nil {
-		if err := copyTree(filepath.Join(w.root, "generations", safeName(active)), stagePath); err != nil {
+	basePath := ""
+	if activeErr == nil {
+		basePath = filepath.Join(w.root, "generations", safeName(active))
+	}
+	markerPath := filepath.Join(stagePath, ".phase2_base_generation")
+	marker, _ := os.ReadFile(markerPath)
+	if strings.TrimSpace(string(marker)) != active {
+		if err := os.RemoveAll(stagePath); err != nil {
 			return "", "", err
 		}
-	} else if err != errNotFound {
-		return "", "", err
 	}
-	before, err := snapshotTextTree(stagePath)
-	if err != nil {
+	if _, err := os.Stat(stagePath); os.IsNotExist(err) {
+		if err := os.Mkdir(stagePath, 0755); err != nil {
+			return "", "", err
+		}
+		if basePath != "" {
+			if err := copyTree(basePath, stagePath); err != nil {
+				return "", "", err
+			}
+		}
+		if err := os.WriteFile(markerPath, []byte(active), 0644); err != nil {
+			return "", "", err
+		}
+	}
+	before := map[string]string{}
+	if basePath != "" {
+		var err error
+		before, err = snapshotTextTree(basePath)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	if err := os.Remove(filepath.Join(stagePath, "phase2_workspace_diff.md")); err != nil && !os.IsNotExist(err) {
 		return "", "", err
 	}
 	if _, err := os.Stat(filepath.Join(stagePath, "MEMORY.md")); os.IsNotExist(err) {
@@ -96,7 +115,6 @@ func (w *Workspace) PreparePhase2Staging(ctx context.Context, store *Store, jobI
 	if err := os.WriteFile(filepath.Join(stagePath, "phase2_workspace_diff.md"), []byte(diff), 0644); err != nil {
 		return "", "", err
 	}
-	failed = false
 	return stagePath, diff, nil
 }
 
@@ -107,11 +125,24 @@ func (w *Workspace) PublishStaging(stagePath, generationID string) (string, erro
 		return "", fmt.Errorf("Phase 2 staging 或 generation 无效")
 	}
 	_ = os.Remove(filepath.Join(stagePath, "phase2_workspace_diff.md"))
+	_ = os.Remove(filepath.Join(stagePath, ".phase2_base_generation"))
 	target := filepath.Join(w.root, "generations", generationID)
 	if err := os.Rename(stagePath, target); err != nil {
 		return "", err
 	}
 	return target, nil
+}
+
+// RestorePublishedStaging 在数据库切换失败时把尚未生效的 generation 放回可恢复 staging。
+func (w *Workspace) RestorePublishedStaging(generationPath, baseGeneration string) error {
+	stagePath := filepath.Join(w.root, "staging", "phase2-global")
+	if err := os.RemoveAll(stagePath); err != nil {
+		return err
+	}
+	if err := os.Rename(generationPath, stagePath); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(stagePath, ".phase2_base_generation"), []byte(baseGeneration), 0644)
 }
 
 // PruneGenerations 只保留明确列出的当前代与上一成功代。
@@ -389,6 +420,9 @@ func snapshotTextTree(root string) (map[string]string, error) {
 		if filepath.Base(relative) == "phase2_workspace_diff.md" {
 			return nil
 		}
+		if filepath.Base(relative) == ".phase2_base_generation" {
+			return nil
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -412,23 +446,37 @@ func renderWorkspaceDiff(before, after map[string]string) string {
 		ordered = append(ordered, path)
 	}
 	sort.Strings(ordered)
-	var builder strings.Builder
-	builder.WriteString("# Phase 2 Workspace Diff\n\n")
-	changed := 0
+	type change struct{ path, status string }
+	var changes []change
 	for _, path := range ordered {
 		oldText, oldExists := before[path]
 		newText, newExists := after[path]
 		if oldExists && newExists && oldText == newText {
 			continue
 		}
-		changed++
 		status := "M"
 		if !oldExists {
 			status = "A"
 		} else if !newExists {
 			status = "D"
 		}
-		builder.WriteString("## " + status + " " + path + "\n\n```diff\n")
+		changes = append(changes, change{path: path, status: status})
+	}
+	var builder strings.Builder
+	builder.WriteString("# Phase 2 Workspace Diff\n\n## Change Manifest\n\n")
+	if len(changes) == 0 {
+		builder.WriteString("工作区输入没有变化。\n")
+		return builder.String()
+	}
+	for _, current := range changes {
+		builder.WriteString("- " + current.status + " " + current.path + "\n")
+	}
+	builder.WriteString("\n## Detailed Changes\n\n")
+	for _, current := range changes {
+		path, status := current.path, current.status
+		oldText, oldExists := before[path]
+		newText, newExists := after[path]
+		builder.WriteString("### " + status + " " + path + "\n\n```diff\n")
 		if oldExists {
 			builder.WriteString("--- a/" + path + "\n")
 			appendDiffLines(&builder, "-", oldText, 240)
@@ -439,12 +487,9 @@ func renderWorkspaceDiff(before, after map[string]string) string {
 		}
 		builder.WriteString("```\n\n")
 		if builder.Len() > 256*1024 {
-			builder.WriteString("后续 diff 因大小限制已省略；请直接读取对应输入文件。\n")
+			builder.WriteString("后续详细片段因大小限制已省略；完整路径仍在 Change Manifest 中，请按需读取对应文件。\n")
 			break
 		}
-	}
-	if changed == 0 {
-		builder.WriteString("工作区输入没有变化。\n")
 	}
 	return builder.String()
 }

@@ -136,20 +136,65 @@ type InternalAgentRequest struct {
 	Model           string
 	ReasoningEffort string
 	Timeout         time.Duration
-	MaxIterations   int
-	Tools           []tools.Tool
+	// MaxIterations 为 0 时不限制模型轮数。
+	MaxIterations int
+	// MaxModelRetries 为 0 时使用 Runtime 默认值，负数表示不重试。
+	MaxModelRetries int
+	// AutoCompact 允许内部任务在上下文达到 50% 时压缩旧工具循环。
+	AutoCompact          bool
+	KeepRecentModelCalls int
+	ContextWindow        int
+	Tools                []tools.Tool
 }
 
 // InternalAgentResult 保存内部 Agent 的最终文本和资源使用规模。
 type InternalAgentResult struct {
-	Text       string
-	Iterations int
-	ToolCalls  int
+	Text        string
+	Iterations  int
+	ToolCalls   int
+	Compactions int
 }
 
 // InternalAgentRunner 是 Extension 可以复用的受限 Runtime Agent 执行边界。
 type InternalAgentRunner interface {
 	RunInternalAgent(context.Context, InternalAgentRequest) (InternalAgentResult, error)
+}
+
+// MemoryInspectionOverview 是公司管理页使用的只读长期记忆状态。
+type MemoryInspectionOverview struct {
+	Enabled          bool      `json:"enabled"`
+	ActiveGeneration string    `json:"activeGeneration,omitempty"`
+	LastPublishedAt  time.Time `json:"lastPublishedAt,omitempty"`
+	Phase2Status     string    `json:"phase2Status"`
+	LastError        string    `json:"lastError,omitempty"`
+	RetryAfter       time.Time `json:"retryAfter,omitempty"`
+	AttemptCount     int       `json:"attemptCount"`
+	RolloutCount     int       `json:"rolloutCount"`
+	ProjectCount     int       `json:"projectCount"`
+	SummaryTokens    int       `json:"summaryTokens"`
+	SummaryBudget    int       `json:"summaryBudget"`
+}
+
+type MemoryInspectionFile struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
+}
+
+type MemoryInspectionMatch struct {
+	Path             string   `json:"path"`
+	LineStart        int      `json:"lineStart"`
+	LineEnd          int      `json:"lineEnd"`
+	Snippet          string   `json:"snippet"`
+	SourceRolloutIDs []string `json:"sourceRolloutIds,omitempty"`
+}
+
+// MemoryInspectionContributor 为 HTTP/UI 提供只读检查能力，不暴露具体 longmemory 包。
+type MemoryInspectionContributor interface {
+	Contributor
+	InspectMemory(context.Context) (MemoryInspectionOverview, error)
+	ListMemoryFiles(context.Context) ([]MemoryInspectionFile, error)
+	ReadMemoryFile(context.Context, string) (string, error)
+	SearchMemoryFiles(context.Context, string, string, int) ([]MemoryInspectionMatch, error)
 }
 
 // Registry 保存所有同进程内建扩展。
@@ -415,4 +460,14 @@ func (r *Registry) snapshot() []Contributor {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return append([]Contributor(nil), r.contributors...)
+}
+
+// MemoryInspector 返回已注册的长期记忆只读检查扩展。
+func (r *Registry) MemoryInspector() MemoryInspectionContributor {
+	for _, contributor := range r.snapshot() {
+		if inspector, ok := contributor.(MemoryInspectionContributor); ok {
+			return inspector
+		}
+	}
+	return nil
 }

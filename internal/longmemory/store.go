@@ -96,15 +96,6 @@ func (s *Store) init() error {
 			used_at TEXT NOT NULL,
 			PRIMARY KEY (rollout_id, run_id)
 		)`,
-		`CREATE TABLE IF NOT EXISTS published_memory_sources (
-			generation_id TEXT NOT NULL,
-			memory_id TEXT NOT NULL,
-			scope TEXT NOT NULL,
-			workspace_path TEXT NOT NULL,
-			rollout_id TEXT NOT NULL,
-			relation TEXT NOT NULL,
-			PRIMARY KEY (generation_id, memory_id, rollout_id, relation)
-		)`,
 		`CREATE TABLE IF NOT EXISTS leases (
 			kind TEXT NOT NULL,
 			lease_key TEXT NOT NULL,
@@ -121,6 +112,16 @@ func (s *Store) init() error {
 			started_at TEXT NOT NULL,
 			finished_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS phase2_state (
+			state_key TEXT PRIMARY KEY,
+			base_generation TEXT NOT NULL,
+			candidate_fingerprint TEXT NOT NULL,
+			attempt_count INTEGER NOT NULL,
+			status TEXT NOT NULL,
+			last_error TEXT NOT NULL,
+			retry_after TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS metadata (
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
@@ -128,7 +129,6 @@ func (s *Store) init() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_stage1_scope ON stage1_outputs(workspace_path, source_updated_at, rollout_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_stage1_usage ON stage1_outputs(usage_count, last_used_at, source_updated_at, rollout_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_published_sources_rollout ON published_memory_sources(generation_id, rollout_id, relation)`,
 		`CREATE INDEX IF NOT EXISTS idx_memory_jobs_phase_started ON jobs(phase, started_at, id)`,
 	}
 	for _, statement := range statements {
@@ -156,6 +156,71 @@ func (s *Store) FinishJob(ctx context.Context, id, status string, cause error, f
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE id = ?`, status, errorText, formatTime(finishedAt), id)
 	return err
+}
+
+// Phase2RetryReady 判断失败退避是否已经结束。
+func (s *Store) Phase2RetryReady(ctx context.Context, now time.Time) (bool, error) {
+	var retryAfter string
+	err := s.db.QueryRowContext(ctx, `SELECT retry_after FROM phase2_state WHERE state_key = 'global'`).Scan(&retryAfter)
+	if errors.Is(err, sql.ErrNoRows) || strings.TrimSpace(retryAfter) == "" {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	value, err := parseTime(retryAfter)
+	return !now.Before(value), err
+}
+
+// RecordPhase2Attempt 保存可恢复 staging 对应的本次尝试。
+func (s *Store) RecordPhase2Attempt(ctx context.Context, baseGeneration, fingerprint string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO phase2_state
+			(state_key, base_generation, candidate_fingerprint, attempt_count, status, last_error, retry_after, updated_at)
+		VALUES ('global', ?, ?, 1, 'running', '', '', ?)
+		ON CONFLICT(state_key) DO UPDATE SET
+			base_generation = excluded.base_generation,
+			candidate_fingerprint = excluded.candidate_fingerprint,
+			attempt_count = phase2_state.attempt_count + 1,
+			status = 'running', last_error = '', retry_after = '', updated_at = excluded.updated_at
+	`, baseGeneration, fingerprint, formatTime(now))
+	return err
+}
+
+// RecordPhase2Failure 标记失败并设置下一次允许重试的时间。
+func (s *Store) RecordPhase2Failure(ctx context.Context, cause error, now time.Time, delay time.Duration) error {
+	errorText := ""
+	if cause != nil {
+		errorText = cause.Error()
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE phase2_state SET status = 'failed', last_error = ?, retry_after = ?, updated_at = ?
+		WHERE state_key = 'global'
+	`, errorText, formatTime(now.Add(delay)), formatTime(now))
+	return err
+}
+
+// RecordPhase2Success 保存成功状态并清除退避。
+func (s *Store) RecordPhase2Success(ctx context.Context, generation string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO phase2_state
+			(state_key, base_generation, candidate_fingerprint, attempt_count, status, last_error, retry_after, updated_at)
+		VALUES ('global', ?, '', 0, 'completed', '', '', ?)
+		ON CONFLICT(state_key) DO UPDATE SET
+			base_generation = excluded.base_generation, candidate_fingerprint = '', attempt_count = 0,
+			status = 'completed', last_error = '', retry_after = '', updated_at = excluded.updated_at
+	`, generation, formatTime(now))
+	return err
+}
+
+// RenewLease 只为当前 owner 续租，避免失去所有权后重新抢占。
+func (s *Store) RenewLease(ctx context.Context, kind, key, owner string, now time.Time, duration time.Duration) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE leases SET expires_at = ? WHERE kind = ? AND lease_key = ? AND owner = ?`, formatTime(now.Add(duration)), kind, key, owner)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
 }
 
 // Cursor 读取指定会话员工流的 Phase 1 截止点。
@@ -350,50 +415,6 @@ func (s *Store) MarkConversationDeleted(ctx context.Context, conversationID stri
 	return err
 }
 
-// ForgetConversationAndPublish 在一个事务中删除会话 Stage 1 正文与使用记录，
-// 并切换到宿主已经机械移除相关来源的新 generation。
-func (s *Store) ForgetConversationAndPublish(ctx context.Context, conversationID, generationID string, items []MemoryItem, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM rollout_usage_events WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM stage1_outputs WHERE conversation_id = ?`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM extraction_cursors WHERE conversation_id = ?`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM phase2_selection`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM published_memory_sources`); err != nil {
-		return err
-	}
-	for _, item := range items {
-		for _, sourceID := range uniqueStrings(item.SourceRolloutIDs) {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'active')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
-				return err
-			}
-		}
-		for _, sourceID := range uniqueStrings(item.SupersededRolloutIDs) {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'superseded')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO metadata (key, value, updated_at) VALUES ('active_generation', ?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-	`, generationID, formatTime(now)); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // ForgetConversationWithoutGeneration 用于尚未产生 Phase 2 generation 的会话。
 func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, conversationID string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -414,6 +435,12 @@ func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, convers
 		return err
 	}
 	return tx.Commit()
+}
+
+// ResetPhase2Retry 让显式遗忘等高优先级变化立即获得下一次整理机会。
+func (s *Store) ResetPhase2Retry(ctx context.Context, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE phase2_state SET retry_after = '', updated_at = ? WHERE state_key = 'global'`, formatTime(now))
+	return err
 }
 
 const rolloutSelect = `
@@ -465,33 +492,18 @@ func scanRollout(row scanner) (Rollout, error) {
 
 // PublishGeneration 原子切换当前 generation，并保存机械解析出的来源关系和 Phase 2 入选基线。
 // 语义正文只存在 Markdown 中，不写入数据库。
-func (s *Store) PublishGeneration(ctx context.Context, generationID string, rollouts []Rollout, items []MemoryItem, now time.Time) error {
+func (s *Store) PublishGeneration(ctx context.Context, generationID string, rollouts []Rollout, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM published_memory_sources`); err != nil {
-		return err
-	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM phase2_selection`); err != nil {
 		return err
 	}
 	for _, rollout := range rollouts {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO phase2_selection (rollout_id, source_revision, selected_at) VALUES (?, ?, ?)`, rollout.ID, rollout.SourceRevision, formatTime(now)); err != nil {
 			return err
-		}
-	}
-	for _, item := range items {
-		for _, sourceID := range uniqueStrings(item.SourceRolloutIDs) {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'active')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
-				return err
-			}
-		}
-		for _, sourceID := range uniqueStrings(item.SupersededRolloutIDs) {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'superseded')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
-				return err
-			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -511,6 +523,34 @@ func (s *Store) ActiveGeneration(ctx context.Context) (string, error) {
 		return "", errNotFound
 	}
 	return generation, err
+}
+
+// ActiveGenerationInfo 返回当前 generation 及其发布时间。
+func (s *Store) ActiveGenerationInfo(ctx context.Context) (string, time.Time, error) {
+	var generation, updatedAt string
+	err := s.db.QueryRowContext(ctx, `SELECT value, updated_at FROM metadata WHERE key = 'active_generation'`).Scan(&generation, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, errNotFound
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	parsed, err := parseTime(updatedAt)
+	return generation, parsed, err
+}
+
+// Phase2Status 返回公司管理页需要的任务终态。
+func (s *Store) Phase2Status(ctx context.Context) (status, lastError string, retryAfter time.Time, attempts int, err error) {
+	var retry string
+	err = s.db.QueryRowContext(ctx, `SELECT status, last_error, retry_after, attempt_count FROM phase2_state WHERE state_key = 'global'`).Scan(&status, &lastError, &retry, &attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", time.Time{}, 0, nil
+	}
+	if err != nil || strings.TrimSpace(retry) == "" {
+		return status, lastError, time.Time{}, attempts, err
+	}
+	retryAfter, err = parseTime(retry)
+	return
 }
 
 // Phase2SelectionMatches 判断当前候选是否与上次成功发布时完全一致。
@@ -540,23 +580,18 @@ func (s *Store) Phase2SelectionMatches(ctx context.Context, rollouts []Rollout) 
 	return true, nil
 }
 
-// AccessibleRolloutIDs 过滤出当前工作区可引用的 rollout。
-// 项目记忆要求工作区相同；老板偏好只允许通过当前有效的 boss memory source 访问。
-func (s *Store) AccessibleRolloutIDs(ctx context.Context, workspacePath string, ids []string) ([]string, error) {
-	generationID, err := s.ActiveGeneration(ctx)
-	if err != nil {
-		return nil, err
-	}
+// AccessibleRolloutIDs 过滤出当前成功 generation 入选且仍有效的 rollout。
+func (s *Store) AccessibleRolloutIDs(ctx context.Context, ids []string) ([]string, error) {
 	ids = uniqueStrings(ids)
 	var result []string
 	for _, id := range ids {
 		var count int
 		err := s.db.QueryRowContext(ctx, `
 			SELECT COUNT(*)
-			FROM published_memory_sources
-			WHERE generation_id = ? AND rollout_id = ? AND relation = 'active'
-			  AND (scope = ? OR (scope = ? AND workspace_path = ?))
-		`, generationID, id, ScopeBossPreference, ScopeProject, workspacePath).Scan(&count)
+			FROM phase2_selection selection
+			JOIN stage1_outputs output ON output.rollout_id = selection.rollout_id
+			WHERE selection.rollout_id = ? AND output.forgotten_at = ''
+		`, id).Scan(&count)
 		if err != nil {
 			return nil, err
 		}

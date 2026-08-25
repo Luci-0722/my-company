@@ -1,128 +1,114 @@
 package longmemory
 
 import (
-	"encoding/json"
+	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 )
 
-const (
-	memoryItemMarker    = "<!-- memory-item: "
-	memorySummaryMarker = "<!-- memory-summary: "
+var (
+	taskGroupHeadingPattern = regexp.MustCompile(`(?m)^# Task Group:\s*(.+?)\s*$`)
+	scopeLinePattern        = regexp.MustCompile(`(?m)^scope:\s*(project|boss_preference)\s*$`)
+	appliesToLinePattern    = regexp.MustCompile(`(?m)^applies_to:\s*(.+?)\s*$`)
+	rolloutFilePattern      = regexp.MustCompile(`rollout_summaries/([A-Za-z0-9][A-Za-z0-9._-]*)\.md`)
 )
 
-type artifactMetadata struct {
-	ID                    string   `json:"id"`
-	Scope                 Scope    `json:"scope"`
-	WorkspacePath         string   `json:"workspace_path,omitempty"`
-	SourceRolloutIDs      []string `json:"source_rollout_ids"`
-	SupersededRolloutIDs  []string `json:"superseded_rollout_ids,omitempty"`
-	DirectHumanMessageIDs []string `json:"direct_human_message_ids,omitempty"`
-}
-
-// parseMemoryArtifact 把 MEMORY.md 的机器可校验元数据和正文块解析为当前语义视图。
+// parseMemoryArtifact 解析 Codex 风格的纯 Markdown Task Group。
+// 来源关系来自可读的 rollout_summary_files，而不是隐藏 JSON 注释。
 func parseMemoryArtifact(content string, known map[string]Rollout, now time.Time) ([]MemoryItem, error) {
-	return parseArtifactBlocks(content, memoryItemMarker, known, now, true)
-}
-
-// parseSummaryArtifact 解析 memory_summary.md。summary 的每个导航块也必须携带来源，
-// 这样项目过滤和显式忘记不需要依赖数据库里的语义正文。
-func parseSummaryArtifact(content string, known map[string]Rollout, now time.Time) ([]MemoryItem, error) {
-	if !strings.HasPrefix(content, "v1\n") && strings.TrimSpace(content) != "v1" {
-		return nil, fmt.Errorf("memory_summary.md 第一行必须是 v1")
+	matches := taskGroupHeadingPattern.FindAllStringSubmatchIndex(content, -1)
+	if len(matches) == 0 {
+		if strings.TrimSpace(content) == "" || strings.TrimSpace(content) == "# NoCode Long-term Memory" {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("MEMORY.md 缺少 # Task Group")
 	}
-	return parseArtifactBlocks(content, memorySummaryMarker, known, now, false)
-}
-
-func parseArtifactBlocks(content, marker string, known map[string]Rollout, now time.Time, requireTaskGroup bool) ([]MemoryItem, error) {
-	var result []MemoryItem
-	remaining := content
 	seen := map[string]bool{}
-	for {
-		start := strings.Index(remaining, marker)
-		if start < 0 {
-			break
+	items := make([]MemoryItem, 0, len(matches))
+	for index, match := range matches {
+		end := len(content)
+		if index+1 < len(matches) {
+			end = matches[index+1][0]
 		}
-		remaining = remaining[start+len(marker):]
-		end := strings.Index(remaining, " -->")
-		if end < 0 {
-			return nil, fmt.Errorf("长期记忆元数据标记没有闭合")
+		body := strings.TrimSpace(content[match[0]:end])
+		title := strings.TrimSpace(content[match[2]:match[3]])
+		id := safeName(title)
+		if id == "" {
+			sum := sha256.Sum256([]byte(title))
+			id = fmt.Sprintf("task-%x", sum[:6])
 		}
-		var metadata artifactMetadata
-		if err := json.Unmarshal([]byte(remaining[:end]), &metadata); err != nil {
-			return nil, fmt.Errorf("解析长期记忆元数据失败: %w", err)
+		if seen[id] {
+			return nil, fmt.Errorf("MEMORY.md Task Group 标题为空或重复: %s", title)
 		}
-		remaining = remaining[end+4:]
-		next := strings.Index(remaining, marker)
-		body := remaining
-		if next >= 0 {
-			body = remaining[:next]
+		seen[id] = true
+		scopeMatch := scopeLinePattern.FindStringSubmatch(body)
+		if len(scopeMatch) != 2 {
+			return nil, fmt.Errorf("Task Group %s 缺少有效 scope", title)
 		}
-		body = strings.TrimSpace(body)
-		metadata.ID = strings.TrimSpace(metadata.ID)
-		metadata.WorkspacePath = strings.TrimSpace(metadata.WorkspacePath)
-		metadata.SourceRolloutIDs = uniqueStrings(metadata.SourceRolloutIDs)
-		metadata.SupersededRolloutIDs = uniqueStrings(metadata.SupersededRolloutIDs)
-		metadata.DirectHumanMessageIDs = uniqueStrings(metadata.DirectHumanMessageIDs)
-		if metadata.ID == "" || body == "" || len(metadata.SourceRolloutIDs) == 0 {
-			return nil, fmt.Errorf("长期记忆块缺少 id、正文或 active source")
+		scope := Scope(scopeMatch[1])
+		appliesMatch := appliesToLinePattern.FindStringSubmatch(body)
+		workspace := ""
+		if len(appliesMatch) == 2 {
+			workspace = strings.TrimSpace(appliesMatch[1])
 		}
-		if seen[metadata.ID] {
-			return nil, fmt.Errorf("长期记忆块 ID 重复: %s", metadata.ID)
+		if scope == ScopeProject && workspace == "" {
+			return nil, fmt.Errorf("项目 Task Group %s 缺少 applies_to", title)
 		}
-		seen[metadata.ID] = true
-		if requireTaskGroup && !strings.Contains(body, "# Task Group:") {
-			return nil, fmt.Errorf("MEMORY.md 块 %s 缺少 # Task Group", metadata.ID)
-		}
-		if metadata.Scope != ScopeProject && metadata.Scope != ScopeBossPreference {
-			return nil, fmt.Errorf("长期记忆块 %s scope 无效", metadata.ID)
-		}
-		if metadata.Scope == ScopeProject && metadata.WorkspacePath == "" {
-			return nil, fmt.Errorf("项目记忆块 %s 缺少 workspace_path", metadata.ID)
-		}
-		if metadata.Scope == ScopeBossPreference {
-			metadata.WorkspacePath = ""
-		}
-		for _, rolloutID := range append(append([]string(nil), metadata.SourceRolloutIDs...), metadata.SupersededRolloutIDs...) {
-			rollout, ok := known[rolloutID]
-			if !ok {
-				return nil, fmt.Errorf("长期记忆块 %s 引用了未知 rollout %s", metadata.ID, rolloutID)
+		refs := rolloutFilePattern.FindAllStringSubmatch(body, -1)
+		var sourceIDs []string
+		for _, ref := range refs {
+			rolloutID := strings.TrimSpace(ref[1])
+			if _, ok := known[rolloutID]; !ok {
+				return nil, fmt.Errorf("Task Group %s 引用了未知 rollout %s", title, rolloutID)
 			}
-			if metadata.Scope == ScopeProject && strings.TrimSpace(rollout.WorkspacePath) != metadata.WorkspacePath {
-				return nil, fmt.Errorf("项目记忆块 %s 引用了其他项目 rollout %s", metadata.ID, rolloutID)
-			}
+			sourceIDs = append(sourceIDs, rolloutID)
 		}
-		if metadata.Scope == ScopeBossPreference {
-			allowedHumanIDs := map[string]bool{}
-			for _, rolloutID := range metadata.SourceRolloutIDs {
-				for _, messageID := range known[rolloutID].DirectHumanMessageIDs {
-					allowedHumanIDs[messageID] = true
+		sourceIDs = uniqueStrings(sourceIDs)
+		if len(sourceIDs) == 0 {
+			return nil, fmt.Errorf("Task Group %s 缺少 rollout_summary_files 来源", title)
+		}
+		var directHumanIDs []string
+		if scope == ScopeBossPreference {
+			for _, rolloutID := range sourceIDs {
+				rollout := known[rolloutID]
+				if !rollout.HasDirectHuman || len(rollout.DirectHumanMessageIDs) == 0 {
+					return nil, fmt.Errorf("老板偏好 Task Group %s 的来源 %s 缺少真人证据", title, rolloutID)
 				}
-			}
-			if len(metadata.DirectHumanMessageIDs) == 0 {
-				return nil, fmt.Errorf("老板偏好块 %s 缺少直接真人 message ID", metadata.ID)
-			}
-			for _, messageID := range metadata.DirectHumanMessageIDs {
-				if !allowedHumanIDs[messageID] {
-					return nil, fmt.Errorf("老板偏好块 %s 引用了未知真人消息 %s", metadata.ID, messageID)
-				}
+				directHumanIDs = append(directHumanIDs, rollout.DirectHumanMessageIDs...)
 			}
 		}
-		result = append(result, MemoryItem{
-			ID: metadata.ID, Scope: metadata.Scope, WorkspacePath: metadata.WorkspacePath,
-			Content: body, SourceRolloutIDs: metadata.SourceRolloutIDs,
-			SupersededRolloutIDs:  metadata.SupersededRolloutIDs,
-			DirectHumanMessageIDs: metadata.DirectHumanMessageIDs,
-			CreatedAt:             now, UpdatedAt: now,
+		items = append(items, MemoryItem{
+			ID: id, Scope: scope, WorkspacePath: workspace, Content: body,
+			SourceRolloutIDs: sourceIDs, DirectHumanMessageIDs: uniqueStrings(directHumanIDs),
+			CreatedAt: now, UpdatedAt: now,
 		})
-		if next < 0 {
-			break
-		}
-		remaining = remaining[next:]
 	}
-	return result, nil
+	return items, nil
+}
+
+// validateSummaryArtifact 校验全局导航格式、token 预算和 Task Group 覆盖。
+func validateSummaryArtifact(content string, items []MemoryItem) error {
+	if !strings.HasPrefix(content, "v1\n") && strings.TrimSpace(content) != "v1" {
+		return fmt.Errorf("memory_summary.md 第一行必须是 v1")
+	}
+	if len(content)/4+1 > 4000 {
+		return fmt.Errorf("memory_summary.md 超过 4000 tokens")
+	}
+	lower := strings.ToLower(content)
+	for _, item := range items {
+		title := taskGroupTitle(item)
+		if title != "" && !strings.Contains(lower, strings.ToLower(title)) {
+			return fmt.Errorf("memory_summary.md 未覆盖 Task Group %s", title)
+		}
+	}
+	return nil
+}
+
+func taskGroupTitle(item MemoryItem) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.SplitN(item.Content, "\n", 2)[0], "# Task Group:"))
 }
 
 func renderMemoryArtifact(items []MemoryItem) string {
@@ -137,19 +123,31 @@ func renderMemoryArtifact(items []MemoryItem) string {
 		return items[i].ID < items[j].ID
 	})
 	var builder strings.Builder
-	builder.WriteString("# NoCode Long-term Memory\n\n")
 	for _, item := range items {
-		metadata := artifactMetadata{
-			ID: item.ID, Scope: item.Scope, WorkspacePath: item.WorkspacePath,
-			SourceRolloutIDs:      item.SourceRolloutIDs,
-			SupersededRolloutIDs:  item.SupersededRolloutIDs,
-			DirectHumanMessageIDs: item.DirectHumanMessageIDs,
-		}
-		data, _ := json.Marshal(metadata)
-		builder.WriteString(memoryItemMarker + string(data) + " -->\n")
 		content := strings.TrimSpace(item.Content)
-		if !strings.Contains(content, "# Task Group:") {
-			content = "# Task Group: " + item.ID + "\n\n" + content
+		if strings.HasPrefix(content, "# Task Group:") {
+			lines := strings.SplitN(content, "\n", 2)
+			rest := ""
+			if len(lines) == 2 {
+				rest = strings.TrimSpace(lines[1])
+			}
+			content = lines[0] + "\n\nscope: " + string(item.Scope) + "\n"
+			if item.Scope == ScopeProject {
+				content += "applies_to: " + item.WorkspacePath + "\n"
+			}
+			content += "\n" + rest
+		} else {
+			content = "# Task Group: " + item.ID + "\n\nscope: " + string(item.Scope) + "\n"
+			if item.Scope == ScopeProject {
+				content += "applies_to: " + item.WorkspacePath + "\n"
+			}
+			content += "\n## Reusable knowledge\n\n" + strings.TrimSpace(item.Content)
+		}
+		if len(rolloutFilePattern.FindAllStringSubmatch(content, -1)) == 0 {
+			content += "\n\n## Task 1: Consolidated memory\n\n### rollout_summary_files\n\n"
+			for _, sourceID := range item.SourceRolloutIDs {
+				content += "- rollout_summaries/" + sourceID + ".md\n"
+			}
 		}
 		builder.WriteString(content + "\n\n")
 	}
@@ -158,20 +156,17 @@ func renderMemoryArtifact(items []MemoryItem) string {
 
 func renderSummaryArtifact(items []MemoryItem) string {
 	var builder strings.Builder
-	builder.WriteString("v1\n\n# Memory Navigation\n\n")
+	builder.WriteString("v1\n\n## User Profile\n\n## User preferences\n\n## General Tips\n\n## What's in Memory\n")
 	for _, item := range items {
-		metadata := artifactMetadata{
-			ID: item.ID, Scope: item.Scope, WorkspacePath: item.WorkspacePath,
-			SourceRolloutIDs:      item.SourceRolloutIDs,
-			DirectHumanMessageIDs: item.DirectHumanMessageIDs,
+		title := taskGroupTitle(item)
+		if title == "" {
+			title = item.ID
 		}
-		data, _ := json.Marshal(metadata)
-		builder.WriteString(memorySummaryMarker + string(data) + " -->\n")
-		content := strings.TrimSpace(item.Content)
-		if runes := []rune(content); len(runes) > 240 {
-			content = string(runes[:240]) + "…"
+		project := item.WorkspacePath
+		if item.Scope == ScopeBossPreference {
+			project = "Boss preferences"
 		}
-		builder.WriteString(content + "\n\n")
+		builder.WriteString("\n### " + project + "\n\n- " + title + "\n")
 	}
 	return builder.String()
 }
@@ -180,17 +175,6 @@ func knownRollouts(rollouts []Rollout) map[string]Rollout {
 	result := make(map[string]Rollout, len(rollouts))
 	for _, rollout := range rollouts {
 		result[rollout.ID] = rollout
-	}
-	return result
-}
-
-func accessibleMemoryItems(items []MemoryItem, workspacePath string) []MemoryItem {
-	workspacePath = strings.TrimSpace(workspacePath)
-	var result []MemoryItem
-	for _, item := range items {
-		if item.Scope == ScopeBossPreference || (item.Scope == ScopeProject && strings.TrimSpace(item.WorkspacePath) == workspacePath) {
-			result = append(result, item)
-		}
 	}
 	return result
 }

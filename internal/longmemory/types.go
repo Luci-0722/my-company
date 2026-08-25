@@ -6,12 +6,12 @@ import "time"
 const (
 	// ContributorID 是长期记忆在内部 Extension API 中的稳定标识。
 	ContributorID = "longmemory"
+	// MemoryListToolName 是长期记忆文件导航工具名。
+	MemoryListToolName = "memory_list"
 	// MemorySearchToolName 是长期记忆检索工具名。
 	MemorySearchToolName = "memory_search"
 	// MemoryReadToolName 是长期记忆详情读取工具名。
 	MemoryReadToolName = "memory_read"
-	// MemorySkillReadToolName 是记忆 Skill 支持文件读取工具名。
-	MemorySkillReadToolName = "memory_skill_read"
 )
 
 // Scope 描述整理后记忆的适用范围。
@@ -26,30 +26,34 @@ const (
 
 // Config 保存长期记忆流水线参数。
 type Config struct {
-	IdleAfter          time.Duration
-	ScanInterval       time.Duration
-	LeaseDuration      time.Duration
-	MaxRolloutsPerScan int
-	MaxRawMemories     int
-	UnusedRetention    time.Duration
-	ExtractionTimeout  time.Duration
-	ConsolidateTimeout time.Duration
-	ModelName          string
-	ReasoningEffort    string
+	IdleAfter           time.Duration
+	ScanInterval        time.Duration
+	LeaseDuration       time.Duration
+	Phase2LeaseDuration time.Duration
+	Phase2Heartbeat     time.Duration
+	Phase2RetryDelay    time.Duration
+	MaxRolloutsPerScan  int
+	MaxRawMemories      int
+	UnusedRetention     time.Duration
+	ExtractionTimeout   time.Duration
+	ModelName           string
+	ReasoningEffort     string
 }
 
 // DefaultConfig 返回第一版长期记忆默认值。
 func DefaultConfig() Config {
 	return Config{
-		IdleAfter:          6 * time.Hour,
-		ScanInterval:       5 * time.Minute,
-		LeaseDuration:      20 * time.Minute,
-		MaxRolloutsPerScan: 2,
-		MaxRawMemories:     256,
-		UnusedRetention:    30 * 24 * time.Hour,
-		ExtractionTimeout:  3 * time.Minute,
-		ConsolidateTimeout: 5 * time.Minute,
-		ReasoningEffort:    "low",
+		IdleAfter:           6 * time.Hour,
+		ScanInterval:        5 * time.Minute,
+		LeaseDuration:       20 * time.Minute,
+		Phase2LeaseDuration: time.Hour,
+		Phase2Heartbeat:     90 * time.Second,
+		Phase2RetryDelay:    time.Hour,
+		MaxRolloutsPerScan:  2,
+		MaxRawMemories:      256,
+		UnusedRetention:     30 * 24 * time.Hour,
+		ExtractionTimeout:   3 * time.Minute,
+		ReasoningEffort:     "low",
 	}
 }
 

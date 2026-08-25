@@ -43,19 +43,8 @@ func validatePhase2Workspace(stagePath string, rollouts []Rollout, now time.Time
 	if err != nil {
 		return nil, nil, err
 	}
-	summaryItems, err := parseSummaryArtifact(summaryContent, known, now)
-	if err != nil {
+	if err := validateSummaryArtifact(summaryContent, items); err != nil {
 		return nil, nil, err
-	}
-	memoryByID := map[string]MemoryItem{}
-	for _, item := range items {
-		memoryByID[item.ID] = item
-	}
-	for _, summary := range summaryItems {
-		memory, exists := memoryByID[summary.ID]
-		if !exists || memory.Scope != summary.Scope || memory.WorkspacePath != summary.WorkspacePath || strings.Join(memory.SourceRolloutIDs, "\x00") != strings.Join(summary.SourceRolloutIDs, "\x00") {
-			return nil, nil, fmt.Errorf("memory_summary.md 导航块 %s 与 MEMORY.md 来源不一致", summary.ID)
-		}
 	}
 	skills, err := validateMemorySkills(filepath.Join(stagePath, "skills"), known)
 	if err != nil {

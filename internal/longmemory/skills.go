@@ -3,7 +3,6 @@ package longmemory
 import (
 	"context"
 	"path/filepath"
-	"strings"
 
 	"nocode_go/internal/extensions"
 	"nocode_go/internal/resources"
@@ -24,9 +23,6 @@ func (m *Manager) ContributeSkills(ctx context.Context, request extensions.Skill
 	}
 	var result []resources.SkillEntry
 	for _, skill := range skills {
-		if !memorySkillAccessible(skill, request.Conversation.WorkspacePath) {
-			continue
-		}
 		entry, err := resources.LoadSkillEntry(skill.Directory, "memory")
 		if err != nil {
 			return nil, err
@@ -50,10 +46,6 @@ func (m *Manager) activeMemorySkills(ctx context.Context) ([]MemorySkill, error)
 	}
 	root := filepath.Join(m.workspace.Root(), "generations", safeName(generation), "skills")
 	return validateMemorySkills(root, knownRollouts(rollouts))
-}
-
-func memorySkillAccessible(skill MemorySkill, workspacePath string) bool {
-	return skill.Scope == ScopeBossPreference || (skill.Scope == ScopeProject && strings.TrimSpace(skill.WorkspacePath) == strings.TrimSpace(workspacePath))
 }
 
 var _ extensions.SkillContributor = (*Manager)(nil)

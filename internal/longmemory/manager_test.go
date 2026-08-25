@@ -199,7 +199,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 
 	contributions, err := manager.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
-	if err != nil || len(contributions) != 1 || !strings.Contains(contributions[0].Text, "空闲 6 小时") {
+	if err != nil || len(contributions) != 1 || !strings.Contains(contributions[0].Text, "长期记忆") || !strings.Contains(contributions[0].Text, "全公司、全项目共享") {
 		t.Fatalf("context=%#v err=%v", contributions, err)
 	}
 	skills, err := manager.ContributeSkills(t.Context(), extensions.SkillRequest{
@@ -208,17 +208,15 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	if err != nil || len(skills) != 1 || skills[0].Name != "memory:release-check" {
 		t.Fatalf("memory skills=%#v err=%v", skills, err)
 	}
-	result, err := (memorySkillReadTool{manager: manager}).Execute(t.Context(), tools.Execution{
-		WorkspacePath: conversation.WorkspacePath,
-		AgentConfig:   domain.AgentConfig{ID: "agent-a", Toolbox: domain.AgentToolboxConfig{Skills: []string{"memory:release-check"}}},
-		Call: domain.ToolCall{ID: "call-skill", Name: MemorySkillReadToolName, Arguments: map[string]any{
-			"skill_name": "memory:release-check", "relative_path": "references/checklist.md",
+	result, err := (memoryReadTool{manager: manager}).Execute(t.Context(), tools.Execution{
+		Call: domain.ToolCall{ID: "call-skill", Name: MemoryReadToolName, Arguments: map[string]any{
+			"path": "skills/release-check/references/checklist.md",
 		}},
 	})
 	if err != nil || !strings.Contains(result.Content, "运行测试") {
 		t.Fatalf("memory skill read=%#v err=%v", result, err)
 	}
-	search, err := manager.Search(t.Context(), conversation.WorkspacePath, "空闲 6 小时", 8)
+	search, err := manager.Search(t.Context(), "空闲 6 小时", 8)
 	if err != nil || len(search) == 0 {
 		t.Fatalf("search=%#v err=%v", search, err)
 	}
@@ -228,7 +226,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 	visible, err := manager.ProcessAssistantResponse(t.Context(), extensions.AssistantResponseRequest{
 		Conversation: conversation, Settings: settings, Run: domain.Run{ID: "run-a"},
-		Text: "采用 6 小时规则。\n<!--longmemory-rollouts: " + rollouts[0].ID + "-->", Final: true,
+		Text: "采用 6 小时规则。\n" + memoryCitation("MEMORY.md", 1, 8, []string{rollouts[0].ID}), Final: true,
 	})
 	if err != nil || visible != "采用 6 小时规则。" {
 		t.Fatalf("visible=%q err=%v", visible, err)
@@ -252,7 +250,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 	defer reloaded.Close()
 	reloadedContext, err := reloaded.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
-	if err != nil || len(reloadedContext) != 1 || !strings.Contains(reloadedContext[0].Text, "新架构") {
+	if err != nil || len(reloadedContext) != 1 || !strings.Contains(reloadedContext[0].Text, "老板偏好") {
 		t.Fatalf("重载后未恢复长期记忆: %#v, %v", reloadedContext, err)
 	}
 }
@@ -319,7 +317,7 @@ func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.store.PublishGeneration(t.Context(), generationID, rollouts, items, now); err != nil {
+	if err := manager.store.PublishGeneration(t.Context(), generationID, rollouts, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -331,8 +329,8 @@ func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
 	if err != nil || kept.SourceConversationDeletedAt.IsZero() {
 		t.Fatalf("普通删除未保留或未标记来源: rollout=%#v err=%v", kept, err)
 	}
-	search, err := manager.Search(t.Context(), "/workspace/a", "项目 A", 8)
-	if err != nil || len(search) != 1 {
+	search, err := manager.Search(t.Context(), "项目 A", 8)
+	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 A") {
 		t.Fatalf("普通删除后记忆不应消失: search=%#v err=%v", search, err)
 	}
 
@@ -342,27 +340,27 @@ func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
 	if _, err := manager.store.Rollout(t.Context(), "rollout-a"); err != errNotFound {
 		t.Fatalf("显式遗忘后 rollout 仍存在: %v", err)
 	}
-	search, err = manager.Search(t.Context(), "/workspace/a", "项目 A", 8)
-	if err != nil || len(search) != 0 {
-		t.Fatalf("显式遗忘后仍可召回项目 A: search=%#v err=%v", search, err)
+	search, err = manager.Search(t.Context(), "项目 A", 8)
+	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 A") {
+		t.Fatalf("异步清理成功前应继续使用旧 generation: search=%#v err=%v", search, err)
 	}
-	search, err = manager.Search(t.Context(), "/workspace/b", "项目 B", 8)
-	if err != nil || len(search) != 1 {
+	search, err = manager.Search(t.Context(), "项目 B", 8)
+	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 B") {
 		t.Fatalf("遗忘项目 A 不应删除项目 B: search=%#v err=%v", search, err)
 	}
 	active, err := manager.store.ActiveGeneration(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", active, "skills", "project-a")); !os.IsNotExist(err) {
-		t.Fatalf("引用已遗忘来源的 Skill 仍存在: %v", err)
+	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", active, "skills", "project-a")); err != nil {
+		t.Fatalf("异步清理成功前旧 Skill 应保持可见: %v", err)
 	}
 }
 
 func TestCitationStreamFilterHidesMarkerAcrossChunks(t *testing.T) {
 	filter := &citationStreamFilter{}
 	var visible strings.Builder
-	for _, chunk := range []string{"依据记忆回答。\n<", "!--longmemory-", "rollouts: rollout-a,", "rollout-b-->", ""} {
+	for _, chunk := range []string{"依据记忆回答。\n<", "oai-mem-citation><citation_entries>x</citation_entries>", "<rollout_ids>rollout-a\nrollout-b</rollout_ids>", "</oai-mem-citation>", ""} {
 		visible.WriteString(filter.Push(chunk))
 	}
 	visible.WriteString(filter.Finish())
@@ -536,7 +534,7 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	if _, err := manager.workspace.StageGeneration("generation-existing", []Rollout{rollout}, []MemoryItem{item}, "- 已有记忆"); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.store.PublishGeneration(t.Context(), "generation-existing", []Rollout{rollout}, []MemoryItem{item}, now); err != nil {
+	if err := manager.store.PublishGeneration(t.Context(), "generation-existing", []Rollout{rollout}, now); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := manager.store.Rollout(t.Context(), rollout.ID)

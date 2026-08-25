@@ -71,7 +71,7 @@ func TestWorkspaceMemoryMarkdownContainsSourceRolloutIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(data)
-	if !strings.Contains(content, `"id":"memory-a"`) || !strings.Contains(content, `"source_rollout_ids":["rollout-a"]`) {
+	if strings.Contains(content, "<!-- memory-item:") || !strings.Contains(content, "# Task Group: memory-a") || !strings.Contains(content, "rollout_summaries/rollout-a.md") {
 		t.Fatalf("MEMORY.md 缺少来源关系: %s", content)
 	}
 }

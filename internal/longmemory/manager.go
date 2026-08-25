@@ -96,6 +96,15 @@ func normalizeConfig(config Config) Config {
 	if config.LeaseDuration <= 0 {
 		config.LeaseDuration = defaults.LeaseDuration
 	}
+	if config.Phase2LeaseDuration <= 0 {
+		config.Phase2LeaseDuration = defaults.Phase2LeaseDuration
+	}
+	if config.Phase2Heartbeat <= 0 {
+		config.Phase2Heartbeat = defaults.Phase2Heartbeat
+	}
+	if config.Phase2RetryDelay <= 0 {
+		config.Phase2RetryDelay = defaults.Phase2RetryDelay
+	}
 	if config.MaxRolloutsPerScan <= 0 {
 		config.MaxRolloutsPerScan = defaults.MaxRolloutsPerScan
 	}
@@ -107,9 +116,6 @@ func normalizeConfig(config Config) Config {
 	}
 	if config.ExtractionTimeout <= 0 {
 		config.ExtractionTimeout = defaults.ExtractionTimeout
-	}
-	if config.ConsolidateTimeout <= 0 {
-		config.ConsolidateTimeout = defaults.ConsolidateTimeout
 	}
 	if strings.TrimSpace(config.ReasoningEffort) == "" {
 		config.ReasoningEffort = defaults.ReasoningEffort
