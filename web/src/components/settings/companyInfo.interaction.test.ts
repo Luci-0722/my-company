@@ -5,6 +5,7 @@ const settings: CompanySettings = {
   name: '星河软件',
   decorationTheme: 'seaside',
   desktopPetAutoStart: false,
+  longMemory: { enabled: false },
   owner: {
     name: '陆成',
     title: '董事长',

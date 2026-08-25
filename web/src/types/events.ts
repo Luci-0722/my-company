@@ -599,6 +599,10 @@ export type CompanySettings = {
   chairmanOfficeStyle?: string;
   projectOfficeStyle?: string;
   desktopPetAutoStart: boolean;
+  longMemory: {
+    enabled: boolean;
+    enabledAt?: string;
+  };
   owner: OwnerProfile;
   assistant: AssistantProfile;
 };

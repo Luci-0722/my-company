@@ -2115,6 +2115,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         chairmanOfficeStyle: normalizeOfficeBackgroundStyle(chairmanOfficeStyle),
         projectOfficeStyle: normalizeOfficeBackgroundStyle(projectOfficeStyle),
         desktopPetAutoStart: Boolean(companySettings.desktopPetAutoStart),
+        longMemory: {
+          ...latest.longMemory,
+          enabled: Boolean(companySettings.longMemory?.enabled),
+        },
       });
       const theme = normalizeCompanyDecorationTheme(settings.decorationTheme);
       const chairmanStyle = normalizeOfficeBackgroundStyle(settings.chairmanOfficeStyle);
@@ -2706,6 +2710,24 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                       </button>
                     </div>
                   </div>
+                </section>
+                <section className="appearance-settings appearance-row" aria-label="长期记忆">
+                  <div>
+                    <span className="appearance-label">长期记忆</span>
+                    <p className="appearance-hint">会话空闲 6 小时后，按项目整理知识和董事长偏好。关闭后保留已有记忆，但停止提炼和召回。</p>
+                  </div>
+                  <label className="settings-checkbox-line">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(companySettings?.longMemory?.enabled)}
+                      onChange={(event) => setCompanySettings((current) => current ? {
+                        ...current,
+                        longMemory: { ...current.longMemory, enabled: event.target.checked },
+                      } : current)}
+                      disabled={!companySettings}
+                    />
+                    {companySettings?.longMemory?.enabled ? '已开启' : '已关闭'}
+                  </label>
                 </section>
                 {message && <div className="settings-message">{message}</div>}
               </div>
