@@ -208,13 +208,15 @@
 
 .composer-model-indicator {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   min-width: 0;
+  max-width: min(360px, 34vw);
   gap: 6px;
   color: var(--muted-2);
   font-size: 12px;
   line-height: 1.4;
-  padding: 4px 14px 2px;
+  padding: 0;
 }
 
 .composer-model-indicator span {
