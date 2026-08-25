@@ -967,6 +967,10 @@ type AgentState struct {
 	TriggerMessageID ID `json:"triggerMessageId,omitempty"`
 	// Messages 是模型可见的对话记录。
 	Messages []Message `json:"messages"`
+	// ThreadContextMessages 是当前内存 Session 只加载一次、与聊天消息分离的线程上下文。
+	ThreadContextMessages []Message `json:"threadContextMessages,omitempty"`
+	// ThreadContextInitialized 区分“尚未加载”和“已加载但当前没有可用线程上下文”。
+	ThreadContextInitialized bool `json:"threadContextInitialized,omitempty"`
 	// RunContextSnapshot 是 run 开始时组装并冻结的基础上下文快照。
 	RunContextSnapshot RunContextSnapshot `json:"runContextSnapshot,omitempty"`
 	// ModelName 是本次 run 启动时固定的模型名称。

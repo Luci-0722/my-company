@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"nocode_go/internal/domain"
@@ -13,15 +15,16 @@ import (
 
 type memorySearchTool struct{ manager *Manager }
 type memoryReadTool struct{ manager *Manager }
+type memorySkillReadTool struct{ manager *Manager }
 
 // Tools 返回长期记忆系统工具；它们由 Extension API 按公司开关启用。
 func (m *Manager) Tools() []tools.Tool {
-	return []tools.Tool{memorySearchTool{manager: m}, memoryReadTool{manager: m}}
+	return []tools.Tool{memorySearchTool{manager: m}, memoryReadTool{manager: m}, memorySkillReadTool{manager: m}}
 }
 
 // ToolEnabled 只在长期记忆开启时暴露系统工具。
 func (m *Manager) ToolEnabled(_ context.Context, request extensions.ToolRequest, name string) bool {
-	return request.Settings.Company.LongMemory.Enabled && (name == MemorySearchToolName || name == MemoryReadToolName)
+	return request.Settings.Company.LongMemory.Enabled && (name == MemorySearchToolName || name == MemoryReadToolName || name == MemorySkillReadToolName)
 }
 
 func (memorySearchTool) Spec() tools.Spec {
@@ -111,8 +114,9 @@ func (tool memoryReadTool) Execute(ctx context.Context, exec tools.Execution) (d
 		payload := map[string]any{
 			"rollout_id": rollout.ID, "workspace_path": rollout.WorkspacePath,
 			"rollout_summary": rollout.RolloutSummary, "raw_memory": rollout.RawMemory,
-			"message_range": map[string]string{"from": rollout.FromMessageID, "through": rollout.ThroughMessageID},
-			"notice":        "这是 Phase 1 详细提炼结果，不是原始聊天；需要核对原话时应继续回到对应 message 范围。",
+			"message_range":       map[string]string{"from": rollout.FromMessageID, "through": rollout.ThroughMessageID},
+			"source_chat_deleted": !rollout.SourceConversationDeletedAt.IsZero(),
+			"notice":              "这是 Phase 1 详细提炼结果，不是原始聊天；source_chat_deleted=true 时原话已经不可核验。",
 		}
 		data, _ := json.Marshal(payload)
 		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: string(data)}, nil
@@ -127,6 +131,87 @@ func (tool memoryReadTool) Execute(ctx context.Context, exec tools.Execution) (d
 		"superseded_rollout_ids": item.SupersededRolloutIDs,
 	})
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: string(data)}, nil
+}
+
+func (memorySkillReadTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           MemorySkillReadToolName,
+		Description:    "读取当前 Agent 已获授权的记忆 Skill 文本支持文件。不会执行脚本，也不会增加长期记忆使用次数。",
+		PermissionMode: tools.PermissionReadonly,
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"skill_name":    map[string]any{"type": "string", "description": "记忆 Skill 名称，例如 memory:release-check。"},
+				"relative_path": map[string]any{"type": "string", "description": "Skill 目录内文件路径，例如 references/checklist.md。"},
+			},
+			"required": []string{"skill_name", "relative_path"}, "additionalProperties": false,
+		},
+	}
+}
+
+func (tool memorySkillReadTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	skillName, _ := exec.Call.Arguments["skill_name"].(string)
+	relativePath, _ := exec.Call.Arguments["relative_path"].(string)
+	skillName = strings.TrimPrefix(strings.TrimSpace(skillName), "memory:")
+	relativePath = filepath.ToSlash(filepath.Clean(strings.TrimSpace(relativePath)))
+	if safeName(skillName) != skillName || relativePath == "." || filepath.IsAbs(relativePath) || relativePath == ".." || strings.HasPrefix(relativePath, "../") {
+		return domain.ToolResult{}, fmt.Errorf("记忆 Skill 名称或文件路径无效")
+	}
+	fullName := "memory:" + skillName
+	if !agentAllowsMemorySkill(exec.AgentConfig, fullName) {
+		return domain.ToolResult{}, fmt.Errorf("当前 Agent 未获授权使用记忆 Skill %s", fullName)
+	}
+	skills, err := tool.manager.activeMemorySkills(ctx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	for _, skill := range skills {
+		if skill.Name != skillName || !memorySkillAccessible(skill, exec.WorkspacePath) {
+			continue
+		}
+		if skill.DisableModelInvocation && !stringListContains(exec.ExplicitSkillNames, fullName) {
+			return domain.ToolResult{}, fmt.Errorf("记忆 Skill %s 只能由真人使用 /%s 显式调用", fullName, fullName)
+		}
+		target := filepath.Join(skill.Directory, filepath.FromSlash(relativePath))
+		relative, err := filepath.Rel(skill.Directory, target)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return domain.ToolResult{}, fmt.Errorf("记忆 Skill 文件越过允许目录")
+		}
+		info, err := os.Lstat(target)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return domain.ToolResult{}, fmt.Errorf("记忆 Skill 只允许读取普通文本文件")
+		}
+		content, err := readBoundedTextFile(target, maxMemorySkillFile)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
+		return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+	}
+	return domain.ToolResult{}, fmt.Errorf("记忆 Skill %s 不存在或不属于当前项目", fullName)
+}
+
+func stringListContains(values []string, target string) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func agentAllowsMemorySkill(config domain.AgentConfig, name string) bool {
+	if strings.TrimSpace(config.ID) == "" {
+		return true
+	}
+	for _, allowed := range config.Toolbox.Skills {
+		if strings.TrimSpace(allowed) == "*" || strings.TrimSpace(allowed) == name {
+			return true
+		}
+	}
+	return false
 }
 
 func intArgument(value any) int {
@@ -146,3 +231,4 @@ func intArgument(value any) int {
 var _ extensions.ToolContributor = (*Manager)(nil)
 var _ tools.Tool = memorySearchTool{}
 var _ tools.Tool = memoryReadTool{}
+var _ tools.Tool = memorySkillReadTool{}

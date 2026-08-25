@@ -39,9 +39,11 @@ type Manager struct {
 	owner         string
 	now           func() time.Time
 
-	mu     sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	done    chan struct{}
+	closing bool
+	jobs    sync.WaitGroup
 }
 
 // SetInternalAgentRunner 注入 Phase 2 使用的受限 Runtime Agent。
@@ -154,6 +156,7 @@ func (m *Manager) Close() error {
 	m.mu.Lock()
 	cancel := m.cancel
 	done := m.done
+	m.closing = true
 	m.cancel = nil
 	m.done = nil
 	m.mu.Unlock()
@@ -163,6 +166,7 @@ func (m *Manager) Close() error {
 	if done != nil {
 		<-done
 	}
+	m.jobs.Wait()
 	return m.store.Close()
 }
 

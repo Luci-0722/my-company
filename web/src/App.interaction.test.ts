@@ -21,6 +21,12 @@ import type { AgentEvent, Conversation, Employee, PermissionRecord } from './typ
 
 const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
+if (!appSource.includes('checked={deleteTeamForgetMemory}')
+  || !appSource.includes('同时忘记这个会话产生的长期记忆')
+  || !appSource.includes('deleteConversationById(deleteTeamConfirmation.id, deleteTeamForgetMemory)')) {
+  throw new Error('解散团队弹窗必须让用户显式选择是否同时遗忘长期记忆');
+}
+
 if (!appSource.includes("setCommunicationWorkspaceTab('files')")
   || !appSource.includes("setTeamHomeTab('files')")
   || !appSource.includes('onOpenWorkspaceFileReference={officeChatQueueConversationId && officeChatWorkspacePath')

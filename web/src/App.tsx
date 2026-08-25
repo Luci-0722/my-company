@@ -1272,6 +1272,7 @@ function App() {
   const [agentContextUsage, setAgentContextUsage] = useState<Record<string, ContextUsage>>({});
   const [composerQueue, setComposerQueue] = useState<ComposerQueueState>({});
   const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
+  const [deleteTeamForgetMemory, setDeleteTeamForgetMemory] = useState(false);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
   const assistantThinkingItemIds = useRef<Map<string, string>>(new Map());
@@ -2220,14 +2221,14 @@ function App() {
     }
   }
 
-  async function deleteConversationById(conversationId: string) {
+  async function deleteConversationById(conversationId: string, forgetMemory = false) {
     if (deletingTeamId) {
       return;
     }
     setDeletingTeamId(conversationId);
     setError(null);
     try {
-      await deleteConversation(conversationId);
+      await deleteConversation(conversationId, forgetMemory);
       removeCachedContextUsage(conversationId);
       if (conversationId === activeId) {
         eventSource.current?.close();
@@ -3912,7 +3913,10 @@ function App() {
         onOpenEmployeeDetail={(agentId, tab) => setCommunicationEmployeeDetail({ agentId, tab })}
         onRenameTeam={renameConversationById}
         onReorderConversations={reorderConversationSidebar}
-        onDeleteTeam={setDeleteTeamConfirmationId}
+        onDeleteTeam={(conversationId) => {
+          setDeleteTeamForgetMemory(false);
+          setDeleteTeamConfirmationId(conversationId);
+        }}
         onTeamOperationError={(caught) => setError(errorMessage(caught))}
       />
     ) : (
@@ -4223,6 +4227,18 @@ function App() {
             <div className="dialog-body team-delete-dialog-body">
               <strong>确定解散这个团队吗？</strong>
               <p>“{appTeamName(deleteTeamConfirmation)}”会从团队列表中移除，相关聊天记录也会删除。</p>
+              <label className="team-delete-memory-option">
+                <input
+                  type="checkbox"
+                  checked={deleteTeamForgetMemory}
+                  onChange={(event) => setDeleteTeamForgetMemory(event.target.checked)}
+                  disabled={Boolean(deletingTeamId)}
+                />
+                <span>
+                  <strong>同时忘记这个会话产生的长期记忆</strong>
+                  <small>会立即停止召回相关记忆和记忆 Skill；不勾选则只删除聊天，已整理知识继续保留。</small>
+                </span>
+              </label>
             </div>
             <div className="dialog-actions">
               <button
@@ -4236,7 +4252,7 @@ function App() {
               <button
                 className="danger-button"
                 type="button"
-                onClick={() => deleteConversationById(deleteTeamConfirmation.id).catch((caught) => setError(errorMessage(caught)))}
+                onClick={() => deleteConversationById(deleteTeamConfirmation.id, deleteTeamForgetMemory).catch((caught) => setError(errorMessage(caught)))}
                 disabled={Boolean(deletingTeamId)}
               >
                 {deletingTeamId ? '解散中...' : '解散团队'}
@@ -4325,7 +4341,10 @@ function App() {
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
           onOpenCompanyChat={openCompanyMembersChat}
-          onDeleteConversation={setDeleteTeamConfirmationId}
+          onDeleteConversation={(conversationId) => {
+            setDeleteTeamForgetMemory(false);
+            setDeleteTeamConfirmationId(conversationId);
+          }}
           onOpenConsoleTab={openConsoleTab}
           onOpenCompanyManagement={() => openSettings('companyInfo')}
           onOpenApprovalCenter={openApprovalCenter}

@@ -18,6 +18,10 @@ func (c testContributor) ContributeContext(context.Context, ContextRequest) ([]C
 	return []ContextContribution{{Name: "memory", Text: "  remembered  "}}, nil
 }
 
+func (c testContributor) ContributeThreadContext(context.Context, ContextRequest) ([]ContextContribution, error) {
+	return []ContextContribution{{Name: "thread-memory", Text: "  remembered once  "}}, nil
+}
+
 func (c testContributor) Tools() []tools.Tool { return []tools.Tool{tools.EchoTool{}} }
 
 func (c testContributor) ToolEnabled(context.Context, ToolRequest, string) bool { return true }
@@ -42,6 +46,13 @@ func TestRegistryAggregatesContributorCapabilities(t *testing.T) {
 	if len(contextItems) != 1 || contextItems[0].Text != "remembered" {
 		t.Fatalf("上下文贡献不符合预期: %#v", contextItems)
 	}
+	threadItems, err := registry.ContributeThreadContext(t.Context(), ContextRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(threadItems) != 1 || threadItems[0].Text != "remembered once" {
+		t.Fatalf("线程上下文贡献不符合预期: %#v", threadItems)
+	}
 
 	extensionTools, err := registry.Tools()
 	if err != nil {
@@ -65,6 +76,7 @@ func TestRegistryAggregatesContributorCapabilities(t *testing.T) {
 
 var _ Contributor = testContributor{}
 var _ ContextContributor = testContributor{}
+var _ ThreadContextContributor = testContributor{}
 var _ ToolContributor = testContributor{}
 var _ AssistantResponseProcessor = testContributor{}
 var _ = domain.Settings{}

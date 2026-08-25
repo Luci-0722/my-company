@@ -81,7 +81,8 @@ func (s *Store) init() error {
 			last_used_at TEXT NOT NULL,
 			created_at TEXT NOT NULL,
 			source_updated_at TEXT NOT NULL,
-			source_deleted_at TEXT NOT NULL,
+			source_conversation_deleted_at TEXT NOT NULL,
+			forgotten_at TEXT NOT NULL,
 			UNIQUE (conversation_id, agent_id)
 		)`,
 		`CREATE TABLE IF NOT EXISTS phase2_selection (
@@ -218,8 +219,8 @@ func (s *Store) SaveRollout(ctx context.Context, rollout Rollout, expectedRevisi
 				(rollout_id, conversation_id, agent_id, workspace_path, source_revision,
 				 from_message_id, through_message_id, through_message_time, raw_memory,
 				 rollout_summary, rollout_slug, has_direct_human, direct_human_message_ids,
-				 usage_count, last_used_at, created_at, source_updated_at, source_deleted_at)
-			VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, '')
+				 usage_count, last_used_at, created_at, source_updated_at, source_conversation_deleted_at, forgotten_at)
+			VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, '', '')
 		`, rollout.ID, rollout.ConversationID, rollout.AgentID, rollout.WorkspacePath,
 			rollout.FromMessageID, rollout.ThroughMessageID, formatTime(rollout.ThroughMessageTime),
 			rollout.RawMemory, rollout.RolloutSummary, rollout.RolloutSlug, rollout.HasDirectHuman,
@@ -237,7 +238,7 @@ func (s *Store) SaveRollout(ctx context.Context, rollout Rollout, expectedRevisi
 				workspace_path = ?, source_revision = source_revision + 1,
 				through_message_id = ?, through_message_time = ?, raw_memory = ?,
 				rollout_summary = ?, rollout_slug = ?, has_direct_human = ?,
-				direct_human_message_ids = ?, source_updated_at = ?, source_deleted_at = ''
+				direct_human_message_ids = ?, source_updated_at = ?, forgotten_at = ''
 			WHERE rollout_id = ? AND source_revision = ?
 		`, rollout.WorkspacePath, rollout.ThroughMessageID, formatTime(rollout.ThroughMessageTime),
 			rollout.RawMemory, rollout.RolloutSummary, rollout.RolloutSlug, rollout.HasDirectHuman,
@@ -281,7 +282,7 @@ func (s *Store) ListRollouts(ctx context.Context, limit int, unusedRetention tim
 	}
 	cutoff := now.Add(-unusedRetention)
 	rows, err := s.db.QueryContext(ctx, rolloutSelect+`
-		WHERE source_deleted_at = ''
+		WHERE forgotten_at = ''
 		  AND COALESCE(NULLIF(last_used_at, ''), source_updated_at) >= ?
 		ORDER BY usage_count DESC,
 		         COALESCE(NULLIF(last_used_at, ''), source_updated_at) DESC,
@@ -305,7 +306,7 @@ func (s *Store) ListRollouts(ctx context.Context, limit int, unusedRetention tim
 
 // ListAllRollouts 返回尚未忘记的 Stage 1 最新输出，用于校验已发布文件来源。
 func (s *Store) ListAllRollouts(ctx context.Context) ([]Rollout, error) {
-	rows, err := s.db.QueryContext(ctx, rolloutSelect+` WHERE source_deleted_at = '' ORDER BY rollout_id`)
+	rows, err := s.db.QueryContext(ctx, rolloutSelect+` WHERE forgotten_at = '' ORDER BY rollout_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -321,23 +322,117 @@ func (s *Store) ListAllRollouts(ctx context.Context) ([]Rollout, error) {
 	return result, rows.Err()
 }
 
+// RolloutsForConversation 返回一个会话当前尚未忘记的全部稳定 rollout。
+func (s *Store) RolloutsForConversation(ctx context.Context, conversationID string) ([]Rollout, error) {
+	rows, err := s.db.QueryContext(ctx, rolloutSelect+` WHERE conversation_id = ? AND forgotten_at = '' ORDER BY rollout_id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []Rollout
+	for rows.Next() {
+		rollout, err := scanRollout(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, rollout)
+	}
+	return result, rows.Err()
+}
+
+// MarkConversationDeleted 标记原始聊天已经不可核验，但保留稳定 rollout 和召回能力。
+func (s *Store) MarkConversationDeleted(ctx context.Context, conversationID string, deletedAt time.Time) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE stage1_outputs
+		SET source_conversation_deleted_at = ?
+		WHERE conversation_id = ? AND forgotten_at = ''
+	`, formatTime(deletedAt), conversationID)
+	return err
+}
+
+// ForgetConversationAndPublish 在一个事务中删除会话 Stage 1 正文与使用记录，
+// 并切换到宿主已经机械移除相关来源的新 generation。
+func (s *Store) ForgetConversationAndPublish(ctx context.Context, conversationID, generationID string, items []MemoryItem, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rollout_usage_events WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM stage1_outputs WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM extraction_cursors WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM phase2_selection`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM published_memory_sources`); err != nil {
+		return err
+	}
+	for _, item := range items {
+		for _, sourceID := range uniqueStrings(item.SourceRolloutIDs) {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'active')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
+				return err
+			}
+		}
+		for _, sourceID := range uniqueStrings(item.SupersededRolloutIDs) {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO published_memory_sources (generation_id, memory_id, scope, workspace_path, rollout_id, relation) VALUES (?, ?, ?, ?, ?, 'superseded')`, generationID, item.ID, item.Scope, item.WorkspacePath, sourceID); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO metadata (key, value, updated_at) VALUES ('active_generation', ?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+	`, generationID, formatTime(now)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ForgetConversationWithoutGeneration 用于尚未产生 Phase 2 generation 的会话。
+func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, conversationID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rollout_usage_events WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM phase2_selection WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM stage1_outputs WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM extraction_cursors WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 const rolloutSelect = `
 	SELECT rollout_id, conversation_id, agent_id, workspace_path, source_revision,
 	       from_message_id, through_message_id,
 	       through_message_time, raw_memory, rollout_summary, rollout_slug,
 	       has_direct_human, direct_human_message_ids, usage_count, last_used_at,
-	       created_at, source_updated_at, source_deleted_at
+	       created_at, source_updated_at, source_conversation_deleted_at, forgotten_at
 	FROM stage1_outputs`
 
 type scanner interface{ Scan(...any) error }
 
 func scanRollout(row scanner) (Rollout, error) {
 	var rollout Rollout
-	var throughAt, directHumanIDs, lastUsedAt, createdAt, sourceUpdatedAt, sourceDeletedAt string
+	var throughAt, directHumanIDs, lastUsedAt, createdAt, sourceUpdatedAt, sourceConversationDeletedAt, forgottenAt string
 	err := row.Scan(&rollout.ID, &rollout.ConversationID, &rollout.AgentID, &rollout.WorkspacePath,
 		&rollout.SourceRevision, &rollout.FromMessageID, &rollout.ThroughMessageID, &throughAt, &rollout.RawMemory,
 		&rollout.RolloutSummary, &rollout.RolloutSlug, &rollout.HasDirectHuman,
-		&directHumanIDs, &rollout.UsageCount, &lastUsedAt, &createdAt, &sourceUpdatedAt, &sourceDeletedAt)
+		&directHumanIDs, &rollout.UsageCount, &lastUsedAt, &createdAt, &sourceUpdatedAt, &sourceConversationDeletedAt, &forgottenAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Rollout{}, errNotFound
 	}
@@ -359,7 +454,10 @@ func scanRollout(row scanner) (Rollout, error) {
 	if rollout.SourceUpdatedAt, err = parseTime(sourceUpdatedAt); err != nil {
 		return Rollout{}, err
 	}
-	if rollout.SourceDeletedAt, err = parseOptionalTime(sourceDeletedAt); err != nil {
+	if rollout.SourceConversationDeletedAt, err = parseOptionalTime(sourceConversationDeletedAt); err != nil {
+		return Rollout{}, err
+	}
+	if rollout.ForgottenAt, err = parseOptionalTime(forgottenAt); err != nil {
 		return Rollout{}, err
 	}
 	return rollout, nil
@@ -484,7 +582,7 @@ func (s *Store) MarkRolloutsUsed(ctx context.Context, ids []string, runID string
 	for _, id := range ids {
 		result, err := tx.ExecContext(ctx, `
 			INSERT OR IGNORE INTO rollout_usage_events (rollout_id, run_id, used_at)
-			SELECT rollout_id, ?, ? FROM stage1_outputs WHERE rollout_id = ? AND source_deleted_at = ''
+			SELECT rollout_id, ?, ? FROM stage1_outputs WHERE rollout_id = ? AND forgotten_at = ''
 		`, runID, formatTime(usedAt), id)
 		if err != nil {
 			return err
@@ -520,12 +618,6 @@ func (s *Store) AcquireLease(ctx context.Context, kind, key, owner string, now t
 func (s *Store) ReleaseLease(ctx context.Context, kind, key, owner string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM leases WHERE kind = ? AND lease_key = ? AND owner = ?`, kind, key, owner)
 	return err
-}
-
-// MarshalMemoryItems 用于构造整理 Agent 的稳定输入。
-func MarshalMemoryItems(items []MemoryItem) string {
-	data, _ := json.Marshal(items)
-	return string(data)
 }
 
 func formatTime(value time.Time) string {

@@ -30,11 +30,13 @@ type Runner interface {
 // Agent 是某个会话里的可执行 agent。
 // 会话级配置保存在 Conversation 中，消息列表是 agent 的当前记忆。
 type Agent struct {
-	mu           sync.Mutex
-	runner       Runner
-	conversation domain.Conversation
-	config       domain.AgentConfig
-	messages     []domain.Message
+	mu                       sync.Mutex
+	runner                   Runner
+	conversation             domain.Conversation
+	config                   domain.AgentConfig
+	messages                 []domain.Message
+	threadContext            []domain.Message
+	threadContextInitialized bool
 }
 
 // New 创建一个 agent。
@@ -51,7 +53,10 @@ func New(runner Runner, conversation domain.Conversation, config domain.AgentCon
 func (a *Agent) Fork() *Agent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return New(a.runner, a.conversation, a.config, a.messages)
+	fork := New(a.runner, a.conversation, a.config, a.messages)
+	fork.threadContext = append([]domain.Message(nil), a.threadContext...)
+	fork.threadContextInitialized = a.threadContextInitialized
+	return fork
 }
 
 // WithRunner 替换 fork agent 的运行器，供业务层适配执行行为。
@@ -101,13 +106,17 @@ func (a *Agent) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 }
 
 // BeginRun 锁定 agent 并返回当前快照，调用方必须调用返回的 done。
-func (a *Agent) BeginRun() (domain.Conversation, domain.AgentConfig, []domain.Message, func([]domain.Message)) {
+func (a *Agent) BeginRun() (domain.Conversation, domain.AgentConfig, []domain.Message, []domain.Message, bool, func([]domain.Message, []domain.Message, bool)) {
 	a.mu.Lock()
 	conversation := a.conversation
 	config := a.config
 	messages := append([]domain.Message(nil), a.messages...)
-	return conversation, config, messages, func(next []domain.Message) {
+	threadContext := append([]domain.Message(nil), a.threadContext...)
+	threadContextInitialized := a.threadContextInitialized
+	return conversation, config, messages, threadContext, threadContextInitialized, func(next, nextThreadContext []domain.Message, nextThreadContextInitialized bool) {
 		a.messages = append([]domain.Message(nil), next...)
+		a.threadContext = append([]domain.Message(nil), nextThreadContext...)
+		a.threadContextInitialized = nextThreadContextInitialized
 		a.mu.Unlock()
 	}
 }

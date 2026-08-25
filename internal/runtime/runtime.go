@@ -138,6 +138,7 @@ type runSnapshot struct {
 	Settings     domain.Settings
 	EnabledTools map[string]bool
 	ToolSpecs    []llm.ToolSpec
+	SkillEntries []resources.SkillEntry
 	SkillListing string
 	TokenLedger  tokenLedger
 }
@@ -202,10 +203,15 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if r == nil || r.Store == nil || r.LLM == nil || runAgent == nil {
 		return domain.Run{}, ErrMissingDependency
 	}
-	conversation, agentConfig, messages, finishAgentRun := runAgent.BeginRun()
+	conversation, agentConfig, messages, threadContext, threadContextInitialized, finishAgentRun := runAgent.BeginRun()
+	var state *domain.AgentState
 	defer func() {
 		if finishAgentRun != nil {
-			finishAgentRun(messages)
+			if state != nil {
+				finishAgentRun(state.Messages, state.ThreadContextMessages, state.ThreadContextInitialized)
+			} else {
+				finishAgentRun(messages, threadContext, threadContextInitialized)
+			}
 		}
 	}()
 
@@ -239,13 +245,15 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	} else {
 		return run, err
 	}
-	state := &domain.AgentState{
-		Conversation:       conversation,
-		AgentConfig:        agentConfig,
-		Run:                run,
-		TriggerMessageID:   input.TriggerMessageID,
-		Messages:           append([]domain.Message(nil), messages...),
-		ToolPermissionMode: normalizeToolPermissionMode(input.ToolPermissionMode),
+	state = &domain.AgentState{
+		Conversation:             conversation,
+		AgentConfig:              agentConfig,
+		Run:                      run,
+		TriggerMessageID:         input.TriggerMessageID,
+		Messages:                 append([]domain.Message(nil), messages...),
+		ThreadContextMessages:    append([]domain.Message(nil), threadContext...),
+		ThreadContextInitialized: threadContextInitialized,
+		ToolPermissionMode:       normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
 	runLogger(state).Info("Agent run 已创建",
 		"operation", "run_create",
@@ -789,6 +797,10 @@ func skillListing(workspacePath string, config domain.AgentConfig) string {
 	if err != nil {
 		return ""
 	}
+	return skillListingFromEntries(entries, config)
+}
+
+func skillListingFromEntries(entries []resources.SkillEntry, config domain.AgentConfig) string {
 	skills := resources.ToolSkills(entries)
 	if len(skills) == 0 {
 		return ""
@@ -1310,8 +1322,10 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 
 func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, call domain.ToolCall) (tools.Execution, error) {
 	settings := domain.DefaultSettings()
+	var skillEntries []resources.SkillEntry
 	if snapshot := r.snapshot(state); snapshot != nil {
 		settings = snapshot.Settings
+		skillEntries = append([]resources.SkillEntry(nil), snapshot.SkillEntries...)
 	} else if r.Store != nil {
 		loaded, err := r.Store.GetSettings(ctx)
 		if err != nil {
@@ -1324,6 +1338,8 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Conversation:           state.Conversation,
 		AgentConfig:            state.AgentConfig,
 		WorkspacePath:          state.Conversation.WorkspacePath,
+		SkillEntries:           skillEntries,
+		ExplicitSkillNames:     explicitSkillNames(state),
 		ToolPermissionMode:     state.ToolPermissionMode,
 		RunID:                  state.Run.ID,
 		Proxy:                  settings.Proxy,
@@ -1334,6 +1350,28 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		DispatchTeamTask:       r.DispatchTeamTask,
 		NotifyTeamTaskAssignee: r.NotifyTeamTaskAssignee,
 	}, nil
+}
+
+func explicitSkillNames(state *domain.AgentState) []string {
+	if state == nil || state.TriggerMessageID == "" {
+		return nil
+	}
+	for _, message := range state.Messages {
+		if message.ID != state.TriggerMessageID || message.Role != domain.RoleUser {
+			continue
+		}
+		fields := strings.Fields(messageText(message))
+		if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
+			return nil
+		}
+		name := strings.TrimSpace(strings.TrimPrefix(fields[0], "/"))
+		name = strings.TrimRight(name, ":：,，。.!！?？")
+		if name != "" {
+			return []string{name}
+		}
+		return nil
+	}
+	return nil
 }
 
 func normalizeToolPermissionMode(mode string) string {
@@ -1780,11 +1818,27 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 			}
 		}
 	}
+	skillEntries, err := resources.DiscoverSkillEntries(state.Conversation.WorkspacePath)
+	if err != nil {
+		skillEntries = nil
+	}
+	if r.Extensions != nil {
+		extensionSkills, extensionErr := r.Extensions.ContributeSkills(ctx, extensions.SkillRequest{
+			Conversation: state.Conversation,
+			Agent:        state.AgentConfig,
+			Settings:     settings,
+		})
+		if extensionErr != nil {
+			return extensionErr
+		}
+		skillEntries = append(skillEntries, extensionSkills...)
+	}
 	r.runSnapshots.Store(state.Run.ID, &runSnapshot{
 		Settings:     settings,
 		EnabledTools: enabledTools,
 		ToolSpecs:    llmToolSpecs(specs),
-		SkillListing: skillListing(state.Conversation.WorkspacePath, state.AgentConfig),
+		SkillEntries: append([]resources.SkillEntry(nil), skillEntries...),
+		SkillListing: skillListingFromEntries(skillEntries, state.AgentConfig),
 		TokenLedger:  tokenLedger{ContextWindow: state.ContextWindow},
 	})
 	return nil

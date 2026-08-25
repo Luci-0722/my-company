@@ -1,5 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { chairmanTodoListFromPayload, reminderTaskListFromPayload } from './client';
 import type { ChairmanTodo, ReminderTask } from '../types/events';
+
+const clientSource = readFileSync(new URL('./client.ts', import.meta.url), 'utf8');
+if (!clientSource.includes("forgetMemory ? '?forgetMemory=true' : ''")) {
+  throw new Error('会话删除 API 必须只在用户显式选择时发送 forgetMemory=true');
+}
 
 if (chairmanTodoListFromPayload({ todos: null }).length !== 0) {
   throw new Error('董事长待办接口返回 null 时，前端应按空列表处理');

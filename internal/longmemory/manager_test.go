@@ -2,7 +2,6 @@ package longmemory
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/tools"
 )
 
 type fakeSource struct {
@@ -93,26 +93,7 @@ func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
-	if m.calls%2 == 1 {
-		return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design","direct_human_message_ids":["msg-user"]}`}, nil
-	}
-	input := messageText(request.Messages[len(request.Messages)-1])
-	var payload struct {
-		Rollouts []Rollout `json:"raw_memory_rollouts"`
-	}
-	if err := json.Unmarshal([]byte(input), &payload); err != nil || len(payload.Rollouts) == 0 {
-		return nil, fmt.Errorf("unexpected phase2 input: %v, %s", err, input)
-	}
-	rolloutID := payload.Rollouts[len(payload.Rollouts)-1].ID
-	output := Phase2Output{
-		Items: []Phase2Item{
-			{ID: "memory-project", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "长期记忆在会话空闲 6 小时后整理。", SourceRolloutIDs: []string{rolloutID}},
-			{ID: "memory-boss", Scope: ScopeBossPreference, Content: "老板偏好直接采用新架构。", SourceRolloutIDs: []string{rolloutID}, DirectHumanMessageIDs: []string{"msg-user"}},
-		},
-		MemorySummary: "## Boss Preferences\n- 直接采用新架构\n\n## Projects\n### /workspace/a\n- 长期记忆空闲整理",
-	}
-	data, _ := json.Marshal(output)
-	return &textStream{text: string(data)}, nil
+	return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design","direct_human_message_ids":["msg-user"]}`}, nil
 }
 
 type textStream struct {
@@ -178,7 +159,18 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte(renderMemoryArtifact(items)), 0644); err != nil {
 			return err
 		}
-		return os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte(renderSummaryArtifact(items)), 0644)
+		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte(renderSummaryArtifact(items)), 0644); err != nil {
+			return err
+		}
+		skillDir := filepath.Join(request.WorkspacePath, "skills", "release-check")
+		if err := os.MkdirAll(filepath.Join(skillDir, "references"), 0755); err != nil {
+			return err
+		}
+		skill := "---\nname: release-check\ndescription: 发布检查流程\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids: " + rolloutID + "\nuser-invocable: true\ndisable-model-invocation: false\n---\n\n按清单完成发布检查。\n"
+		if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0644); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(skillDir, "references", "checklist.md"), []byte("先运行测试。"), 0644)
 	}}
 	manager.SetInternalAgentRunner(phase2Runner)
 
@@ -206,9 +198,25 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 		}
 	}
 
-	contributions, err := manager.ContributeContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
+	contributions, err := manager.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
 	if err != nil || len(contributions) != 1 || !strings.Contains(contributions[0].Text, "空闲 6 小时") {
 		t.Fatalf("context=%#v err=%v", contributions, err)
+	}
+	skills, err := manager.ContributeSkills(t.Context(), extensions.SkillRequest{
+		Conversation: conversation, Agent: domain.AgentConfig{ID: "agent-a", Toolbox: domain.AgentToolboxConfig{Skills: []string{"memory:release-check"}}}, Settings: settings,
+	})
+	if err != nil || len(skills) != 1 || skills[0].Name != "memory:release-check" {
+		t.Fatalf("memory skills=%#v err=%v", skills, err)
+	}
+	result, err := (memorySkillReadTool{manager: manager}).Execute(t.Context(), tools.Execution{
+		WorkspacePath: conversation.WorkspacePath,
+		AgentConfig:   domain.AgentConfig{ID: "agent-a", Toolbox: domain.AgentToolboxConfig{Skills: []string{"memory:release-check"}}},
+		Call: domain.ToolCall{ID: "call-skill", Name: MemorySkillReadToolName, Arguments: map[string]any{
+			"skill_name": "memory:release-check", "relative_path": "references/checklist.md",
+		}},
+	})
+	if err != nil || !strings.Contains(result.Content, "运行测试") {
+		t.Fatalf("memory skill read=%#v err=%v", result, err)
 	}
 	search, err := manager.Search(t.Context(), conversation.WorkspacePath, "空闲 6 小时", 8)
 	if err != nil || len(search) == 0 {
@@ -243,7 +251,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reloaded.Close()
-	reloadedContext, err := reloaded.ContributeContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
+	reloadedContext, err := reloaded.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversation, Settings: settings})
 	if err != nil || len(reloadedContext) != 1 || !strings.Contains(reloadedContext[0].Text, "新架构") {
 		t.Fatalf("重载后未恢复长期记忆: %#v, %v", reloadedContext, err)
 	}
@@ -251,11 +259,103 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 
 func TestPhase2RejectsBossPreferenceWithoutDirectHumanSource(t *testing.T) {
 	now := time.Now().UTC()
-	_, err := validatePhase2Output(Phase2Output{Items: []Phase2Item{{
-		Scope: ScopeBossPreference, Content: "老板偏好某项规则", SourceRolloutIDs: []string{"rollout-agent"},
-	}}}, nil, []Rollout{{ID: "rollout-agent", HasDirectHuman: false}}, now)
+	content := renderMemoryArtifact([]MemoryItem{{
+		ID: "memory-boss", Scope: ScopeBossPreference, Content: "# Task Group: 老板偏好\n\n老板偏好某项规则。",
+		SourceRolloutIDs: []string{"rollout-agent"}, DirectHumanMessageIDs: []string{"msg-agent"},
+	}})
+	_, err := parseMemoryArtifact(content, knownRollouts([]Rollout{{ID: "rollout-agent", HasDirectHuman: false}}), now)
 	if err == nil {
 		t.Fatal("没有真人直接输入的 rollout 不得建立老板偏好")
+	}
+}
+
+func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory.Enabled = true
+	source := &fakeSource{settings: settings}
+	manager, err := NewManager(t.TempDir(), source, &fixedModel{}, DefaultConfig(), slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.now = func() time.Time { return now }
+	defer manager.Close()
+	rolloutA := Rollout{
+		ID: "rollout-a", ConversationID: "conv-a", AgentID: "agent-a", WorkspacePath: "/workspace/a",
+		FromMessageID: "msg-a", ThroughMessageID: "msg-a", ThroughMessageTime: now.Add(-time.Hour),
+		RawMemory: "项目 A 的长期知识", RolloutSummary: "项目 A", RolloutSlug: "project-a",
+		CreatedAt: now.Add(-time.Hour), SourceUpdatedAt: now.Add(-time.Hour),
+	}
+	rolloutB := Rollout{
+		ID: "rollout-b", ConversationID: "conv-b", AgentID: "agent-b", WorkspacePath: "/workspace/b",
+		FromMessageID: "msg-b", ThroughMessageID: "msg-b", ThroughMessageTime: now.Add(-time.Hour),
+		RawMemory: "项目 B 的长期知识", RolloutSummary: "项目 B", RolloutSlug: "project-b",
+		CreatedAt: now.Add(-time.Hour), SourceUpdatedAt: now.Add(-time.Hour),
+	}
+	for _, rollout := range []Rollout{rolloutA, rolloutB} {
+		saved, err := manager.store.SaveRollout(t.Context(), rollout, 0)
+		if err != nil || !saved {
+			t.Fatalf("保存 rollout 失败: saved=%v err=%v", saved, err)
+		}
+	}
+	rollouts, err := manager.store.ListAllRollouts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []MemoryItem{
+		{ID: "memory-a", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "# Task Group: A\n\n项目 A 的长期知识", SourceRolloutIDs: []string{"rollout-a"}},
+		{ID: "memory-b", Scope: ScopeProject, WorkspacePath: "/workspace/b", Content: "# Task Group: B\n\n项目 B 的长期知识", SourceRolloutIDs: []string{"rollout-b"}},
+	}
+	generationID := "memory-generation-initial"
+	generationPath, err := manager.workspace.StageGeneration(generationID, rollouts, items, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skillDir := filepath.Join(generationPath, "skills", "project-a")
+	if err := os.MkdirAll(skillDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	skill := "---\nname: project-a\ndescription: 项目 A 流程\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids: rollout-a\nuser-invocable: true\ndisable-model-invocation: false\n---\n\n项目 A 流程。\n"
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.store.PublishGeneration(t.Context(), generationID, rollouts, items, now); err != nil {
+		t.Fatal(err)
+	}
+
+	conversationA := domain.Conversation{ID: "conv-a", WorkspacePath: "/workspace/a"}
+	if err := manager.PrepareConversationDeletion(t.Context(), extensions.ConversationDeletionRequest{Conversation: conversationA, Settings: settings}); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := manager.store.Rollout(t.Context(), "rollout-a")
+	if err != nil || kept.SourceConversationDeletedAt.IsZero() {
+		t.Fatalf("普通删除未保留或未标记来源: rollout=%#v err=%v", kept, err)
+	}
+	search, err := manager.Search(t.Context(), "/workspace/a", "项目 A", 8)
+	if err != nil || len(search) != 1 {
+		t.Fatalf("普通删除后记忆不应消失: search=%#v err=%v", search, err)
+	}
+
+	if err := manager.PrepareConversationDeletion(t.Context(), extensions.ConversationDeletionRequest{Conversation: conversationA, Settings: settings, ForgetMemory: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.store.Rollout(t.Context(), "rollout-a"); err != errNotFound {
+		t.Fatalf("显式遗忘后 rollout 仍存在: %v", err)
+	}
+	search, err = manager.Search(t.Context(), "/workspace/a", "项目 A", 8)
+	if err != nil || len(search) != 0 {
+		t.Fatalf("显式遗忘后仍可召回项目 A: search=%#v err=%v", search, err)
+	}
+	search, err = manager.Search(t.Context(), "/workspace/b", "项目 B", 8)
+	if err != nil || len(search) != 1 {
+		t.Fatalf("遗忘项目 A 不应删除项目 B: search=%#v err=%v", search, err)
+	}
+	active, err := manager.store.ActiveGeneration(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", active, "skills", "project-a")); !os.IsNotExist(err) {
+		t.Fatalf("引用已遗忘来源的 Skill 仍存在: %v", err)
 	}
 }
 

@@ -10,6 +10,8 @@ const (
 	MemorySearchToolName = "memory_search"
 	// MemoryReadToolName 是长期记忆详情读取工具名。
 	MemoryReadToolName = "memory_read"
+	// MemorySkillReadToolName 是记忆 Skill 支持文件读取工具名。
+	MemorySkillReadToolName = "memory_skill_read"
 )
 
 // Scope 描述整理后记忆的适用范围。
@@ -62,24 +64,25 @@ type Cursor struct {
 
 // Rollout 是一次 Phase 1 增量提炼结果。
 type Rollout struct {
-	ID                    string    `json:"id"`
-	ConversationID        string    `json:"conversation_id"`
-	AgentID               string    `json:"agent_id"`
-	WorkspacePath         string    `json:"workspace_path"`
-	FromMessageID         string    `json:"from_message_id"`
-	ThroughMessageID      string    `json:"through_message_id"`
-	RawMemory             string    `json:"raw_memory"`
-	RolloutSummary        string    `json:"rollout_summary"`
-	RolloutSlug           string    `json:"rollout_slug"`
-	HasDirectHuman        bool      `json:"has_direct_human"`
-	DirectHumanMessageIDs []string  `json:"direct_human_message_ids,omitempty"`
-	SourceRevision        int64     `json:"source_revision"`
-	UsageCount            int64     `json:"usage_count"`
-	LastUsedAt            time.Time `json:"last_used_at,omitempty"`
-	CreatedAt             time.Time `json:"created_at"`
-	SourceUpdatedAt       time.Time `json:"source_updated_at"`
-	SourceDeletedAt       time.Time `json:"source_deleted_at,omitempty"`
-	ThroughMessageTime    time.Time `json:"through_message_time"`
+	ID                          string    `json:"id"`
+	ConversationID              string    `json:"conversation_id"`
+	AgentID                     string    `json:"agent_id"`
+	WorkspacePath               string    `json:"workspace_path"`
+	FromMessageID               string    `json:"from_message_id"`
+	ThroughMessageID            string    `json:"through_message_id"`
+	RawMemory                   string    `json:"raw_memory"`
+	RolloutSummary              string    `json:"rollout_summary"`
+	RolloutSlug                 string    `json:"rollout_slug"`
+	HasDirectHuman              bool      `json:"has_direct_human"`
+	DirectHumanMessageIDs       []string  `json:"direct_human_message_ids,omitempty"`
+	SourceRevision              int64     `json:"source_revision"`
+	UsageCount                  int64     `json:"usage_count"`
+	LastUsedAt                  time.Time `json:"last_used_at,omitempty"`
+	CreatedAt                   time.Time `json:"created_at"`
+	SourceUpdatedAt             time.Time `json:"source_updated_at"`
+	SourceConversationDeletedAt time.Time `json:"source_conversation_deleted_at,omitempty"`
+	ForgottenAt                 time.Time `json:"forgotten_at,omitempty"`
+	ThroughMessageTime          time.Time `json:"through_message_time"`
 }
 
 // MemoryItem 是 Phase 2 整理后的当前有效语义记忆。
@@ -101,23 +104,6 @@ type Phase1Output struct {
 	RawMemory             string   `json:"raw_memory"`
 	RolloutSummary        string   `json:"rollout_summary"`
 	RolloutSlug           string   `json:"rollout_slug"`
-	DirectHumanMessageIDs []string `json:"direct_human_message_ids,omitempty"`
-}
-
-// Phase2Output 是整理 Agent 的结构化输出。
-type Phase2Output struct {
-	Items         []Phase2Item `json:"items"`
-	MemorySummary string       `json:"memory_summary"`
-}
-
-// Phase2Item 描述整理 Agent 返回的一条有效记忆及其证据关系。
-type Phase2Item struct {
-	ID                    string   `json:"id"`
-	Scope                 Scope    `json:"scope"`
-	WorkspacePath         string   `json:"workspace_path"`
-	Content               string   `json:"content"`
-	SourceRolloutIDs      []string `json:"source_rollout_ids"`
-	SupersededRolloutIDs  []string `json:"superseded_rollout_ids,omitempty"`
 	DirectHumanMessageIDs []string `json:"direct_human_message_ids,omitempty"`
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teamtask"
 )
@@ -42,6 +43,10 @@ type Execution struct {
 	AgentConfig domain.AgentConfig
 	// WorkspacePath 是工具可以操作的根目录。
 	WorkspacePath string
+	// SkillEntries 是本次 run 冻结的 Skill 集合，包含项目、用户、内置和扩展 Skill。
+	SkillEntries []resources.SkillEntry
+	// ExplicitSkillNames 是触发本次 run 的真人消息用 /name 明确调用的 Skill。
+	ExplicitSkillNames []string
 	// ToolPermissionMode 是当前 run 的工具授权策略，供工具启动后续 run 时继承。
 	ToolPermissionMode string
 	// RunID 将工具事件和输出关联到当前 run。

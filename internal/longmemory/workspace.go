@@ -267,9 +267,13 @@ func renderRawMemories(rollouts []Rollout) string {
 }
 
 func renderRolloutSummary(rollout Rollout) string {
-	return fmt.Sprintf("# %s\n\n- rollout_id: %s\n- conversation_id: %s\n- agent_id: %s\n- workspace: %s\n- messages: %s ... %s\n\n%s\n",
+	sourceStatus := "available"
+	if !rollout.SourceConversationDeletedAt.IsZero() {
+		sourceStatus = "conversation_deleted_unverifiable"
+	}
+	return fmt.Sprintf("# %s\n\n- rollout_id: %s\n- conversation_id: %s\n- agent_id: %s\n- workspace: %s\n- source_chat: %s\n- messages: %s ... %s\n\n%s\n",
 		rollout.RolloutSlug, rollout.ID, rollout.ConversationID, rollout.AgentID, rollout.WorkspacePath,
-		rollout.FromMessageID, rollout.ThroughMessageID, strings.TrimSpace(rollout.RolloutSummary))
+		sourceStatus, rollout.FromMessageID, rollout.ThroughMessageID, strings.TrimSpace(rollout.RolloutSummary))
 }
 
 func rolloutSummaryFileName(rollout Rollout) string {

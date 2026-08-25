@@ -213,33 +213,41 @@ func scanSkillDir(skillsDir string, source string) ([]SkillEntry, error) {
 			continue
 		}
 		skillDir := filepath.Join(skillsDir, entry.Name())
-		skillPath := filepath.Join(skillDir, "SKILL.md")
-		raw, err := os.ReadFile(skillPath)
+		item, err := LoadSkillEntry(skillDir, source)
 		if err != nil {
 			continue
 		}
-		fm, markdown := parseFrontmatter(string(raw))
-		name := fm.get("name")
-		if name == "" {
-			name = entry.Name()
-		}
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
-		}
-		skills = append(skills, SkillEntry{
-			Name:                   name,
-			Description:            fm.get("description", "when_to_use", "when-to-use"),
-			WhenToUse:              fm.get("when_to_use", "when-to-use"),
-			AllowedTools:           fm.getList("allowed-tools", "allowed_tools", "allowedTools"),
-			Source:                 source,
-			UserInvocable:          fm.getBool(true, "user-invocable", "user_invocable", "userInvocable"),
-			DisableModelInvocation: fm.getBool(false, "disable-model-invocation", "disable_model_invocation", "disableModelInvocation"),
-			MarkdownContent:        markdown,
-			SkillDir:               skillDir,
-		})
+		skills = append(skills, item)
 	}
 	return skills, nil
+}
+
+// LoadSkillEntry 从一个已经确定的 Skill 目录读取完整定义。
+// 调用方负责决定该目录是否属于当前 Agent 可访问的来源。
+func LoadSkillEntry(skillDir, source string) (SkillEntry, error) {
+	raw, err := os.ReadFile(filepath.Join(skillDir, "SKILL.md"))
+	if err != nil {
+		return SkillEntry{}, err
+	}
+	fm, markdown := parseFrontmatter(string(raw))
+	name := strings.TrimSpace(fm.get("name"))
+	if name == "" {
+		name = strings.TrimSpace(filepath.Base(skillDir))
+	}
+	if name == "" {
+		return SkillEntry{}, os.ErrInvalid
+	}
+	return SkillEntry{
+		Name:                   name,
+		Description:            fm.get("description", "when_to_use", "when-to-use"),
+		WhenToUse:              fm.get("when_to_use", "when-to-use"),
+		AllowedTools:           fm.getList("allowed-tools", "allowed_tools", "allowedTools"),
+		Source:                 source,
+		UserInvocable:          fm.getBool(true, "user-invocable", "user_invocable", "userInvocable"),
+		DisableModelInvocation: fm.getBool(false, "disable-model-invocation", "disable_model_invocation", "disableModelInvocation"),
+		MarkdownContent:        markdown,
+		SkillDir:               skillDir,
+	}, nil
 }
 
 func scanEmbeddedSkillDir(files fs.FS, skillsDir string, source string) ([]SkillEntry, error) {

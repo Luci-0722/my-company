@@ -74,6 +74,7 @@ func (m DefaultContextManager) ModelMessages(ctx context.Context, runtime *Runti
 	}
 	result.Messages = sanitizeToolMessageSequence(result.Messages)
 	if result.Changed {
+		m.refreshThreadContext(ctx, runtime, state, &result)
 		result.PostTokens, err = estimateMessageTokens(ctx, result.Messages)
 		if err != nil {
 			m.publishAutoCompactFailed(ctx, runtime, state, err)
@@ -236,6 +237,23 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 			}
 		}
 	}
+	if !state.ThreadContextInitialized {
+		threadContext, err := loadThreadContext(ctx, runtime, state)
+		if err != nil {
+			runLogger(state).Warn("扩展线程上下文组装失败，本 Session 暂不注入", "operation", "extension_thread_context", "error", err)
+		} else {
+			state.ThreadContextMessages = threadContext
+			state.ThreadContextInitialized = true
+		}
+	}
+	if len(state.ThreadContextMessages) > 0 {
+		messages = append(messages, append([]domain.Message(nil), state.ThreadContextMessages...)...)
+		blocks = append(blocks, domain.ContextBlock{
+			Name:         "thread_context",
+			Role:         domain.ContextBlockConversation,
+			MessageCount: len(state.ThreadContextMessages),
+		})
+	}
 	if boardContext := renderTeamBoardContext(ctx, runtime, state); boardContext != "" {
 		messages = append(messages, domain.Message{
 			ID: "team-board-context", ConversationID: state.Conversation.ID, AgentID: state.AgentConfig.ID,
@@ -259,6 +277,70 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 		})
 	}
 	return messages, blocks
+}
+
+func loadThreadContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) ([]domain.Message, error) {
+	if runtime == nil || runtime.Extensions == nil || state == nil {
+		return nil, nil
+	}
+	settings := domain.DefaultSettings()
+	if snapshot := runtime.snapshot(state); snapshot != nil {
+		settings = snapshot.Settings
+	}
+	contributions, err := runtime.Extensions.ContributeThreadContext(ctx, extensions.ContextRequest{
+		Conversation: state.Conversation,
+		Agent:        state.AgentConfig,
+		Settings:     settings,
+	})
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]domain.Message, 0, len(contributions))
+	for index, contribution := range contributions {
+		messages = append(messages, domain.Message{
+			ID:             domain.ID(fmt.Sprintf("thread-context-%d", index)),
+			ConversationID: state.Conversation.ID,
+			AgentID:        state.AgentConfig.ID,
+			Role:           domain.RoleSystem,
+			Content:        textContent(contribution.Text),
+			ContextOnly:    true,
+		})
+	}
+	return messages, nil
+}
+
+// refreshThreadContext 在完整上下文被压缩重建后读取当前 generation，仍只保留一份线程上下文。
+func (m DefaultContextManager) refreshThreadContext(ctx context.Context, runtime *Runtime, state *domain.AgentState, result *ContextCompressionResult) {
+	if state == nil || result == nil {
+		return
+	}
+	threadContext, err := loadThreadContext(ctx, runtime, state)
+	if err != nil {
+		runLogger(state).Warn("上下文压缩后刷新线程上下文失败，继续使用原快照", "operation", "extension_thread_context_refresh", "error", err)
+		threadContext = append([]domain.Message(nil), state.ThreadContextMessages...)
+	}
+	state.ThreadContextMessages = append([]domain.Message(nil), threadContext...)
+	state.ThreadContextInitialized = true
+	result.Messages = replaceThreadContextMessages(result.Messages, threadContext)
+}
+
+func replaceThreadContextMessages(messages, threadContext []domain.Message) []domain.Message {
+	filtered := make([]domain.Message, 0, len(messages)+len(threadContext))
+	for _, message := range messages {
+		if strings.HasPrefix(string(message.ID), "thread-context-") {
+			continue
+		}
+		filtered = append(filtered, message)
+	}
+	stableEnd := 0
+	for stableEnd < len(filtered) && filtered[stableEnd].Role == domain.RoleSystem {
+		stableEnd++
+	}
+	result := make([]domain.Message, 0, len(filtered)+len(threadContext))
+	result = append(result, filtered[:stableEnd]...)
+	result = append(result, threadContext...)
+	result = append(result, filtered[stableEnd:]...)
+	return result
 }
 
 func renderTeamBoardContext(ctx context.Context, runtime *Runtime, state *domain.AgentState) string {

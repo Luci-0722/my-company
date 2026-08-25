@@ -1002,6 +1002,32 @@ body.resizing-sidebar {
   line-height: 1.5;
 }
 
+.team-delete-memory-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid rgba(201, 66, 54, 0.22);
+  border-radius: 10px;
+  background: rgba(201, 66, 54, 0.06);
+  cursor: pointer;
+}
+
+.team-delete-memory-option input {
+  margin-top: 3px;
+}
+
+.team-delete-memory-option span {
+  display: grid;
+  gap: 4px;
+}
+
+.team-delete-memory-option small {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
 .office-workspace-dialog-body {
   display: grid;
   gap: 10px;

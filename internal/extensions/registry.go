@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 	"nocode_go/internal/tools"
 )
 
@@ -41,6 +42,13 @@ type ContextContributor interface {
 	ContributeContext(context.Context, ContextRequest) ([]ContextContribution, error)
 }
 
+// ThreadContextContributor 为一个内存 Session 提供只加载一次的线程上下文。
+// Runtime 在 Session 首次运行或上下文压缩重建时读取，普通 run 不会重复调用。
+type ThreadContextContributor interface {
+	Contributor
+	ContributeThreadContext(context.Context, ContextRequest) ([]ContextContribution, error)
+}
+
 // ToolRequest 描述一次 run 判断系统扩展工具是否可用时的环境。
 type ToolRequest = ContextRequest
 
@@ -49,6 +57,29 @@ type ToolContributor interface {
 	Contributor
 	Tools() []tools.Tool
 	ToolEnabled(context.Context, ToolRequest, string) bool
+}
+
+// SkillRequest 描述一次 run 发现扩展 Skill 时可见的环境。
+type SkillRequest = ContextRequest
+
+// SkillContributor 提供由扩展生成、但仍受 Agent toolbox 授权约束的 Skill。
+type SkillContributor interface {
+	Contributor
+	ContributeSkills(context.Context, SkillRequest) ([]resources.SkillEntry, error)
+}
+
+// ConversationDeletionRequest 描述删除普通会话前的长期状态处理要求。
+type ConversationDeletionRequest struct {
+	Conversation domain.Conversation
+	Settings     domain.Settings
+	ForgetMemory bool
+}
+
+// ConversationDeletionContributor 在原始会话删除前处理保留来源或显式遗忘。
+// 返回错误会阻止会话删除，避免用户选择“同时遗忘”却只删掉聊天。
+type ConversationDeletionContributor interface {
+	Contributor
+	PrepareConversationDeletion(context.Context, ConversationDeletionRequest) error
 }
 
 // AssistantResponseRequest 是最终 assistant 文本持久化前的处理请求。
@@ -174,6 +205,70 @@ func (r *Registry) ContributeContext(ctx context.Context, request ContextRequest
 		}
 	}
 	return result, nil
+}
+
+// ContributeThreadContext 按注册顺序聚合 Session 级线程上下文贡献。
+func (r *Registry) ContributeThreadContext(ctx context.Context, request ContextRequest) ([]ContextContribution, error) {
+	contributors := r.snapshot()
+	var result []ContextContribution
+	for _, contributor := range contributors {
+		provider, ok := contributor.(ThreadContextContributor)
+		if !ok {
+			continue
+		}
+		items, err := provider.ContributeThreadContext(ctx, request)
+		if err != nil {
+			return nil, fmt.Errorf("扩展 %s 组装线程上下文失败: %w", contributor.ID(), err)
+		}
+		for _, item := range items {
+			item.Name = strings.TrimSpace(item.Name)
+			item.Text = strings.TrimSpace(item.Text)
+			if item.Name != "" && item.Text != "" {
+				result = append(result, item)
+			}
+		}
+	}
+	return result, nil
+}
+
+// ContributeSkills 聚合扩展提供的 Skill 定义。
+func (r *Registry) ContributeSkills(ctx context.Context, request SkillRequest) ([]resources.SkillEntry, error) {
+	contributors := r.snapshot()
+	var result []resources.SkillEntry
+	seen := map[string]bool{}
+	for _, contributor := range contributors {
+		provider, ok := contributor.(SkillContributor)
+		if !ok {
+			continue
+		}
+		items, err := provider.ContributeSkills(ctx, request)
+		if err != nil {
+			return nil, fmt.Errorf("扩展 %s 组装 Skill 失败: %w", contributor.ID(), err)
+		}
+		for _, item := range items {
+			item.Name = strings.TrimSpace(item.Name)
+			if item.Name == "" || seen[item.Name] {
+				continue
+			}
+			seen[item.Name] = true
+			result = append(result, item)
+		}
+	}
+	return result, nil
+}
+
+// PrepareConversationDeletion 依注册顺序执行删除前钩子。
+func (r *Registry) PrepareConversationDeletion(ctx context.Context, request ConversationDeletionRequest) error {
+	for _, contributor := range r.snapshot() {
+		provider, ok := contributor.(ConversationDeletionContributor)
+		if !ok {
+			continue
+		}
+		if err := provider.PrepareConversationDeletion(ctx, request); err != nil {
+			return fmt.Errorf("扩展 %s 处理会话删除失败: %w", contributor.ID(), err)
+		}
+	}
+	return nil
 }
 
 // Tools 返回所有扩展工具，用于合并进 runtime 工具注册表。

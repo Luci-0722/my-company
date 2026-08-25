@@ -752,8 +752,9 @@ export async function createConversationEmployee(conversationId: string, input: 
   });
 }
 
-export async function deleteConversation(conversationId: string): Promise<void> {
-  await request<{ status: string }>(`/api/conversations/${conversationId}`, {
+export async function deleteConversation(conversationId: string, forgetMemory = false): Promise<void> {
+	const suffix = forgetMemory ? '?forgetMemory=true' : '';
+	await request<{ status: string }>(`/api/conversations/${conversationId}${suffix}`, {
     method: 'DELETE',
   });
 }

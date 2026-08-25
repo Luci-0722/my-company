@@ -16,8 +16,8 @@ var citationPattern = regexp.MustCompile(`(?is)\s*<!--\s*longmemory-rollouts\s*:
 
 const citationStreamPrefix = "<!--longmemory-rollouts:"
 
-// ContributeContext 注入当前项目和老板偏好的小型导航，不注入其他项目正文。
-func (m *Manager) ContributeContext(ctx context.Context, request extensions.ContextRequest) ([]extensions.ContextContribution, error) {
+// ContributeThreadContext 注入当前项目和老板偏好的小型导航，不注入其他项目正文。
+func (m *Manager) ContributeThreadContext(ctx context.Context, request extensions.ContextRequest) ([]extensions.ContextContribution, error) {
 	if !request.Settings.Company.LongMemory.Enabled {
 		return nil, nil
 	}
@@ -239,6 +239,6 @@ func (m *Manager) activeArtifactItems(ctx context.Context, name string) ([]Memor
 	return parseMemoryArtifact(content, knownRollouts(rollouts), m.now())
 }
 
-var _ extensions.ContextContributor = (*Manager)(nil)
+var _ extensions.ThreadContextContributor = (*Manager)(nil)
 var _ extensions.AssistantResponseProcessor = (*Manager)(nil)
 var _ extensions.AssistantStreamContributor = (*Manager)(nil)

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
@@ -129,82 +128,4 @@ func phase2UserPrompt(diff string) string {
 		mode = "INIT"
 	}
 	return "Phase 2 mode: " + mode + "\n工作区输入差异已经写入 phase2_workspace_diff.md。请先读取它，完成整理并直接编辑文件。"
-}
-
-func validatePhase2Output(output Phase2Output, existing []MemoryItem, rollouts []Rollout, now time.Time) ([]MemoryItem, error) {
-	knownRollouts := map[string]Rollout{}
-	for _, rollout := range rollouts {
-		knownRollouts[rollout.ID] = rollout
-	}
-	existingByID := map[string]MemoryItem{}
-	for _, item := range existing {
-		existingByID[item.ID] = item
-	}
-	seenIDs := map[string]bool{}
-	result := make([]MemoryItem, 0, len(output.Items))
-	for _, candidate := range output.Items {
-		candidate.Content = strings.TrimSpace(candidate.Content)
-		candidate.WorkspacePath = strings.TrimSpace(candidate.WorkspacePath)
-		candidate.SourceRolloutIDs = uniqueStrings(candidate.SourceRolloutIDs)
-		candidate.SupersededRolloutIDs = uniqueStrings(candidate.SupersededRolloutIDs)
-		candidate.DirectHumanMessageIDs = uniqueStrings(candidate.DirectHumanMessageIDs)
-		if candidate.Content == "" || len(candidate.SourceRolloutIDs) == 0 {
-			return nil, fmt.Errorf("Phase 2 记忆缺少内容或 active source")
-		}
-		if candidate.Scope != ScopeProject && candidate.Scope != ScopeBossPreference {
-			return nil, fmt.Errorf("Phase 2 返回未知 scope %q", candidate.Scope)
-		}
-		if candidate.Scope == ScopeProject && candidate.WorkspacePath == "" {
-			return nil, fmt.Errorf("项目记忆缺少 workspace_path")
-		}
-		if candidate.Scope == ScopeBossPreference {
-			candidate.WorkspacePath = ""
-		}
-		for _, sourceID := range append(append([]string(nil), candidate.SourceRolloutIDs...), candidate.SupersededRolloutIDs...) {
-			if _, ok := knownRollouts[sourceID]; !ok {
-				return nil, fmt.Errorf("Phase 2 引用了未知 rollout %q", sourceID)
-			}
-		}
-		if candidate.Scope == ScopeBossPreference {
-			allowedHumanIDs := map[string]bool{}
-			for _, sourceID := range candidate.SourceRolloutIDs {
-				if !knownRollouts[sourceID].HasDirectHuman {
-					return nil, fmt.Errorf("老板偏好引用了没有真人输入的 rollout %q", sourceID)
-				}
-				for _, messageID := range knownRollouts[sourceID].DirectHumanMessageIDs {
-					allowedHumanIDs[messageID] = true
-				}
-			}
-			if len(candidate.DirectHumanMessageIDs) == 0 {
-				return nil, fmt.Errorf("老板偏好缺少直接真人 message ID")
-			}
-			for _, messageID := range candidate.DirectHumanMessageIDs {
-				if !allowedHumanIDs[messageID] {
-					return nil, fmt.Errorf("老板偏好引用了未知真人消息 %q", messageID)
-				}
-			}
-		}
-		id := strings.TrimSpace(candidate.ID)
-		if id == "" {
-			id = string(domain.NewID("memory"))
-		}
-		if seenIDs[id] {
-			return nil, fmt.Errorf("Phase 2 返回重复 memory item ID %q", id)
-		}
-		seenIDs[id] = true
-		createdAt := now
-		if old, ok := existingByID[id]; ok {
-			createdAt = old.CreatedAt
-		}
-		result = append(result, MemoryItem{
-			ID: id, Scope: candidate.Scope, WorkspacePath: candidate.WorkspacePath, Content: candidate.Content,
-			SourceRolloutIDs: candidate.SourceRolloutIDs, SupersededRolloutIDs: candidate.SupersededRolloutIDs,
-			DirectHumanMessageIDs: candidate.DirectHumanMessageIDs,
-			CreatedAt:             createdAt, UpdatedAt: now,
-		})
-	}
-	if len(existing) > 0 && len(result) == 0 {
-		return nil, fmt.Errorf("Phase 2 不允许无证据地清空全部已有记忆")
-	}
-	return result, nil
 }

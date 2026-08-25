@@ -14,6 +14,7 @@ import (
 	"nocode_go/internal/application/teamcreation"
 	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/extensions"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
 )
@@ -171,7 +172,32 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
-	conversation, err := teamdeletion.DeleteByConversationID(r.Context(), s.store, conversationID)
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if conversation.Kind != domain.ConversationKindTeam {
+		writeError(w, http.StatusBadRequest, teamdeletion.ErrProtectedConversation)
+		return
+	}
+	forgetMemory := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("forgetMemory")), "true")
+	if s.runtime != nil && s.runtime.Extensions != nil {
+		settings, settingsErr := s.store.GetSettings(r.Context())
+		if settingsErr != nil {
+			writeError(w, http.StatusInternalServerError, settingsErr)
+			return
+		}
+		if hookErr := s.runtime.Extensions.PrepareConversationDeletion(r.Context(), extensions.ConversationDeletionRequest{
+			Conversation: conversation,
+			Settings:     settings,
+			ForgetMemory: forgetMemory,
+		}); hookErr != nil {
+			writeError(w, http.StatusInternalServerError, hookErr)
+			return
+		}
+	}
+	conversation, err = teamdeletion.DeleteByConversationID(r.Context(), s.store, conversationID)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrNotFound) {

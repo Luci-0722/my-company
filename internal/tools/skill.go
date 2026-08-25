@@ -34,9 +34,13 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if skillName == "" {
 		return domain.ToolResult{}, fmt.Errorf("skill_name is required")
 	}
-	entries, err := resources.DiscoverSkillEntries(exec.WorkspacePath)
-	if err != nil {
-		return domain.ToolResult{}, err
+	entries := exec.SkillEntries
+	if entries == nil {
+		var err error
+		entries, err = resources.DiscoverSkillEntries(exec.WorkspacePath)
+		if err != nil {
+			return domain.ToolResult{}, err
+		}
 	}
 	allowed := make(map[string]bool, len(exec.AgentConfig.Toolbox.Skills))
 	for _, name := range exec.AgentConfig.Toolbox.Skills {
@@ -46,7 +50,13 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 	if strings.TrimSpace(exec.AgentConfig.ID) == "" {
 		allowed["*"] = true
 	}
-	for _, entry := range resources.ToolSkills(entries) {
+	for _, entry := range entries {
+		if !entry.UserInvocable {
+			continue
+		}
+		if entry.DisableModelInvocation && !containsExplicitSkill(exec.ExplicitSkillNames, entry.Name) {
+			continue
+		}
 		if entry.Name != skillName || (!allowed["*"] && !allowed[entry.Name]) {
 			continue
 		}
@@ -58,12 +68,24 @@ func (InvokeSkillTool) Execute(ctx context.Context, exec Execution) (domain.Tool
 		}, nil
 	}
 	available := make([]string, 0, len(entries))
-	for _, entry := range resources.ToolSkills(entries) {
+	for _, entry := range entries {
+		if !entry.UserInvocable {
+			continue
+		}
 		if allowed["*"] || allowed[entry.Name] {
 			available = append(available, entry.Name)
 		}
 	}
 	return domain.ToolResult{}, fmt.Errorf("skill %q not found; available skills: %s", skillName, strings.Join(available, ", "))
+}
+
+func containsExplicitSkill(names []string, target string) bool {
+	for _, name := range names {
+		if strings.TrimSpace(name) == target {
+			return true
+		}
+	}
+	return false
 }
 
 func buildSkillInvocation(entry resources.SkillEntry, skillArgs string) string {

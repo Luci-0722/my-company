@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/resources"
 )
 
 func TestInvokeSkillTool(t *testing.T) {
@@ -37,6 +38,28 @@ Use careful UI judgment.
 		if !strings.Contains(result.Content, want) {
 			t.Fatalf("result content does not contain %q: %s", want, result.Content)
 		}
+	}
+}
+
+func TestInvokeSkillRequiresExplicitSlashForModelDisabledSkill(t *testing.T) {
+	entry := resources.SkillEntry{
+		Name: "memory:scripted", UserInvocable: true, DisableModelInvocation: true,
+		MarkdownContent: "显式调用后可读取。",
+	}
+	call := domain.ToolCall{ID: "tool-scripted", Name: "invoke_skill", Arguments: map[string]any{"skill_name": entry.Name}}
+	_, err := (InvokeSkillTool{}).Execute(context.Background(), Execution{
+		AgentConfig:  domain.AgentConfig{ID: "employee", Toolbox: domain.AgentToolboxConfig{Skills: []string{entry.Name}}},
+		SkillEntries: []resources.SkillEntry{entry}, Call: call,
+	})
+	if err == nil {
+		t.Fatal("禁止模型自动调用的 Skill 不应仅凭工具调用加载")
+	}
+	result, err := (InvokeSkillTool{}).Execute(context.Background(), Execution{
+		AgentConfig:  domain.AgentConfig{ID: "employee", Toolbox: domain.AgentToolboxConfig{Skills: []string{entry.Name}}},
+		SkillEntries: []resources.SkillEntry{entry}, ExplicitSkillNames: []string{entry.Name}, Call: call,
+	})
+	if err != nil || !strings.Contains(result.Content, "显式调用后可读取") {
+		t.Fatalf("真人显式调用未加载 Skill: result=%#v err=%v", result, err)
 	}
 }
 

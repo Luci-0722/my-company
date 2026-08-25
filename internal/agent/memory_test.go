@@ -90,3 +90,25 @@ func TestNormalizeToolMessageSequencePrefersRealResultAndDropsDuplicate(t *testi
 		t.Fatalf("normalized order = %#v", []domain.ID{normalized[0].ID, normalized[1].ID, normalized[2].ID})
 	}
 }
+
+func TestAgentKeepsThreadContextSeparateAcrossRuns(t *testing.T) {
+	conversation := domain.Conversation{ID: "conv-thread"}
+	config := domain.AgentConfig{ID: "agent-thread"}
+	runAgent := New(nil, conversation, config, []domain.Message{{ID: "user", Role: domain.RoleUser}})
+	_, _, messages, threadContext, initialized, done := runAgent.BeginRun()
+	if initialized || len(threadContext) != 0 {
+		t.Fatalf("新 Session 不应预置线程上下文: initialized=%v messages=%#v", initialized, threadContext)
+	}
+	done(messages, []domain.Message{{ID: "thread-context-0", Role: domain.RoleSystem, ContextOnly: true}}, true)
+
+	// SessionManager 每次 run 会同步数据库聊天消息；同步不能清掉内存线程上下文。
+	runAgent.Sync(conversation, config, []domain.Message{{ID: "user", Role: domain.RoleUser}, {ID: "assistant", Role: domain.RoleAssistant}})
+	_, _, nextMessages, nextThreadContext, nextInitialized, nextDone := runAgent.BeginRun()
+	defer nextDone(nextMessages, nextThreadContext, nextInitialized)
+	if !nextInitialized || len(nextThreadContext) != 1 || nextThreadContext[0].ID != "thread-context-0" {
+		t.Fatalf("后续 run 没有复用唯一线程上下文: initialized=%v messages=%#v", nextInitialized, nextThreadContext)
+	}
+	if len(nextMessages) != 2 {
+		t.Fatalf("线程上下文不应混入聊天消息: %#v", nextMessages)
+	}
+}
