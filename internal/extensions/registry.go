@@ -173,6 +173,7 @@ type MemoryInspectionOverview struct {
 	ProjectCount     int       `json:"projectCount"`
 	SummaryTokens    int       `json:"summaryTokens"`
 	SummaryBudget    int       `json:"summaryBudget"`
+	RecallSuspended  bool      `json:"recallSuspended"`
 }
 
 type MemoryInspectionFile struct {

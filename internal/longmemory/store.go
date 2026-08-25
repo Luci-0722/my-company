@@ -416,7 +416,7 @@ func (s *Store) MarkConversationDeleted(ctx context.Context, conversationID stri
 }
 
 // ForgetConversationWithoutGeneration 用于尚未产生 Phase 2 generation 的会话。
-func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, conversationID string) error {
+func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, conversationID string, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -432,6 +432,12 @@ func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, convers
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM extraction_cursors WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO metadata (key, value, updated_at) VALUES ('recall_suspended', 'true', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+	`, formatTime(now)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -512,7 +518,21 @@ func (s *Store) PublishGeneration(ctx context.Context, generationID string, roll
 	`, generationID, formatTime(now)); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM metadata WHERE key = 'recall_suspended'`); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// RecallSuspended 表示显式遗忘后的新 generation 尚未发布。
+// 这段窗口内旧文件只可供管理页检查，不得再进入 Agent 上下文或召回工具。
+func (s *Store) RecallSuspended(ctx context.Context) (bool, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM metadata WHERE key = 'recall_suspended'`).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return strings.EqualFold(strings.TrimSpace(value), "true"), err
 }
 
 // ActiveGeneration 返回当前正式生效的整理代次。

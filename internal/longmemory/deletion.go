@@ -19,7 +19,7 @@ func (m *Manager) PrepareConversationDeletion(ctx context.Context, request exten
 	if !request.ForgetMemory {
 		return m.store.MarkConversationDeleted(ctx, string(request.Conversation.ID), m.now())
 	}
-	if err := m.store.ForgetConversationWithoutGeneration(ctx, string(request.Conversation.ID)); err != nil {
+	if err := m.store.ForgetConversationWithoutGeneration(ctx, string(request.Conversation.ID), m.now()); err != nil {
 		return err
 	}
 	if err := m.store.ResetPhase2Retry(ctx, m.now()); err != nil {

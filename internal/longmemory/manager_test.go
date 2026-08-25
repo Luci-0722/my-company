@@ -341,19 +341,27 @@ func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
 		t.Fatalf("显式遗忘后 rollout 仍存在: %v", err)
 	}
 	search, err = manager.Search(t.Context(), "项目 A", 8)
-	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 A") {
-		t.Fatalf("异步清理成功前应继续使用旧 generation: search=%#v err=%v", search, err)
+	if err != nil || len(search) != 0 {
+		t.Fatalf("显式遗忘后必须立即暂停旧 generation 召回: search=%#v err=%v", search, err)
 	}
 	search, err = manager.Search(t.Context(), "项目 B", 8)
-	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 B") {
-		t.Fatalf("遗忘项目 A 不应删除项目 B: search=%#v err=%v", search, err)
+	if err != nil || len(search) != 0 {
+		t.Fatalf("重整发布前应全局暂停，避免混合记忆泄漏: search=%#v err=%v", search, err)
+	}
+	contextItems, err := manager.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversationA, Settings: settings})
+	if err != nil || len(contextItems) != 0 {
+		t.Fatalf("显式遗忘后旧 summary 不得注入: items=%#v err=%v", contextItems, err)
+	}
+	skills, err := manager.ContributeSkills(t.Context(), extensions.SkillRequest{Conversation: conversationA, Settings: settings})
+	if err != nil || len(skills) != 0 {
+		t.Fatalf("显式遗忘后旧 Skill 不得贡献: skills=%#v err=%v", skills, err)
 	}
 	active, err := manager.store.ActiveGeneration(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", active, "skills", "project-a")); err != nil {
-		t.Fatalf("异步清理成功前旧 Skill 应保持可见: %v", err)
+		t.Fatalf("异步清理成功前旧 Skill 文件可保留用于恢复，但不得贡献: %v", err)
 	}
 }
 

@@ -19,8 +19,12 @@ func (m *Manager) Tools() []tools.Tool {
 	return []tools.Tool{memoryListTool{manager: m}, memorySearchTool{manager: m}, memoryReadTool{manager: m}}
 }
 
-func (m *Manager) ToolEnabled(_ context.Context, request extensions.ToolRequest, name string) bool {
-	return request.Settings.Company.LongMemory.Enabled && (name == MemoryListToolName || name == MemorySearchToolName || name == MemoryReadToolName)
+func (m *Manager) ToolEnabled(ctx context.Context, request extensions.ToolRequest, name string) bool {
+	if !request.Settings.Company.LongMemory.Enabled || (name != MemoryListToolName && name != MemorySearchToolName && name != MemoryReadToolName) {
+		return false
+	}
+	suspended, err := m.store.RecallSuspended(ctx)
+	return err == nil && !suspended
 }
 
 func (memoryListTool) Spec() tools.Spec {
