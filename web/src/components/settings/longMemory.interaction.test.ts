@@ -15,6 +15,25 @@ if (!panelSource.includes('开始整理')
   throw new Error('长期记忆页面必须支持主动整理、运行状态和失败原因展示');
 }
 
+for (const tab of ['运行概览', '记忆内容', '整理 Agent', '模型设置']) {
+  if (!panelSource.includes(tab)) {
+    throw new Error(`长期记忆页面缺少一级页签：${tab}`);
+  }
+}
+
+if (!panelSource.includes("section === 'overview'")
+  || !panelSource.includes("section === 'content'")
+  || !panelSource.includes("section === 'agent'")
+  || !panelSource.includes("section === 'models'")) {
+  throw new Error('长期记忆的状态、内容、整理 Agent 和模型设置必须分栏展示');
+}
+
+if (!panelSource.includes('<details>')
+  || !panelSource.includes('查看工具返回内容')
+  || panelSource.includes('<details open')) {
+  throw new Error('整理 Agent 的工具调用结果必须默认折叠并支持手动展开');
+}
+
 const groups = parseMemoryTaskGroups(`# Task Group: Long memory architecture
 
 scope: project

@@ -19,6 +19,7 @@ import type { ModelOption } from '../../types/events';
 import { MarkdownContent } from '../MarkdownContent';
 
 type MemoryView = 'map' | 'summary' | 'files';
+type MemorySection = 'overview' | 'content' | 'agent' | 'models';
 type ProjectFilter = 'all' | 'boss' | string;
 
 export type MemoryTaskGroup = {
@@ -143,6 +144,16 @@ function agentEventContent(event: LongMemoryAgentSessionEvent) {
   return '';
 }
 
+function agentEventDisclosureLabel(event: LongMemoryAgentSessionEvent) {
+  switch (event.type) {
+    case 'system.message': return '查看完整系统指令';
+    case 'user.message': return '查看完整任务输入';
+    case 'tool.started': return '查看工具参数';
+    case 'tool.completed': return '查看工具返回内容';
+    default: return '';
+  }
+}
+
 function formatAgentTime(value?: string, withDate = false) {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -161,6 +172,7 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
   const [files, setFiles] = useState<LongMemoryFile[]>([]);
   const [memory, setMemory] = useState('');
   const [summary, setSummary] = useState('');
+  const [section, setSection] = useState<MemorySection>('overview');
   const [view, setView] = useState<MemoryView>('map');
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>('all');
   const [selectedTask, setSelectedTask] = useState('');
@@ -176,7 +188,6 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
   const [matches, setMatches] = useState<LongMemorySearchMatch[]>([]);
   const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
   const [modelSaving, setModelSaving] = useState<'extract' | 'consolidation' | ''>('');
-  const [agentSessionOpen, setAgentSessionOpen] = useState(false);
   const [agentSessionLoading, setAgentSessionLoading] = useState(false);
   const [agentSession, setAgentSession] = useState<LongMemoryAgentSession | null>(null);
   const agentEventListRef = useRef<HTMLDivElement>(null);
@@ -230,18 +241,18 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
   }
 
   useEffect(() => {
-    if (!agentSessionOpen) return;
+    if (section !== 'agent') return;
     void loadAgentSession();
     const timer = window.setInterval(() => void loadAgentSession(true), agentSession?.status === 'running' || memoryTaskRunning ? 2000 : 5000);
     return () => window.clearInterval(timer);
-    // 会话打开期间持续刷新，运行中使用更短间隔。
+    // 整理 Agent 页签打开期间持续刷新，运行中使用更短间隔。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentSessionOpen, agentSession?.status, memoryTaskRunning]);
+  }, [section, agentSession?.status, memoryTaskRunning]);
 
   useEffect(() => {
-    if (!agentSessionOpen || !agentEventListRef.current) return;
+    if (section !== 'agent' || !agentEventListRef.current) return;
     agentEventListRef.current.scrollTop = agentEventListRef.current.scrollHeight;
-  }, [agentSessionOpen, agentSession?.events?.length]);
+  }, [section, agentSession?.events?.length]);
 
   useEffect(() => {
     setOverview((current) => current ? { ...current, enabled } : current);
@@ -321,7 +332,7 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
     try {
       await startLongMemoryExtraction();
       setOverview((current) => current ? { ...current, extractionRunning: true } : current);
-      setAgentSessionOpen(true);
+      setSection('agent');
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : '长期记忆整理启动失败');
     } finally {
@@ -357,80 +368,95 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
           <button className="primary-button" type="button" onClick={() => void handleStartExtraction()} disabled={disabled || loading || !enabled || extractionRunning} title={!enabled ? '请先开启长期记忆服务' : undefined}>
             {startingExtraction ? '启动中…' : memoryTaskRunning ? '正在整理…' : '开始整理'}
           </button>
-          <button className="secondary-button" type="button" onClick={() => setAgentSessionOpen(true)}>
-            查看整理 Agent
-          </button>
           <button className="secondary-button" type="button" onClick={() => void loadMemory()} disabled={loading}>
             {loading ? '读取中…' : '刷新状态'}
           </button>
         </div>
       </header>
 
-      <section className="long-memory-control" aria-label="长期记忆开关">
-        <div>
-          <strong>长期记忆服务</strong>
-          <span>开启后，会话空闲 6 小时将自动提炼项目知识和董事长偏好。关闭只会停止提炼与召回，不删除已有文件。</span>
-        </div>
-        <label className="settings-checkbox-line">
-          <input type="checkbox" checked={enabled} onChange={(event) => onEnabledChange(event.target.checked)} disabled={disabled} />
-          {saving ? '保存中…' : enabled ? '已开启' : '已关闭'}
-        </label>
-      </section>
-
-      <section className="long-memory-agent-config" aria-label="长期记忆模型配置">
-        <div>
-          <strong>长期记忆模型</strong>
-          <span>提取模型处理单个会话，整理模型合并并编写正式记忆；两者可以独立选择。</span>
-        </div>
-        <div className="long-memory-model-selects">
-          <label>
-            <span>{modelSaving === 'extract' ? '保存中…' : '提取模型'}</span>
-            <select value={extractModelName || ''} onChange={(event) => void handleModelChange('extract', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
-              <option value="">跟随全局默认</option>
-              {extractModelName && !modelOptions.some((option) => option.id === extractModelName) && <option value={extractModelName}>{extractModelName}</option>}
-              {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>{modelSaving === 'consolidation' ? '保存中…' : '整理模型'}</span>
-            <select value={consolidationModelName || ''} onChange={(event) => void handleModelChange('consolidation', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
-              <option value="">跟随全局默认</option>
-              {consolidationModelName && !modelOptions.some((option) => option.id === consolidationModelName) && <option value={consolidationModelName}>{consolidationModelName}</option>}
-              {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
-            </select>
-          </label>
-        </div>
-      </section>
+      <nav className="long-memory-section-tabs" role="tablist" aria-label="长期记忆页面">
+        {([['overview', '运行概览'], ['content', '记忆内容'], ['agent', '整理 Agent'], ['models', '模型设置']] as const).map(([value, label]) => (
+          <button key={value} className={section === value ? 'active' : ''} type="button" role="tab" aria-selected={section === value} onClick={() => setSection(value)}>
+            {label}
+            {value === 'agent' && memoryTaskRunning && <span aria-label="正在整理" />}
+          </button>
+        ))}
+      </nav>
 
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
 
-      {overview?.extractionRunning && (
-        <div className="long-memory-notice pending" role="status">
-          <span><strong>正在主动整理。</strong> 系统正在提炼一批待处理消息并尝试生成新的长期记忆版本。</span>
+      {section === 'overview' && (
+        <div className="long-memory-section-panel" role="tabpanel">
+          <section className="long-memory-control" aria-label="长期记忆开关">
+            <div>
+              <strong>长期记忆服务</strong>
+              <span>开启后，会话空闲 6 小时将自动提炼项目知识和董事长偏好。关闭只会停止提炼与召回，不删除已有文件。</span>
+            </div>
+            <label className="settings-checkbox-line">
+              <input type="checkbox" checked={enabled} onChange={(event) => onEnabledChange(event.target.checked)} disabled={disabled} />
+              {saving ? '保存中…' : enabled ? '已开启' : '已关闭'}
+            </label>
+          </section>
+
+          {overview?.extractionRunning && (
+            <div className="long-memory-notice pending" role="status">
+              <span><strong>正在主动整理。</strong> 系统正在提炼一批待处理消息并尝试生成新的长期记忆版本。</span>
+              <button type="button" onClick={() => setSection('agent')}>查看进度</button>
+            </div>
+          )}
+
+          {!overview?.extractionRunning && overview?.phase2Status === 'failed' && overview.lastError && (
+            <div className="long-memory-notice error" role="alert">
+              <span>
+                <strong>整理未完成。</strong> {memoryFailureText(overview.lastError)}
+                {hasPublishedDate(overview.retryAfter) && <> 系统将在 {formatDate(overview.retryAfter)} 后自动重试，也可以点击“开始整理”立即重试。</>}
+              </span>
+            </div>
+          )}
+
+          {overview && (
+            <dl className="long-memory-status" aria-label="长期记忆运行状态">
+              <div><dt>记忆服务</dt><dd><i className={overview.enabled ? 'online' : ''} />{overview.enabled ? '已开启' : '已关闭'}</dd></div>
+              <div><dt>当前版本</dt><dd title={overview.activeGeneration}>{shortGeneration(overview.activeGeneration)}</dd></div>
+              <div><dt>最近发布</dt><dd>{formatDate(overview.lastPublishedAt)}</dd></div>
+              <div><dt>整理任务</dt><dd>{phase2StatusLabel(overview.phase2Status)}</dd></div>
+              <div><dt>来源规模</dt><dd>{overview.rolloutCount} 条 / {overview.projectCount} 个项目</dd></div>
+              <div><dt>摘要预算</dt><dd>{overview.summaryTokens.toLocaleString()} / {overview.summaryBudget.toLocaleString()} tokens</dd></div>
+            </dl>
+          )}
         </div>
       )}
 
-      {!overview?.extractionRunning && overview?.phase2Status === 'failed' && overview.lastError && (
-        <div className="long-memory-notice error" role="alert">
-          <span>
-            <strong>整理未完成。</strong> {memoryFailureText(overview.lastError)}
-            {hasPublishedDate(overview.retryAfter) && <> 系统将在 {formatDate(overview.retryAfter)} 后自动重试，也可以点击“开始整理”立即重试。</>}
-          </span>
+      {section === 'models' && (
+        <div className="long-memory-section-panel" role="tabpanel">
+          <section className="long-memory-agent-config" aria-label="长期记忆模型配置">
+            <div>
+              <strong>长期记忆模型</strong>
+              <span>提取模型处理单个会话，整理模型合并并编写正式记忆；两者可以独立选择。</span>
+            </div>
+            <div className="long-memory-model-selects">
+              <label>
+                <span>{modelSaving === 'extract' ? '保存中…' : '提取模型'}</span>
+                <select value={extractModelName || ''} onChange={(event) => void handleModelChange('extract', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
+                  <option value="">跟随全局默认</option>
+                  {extractModelName && !modelOptions.some((option) => option.id === extractModelName) && <option value={extractModelName}>{extractModelName}</option>}
+                  {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>{modelSaving === 'consolidation' ? '保存中…' : '整理模型'}</span>
+                <select value={consolidationModelName || ''} onChange={(event) => void handleModelChange('consolidation', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
+                  <option value="">跟随全局默认</option>
+                  {consolidationModelName && !modelOptions.some((option) => option.id === consolidationModelName) && <option value={consolidationModelName}>{consolidationModelName}</option>}
+                  {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
         </div>
       )}
 
-      {overview && (
-        <dl className="long-memory-status" aria-label="长期记忆运行状态">
-          <div><dt>记忆服务</dt><dd><i className={overview.enabled ? 'online' : ''} />{overview.enabled ? '已开启' : '已关闭'}</dd></div>
-          <div><dt>当前版本</dt><dd title={overview.activeGeneration}>{shortGeneration(overview.activeGeneration)}</dd></div>
-          <div><dt>最近发布</dt><dd>{formatDate(overview.lastPublishedAt)}</dd></div>
-          <div><dt>整理任务</dt><dd>{phase2StatusLabel(overview.phase2Status)}</dd></div>
-          <div><dt>来源规模</dt><dd>{overview.rolloutCount} 条 / {overview.projectCount} 个项目</dd></div>
-          <div><dt>摘要预算</dt><dd>{overview.summaryTokens.toLocaleString()} / {overview.summaryBudget.toLocaleString()} tokens</dd></div>
-        </dl>
-      )}
-
-      {agentSessionOpen && (
+      {section === 'agent' && (
         <section className="long-memory-agent-session" aria-label="整理 Agent 会话">
           <header>
             <div>
@@ -439,7 +465,6 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
             </div>
             <div>
               <button type="button" onClick={() => void loadAgentSession()} disabled={agentSessionLoading}>{agentSessionLoading ? '读取中…' : '刷新'}</button>
-              <button type="button" onClick={() => setAgentSessionOpen(false)}>关闭</button>
             </div>
           </header>
           {agentSessionLoading && !agentSession && <p className="long-memory-agent-empty">正在读取整理 Agent 会话…</p>}
@@ -456,13 +481,20 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
               <div className="long-memory-agent-events" ref={agentEventListRef}>
                 {(agentSession.events || []).map((event) => {
                   const content = agentEventContent(event);
+                  const disclosureLabel = agentEventDisclosureLabel(event);
                   return (
                     <article key={event.sequence} className={event.isError ? 'error' : ''}>
                       <header>
                         <strong>{agentEventLabel(event)}</strong>
                         <span>{event.iteration ? `第 ${event.iteration} 轮 · ` : ''}{formatAgentTime(event.createdAt)}</span>
                       </header>
-                      {content && <pre>{content}</pre>}
+                      {content && disclosureLabel && (
+                        <details>
+                          <summary>{disclosureLabel}</summary>
+                          <pre>{content}</pre>
+                        </details>
+                      )}
+                      {content && !disclosureLabel && <pre>{content}</pre>}
                     </article>
                   );
                 })}
@@ -473,14 +505,14 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
         </section>
       )}
 
-      {!loading && overview && !overview.activeGeneration && (
+      {section === 'content' && !loading && overview && !overview.activeGeneration && (
         <div className="long-memory-empty">
           <strong>{overview.enabled ? '还没有形成第一版长期记忆' : '长期记忆当前未开启'}</strong>
           <p>{overview.enabled ? '会话空闲 6 小时后会自动整理，也可以点击“开始整理”立即处理。' : '可以在“公司信息”中开启；已有文件不会在关闭时被删除。'}</p>
         </div>
       )}
 
-      {overview?.activeGeneration && (
+      {section === 'content' && overview?.activeGeneration && (
         <>
           <div className="long-memory-toolbar">
             <div className="long-memory-tabs" role="tablist" aria-label="长期记忆视图">
