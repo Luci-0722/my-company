@@ -13,6 +13,8 @@ const (
 	BuiltInTeamLeaderAgentID = "001"
 	// BuiltInExecutiveAssistantAgentID 是只属于董事长办公室的内置助理岗位。
 	BuiltInExecutiveAssistantAgentID = "005"
+	// DefaultLongMemoryModelName 是提取和整理阶段默认使用的稳定模型。
+	DefaultLongMemoryModelName = "deepseek-创新/deepseek-v4-flash"
 )
 
 // Settings 保存 Web 后端的用户配置。
@@ -43,10 +45,11 @@ type CompanySettings struct {
 	Assistant           AssistantProfile   `json:"assistant" yaml:"assistant"`
 }
 
-// LongMemorySettings 保存公司级长期记忆开关和整理 Agent 配置。
+// LongMemorySettings 保存公司级长期记忆开关和两阶段模型配置。
 type LongMemorySettings struct {
-	Enabled   bool   `json:"enabled" yaml:"enabled"`
-	ModelName string `json:"modelName" yaml:"modelName"`
+	Enabled                bool   `json:"enabled" yaml:"enabled"`
+	ExtractModelName       string `json:"extractModelName" yaml:"extractModelName"`
+	ConsolidationModelName string `json:"consolidationModelName" yaml:"consolidationModelName"`
 }
 
 // OwnerProfile 保存董事长档案；首次确认后由后端锁定。
@@ -595,6 +598,10 @@ func DefaultSettings() Settings {
 			ChairmanOfficeStyle: "style-01",
 			ProjectOfficeStyle:  "style-01",
 			DesktopPetAutoStart: false,
+			LongMemory: LongMemorySettings{
+				ExtractModelName:       DefaultLongMemoryModelName,
+				ConsolidationModelName: DefaultLongMemoryModelName,
+			},
 			Owner: OwnerProfile{
 				Title:      "董事长",
 				Appearance: DefaultChairmanAppearance,

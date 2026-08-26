@@ -5,7 +5,7 @@ import {
   loadLongMemoryAgentSession,
   loadLongMemoryOverview,
   readLongMemoryFile,
-  saveLongMemoryAgentModel,
+  saveLongMemoryModels,
   searchLongMemory,
   startLongMemoryExtraction,
   type LongMemoryAgentSession,
@@ -13,6 +13,7 @@ import {
   type LongMemoryFile,
   type LongMemoryOverview,
   type LongMemorySearchMatch,
+  type LongMemoryModelSettings,
 } from '../../api/client';
 import type { ModelOption } from '../../types/events';
 import { MarkdownContent } from '../MarkdownContent';
@@ -29,11 +30,12 @@ export type MemoryTaskGroup = {
 
 type Props = {
   enabled: boolean;
-  agentModelName: string;
+  extractModelName: string;
+  consolidationModelName: string;
   saving: boolean;
   disabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
-  onAgentModelSaved: (modelName: string) => void;
+  onModelsSaved: (settings: LongMemoryModelSettings) => void;
 };
 
 export function parseMemoryTaskGroups(content: string): MemoryTaskGroup[] {
@@ -106,6 +108,8 @@ function agentStatusLabel(status: string) {
   switch (status) {
     case 'running': return '正在运行';
     case 'completed': return '已经完成';
+    case 'completed_with_warnings': return '完成，有可选项未采用';
+    case 'failed_validation': return '结果校验失败';
     case 'failed': return '运行失败';
     default: return status || '未知状态';
   }
@@ -120,6 +124,8 @@ function agentEventLabel(event: LongMemoryAgentSessionEvent) {
     case 'tool.started': return `调用工具 · ${event.toolName || '未知工具'}`;
     case 'tool.completed': return `工具结果 · ${event.toolName || '未知工具'}`;
     case 'context.compacted': return '压缩上下文';
+    case 'validation.warning': return '可选 Skill 未采用';
+    case 'validation.failed': return '核心结果校验失败';
     case 'agent.completed': return '整理结束';
     case 'agent.failed': return '整理失败';
     default: return event.type;
@@ -150,7 +156,7 @@ function taskGroupKey(group: MemoryTaskGroup) {
   return `${group.scope}\u0000${group.appliesTo}\u0000${group.title}`;
 }
 
-export function LongMemoryPanel({ enabled, agentModelName, saving, disabled, onEnabledChange, onAgentModelSaved }: Props) {
+export function LongMemoryPanel({ enabled, extractModelName, consolidationModelName, saving, disabled, onEnabledChange, onModelsSaved }: Props) {
   const [overview, setOverview] = useState<LongMemoryOverview | null>(null);
   const [files, setFiles] = useState<LongMemoryFile[]>([]);
   const [memory, setMemory] = useState('');
@@ -169,7 +175,7 @@ export function LongMemoryPanel({ enabled, agentModelName, saving, disabled, onE
   const [startingExtraction, setStartingExtraction] = useState(false);
   const [matches, setMatches] = useState<LongMemorySearchMatch[]>([]);
   const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
-  const [agentModelSaving, setAgentModelSaving] = useState(false);
+  const [modelSaving, setModelSaving] = useState<'extract' | 'consolidation' | ''>('');
   const [agentSessionOpen, setAgentSessionOpen] = useState(false);
   const [agentSessionLoading, setAgentSessionLoading] = useState(false);
   const [agentSession, setAgentSession] = useState<LongMemoryAgentSession | null>(null);
@@ -323,16 +329,18 @@ export function LongMemoryPanel({ enabled, agentModelName, saving, disabled, onE
     }
   }
 
-  async function handleAgentModelChange(modelName: string) {
-    setAgentModelSaving(true);
+  async function handleModelChange(kind: 'extract' | 'consolidation', modelName: string) {
+    setModelSaving(kind);
     setError('');
     try {
-      const settings = await saveLongMemoryAgentModel(modelName);
-      onAgentModelSaved(settings.modelName || '');
+      const settings = await saveLongMemoryModels(kind === 'extract'
+        ? { extractModelName: modelName }
+        : { consolidationModelName: modelName });
+      onModelsSaved(settings);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : '整理 Agent 模型保存失败');
+      setError(saveError instanceof Error ? saveError.message : '长期记忆模型保存失败');
     } finally {
-      setAgentModelSaving(false);
+      setModelSaving('');
     }
   }
 
@@ -369,19 +377,29 @@ export function LongMemoryPanel({ enabled, agentModelName, saving, disabled, onE
         </label>
       </section>
 
-      <section className="long-memory-agent-config" aria-label="整理 Agent 配置">
+      <section className="long-memory-agent-config" aria-label="长期记忆模型配置">
         <div>
-          <strong>整理 Agent 模型</strong>
-          <span>只用于 Phase 2 合并与编写长期记忆；选择“跟随全局默认”时会使用当前默认模型。</span>
+          <strong>长期记忆模型</strong>
+          <span>提取模型处理单个会话，整理模型合并并编写正式记忆；两者可以独立选择。</span>
         </div>
-        <label>
-          <span>{agentModelSaving ? '保存中…' : '当前模型'}</span>
-          <select value={agentModelName || ''} onChange={(event) => void handleAgentModelChange(event.target.value)} disabled={disabled || agentModelSaving}>
-            <option value="">跟随全局默认</option>
-            {agentModelName && !modelOptions.some((option) => option.id === agentModelName) && <option value={agentModelName}>{agentModelName}</option>}
-            {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
-          </select>
-        </label>
+        <div className="long-memory-model-selects">
+          <label>
+            <span>{modelSaving === 'extract' ? '保存中…' : '提取模型'}</span>
+            <select value={extractModelName || ''} onChange={(event) => void handleModelChange('extract', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
+              <option value="">跟随全局默认</option>
+              {extractModelName && !modelOptions.some((option) => option.id === extractModelName) && <option value={extractModelName}>{extractModelName}</option>}
+              {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>{modelSaving === 'consolidation' ? '保存中…' : '整理模型'}</span>
+            <select value={consolidationModelName || ''} onChange={(event) => void handleModelChange('consolidation', event.target.value)} disabled={disabled || Boolean(modelSaving)}>
+              <option value="">跟随全局默认</option>
+              {consolidationModelName && !modelOptions.some((option) => option.id === consolidationModelName) && <option value={consolidationModelName}>{consolidationModelName}</option>}
+              {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
+            </select>
+          </label>
+        </div>
       </section>
 
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}

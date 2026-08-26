@@ -443,7 +443,7 @@ func (m *Manager) extractStream(ctx context.Context, settings domain.Settings, c
 		allowedDirectHumanIDs[id] = true
 	}
 	data, _ := json.Marshal(evidence)
-	modelName := m.modelName(settings)
+	modelName := m.extractModelName(settings)
 	callCtx, cancel := context.WithTimeout(ctx, m.config.ExtractionTimeout)
 	defer cancel()
 	text, err := complete(callCtx, m.llm, modelName, m.config.ReasoningEffort, phase1SystemPrompt, fmt.Sprintf("workspace_path: %s\nconversation_id: %s\nagent_id: %s\n\nprevious_stage1_output:\n%s\n\nnew_messages_json:\n%s", conversation.WorkspacePath, conversation.ID, agentID, previousData, data))

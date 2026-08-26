@@ -146,10 +146,16 @@ export async function startLongMemoryExtraction(): Promise<{ started: boolean; r
   return request<{ started: boolean; running: boolean }>('/api/company/long-memory/extract', { method: 'POST' });
 }
 
-export async function saveLongMemoryAgentModel(modelName: string): Promise<{ enabled: boolean; modelName: string }> {
-  const payload = await request<{ settings: { enabled: boolean; modelName: string } }>('/api/company/long-memory/settings', {
+export type LongMemoryModelSettings = {
+  enabled: boolean;
+  extractModelName: string;
+  consolidationModelName: string;
+};
+
+export async function saveLongMemoryModels(settings: Partial<Pick<LongMemoryModelSettings, 'extractModelName' | 'consolidationModelName'>>): Promise<LongMemoryModelSettings> {
+  const payload = await request<{ settings: LongMemoryModelSettings }>('/api/company/long-memory/settings', {
     method: 'PATCH',
-    body: JSON.stringify({ modelName }),
+    body: JSON.stringify(settings),
   });
   return payload.settings;
 }

@@ -5,7 +5,7 @@ const settings: CompanySettings = {
   name: '星河软件',
   decorationTheme: 'seaside',
   desktopPetAutoStart: false,
-  longMemory: { enabled: false, modelName: '' },
+  longMemory: { enabled: false, extractModelName: '', consolidationModelName: '' },
   owner: {
     name: '陆成',
     title: '董事长',

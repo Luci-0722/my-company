@@ -70,14 +70,20 @@ func (s *Server) handleStartLongMemoryExtraction(w http.ResponseWriter, r *http.
 
 func (s *Server) handleLongMemorySettings(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		ModelName string `json:"modelName"`
+		ExtractModelName       *string `json:"extractModelName"`
+		ConsolidationModelName *string `json:"consolidationModelName"`
 	}
 	if err := readJSON(r, &request); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
-		settings.Company.LongMemory.ModelName = strings.TrimSpace(request.ModelName)
+		if request.ExtractModelName != nil {
+			settings.Company.LongMemory.ExtractModelName = strings.TrimSpace(*request.ExtractModelName)
+		}
+		if request.ConsolidationModelName != nil {
+			settings.Company.LongMemory.ConsolidationModelName = strings.TrimSpace(*request.ConsolidationModelName)
+		}
 		return settings, nil
 	})
 	if err != nil {

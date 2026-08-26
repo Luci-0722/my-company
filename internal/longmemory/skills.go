@@ -45,7 +45,11 @@ func (m *Manager) activeMemorySkills(ctx context.Context) ([]MemorySkill, error)
 		return nil, err
 	}
 	root := filepath.Join(m.workspace.Root(), "generations", safeName(generation), "skills")
-	return validateMemorySkills(root, knownRollouts(rollouts))
+	skills, warnings, err := validateMemorySkills(root, knownRollouts(rollouts))
+	for _, warning := range warnings {
+		m.logger.Warn("已跳过无效记忆 Skill", "skill", warning.Name, "reason", warning.Reason)
+	}
+	return skills, err
 }
 
 var _ extensions.SkillContributor = (*Manager)(nil)

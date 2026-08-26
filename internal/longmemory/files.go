@@ -228,8 +228,11 @@ func sourceIDsForLine(path, content string, line int) []string {
 		return uniqueStrings(ids)
 	}
 	if strings.HasPrefix(path, "skills/") {
-		fields := parseSimpleFrontmatter(content)
-		return uniqueStrings(strings.FieldsFunc(fields["memory-source-rollout-ids"], func(r rune) bool { return r == ',' || r == '，' || r == ' ' }))
+		frontmatter, err := parseMemorySkillFrontmatter(content)
+		if err != nil {
+			return nil
+		}
+		return uniqueStrings(frontmatter.SourceRolloutIDs)
 	}
 	return nil
 }

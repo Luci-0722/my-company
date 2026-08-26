@@ -45,8 +45,9 @@ func (s *fakeSource) GetConversationTurn(_ context.Context, id domain.ID) (domai
 func (s *fakeSource) GetSettings(context.Context) (domain.Settings, error) { return s.settings, nil }
 
 type memoryModel struct {
-	mu    sync.Mutex
-	calls int
+	mu     sync.Mutex
+	calls  int
+	models []string
 }
 
 type fixedModel struct {
@@ -114,6 +115,7 @@ func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
+	m.models = append(m.models, request.Model)
 	return &textStream{text: `{"no_memory":false,"raw_memory":"## 项目记忆候选\n- 长期记忆空闲 6 小时后整理。\n\n## 老板偏好候选\n- 老板要求采用新架构。","rollout_summary":"确定长期记忆空闲整理和新架构偏好。","rollout_slug":"long-memory-design","direct_human_message_ids":["msg-user"]}`}, nil
 }
 
@@ -138,7 +140,9 @@ func (s *textStream) Close() error { return nil }
 func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	settings.Company.LongMemory = domain.LongMemorySettings{
+		Enabled: true, ExtractModelName: "provider/extract-model", ConsolidationModelName: "provider/consolidation-model",
+	}
 	conversation := domain.Conversation{ID: "conv-a", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
 	source := &fakeSource{
 		settings: settings, conversations: []domain.Conversation{conversation},
@@ -162,6 +166,9 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 	manager.now = func() time.Time { return now }
 	phase2Runner := &testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		if request.Model != "provider/consolidation-model" {
+			return fmt.Errorf("Phase 2 model = %q", request.Model)
+		}
 		raw, err := os.ReadFile(filepath.Join(request.WorkspacePath, "raw_memories.md"))
 		if err != nil {
 			return err
@@ -187,7 +194,7 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(skillDir, "references"), 0755); err != nil {
 			return err
 		}
-		skill := "---\nname: release-check\ndescription: 发布检查流程\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids: " + rolloutID + "\nuser-invocable: true\ndisable-model-invocation: false\n---\n\n按清单完成发布检查。\n"
+		skill := "---\nname: release-check\ndescription: 发布检查流程\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids:\n  - " + rolloutID + "\nuser-invocable: true\ndisable-model-invocation: false\n---\n\n按清单完成发布检查。\n"
 		if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0644); err != nil {
 			return err
 		}
@@ -201,6 +208,9 @@ func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	}
 	if created != 1 || model.calls != 1 || phase2Runner.calls != 1 {
 		t.Fatalf("created=%d model.calls=%d phase2.calls=%d", created, model.calls, phase2Runner.calls)
+	}
+	if len(model.models) != 1 || model.models[0] != "provider/extract-model" {
+		t.Fatalf("Phase 1 未使用长期记忆模型: %#v", model.models)
 	}
 	if len(source.messages[conversation.ID]) != 2 {
 		t.Fatal("提炼不得修改原始 messages")
@@ -657,10 +667,75 @@ func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
 	}
 }
 
+func TestPhase2PublishesCoreMemoryAndIsolatesInvalidSkill(t *testing.T) {
+	now := time.Date(2026, 8, 26, 18, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, ConsolidationModelName: "provider/consolidation-model"}
+	source := &fakeSource{settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{}}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	manager, err := NewManager(t.TempDir(), source, &fixedModel{text: `{}`}, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	rollout := Rollout{
+		ID: "rollout-source", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/workspace/a",
+		FromMessageID: "msg-1", ThroughMessageID: "msg-2", ThroughMessageTime: now.Add(-7 * time.Hour),
+		RawMemory: "详细记忆", RolloutSummary: "摘要", RolloutSlug: "source", SourceUpdatedAt: now,
+	}
+	if saved, err := manager.store.SaveRollout(t.Context(), rollout, 0); err != nil || !saved {
+		t.Fatalf("保存 Phase 1 输入: saved=%v err=%v", saved, err)
+	}
+	manager.SetInternalAgentRunner(&testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		if request.Model != "provider/consolidation-model" {
+			return fmt.Errorf("Phase 2 model = %q", request.Model)
+		}
+		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte("任意可读的核心记忆正文\n"), 0644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte("v1\n\n摘要导航\n"), 0644); err != nil {
+			return err
+		}
+		skillDir := filepath.Join(request.WorkspacePath, "skills", "broken-skill")
+		if err := os.MkdirAll(skillDir, 0755); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: broken-skill\ndescription: 无来源的可选技能\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids: []\n---\n"), 0644)
+	}})
+
+	if err := manager.Consolidate(t.Context()); err != nil {
+		t.Fatalf("无效可选 Skill 不应阻断核心记忆发布: %v", err)
+	}
+	generation, err := manager.store.ActiveGeneration(t.Context())
+	if err != nil || generation == "" {
+		t.Fatalf("核心记忆未发布: generation=%q err=%v", generation, err)
+	}
+	content, err := manager.workspace.ReadActiveFile(t.Context(), manager.store, "MEMORY.md")
+	if err != nil || content != "任意可读的核心记忆正文\n" {
+		t.Fatalf("核心记忆内容错误: %q err=%v", content, err)
+	}
+	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", generation, "skills", "broken-skill")); !os.IsNotExist(err) {
+		t.Fatalf("无效 Skill 未被隔离: %v", err)
+	}
+	session, err := manager.store.LatestPhase2AgentSession(t.Context())
+	if err != nil || session.Status != "completed_with_warnings" {
+		t.Fatalf("整理 Agent 未记录隔离警告: %#v err=%v", session, err)
+	}
+	foundWarning := false
+	for _, event := range session.Events {
+		foundWarning = foundWarning || event.Type == "validation.warning"
+	}
+	if !foundWarning {
+		t.Fatalf("整理 Agent 会话缺少 Skill 隔离事件: %#v", session.Events)
+	}
+}
+
 func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, ModelName: "provider/memory-model"}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, ConsolidationModelName: "provider/consolidation-model"}
 	source := &fakeSource{settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{}}
 	model := &fixedModel{text: `{}`}
 	config := DefaultConfig()
@@ -674,7 +749,7 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	var phase2Model string
 	manager.SetInternalAgentRunner(&testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
 		phase2Model = request.Model
-		return os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte("invalid"), 0644)
+		return os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte("invalid\n"), 0644)
 	}})
 	rollout := Rollout{
 		ID: "rollout-existing", ConversationID: "conv", AgentID: "agent", WorkspacePath: "/workspace/a",
@@ -704,7 +779,7 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	if err := manager.Consolidate(t.Context()); err == nil {
 		t.Fatal("无效 Phase 2 输出应失败")
 	}
-	if phase2Model != "provider/memory-model" {
+	if phase2Model != "provider/consolidation-model" {
 		t.Fatalf("Phase 2 model = %q", phase2Model)
 	}
 	generation, err := manager.store.ActiveGeneration(t.Context())

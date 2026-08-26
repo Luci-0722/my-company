@@ -63,9 +63,19 @@ func TestLongMemoryInspectionAPI(t *testing.T) {
 	if response.Code != http.StatusAccepted || !inspector.started || !strings.Contains(response.Body.String(), `"running":true`) {
 		t.Fatalf("start status=%d started=%v body=%s", response.Code, inspector.started, response.Body.String())
 	}
-	settingsResponse := performJSON(t, server.Routes(), http.MethodPatch, "/api/company/long-memory/settings", map[string]any{"modelName": "provider/model-b"})
-	if settingsResponse.Code != http.StatusOK || !strings.Contains(settingsResponse.Body.String(), `"modelName":"provider/model-b"`) {
+	settingsResponse := performJSON(t, server.Routes(), http.MethodPatch, "/api/company/long-memory/settings", map[string]any{
+		"extractModelName": "provider/model-extract", "consolidationModelName": "provider/model-consolidation",
+	})
+	if settingsResponse.Code != http.StatusOK ||
+		!strings.Contains(settingsResponse.Body.String(), `"extractModelName":"provider/model-extract"`) ||
+		!strings.Contains(settingsResponse.Body.String(), `"consolidationModelName":"provider/model-consolidation"`) {
 		t.Fatalf("settings status=%d body=%s", settingsResponse.Code, settingsResponse.Body.String())
+	}
+	partialResponse := performJSON(t, server.Routes(), http.MethodPatch, "/api/company/long-memory/settings", map[string]any{"extractModelName": "provider/model-extract-2"})
+	if partialResponse.Code != http.StatusOK ||
+		!strings.Contains(partialResponse.Body.String(), `"extractModelName":"provider/model-extract-2"`) ||
+		!strings.Contains(partialResponse.Body.String(), `"consolidationModelName":"provider/model-consolidation"`) {
+		t.Fatalf("partial settings status=%d body=%s", partialResponse.Code, partialResponse.Body.String())
 	}
 }
 

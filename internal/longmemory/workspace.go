@@ -298,9 +298,14 @@ func renderRawMemories(rollouts []Rollout) string {
 }
 
 func renderRolloutSummary(rollout Rollout) string {
-	return fmt.Sprintf("# %s\n\n- rollout_id: %s\n- conversation_id: %s\n- agent_id: %s\n- workspace: %s\n- messages: %s ... %s\n\n%s\n",
+	directHumanMessageIDs := "无"
+	if rollout.HasDirectHuman && len(rollout.DirectHumanMessageIDs) > 0 {
+		directHumanMessageIDs = strings.Join(rollout.DirectHumanMessageIDs, ", ")
+	}
+	return fmt.Sprintf("# %s\n\n- rollout_id: %s\n- conversation_id: %s\n- agent_id: %s\n- workspace: %s\n- messages: %s ... %s\n- boss_preference_eligible: %t\n- direct_human_message_ids: %s\n\n%s\n",
 		rollout.RolloutSlug, rollout.ID, rollout.ConversationID, rollout.AgentID, rollout.WorkspacePath,
-		rollout.FromMessageID, rollout.ThroughMessageID, strings.TrimSpace(rollout.RolloutSummary))
+		rollout.FromMessageID, rollout.ThroughMessageID, rollout.HasDirectHuman && len(rollout.DirectHumanMessageIDs) > 0,
+		directHumanMessageIDs, strings.TrimSpace(rollout.RolloutSummary))
 }
 
 func rolloutSummaryFileName(rollout Rollout) string {

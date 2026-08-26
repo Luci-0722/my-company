@@ -67,6 +67,23 @@ func TestPreparePhase2StagingKeepsFailedAttemptEdits(t *testing.T) {
 	}
 }
 
+func TestRenderRolloutSummaryExposesBossPreferenceEvidence(t *testing.T) {
+	withEvidence := renderRolloutSummary(Rollout{
+		ID: "rollout-a", RolloutSlug: "a", RolloutSummary: "summary",
+		HasDirectHuman: true, DirectHumanMessageIDs: []string{"msg-user-a", "msg-user-b"},
+	})
+	if !strings.Contains(withEvidence, "boss_preference_eligible: true") ||
+		!strings.Contains(withEvidence, "direct_human_message_ids: msg-user-a, msg-user-b") {
+		t.Fatalf("摘要未暴露真人证据: %s", withEvidence)
+	}
+
+	withoutEvidence := renderRolloutSummary(Rollout{ID: "rollout-b", RolloutSlug: "b", RolloutSummary: "summary"})
+	if !strings.Contains(withoutEvidence, "boss_preference_eligible: false") ||
+		!strings.Contains(withoutEvidence, "direct_human_message_ids: 无") {
+		t.Fatalf("摘要未明确标记无真人证据: %s", withoutEvidence)
+	}
+}
+
 func formatTestIndex(index int) string {
 	return string(rune('0'+index/100)) + string(rune('0'+index/10%10)) + string(rune('0'+index%10))
 }

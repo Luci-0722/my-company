@@ -174,7 +174,8 @@ func (s *Server) handleSaveCompanySettings(w http.ResponseWriter, r *http.Reques
 	req.Assistant.Appearance = strings.TrimSpace(req.Assistant.Appearance)
 	req.Assistant.ModelName = strings.TrimSpace(req.Assistant.ModelName)
 	req.Assistant.ReasoningEffort = normalizeReasoningEffort(req.Assistant.ReasoningEffort)
-	req.LongMemory.ModelName = strings.TrimSpace(req.LongMemory.ModelName)
+	req.LongMemory.ExtractModelName = strings.TrimSpace(req.LongMemory.ExtractModelName)
+	req.LongMemory.ConsolidationModelName = strings.TrimSpace(req.LongMemory.ConsolidationModelName)
 	if req.Owner.Title == "" {
 		req.Owner.Title = "董事长"
 	}

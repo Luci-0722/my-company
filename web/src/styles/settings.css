@@ -3883,6 +3883,17 @@
   gap: 4px;
 }
 
+.long-memory-model-selects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px !important;
+}
+
+.long-memory-model-selects label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .long-memory-agent-config strong {
   font-size: 12px;
 }
@@ -4600,6 +4611,10 @@
   .long-memory-agent-config {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+
+  .long-memory-model-selects {
+    grid-template-columns: 1fr;
   }
 
   .long-memory-agent-stats {
