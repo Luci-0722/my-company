@@ -92,7 +92,6 @@ export type LongMemoryOverview = {
   projectCount: number;
   summaryTokens: number;
   summaryBudget: number;
-  recallSuspended: boolean;
 };
 
 export type LongMemoryFile = {
@@ -802,9 +801,8 @@ export async function createConversationEmployee(conversationId: string, input: 
   });
 }
 
-export async function deleteConversation(conversationId: string, forgetMemory = false): Promise<void> {
-	const suffix = forgetMemory ? '?forgetMemory=true' : '';
-	await request<{ status: string }>(`/api/conversations/${conversationId}${suffix}`, {
+export async function deleteConversation(conversationId: string): Promise<void> {
+	await request<{ status: string }>(`/api/conversations/${conversationId}`, {
     method: 'DELETE',
   });
 }

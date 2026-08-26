@@ -4,8 +4,9 @@ import { chairmanTodoListFromPayload, reminderTaskListFromPayload } from './clie
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const clientSource = readFileSync(new URL('./client.ts', import.meta.url), 'utf8');
-if (!clientSource.includes("forgetMemory ? '?forgetMemory=true' : ''")) {
-  throw new Error('会话删除 API 必须只在用户显式选择时发送 forgetMemory=true');
+if (clientSource.includes('forgetMemory')
+  || !clientSource.includes('`/api/conversations/${conversationId}`')) {
+  throw new Error('会话删除 API 不应携带长期记忆删除参数');
 }
 
 if (chairmanTodoListFromPayload({ todos: null }).length !== 0) {

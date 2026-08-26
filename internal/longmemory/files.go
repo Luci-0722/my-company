@@ -151,9 +151,6 @@ func (m *Manager) InspectMemory(ctx context.Context) (extensions.MemoryInspectio
 		return extensions.MemoryInspectionOverview{}, err
 	}
 	overview := extensions.MemoryInspectionOverview{Enabled: settings.Company.LongMemory.Enabled, SummaryBudget: 4000, Phase2Status: "idle"}
-	if overview.RecallSuspended, err = m.store.RecallSuspended(ctx); err != nil {
-		return overview, err
-	}
 	rollouts, err := m.store.ListAllRollouts(ctx)
 	if err != nil {
 		return overview, err

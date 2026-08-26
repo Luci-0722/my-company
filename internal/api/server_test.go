@@ -1779,7 +1779,7 @@ func TestCompanySettingsPersistsDesktopPetAutoStart(t *testing.T) {
 	}
 }
 
-func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
+func TestCompanySettingsLongMemoryOnlyTracksEnabledState(t *testing.T) {
 	server := newTestServer()
 	company := domain.DefaultSettings().Company
 	company.LongMemory.Enabled = true
@@ -1792,7 +1792,7 @@ func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
 		Settings domain.CompanySettings `json:"settings"`
 	}
 	decodeBody(t, first, &firstBody)
-	if !firstBody.Settings.LongMemory.Enabled || firstBody.Settings.LongMemory.EnabledAt.IsZero() {
+	if !firstBody.Settings.LongMemory.Enabled {
 		t.Fatalf("first enable settings = %#v", firstBody.Settings.LongMemory)
 	}
 
@@ -1801,8 +1801,8 @@ func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
 		Settings domain.CompanySettings `json:"settings"`
 	}
 	decodeBody(t, resave, &resaveBody)
-	if !resaveBody.Settings.LongMemory.EnabledAt.Equal(firstBody.Settings.LongMemory.EnabledAt) {
-		t.Fatalf("持续开启时不应改变 enabledAt: first=%s resave=%s", firstBody.Settings.LongMemory.EnabledAt, resaveBody.Settings.LongMemory.EnabledAt)
+	if !resaveBody.Settings.LongMemory.Enabled {
+		t.Fatalf("持续开启后设置 = %#v", resaveBody.Settings.LongMemory)
 	}
 
 	disabled := resaveBody.Settings
@@ -1812,7 +1812,7 @@ func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
 		Settings domain.CompanySettings `json:"settings"`
 	}
 	decodeBody(t, disableResponse, &disableBody)
-	if disableBody.Settings.LongMemory.Enabled || !disableBody.Settings.LongMemory.EnabledAt.IsZero() {
+	if disableBody.Settings.LongMemory.Enabled {
 		t.Fatalf("关闭后设置 = %#v", disableBody.Settings.LongMemory)
 	}
 
@@ -1823,8 +1823,8 @@ func TestCompanySettingsLongMemoryTracksFreshEnableBoundary(t *testing.T) {
 		Settings domain.CompanySettings `json:"settings"`
 	}
 	decodeBody(t, reenableResponse, &reenableBody)
-	if !reenableBody.Settings.LongMemory.Enabled || !reenableBody.Settings.LongMemory.EnabledAt.After(firstBody.Settings.LongMemory.EnabledAt) {
-		t.Fatalf("重新开启应建立新的提炼起点: first=%s reenabled=%s", firstBody.Settings.LongMemory.EnabledAt, reenableBody.Settings.LongMemory.EnabledAt)
+	if !reenableBody.Settings.LongMemory.Enabled {
+		t.Fatalf("重新开启后设置 = %#v", reenableBody.Settings.LongMemory)
 	}
 }
 

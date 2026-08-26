@@ -6,7 +6,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"time"
 )
 
 const (
@@ -44,11 +43,9 @@ type CompanySettings struct {
 	Assistant           AssistantProfile   `json:"assistant" yaml:"assistant"`
 }
 
-// LongMemorySettings 保存公司级长期记忆开关和本轮启用起点。
-// EnabledAt 用于保证重新启用后不会回填关闭期间产生的历史消息。
+// LongMemorySettings 保存公司级长期记忆开关。
 type LongMemorySettings struct {
-	Enabled   bool      `json:"enabled" yaml:"enabled"`
-	EnabledAt time.Time `json:"enabledAt,omitempty" yaml:"enabledAt,omitempty"`
+	Enabled bool `json:"enabled" yaml:"enabled"`
 }
 
 // OwnerProfile 保存董事长档案；首次确认后由后端锁定。

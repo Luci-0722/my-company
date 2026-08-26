@@ -200,12 +200,6 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
 
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
 
-      {overview?.recallSuspended && (
-        <div className="long-memory-notice pending" role="status">
-          <span><strong>Agent 召回已暂停。</strong> 正在删除已忘记来源并从剩余材料重建；下方旧 generation 仅供管理员检查。</span>
-        </div>
-      )}
-
       {overview && (
         <dl className="long-memory-status" aria-label="长期记忆运行状态">
           <div><dt>记忆服务</dt><dd><i className={overview.enabled ? 'online' : ''} />{overview.enabled ? '已开启' : '已关闭'}</dd></div>

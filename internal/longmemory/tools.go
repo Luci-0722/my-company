@@ -23,8 +23,7 @@ func (m *Manager) ToolEnabled(ctx context.Context, request extensions.ToolReques
 	if !request.Settings.Company.LongMemory.Enabled || (name != MemoryListToolName && name != MemorySearchToolName && name != MemoryReadToolName) {
 		return false
 	}
-	suspended, err := m.store.RecallSuspended(ctx)
-	return err == nil && !suspended
+	return true
 }
 
 func (memoryListTool) Spec() tools.Spec {

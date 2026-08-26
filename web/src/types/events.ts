@@ -611,7 +611,6 @@ export type CompanySettings = {
   desktopPetAutoStart: boolean;
   longMemory: {
     enabled: boolean;
-    enabledAt?: string;
   };
   owner: OwnerProfile;
   assistant: AssistantProfile;

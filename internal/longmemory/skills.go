@@ -14,13 +14,6 @@ func (m *Manager) ContributeSkills(ctx context.Context, request extensions.Skill
 	if !request.Settings.Company.LongMemory.Enabled {
 		return nil, nil
 	}
-	suspended, err := m.store.RecallSuspended(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if suspended {
-		return nil, nil
-	}
 	skills, err := m.activeMemorySkills(ctx)
 	if err != nil {
 		if errorsIsNotFound(err) {

@@ -39,11 +39,9 @@ type Manager struct {
 	owner         string
 	now           func() time.Time
 
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	done    chan struct{}
-	closing bool
-	jobs    sync.WaitGroup
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 // SetInternalAgentRunner 注入 Phase 2 使用的受限 Runtime Agent。
@@ -105,8 +103,8 @@ func normalizeConfig(config Config) Config {
 	if config.Phase2RetryDelay <= 0 {
 		config.Phase2RetryDelay = defaults.Phase2RetryDelay
 	}
-	if config.MaxRolloutsPerScan <= 0 {
-		config.MaxRolloutsPerScan = defaults.MaxRolloutsPerScan
+	if config.MaxPhase1AttemptsPerScan <= 0 {
+		config.MaxPhase1AttemptsPerScan = defaults.MaxPhase1AttemptsPerScan
 	}
 	if config.MaxRawMemories <= 0 {
 		config.MaxRawMemories = defaults.MaxRawMemories
@@ -165,7 +163,6 @@ func (m *Manager) Close() error {
 	m.mu.Lock()
 	cancel := m.cancel
 	done := m.done
-	m.closing = true
 	m.cancel = nil
 	m.done = nil
 	m.mu.Unlock()
@@ -175,7 +172,6 @@ func (m *Manager) Close() error {
 	if done != nil {
 		<-done
 	}
-	m.jobs.Wait()
 	return m.store.Close()
 }
 
@@ -194,17 +190,18 @@ func (m *Manager) ScanOnce(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	sort.SliceStable(conversations, func(i, j int) bool { return conversations[i].UpdatedAt.Before(conversations[j].UpdatedAt) })
-	created := 0
+	created, attempted := 0, 0
 	for _, conversation := range conversations {
-		if created >= m.config.MaxRolloutsPerScan {
+		if attempted >= m.config.MaxPhase1AttemptsPerScan {
 			break
 		}
-		count, err := m.extractConversation(ctx, settings, conversation, now, m.config.MaxRolloutsPerScan-created)
+		createdCount, attemptedCount, err := m.extractConversation(ctx, settings, conversation, now, m.config.MaxPhase1AttemptsPerScan-attempted)
+		attempted += attemptedCount
 		if err != nil {
 			m.logger.Warn("长期记忆 Phase 1 提炼失败", "conversation_id", conversation.ID, "error", err)
 			continue
 		}
-		created += count
+		created += createdCount
 	}
 	if err := m.Consolidate(ctx); err != nil {
 		return created, err
@@ -212,27 +209,24 @@ func (m *Manager) ScanOnce(ctx context.Context) (int, error) {
 	return created, nil
 }
 
-func (m *Manager) extractConversation(ctx context.Context, settings domain.Settings, conversation domain.Conversation, now time.Time, limit int) (int, error) {
+func (m *Manager) extractConversation(ctx context.Context, settings domain.Settings, conversation domain.Conversation, now time.Time, limit int) (int, int, error) {
 	runs, err := m.source.ListRunsByConversation(ctx, conversation.ID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	for _, run := range runs {
 		switch run.Status {
 		case domain.RunQueued, domain.RunRunning, domain.RunWaitingPermission, domain.RunCancelling:
-			return 0, nil
+			return 0, 0, nil
 		}
 	}
 	messages, err := m.source.ListMessages(ctx, conversation.ID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	byAgent := map[string][]domain.Message{}
 	for _, message := range messages {
 		if message.ContextOnly || message.Role == domain.RoleSystem || strings.TrimSpace(message.AgentID) == "" {
-			continue
-		}
-		if !settings.Company.LongMemory.EnabledAt.IsZero() && message.CreatedAt.Before(settings.Company.LongMemory.EnabledAt) {
 			continue
 		}
 		byAgent[message.AgentID] = append(byAgent[message.AgentID], message)
@@ -242,14 +236,14 @@ func (m *Manager) extractConversation(ctx context.Context, settings domain.Setti
 		agentIDs = append(agentIDs, agentID)
 	}
 	sort.Strings(agentIDs)
-	created := 0
+	created, attempted := 0, 0
 	for _, agentID := range agentIDs {
-		if created >= limit {
+		if attempted >= limit {
 			break
 		}
 		pending, err := m.messagesAfterCursor(ctx, conversation.ID, agentID, byAgent[agentID])
 		if err != nil {
-			return created, err
+			return created, attempted, err
 		}
 		if len(pending) == 0 || pending[len(pending)-1].CreatedAt.Add(m.config.IdleAfter).After(now) {
 			continue
@@ -258,15 +252,16 @@ func (m *Manager) extractConversation(ctx context.Context, settings domain.Setti
 		acquired, err := m.store.AcquireLease(ctx, "phase1", leaseKey, m.owner, now, m.config.LeaseDuration)
 		if err != nil || !acquired {
 			if err != nil {
-				return created, err
+				return created, attempted, err
 			}
 			continue
 		}
 		jobID := string(domain.NewID("memory-job"))
 		if err := m.store.StartJob(ctx, jobID, "phase1", leaseKey, now); err != nil {
 			_ = m.store.ReleaseLease(context.Background(), "phase1", leaseKey, m.owner)
-			return created, err
+			return created, attempted, err
 		}
+		attempted++
 		rolloutCreated, extractErr := m.extractStream(ctx, settings, conversation, agentID, pending, now)
 		jobStatus := "completed"
 		if extractErr != nil {
@@ -279,13 +274,13 @@ func (m *Manager) extractConversation(ctx context.Context, settings domain.Setti
 		}
 		_ = m.store.ReleaseLease(context.Background(), "phase1", leaseKey, m.owner)
 		if extractErr != nil {
-			return created, extractErr
+			return created, attempted, extractErr
 		}
 		if rolloutCreated {
 			created++
 		}
 	}
-	return created, nil
+	return created, attempted, nil
 }
 
 func (m *Manager) messagesAfterCursor(ctx context.Context, conversationID domain.ID, agentID string, messages []domain.Message) ([]domain.Message, error) {

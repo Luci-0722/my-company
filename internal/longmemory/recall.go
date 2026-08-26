@@ -20,13 +20,6 @@ func (m *Manager) ContributeThreadContext(ctx context.Context, request extension
 	if !request.Settings.Company.LongMemory.Enabled {
 		return nil, nil
 	}
-	suspended, err := m.store.RecallSuspended(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if suspended {
-		return nil, nil
-	}
 	content, err := m.workspace.ReadActiveFile(ctx, m.store, "memory_summary.md")
 	if err != nil {
 		if errorsIsNotFound(err) {
@@ -136,10 +129,6 @@ func partialPrefixLength(text, prefix string) int {
 
 // Search 在全局 MEMORY.md 中执行轻量文本检索。
 func (m *Manager) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
-	suspended, err := m.store.RecallSuspended(ctx)
-	if err != nil || suspended {
-		return nil, err
-	}
 	items, err := m.activeArtifactItems(ctx, "MEMORY.md")
 	if err != nil {
 		return nil, err

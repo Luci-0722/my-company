@@ -26,36 +26,36 @@ const (
 
 // Config 保存长期记忆流水线参数。
 type Config struct {
-	IdleAfter           time.Duration
-	ScanInterval        time.Duration
-	LeaseDuration       time.Duration
-	Phase2LeaseDuration time.Duration
-	Phase2Heartbeat     time.Duration
-	Phase2RetryDelay    time.Duration
-	MaxRolloutsPerScan  int
-	MaxRawMemories      int
-	UnusedRetention     time.Duration
-	ExtractionTimeout   time.Duration
-	Phase1BatchTokens   int
-	ModelName           string
-	ReasoningEffort     string
+	IdleAfter                time.Duration
+	ScanInterval             time.Duration
+	LeaseDuration            time.Duration
+	Phase2LeaseDuration      time.Duration
+	Phase2Heartbeat          time.Duration
+	Phase2RetryDelay         time.Duration
+	MaxPhase1AttemptsPerScan int
+	MaxRawMemories           int
+	UnusedRetention          time.Duration
+	ExtractionTimeout        time.Duration
+	Phase1BatchTokens        int
+	ModelName                string
+	ReasoningEffort          string
 }
 
 // DefaultConfig 返回第一版长期记忆默认值。
 func DefaultConfig() Config {
 	return Config{
-		IdleAfter:           6 * time.Hour,
-		ScanInterval:        5 * time.Minute,
-		LeaseDuration:       20 * time.Minute,
-		Phase2LeaseDuration: time.Hour,
-		Phase2Heartbeat:     90 * time.Second,
-		Phase2RetryDelay:    time.Hour,
-		MaxRolloutsPerScan:  2,
-		MaxRawMemories:      256,
-		UnusedRetention:     30 * 24 * time.Hour,
-		ExtractionTimeout:   3 * time.Minute,
-		Phase1BatchTokens:   60_000,
-		ReasoningEffort:     "low",
+		IdleAfter:                6 * time.Hour,
+		ScanInterval:             5 * time.Minute,
+		LeaseDuration:            20 * time.Minute,
+		Phase2LeaseDuration:      time.Hour,
+		Phase2Heartbeat:          90 * time.Second,
+		Phase2RetryDelay:         time.Hour,
+		MaxPhase1AttemptsPerScan: 2,
+		MaxRawMemories:           256,
+		UnusedRetention:          30 * 24 * time.Hour,
+		ExtractionTimeout:        3 * time.Minute,
+		Phase1BatchTokens:        60_000,
+		ReasoningEffort:          "low",
 	}
 }
 
@@ -70,25 +70,24 @@ type Cursor struct {
 
 // Rollout 是一次 Phase 1 增量提炼结果。
 type Rollout struct {
-	ID                          string    `json:"id"`
-	ConversationID              string    `json:"conversation_id"`
-	AgentID                     string    `json:"agent_id"`
-	WorkspacePath               string    `json:"workspace_path"`
-	FromMessageID               string    `json:"from_message_id"`
-	ThroughMessageID            string    `json:"through_message_id"`
-	RawMemory                   string    `json:"raw_memory"`
-	RolloutSummary              string    `json:"rollout_summary"`
-	RolloutSlug                 string    `json:"rollout_slug"`
-	HasDirectHuman              bool      `json:"has_direct_human"`
-	DirectHumanMessageIDs       []string  `json:"direct_human_message_ids,omitempty"`
-	SourceRevision              int64     `json:"source_revision"`
-	UsageCount                  int64     `json:"usage_count"`
-	LastUsedAt                  time.Time `json:"last_used_at,omitempty"`
-	CreatedAt                   time.Time `json:"created_at"`
-	SourceUpdatedAt             time.Time `json:"source_updated_at"`
-	SourceConversationDeletedAt time.Time `json:"source_conversation_deleted_at,omitempty"`
-	ForgottenAt                 time.Time `json:"forgotten_at,omitempty"`
-	ThroughMessageTime          time.Time `json:"through_message_time"`
+	ID                    string    `json:"id"`
+	ConversationID        string    `json:"conversation_id"`
+	AgentID               string    `json:"agent_id"`
+	WorkspacePath         string    `json:"workspace_path"`
+	FromMessageID         string    `json:"from_message_id"`
+	ThroughMessageID      string    `json:"through_message_id"`
+	RawMemory             string    `json:"raw_memory"`
+	RolloutSummary        string    `json:"rollout_summary"`
+	RolloutSlug           string    `json:"rollout_slug"`
+	HasDirectHuman        bool      `json:"has_direct_human"`
+	DirectHumanMessageIDs []string  `json:"direct_human_message_ids,omitempty"`
+	SourceRevision        int64     `json:"source_revision"`
+	UsageCount            int64     `json:"usage_count"`
+	LastUsedAt            time.Time `json:"last_used_at,omitempty"`
+	CreatedAt             time.Time `json:"created_at"`
+	SourceUpdatedAt       time.Time `json:"source_updated_at"`
+	ForgottenAt           time.Time `json:"forgotten_at,omitempty"`
+	ThroughMessageTime    time.Time `json:"through_message_time"`
 }
 
 // MemoryItem 是 Phase 2 整理后的当前有效语义记忆。

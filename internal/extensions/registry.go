@@ -68,20 +68,6 @@ type SkillContributor interface {
 	ContributeSkills(context.Context, SkillRequest) ([]resources.SkillEntry, error)
 }
 
-// ConversationDeletionRequest 描述删除普通会话前的长期状态处理要求。
-type ConversationDeletionRequest struct {
-	Conversation domain.Conversation
-	Settings     domain.Settings
-	ForgetMemory bool
-}
-
-// ConversationDeletionContributor 在原始会话删除前处理保留来源或显式遗忘。
-// 返回错误会阻止会话删除，避免用户选择“同时遗忘”却只删掉聊天。
-type ConversationDeletionContributor interface {
-	Contributor
-	PrepareConversationDeletion(context.Context, ConversationDeletionRequest) error
-}
-
 // AssistantResponseRequest 是最终 assistant 文本持久化前的处理请求。
 type AssistantResponseRequest struct {
 	Conversation domain.Conversation
@@ -173,7 +159,6 @@ type MemoryInspectionOverview struct {
 	ProjectCount     int       `json:"projectCount"`
 	SummaryTokens    int       `json:"summaryTokens"`
 	SummaryBudget    int       `json:"summaryBudget"`
-	RecallSuspended  bool      `json:"recallSuspended"`
 }
 
 type MemoryInspectionFile struct {
@@ -301,20 +286,6 @@ func (r *Registry) ContributeSkills(ctx context.Context, request SkillRequest) (
 		}
 	}
 	return result, nil
-}
-
-// PrepareConversationDeletion 依注册顺序执行删除前钩子。
-func (r *Registry) PrepareConversationDeletion(ctx context.Context, request ConversationDeletionRequest) error {
-	for _, contributor := range r.snapshot() {
-		provider, ok := contributor.(ConversationDeletionContributor)
-		if !ok {
-			continue
-		}
-		if err := provider.PrepareConversationDeletion(ctx, request); err != nil {
-			return fmt.Errorf("扩展 %s 处理会话删除失败: %w", contributor.ID(), err)
-		}
-	}
-	return nil
 }
 
 // Tools 返回所有扩展工具，用于合并进 runtime 工具注册表。

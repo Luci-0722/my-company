@@ -117,7 +117,7 @@ func (s *textStream) Close() error { return nil }
 func TestManagerExtractsConsolidatesRecallsAndAccountsUsage(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	conversation := domain.Conversation{ID: "conv-a", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
 	source := &fakeSource{
 		settings: settings, conversations: []domain.Conversation{conversation},
@@ -267,104 +267,6 @@ func TestPhase2RejectsBossPreferenceWithoutDirectHumanSource(t *testing.T) {
 	}
 }
 
-func TestConversationDeleteKeepsMemoryUnlessExplicitlyForgotten(t *testing.T) {
-	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
-	settings := domain.DefaultSettings()
-	settings.Company.LongMemory.Enabled = true
-	source := &fakeSource{settings: settings}
-	manager, err := NewManager(t.TempDir(), source, &fixedModel{}, DefaultConfig(), slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager.now = func() time.Time { return now }
-	defer manager.Close()
-	rolloutA := Rollout{
-		ID: "rollout-a", ConversationID: "conv-a", AgentID: "agent-a", WorkspacePath: "/workspace/a",
-		FromMessageID: "msg-a", ThroughMessageID: "msg-a", ThroughMessageTime: now.Add(-time.Hour),
-		RawMemory: "项目 A 的长期知识", RolloutSummary: "项目 A", RolloutSlug: "project-a",
-		CreatedAt: now.Add(-time.Hour), SourceUpdatedAt: now.Add(-time.Hour),
-	}
-	rolloutB := Rollout{
-		ID: "rollout-b", ConversationID: "conv-b", AgentID: "agent-b", WorkspacePath: "/workspace/b",
-		FromMessageID: "msg-b", ThroughMessageID: "msg-b", ThroughMessageTime: now.Add(-time.Hour),
-		RawMemory: "项目 B 的长期知识", RolloutSummary: "项目 B", RolloutSlug: "project-b",
-		CreatedAt: now.Add(-time.Hour), SourceUpdatedAt: now.Add(-time.Hour),
-	}
-	for _, rollout := range []Rollout{rolloutA, rolloutB} {
-		saved, err := manager.store.SaveRollout(t.Context(), rollout, 0)
-		if err != nil || !saved {
-			t.Fatalf("保存 rollout 失败: saved=%v err=%v", saved, err)
-		}
-	}
-	rollouts, err := manager.store.ListAllRollouts(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := []MemoryItem{
-		{ID: "memory-a", Scope: ScopeProject, WorkspacePath: "/workspace/a", Content: "# Task Group: A\n\n项目 A 的长期知识", SourceRolloutIDs: []string{"rollout-a"}},
-		{ID: "memory-b", Scope: ScopeProject, WorkspacePath: "/workspace/b", Content: "# Task Group: B\n\n项目 B 的长期知识", SourceRolloutIDs: []string{"rollout-b"}},
-	}
-	generationID := "memory-generation-initial"
-	generationPath, err := manager.workspace.StageGeneration(generationID, rollouts, items, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	skillDir := filepath.Join(generationPath, "skills", "project-a")
-	if err := os.MkdirAll(skillDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	skill := "---\nname: project-a\ndescription: 项目 A 流程\nmemory-scope: project\nmemory-workspace: /workspace/a\nmemory-source-rollout-ids: rollout-a\nuser-invocable: true\ndisable-model-invocation: false\n---\n\n项目 A 流程。\n"
-	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.store.PublishGeneration(t.Context(), generationID, rollouts, now); err != nil {
-		t.Fatal(err)
-	}
-
-	conversationA := domain.Conversation{ID: "conv-a", WorkspacePath: "/workspace/a"}
-	if err := manager.PrepareConversationDeletion(t.Context(), extensions.ConversationDeletionRequest{Conversation: conversationA, Settings: settings}); err != nil {
-		t.Fatal(err)
-	}
-	kept, err := manager.store.Rollout(t.Context(), "rollout-a")
-	if err != nil || kept.SourceConversationDeletedAt.IsZero() {
-		t.Fatalf("普通删除未保留或未标记来源: rollout=%#v err=%v", kept, err)
-	}
-	search, err := manager.Search(t.Context(), "项目 A", 8)
-	if err != nil || len(search) == 0 || !strings.Contains(search[0].Item.Content, "项目 A") {
-		t.Fatalf("普通删除后记忆不应消失: search=%#v err=%v", search, err)
-	}
-
-	if err := manager.PrepareConversationDeletion(t.Context(), extensions.ConversationDeletionRequest{Conversation: conversationA, Settings: settings, ForgetMemory: true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := manager.store.Rollout(t.Context(), "rollout-a"); err != errNotFound {
-		t.Fatalf("显式遗忘后 rollout 仍存在: %v", err)
-	}
-	search, err = manager.Search(t.Context(), "项目 A", 8)
-	if err != nil || len(search) != 0 {
-		t.Fatalf("显式遗忘后必须立即暂停旧 generation 召回: search=%#v err=%v", search, err)
-	}
-	search, err = manager.Search(t.Context(), "项目 B", 8)
-	if err != nil || len(search) != 0 {
-		t.Fatalf("重整发布前应全局暂停，避免混合记忆泄漏: search=%#v err=%v", search, err)
-	}
-	contextItems, err := manager.ContributeThreadContext(t.Context(), extensions.ContextRequest{Conversation: conversationA, Settings: settings})
-	if err != nil || len(contextItems) != 0 {
-		t.Fatalf("显式遗忘后旧 summary 不得注入: items=%#v err=%v", contextItems, err)
-	}
-	skills, err := manager.ContributeSkills(t.Context(), extensions.SkillRequest{Conversation: conversationA, Settings: settings})
-	if err != nil || len(skills) != 0 {
-		t.Fatalf("显式遗忘后旧 Skill 不得贡献: skills=%#v err=%v", skills, err)
-	}
-	active, err := manager.store.ActiveGeneration(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(manager.workspace.Root(), "generations", active, "skills", "project-a")); err != nil {
-		t.Fatalf("异步清理成功前旧 Skill 文件可保留用于恢复，但不得贡献: %v", err)
-	}
-}
-
 func TestCitationStreamFilterHidesMarkerAcrossChunks(t *testing.T) {
 	filter := &citationStreamFilter{}
 	var visible strings.Builder
@@ -422,10 +324,10 @@ func TestPhase1IncrementallyUpdatesStableRollout(t *testing.T) {
 	}
 }
 
-func TestManagerDoesNotBackfillMessagesBeforeEnabledAt(t *testing.T) {
+func TestManagerBackfillsHistoryWhenEnabledWithoutCursor(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-2 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	conversation := domain.Conversation{ID: "conv-old", WorkspacePath: "/workspace/old", UpdatedAt: now.Add(-12 * time.Hour)}
 	source := &fakeSource{
 		settings: settings, conversations: []domain.Conversation{conversation},
@@ -434,7 +336,7 @@ func TestManagerDoesNotBackfillMessagesBeforeEnabledAt(t *testing.T) {
 		}},
 		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
 	}
-	model := &memoryModel{}
+	model := &fixedModel{text: `{"no_memory":false,"raw_memory":"历史项目决定","rollout_summary":"历史摘要","rollout_slug":"history"}`}
 	config := DefaultConfig()
 	config.ModelName = "test-model"
 	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
@@ -443,16 +345,16 @@ func TestManagerDoesNotBackfillMessagesBeforeEnabledAt(t *testing.T) {
 	}
 	defer manager.Close()
 	manager.now = func() time.Time { return now }
-	created, err := manager.ScanOnce(t.Context())
-	if err != nil || created != 0 || model.calls != 0 {
-		t.Fatalf("关闭期间历史不应回填: created=%d calls=%d err=%v", created, model.calls, err)
+	created, attempted, err := manager.extractConversation(t.Context(), settings, conversation, now, 1)
+	if err != nil || created != 1 || attempted != 1 || model.calls != 1 {
+		t.Fatalf("首次开启应从现有历史开始提炼: created=%d attempted=%d calls=%d err=%v", created, attempted, model.calls, err)
 	}
 }
 
 func TestPhase1NoOutputAdvancesCursorWithoutCreatingRollout(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	conversation := domain.Conversation{ID: "conv-no-output", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
 	source := &fakeSource{
 		settings: settings, conversations: []domain.Conversation{conversation},
@@ -485,10 +387,49 @@ func TestPhase1NoOutputAdvancesCursorWithoutCreatingRollout(t *testing.T) {
 	}
 }
 
+func TestPhase1AttemptLimitIncludesNoOutput(t *testing.T) {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	conversation := domain.Conversation{ID: "conv-attempt-limit", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: {
+			{ID: "msg-a", ConversationID: conversation.ID, AgentID: "agent-a", Role: domain.RoleAssistant, Content: textBlocks("闲聊 A"), CreatedAt: now.Add(-7 * time.Hour)},
+			{ID: "msg-b", ConversationID: conversation.ID, AgentID: "agent-b", Role: domain.RoleAssistant, Content: textBlocks("闲聊 B"), CreatedAt: now.Add(-7 * time.Hour)},
+			{ID: "msg-c", ConversationID: conversation.ID, AgentID: "agent-c", Role: domain.RoleAssistant, Content: textBlocks("闲聊 C"), CreatedAt: now.Add(-7 * time.Hour)},
+		}},
+		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &fixedModel{text: `{"no_memory":true,"raw_memory":"","rollout_summary":"","rollout_slug":""}`}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	config.MaxPhase1AttemptsPerScan = 2
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+
+	created, err := manager.ScanOnce(t.Context())
+	if err != nil || created != 0 || model.calls != 2 {
+		t.Fatalf("首轮应只尝试两个流: created=%d calls=%d err=%v", created, model.calls, err)
+	}
+	if _, err := manager.store.Cursor(t.Context(), string(conversation.ID), "agent-c"); err != errNotFound {
+		t.Fatalf("第三个流不应在首轮推进游标: %v", err)
+	}
+
+	created, err = manager.ScanOnce(t.Context())
+	if err != nil || created != 0 || model.calls != 3 {
+		t.Fatalf("第二轮应继续处理剩余流: created=%d calls=%d err=%v", created, model.calls, err)
+	}
+}
+
 func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	conversation := domain.Conversation{ID: "conv-batched", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
 	messages := []domain.Message{
 		{ID: "msg-1", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleAssistant, Content: textBlocks(strings.Repeat("甲", 5_000)), CreatedAt: now.Add(-9 * time.Hour)},
@@ -506,7 +447,7 @@ func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
 	}}
 	config := DefaultConfig()
 	config.ModelName = "test-model"
-	config.MaxRolloutsPerScan = 1
+	config.MaxPhase1AttemptsPerScan = 1
 	config.Phase1BatchTokens = 2_000
 	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
 	if err != nil {
@@ -515,8 +456,8 @@ func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
 	defer manager.Close()
 	manager.now = func() time.Time { return now }
 
-	if created, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 {
-		t.Fatalf("第一批提炼: created=%d err=%v", created, err)
+	if created, attempted, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 || attempted != 1 {
+		t.Fatalf("第一批提炼: created=%d attempted=%d err=%v", created, attempted, err)
 	}
 	first, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
 	if err != nil {
@@ -525,8 +466,8 @@ func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
 	if first.ThroughMessageID != "msg-1" {
 		t.Fatalf("第一批游标应停在 msg-1，实际=%s", first.ThroughMessageID)
 	}
-	if created, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 {
-		t.Fatalf("第二批提炼: created=%d err=%v", created, err)
+	if created, attempted, err := manager.extractConversation(t.Context(), settings, conversation, now, 1); err != nil || created != 1 || attempted != 1 {
+		t.Fatalf("第二批提炼: created=%d attempted=%d err=%v", created, attempted, err)
 	}
 	second, err := manager.store.RolloutForStream(t.Context(), string(conversation.ID), "agent")
 	if err != nil {
@@ -543,7 +484,7 @@ func TestPhase1FreezesOversizedInputAndLeavesTailForNextScan(t *testing.T) {
 func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
 	now := time.Now().UTC()
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	conversation := domain.Conversation{ID: "conv-running", WorkspacePath: "/workspace/a", UpdatedAt: now.Add(-7 * time.Hour)}
 	source := &fakeSource{
 		settings: settings, conversations: []domain.Conversation{conversation},
@@ -570,7 +511,7 @@ func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
 func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, EnabledAt: now.Add(-24 * time.Hour)}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
 	source := &fakeSource{settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{}}
 	model := &fixedModel{text: `{}`}
 	config := DefaultConfig()

@@ -387,85 +387,23 @@ func (s *Store) ListAllRollouts(ctx context.Context) ([]Rollout, error) {
 	return result, rows.Err()
 }
 
-// RolloutsForConversation 返回一个会话当前尚未忘记的全部稳定 rollout。
-func (s *Store) RolloutsForConversation(ctx context.Context, conversationID string) ([]Rollout, error) {
-	rows, err := s.db.QueryContext(ctx, rolloutSelect+` WHERE conversation_id = ? AND forgotten_at = '' ORDER BY rollout_id`, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []Rollout
-	for rows.Next() {
-		rollout, err := scanRollout(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, rollout)
-	}
-	return result, rows.Err()
-}
-
-// MarkConversationDeleted 标记原始聊天已经不可核验，但保留稳定 rollout 和召回能力。
-func (s *Store) MarkConversationDeleted(ctx context.Context, conversationID string, deletedAt time.Time) error {
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE stage1_outputs
-		SET source_conversation_deleted_at = ?
-		WHERE conversation_id = ? AND forgotten_at = ''
-	`, formatTime(deletedAt), conversationID)
-	return err
-}
-
-// ForgetConversationWithoutGeneration 用于尚未产生 Phase 2 generation 的会话。
-func (s *Store) ForgetConversationWithoutGeneration(ctx context.Context, conversationID string, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM rollout_usage_events WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM phase2_selection WHERE rollout_id IN (SELECT rollout_id FROM stage1_outputs WHERE conversation_id = ?)`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM stage1_outputs WHERE conversation_id = ?`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM extraction_cursors WHERE conversation_id = ?`, conversationID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO metadata (key, value, updated_at) VALUES ('recall_suspended', 'true', ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-	`, formatTime(now)); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// ResetPhase2Retry 让显式遗忘等高优先级变化立即获得下一次整理机会。
-func (s *Store) ResetPhase2Retry(ctx context.Context, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE phase2_state SET retry_after = '', updated_at = ? WHERE state_key = 'global'`, formatTime(now))
-	return err
-}
-
 const rolloutSelect = `
 	SELECT rollout_id, conversation_id, agent_id, workspace_path, source_revision,
 	       from_message_id, through_message_id,
 	       through_message_time, raw_memory, rollout_summary, rollout_slug,
 	       has_direct_human, direct_human_message_ids, usage_count, last_used_at,
-	       created_at, source_updated_at, source_conversation_deleted_at, forgotten_at
+	       created_at, source_updated_at, forgotten_at
 	FROM stage1_outputs`
 
 type scanner interface{ Scan(...any) error }
 
 func scanRollout(row scanner) (Rollout, error) {
 	var rollout Rollout
-	var throughAt, directHumanIDs, lastUsedAt, createdAt, sourceUpdatedAt, sourceConversationDeletedAt, forgottenAt string
+	var throughAt, directHumanIDs, lastUsedAt, createdAt, sourceUpdatedAt, forgottenAt string
 	err := row.Scan(&rollout.ID, &rollout.ConversationID, &rollout.AgentID, &rollout.WorkspacePath,
 		&rollout.SourceRevision, &rollout.FromMessageID, &rollout.ThroughMessageID, &throughAt, &rollout.RawMemory,
 		&rollout.RolloutSummary, &rollout.RolloutSlug, &rollout.HasDirectHuman,
-		&directHumanIDs, &rollout.UsageCount, &lastUsedAt, &createdAt, &sourceUpdatedAt, &sourceConversationDeletedAt, &forgottenAt)
+		&directHumanIDs, &rollout.UsageCount, &lastUsedAt, &createdAt, &sourceUpdatedAt, &forgottenAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Rollout{}, errNotFound
 	}
@@ -485,9 +423,6 @@ func scanRollout(row scanner) (Rollout, error) {
 		return Rollout{}, err
 	}
 	if rollout.SourceUpdatedAt, err = parseTime(sourceUpdatedAt); err != nil {
-		return Rollout{}, err
-	}
-	if rollout.SourceConversationDeletedAt, err = parseOptionalTime(sourceConversationDeletedAt); err != nil {
 		return Rollout{}, err
 	}
 	if rollout.ForgottenAt, err = parseOptionalTime(forgottenAt); err != nil {
@@ -518,21 +453,7 @@ func (s *Store) PublishGeneration(ctx context.Context, generationID string, roll
 	`, generationID, formatTime(now)); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM metadata WHERE key = 'recall_suspended'`); err != nil {
-		return err
-	}
 	return tx.Commit()
-}
-
-// RecallSuspended 表示显式遗忘后的新 generation 尚未发布。
-// 这段窗口内旧文件只可供管理页检查，不得再进入 Agent 上下文或召回工具。
-func (s *Store) RecallSuspended(ctx context.Context) (bool, error) {
-	var value string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM metadata WHERE key = 'recall_suspended'`).Scan(&value)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return strings.EqualFold(strings.TrimSpace(value), "true"), err
 }
 
 // ActiveGeneration 返回当前正式生效的整理代次。
