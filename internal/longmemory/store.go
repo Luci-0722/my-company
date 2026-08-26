@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"nocode_go/internal/extensions"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -122,6 +124,30 @@ func (s *Store) init() error {
 			retry_after TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS phase2_agent_sessions (
+			id TEXT PRIMARY KEY,
+			model TEXT NOT NULL,
+			status TEXT NOT NULL,
+			iterations INTEGER NOT NULL DEFAULT 0,
+			tool_calls INTEGER NOT NULL DEFAULT 0,
+			compactions INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL,
+			started_at TEXT NOT NULL,
+			finished_at TEXT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS phase2_agent_events (
+			session_id TEXT NOT NULL,
+			sequence INTEGER NOT NULL,
+			event_type TEXT NOT NULL,
+			iteration INTEGER NOT NULL DEFAULT 0,
+			text TEXT NOT NULL,
+			tool_call_id TEXT NOT NULL,
+			tool_name TEXT NOT NULL,
+			arguments_json TEXT NOT NULL,
+			is_error INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (session_id, sequence)
+		)`,
 		`CREATE TABLE IF NOT EXISTS metadata (
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
@@ -130,6 +156,7 @@ func (s *Store) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_stage1_scope ON stage1_outputs(workspace_path, source_updated_at, rollout_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_stage1_usage ON stage1_outputs(usage_count, last_used_at, source_updated_at, rollout_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_memory_jobs_phase_started ON jobs(phase, started_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_phase2_agent_sessions_started ON phase2_agent_sessions(started_at, id)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
@@ -137,6 +164,128 @@ func (s *Store) init() error {
 		}
 	}
 	return nil
+}
+
+// StartPhase2AgentSession 创建整理 Agent 会话，并结束未正常收尾的旧会话。
+func (s *Store) StartPhase2AgentSession(ctx context.Context, id, model string, startedAt time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE phase2_agent_sessions
+		SET status = 'failed', error = '服务重启或新任务开始前未正常结束', finished_at = ?
+		WHERE status = 'running'
+	`, formatTime(startedAt)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO phase2_agent_sessions
+			(id, model, status, iterations, tool_calls, compactions, error, started_at, finished_at)
+		VALUES (?, ?, 'running', 0, 0, 0, '', ?, '')
+	`, id, strings.TrimSpace(model), formatTime(startedAt)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// AppendPhase2AgentEvent 持久化一条整理 Agent 事件；每个会话只保留最近 800 条。
+func (s *Store) AppendPhase2AgentEvent(ctx context.Context, sessionID string, event extensions.InternalAgentEvent) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var sequence int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) + 1 FROM phase2_agent_events WHERE session_id = ?`, sessionID).Scan(&sequence); err != nil {
+		return err
+	}
+	arguments, _ := json.Marshal(event.Arguments)
+	text := truncateAgentEventText(event.Text, 12_000)
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO phase2_agent_events
+			(session_id, sequence, event_type, iteration, text, tool_call_id, tool_name, arguments_json, is_error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, sessionID, sequence, event.Type, event.Iteration, text, event.ToolCallID, event.ToolName,
+		string(arguments), event.IsError, formatTime(event.CreatedAt)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM phase2_agent_events WHERE session_id = ? AND sequence <= ?
+	`, sessionID, sequence-800); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// FinishPhase2AgentSession 保存整理 Agent 的终态和资源规模。
+func (s *Store) FinishPhase2AgentSession(ctx context.Context, id, status string, result extensions.InternalAgentResult, cause error, finishedAt time.Time) error {
+	errorText := ""
+	if cause != nil {
+		errorText = cause.Error()
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE phase2_agent_sessions
+		SET status = ?, iterations = ?, tool_calls = ?, compactions = ?, error = ?, finished_at = ?
+		WHERE id = ?
+	`, status, result.Iterations, result.ToolCalls, result.Compactions, errorText, formatTime(finishedAt), id)
+	return err
+}
+
+// LatestPhase2AgentSession 返回最近一次整理 Agent 会话及其保留事件。
+func (s *Store) LatestPhase2AgentSession(ctx context.Context) (extensions.MemoryAgentSession, error) {
+	var session extensions.MemoryAgentSession
+	var startedAt, finishedAt string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, model, status, iterations, tool_calls, compactions, error, started_at, finished_at
+		FROM phase2_agent_sessions ORDER BY started_at DESC, id DESC LIMIT 1
+	`).Scan(&session.ID, &session.Model, &session.Status, &session.Iterations, &session.ToolCalls,
+		&session.Compactions, &session.Error, &startedAt, &finishedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return extensions.MemoryAgentSession{}, errNotFound
+	}
+	if err != nil {
+		return extensions.MemoryAgentSession{}, err
+	}
+	if session.StartedAt, err = parseTime(startedAt); err != nil {
+		return extensions.MemoryAgentSession{}, err
+	}
+	if session.FinishedAt, err = parseOptionalTime(finishedAt); err != nil {
+		return extensions.MemoryAgentSession{}, err
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT sequence, event_type, iteration, text, tool_call_id, tool_name, arguments_json, is_error, created_at
+		FROM phase2_agent_events WHERE session_id = ? ORDER BY sequence
+	`, session.ID)
+	if err != nil {
+		return extensions.MemoryAgentSession{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var event extensions.MemoryAgentSessionEvent
+		var arguments, createdAt string
+		if err := rows.Scan(&event.Sequence, &event.Type, &event.Iteration, &event.Text, &event.ToolCallID,
+			&event.ToolName, &arguments, &event.IsError, &createdAt); err != nil {
+			return extensions.MemoryAgentSession{}, err
+		}
+		if strings.TrimSpace(arguments) != "" && arguments != "null" {
+			_ = json.Unmarshal([]byte(arguments), &event.Arguments)
+		}
+		if event.CreatedAt, err = parseTime(createdAt); err != nil {
+			return extensions.MemoryAgentSession{}, err
+		}
+		session.Events = append(session.Events, event)
+	}
+	return session, rows.Err()
+}
+
+func truncateAgentEventText(value string, limit int) string {
+	runes := []rune(value)
+	if limit <= 0 || len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit]) + "\n…（内容过长，已截断）"
 }
 
 // StartJob 记录一次 Phase 1 或 Phase 2 尝试。

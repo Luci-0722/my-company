@@ -43,9 +43,10 @@ type CompanySettings struct {
 	Assistant           AssistantProfile   `json:"assistant" yaml:"assistant"`
 }
 
-// LongMemorySettings 保存公司级长期记忆开关。
+// LongMemorySettings 保存公司级长期记忆开关和整理 Agent 配置。
 type LongMemorySettings struct {
-	Enabled bool `json:"enabled" yaml:"enabled"`
+	Enabled   bool   `json:"enabled" yaml:"enabled"`
+	ModelName string `json:"modelName" yaml:"modelName"`
 }
 
 // OwnerProfile 保存董事长档案；首次确认后由后端锁定。

@@ -7,7 +7,10 @@ const panelSource = readFileSync(new URL('./LongMemoryPanel.tsx', import.meta.ur
 if (!panelSource.includes('开始整理')
   || !panelSource.includes('startLongMemoryExtraction()')
   || !panelSource.includes('overview?.extractionRunning')
-  || !panelSource.includes('memoryFailureText(overview.lastError)')) {
+  || !panelSource.includes('memoryFailureText(overview.lastError)')
+  || !panelSource.includes('loadLongMemoryAgentSession()')
+  || !panelSource.includes('saveLongMemoryAgentModel(modelName)')
+  || !panelSource.includes('整理 Agent 会话')) {
   throw new Error('长期记忆页面必须支持主动整理、运行状态和失败原因展示');
 }
 

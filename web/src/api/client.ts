@@ -113,12 +113,50 @@ export type LongMemorySearchMatch = {
   sourceRolloutIds?: string[];
 };
 
+export type LongMemoryAgentSessionEvent = {
+  sequence: number;
+  type: string;
+  iteration?: number;
+  text?: string;
+  toolCallId?: string;
+  toolName?: string;
+  arguments?: Record<string, unknown>;
+  isError?: boolean;
+  createdAt: string;
+};
+
+export type LongMemoryAgentSession = {
+  id: string;
+  status: string;
+  model: string;
+  startedAt: string;
+  finishedAt?: string;
+  iterations: number;
+  toolCalls: number;
+  compactions: number;
+  error?: string;
+  events: LongMemoryAgentSessionEvent[] | null;
+};
+
 export async function loadLongMemoryOverview(): Promise<LongMemoryPayload> {
   return request<LongMemoryPayload>('/api/company/long-memory');
 }
 
 export async function startLongMemoryExtraction(): Promise<{ started: boolean; running: boolean }> {
   return request<{ started: boolean; running: boolean }>('/api/company/long-memory/extract', { method: 'POST' });
+}
+
+export async function saveLongMemoryAgentModel(modelName: string): Promise<{ enabled: boolean; modelName: string }> {
+  const payload = await request<{ settings: { enabled: boolean; modelName: string } }>('/api/company/long-memory/settings', {
+    method: 'PATCH',
+    body: JSON.stringify({ modelName }),
+  });
+  return payload.settings;
+}
+
+export async function loadLongMemoryAgentSession(): Promise<LongMemoryAgentSession | null> {
+  const payload = await request<{ session: LongMemoryAgentSession | null }>('/api/company/long-memory/agent-session');
+  return payload.session;
 }
 
 export async function readLongMemoryFile(path: string): Promise<string> {

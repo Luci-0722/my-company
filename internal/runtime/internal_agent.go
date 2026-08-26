@@ -65,6 +65,9 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 		{ID: "internal-agent-input", Role: domain.RoleUser, Content: textContent(request.Prompt)},
 	}
 	result := extensions.InternalAgentResult{}
+	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "agent.started"})
+	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "system.message", Text: request.SystemPrompt})
+	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "user.message", Text: request.Prompt})
 	for iteration := 1; maxIterations <= 0 || iteration <= maxIterations; iteration++ {
 		result.Iterations = iteration
 		if request.AutoCompact {
@@ -72,6 +75,7 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 			messages, compacted = r.compactInternalAgentContext(ctx, request, model, messages, keepRecent, contextWindow, maxRetries)
 			if compacted {
 				result.Compactions++
+				emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "context.compacted", Iteration: iteration})
 			}
 		}
 		turn, err := runInternalModelTurnWithRetry(ctx, r.LLM, llm.Request{
@@ -79,8 +83,10 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 			Messages: messages, Tools: llmToolSpecs(toolSpecs),
 		}, maxRetries)
 		if err != nil {
+			emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "agent.failed", Iteration: iteration, Text: err.Error(), IsError: true})
 			return result, err
 		}
+		emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "assistant.message", Iteration: iteration, Text: turn.Text})
 		assistant := domain.Message{
 			ID: domain.NewID("internal-msg"), Role: domain.RoleAssistant,
 			Content: textContent(turn.Text), ToolCalls: turn.ToolCalls, CreatedAt: time.Now().UTC(),
@@ -88,10 +94,15 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 		messages = append(messages, assistant)
 		if len(turn.ToolCalls) == 0 {
 			result.Text = strings.TrimSpace(turn.Text)
+			emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "agent.completed", Iteration: iteration, Text: result.Text})
 			return result, nil
 		}
 		result.ToolCalls += len(turn.ToolCalls)
 		for _, call := range turn.ToolCalls {
+			emitInternalAgentEvent(request, extensions.InternalAgentEvent{
+				Type: "tool.started", Iteration: iteration, ToolCallID: string(call.ID),
+				ToolName: call.Name, Arguments: call.Arguments,
+			})
 			tool, ok := toolByName[call.Name]
 			if !ok {
 				return result, fmt.Errorf("内部 Agent 请求了未授权工具 %q", call.Name)
@@ -110,13 +121,32 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 			if toolResult.Name == "" {
 				toolResult.Name = call.Name
 			}
+			emitInternalAgentEvent(request, extensions.InternalAgentEvent{
+				Type: "tool.completed", Iteration: iteration, ToolCallID: string(call.ID),
+				ToolName: call.Name, Text: toolResult.Content, IsError: toolResult.IsError,
+			})
 			messages = append(messages, domain.Message{
 				ID: domain.NewID("internal-msg"), Role: domain.RoleTool,
 				ToolResult: &toolResult, CreatedAt: time.Now().UTC(),
 			})
 		}
 	}
+	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "agent.failed", Iteration: result.Iterations, Text: ErrMaxIterations.Error(), IsError: true})
 	return result, ErrMaxIterations
+}
+
+func emitInternalAgentEvent(request extensions.InternalAgentRequest, event extensions.InternalAgentEvent) {
+	if request.Observe == nil {
+		return
+	}
+	if event.CreatedAt.IsZero() {
+		event.CreatedAt = time.Now().UTC()
+	}
+	// 可观测性不能改变内部 Agent 的执行结果。
+	func() {
+		defer func() { _ = recover() }()
+		request.Observe(event)
+	}()
 }
 
 func runInternalModelTurnWithRetry(ctx context.Context, client llm.Client, request llm.Request, maxRetries int) (modelTurn, error) {

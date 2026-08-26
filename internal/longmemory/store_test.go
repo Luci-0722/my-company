@@ -6,7 +6,44 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nocode_go/internal/extensions"
 )
+
+func TestStorePersistsLatestPhase2AgentSession(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Date(2026, 8, 26, 16, 0, 0, 0, time.UTC)
+	if err := store.StartPhase2AgentSession(t.Context(), "job-a", "provider/model-a", now); err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []extensions.InternalAgentEvent{
+		{Type: "agent.started", CreatedAt: now},
+		{Type: "tool.started", Iteration: 1, ToolCallID: "call-a", ToolName: "read", Arguments: map[string]any{"file_path": "MEMORY.md"}, CreatedAt: now.Add(time.Second)},
+		{Type: "tool.completed", Iteration: 1, ToolCallID: "call-a", ToolName: "read", Text: "# Task Group", CreatedAt: now.Add(2 * time.Second)},
+	} {
+		if err := store.AppendPhase2AgentEvent(t.Context(), "job-a", event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := extensions.InternalAgentResult{Iterations: 1, ToolCalls: 1}
+	if err := store.FinishPhase2AgentSession(t.Context(), "job-a", "completed", result, nil, now.Add(3*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.LatestPhase2AgentSession(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.ID != "job-a" || session.Model != "provider/model-a" || session.Status != "completed" || len(session.Events) != 3 {
+		t.Fatalf("整理 Agent 会话保存错误: %#v", session)
+	}
+	if session.Events[1].ToolName != "read" || session.Events[1].Arguments["file_path"] != "MEMORY.md" {
+		t.Fatalf("工具事件保存错误: %#v", session.Events[1])
+	}
+}
 
 func TestStoreKeepsLatestStableRolloutAndDeduplicatesUsage(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "memory.db"))

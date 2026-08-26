@@ -49,9 +49,10 @@ func (internalNoopTool) Execute(_ context.Context, exec tools.Execution) (domain
 func TestInternalAgentZeroIterationsMeansUnlimited(t *testing.T) {
 	client := &internalLoopClient{}
 	runtime := &Runtime{LLM: client}
+	var events []extensions.InternalAgentEvent
 	result, err := runtime.RunInternalAgent(t.Context(), extensions.InternalAgentRequest{
 		Purpose: "test", SystemPrompt: "system", Prompt: "work", MaxIterations: 0, MaxModelRetries: -1,
-		Tools: []tools.Tool{internalNoopTool{}},
+		Tools: []tools.Tool{internalNoopTool{}}, Observe: func(event extensions.InternalAgentEvent) { events = append(events, event) },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,21 @@ func TestInternalAgentZeroIterationsMeansUnlimited(t *testing.T) {
 	if result.Iterations != 22 || result.Text != "done" {
 		t.Fatalf("无限轮次没有越过旧的 20 轮限制: %#v", result)
 	}
+	if len(events) == 0 || events[0].Type != "agent.started" || events[len(events)-1].Type != "agent.completed" {
+		t.Fatalf("内部 Agent 事件链不完整: %#v", events)
+	}
+	if !containsInternalAgentEvent(events, "tool.started") || !containsInternalAgentEvent(events, "tool.completed") {
+		t.Fatalf("内部 Agent 缺少工具事件: %#v", events)
+	}
+}
+
+func containsInternalAgentEvent(events []extensions.InternalAgentEvent, kind string) bool {
+	for _, event := range events {
+		if event.Type == kind {
+			return true
+		}
+	}
+	return false
 }
 
 func TestInternalAgentCompactsOldToolLoop(t *testing.T) {

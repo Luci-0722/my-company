@@ -191,8 +191,18 @@ func (m *Manager) InspectMemory(ctx context.Context) (extensions.MemoryInspectio
 	return overview, nil
 }
 
+// InspectMemoryAgentSession 返回最近一次 Phase 2 整理 Agent 会话。
+func (m *Manager) InspectMemoryAgentSession(ctx context.Context) (extensions.MemoryAgentSession, error) {
+	session, err := m.store.LatestPhase2AgentSession(ctx)
+	if err == errNotFound {
+		return extensions.MemoryAgentSession{}, nil
+	}
+	return session, err
+}
+
 var _ extensions.MemoryInspectionContributor = (*Manager)(nil)
 var _ extensions.MemoryExtractionContributor = (*Manager)(nil)
+var _ extensions.MemoryAgentInspectionContributor = (*Manager)(nil)
 
 func sourceIDsForLine(path, content string, line int) []string {
 	if strings.HasPrefix(path, "rollout_summaries/") {

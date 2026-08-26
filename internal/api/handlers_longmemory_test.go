@@ -34,6 +34,9 @@ func (inspector *testMemoryInspector) StartMemoryExtraction(context.Context) (ex
 	inspector.started = true
 	return extensions.MemoryExtractionStart{Started: true, Running: true}, nil
 }
+func (testMemoryInspector) InspectMemoryAgentSession(context.Context) (extensions.MemoryAgentSession, error) {
+	return extensions.MemoryAgentSession{ID: "memory-job-a", Status: "running", Model: "provider/model-a", Iterations: 2}, nil
+}
 
 func TestLongMemoryInspectionAPI(t *testing.T) {
 	registry := extensions.NewRegistry()
@@ -49,6 +52,7 @@ func TestLongMemoryInspectionAPI(t *testing.T) {
 		{path: "/api/company/long-memory", contains: `"activeGeneration":"generation-a"`},
 		{path: "/api/company/long-memory/file?path=MEMORY.md", contains: "# Task Group: test"},
 		{path: "/api/company/long-memory/search?q=test", contains: `"lineStart":1`},
+		{path: "/api/company/long-memory/agent-session", contains: `"model":"provider/model-a"`},
 	} {
 		response := performJSON(t, server.Routes(), http.MethodGet, testCase.path, nil)
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), testCase.contains) {
@@ -59,7 +63,12 @@ func TestLongMemoryInspectionAPI(t *testing.T) {
 	if response.Code != http.StatusAccepted || !inspector.started || !strings.Contains(response.Body.String(), `"running":true`) {
 		t.Fatalf("start status=%d started=%v body=%s", response.Code, inspector.started, response.Body.String())
 	}
+	settingsResponse := performJSON(t, server.Routes(), http.MethodPatch, "/api/company/long-memory/settings", map[string]any{"modelName": "provider/model-b"})
+	if settingsResponse.Code != http.StatusOK || !strings.Contains(settingsResponse.Body.String(), `"modelName":"provider/model-b"`) {
+		t.Fatalf("settings status=%d body=%s", settingsResponse.Code, settingsResponse.Body.String())
+	}
 }
 
 var _ extensions.MemoryInspectionContributor = (*testMemoryInspector)(nil)
 var _ extensions.MemoryExtractionContributor = (*testMemoryInspector)(nil)
+var _ extensions.MemoryAgentInspectionContributor = (*testMemoryInspector)(nil)

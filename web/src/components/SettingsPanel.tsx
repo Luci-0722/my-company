@@ -2100,6 +2100,17 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
+  function handleLongMemoryAgentModelSaved(modelName: string) {
+    if (!companySettings) return;
+    const next = {
+      ...companySettings,
+      longMemory: { ...companySettings.longMemory, modelName },
+    };
+    savedCompanyRef.current = companySnapshot(next);
+    setCompanySettings(next);
+    onCompanySaved(next);
+  }
+
   async function persistCompanyAppearance() {
     const submittedSnapshot = currentSnapshots.company;
     if (!companySettings) {
@@ -2642,6 +2653,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             {tab === 'longMemory' && (
               <LongMemoryPanel
                 enabled={Boolean(companySettings?.longMemory?.enabled)}
+                agentModelName={companySettings?.longMemory?.modelName || ''}
                 saving={companySaving}
                 disabled={!companySettings || companySaving}
                 onEnabledChange={(enabled) => {
@@ -2651,6 +2663,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                   } : current);
                   markSettingsChanged();
                 }}
+                onAgentModelSaved={handleLongMemoryAgentModelSaved}
               />
             )}
             {tab === 'companyInfo' && (

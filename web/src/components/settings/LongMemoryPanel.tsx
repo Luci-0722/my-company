@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  listAllModelOptions,
+  loadLongMemoryAgentSession,
   loadLongMemoryOverview,
   readLongMemoryFile,
+  saveLongMemoryAgentModel,
   searchLongMemory,
   startLongMemoryExtraction,
+  type LongMemoryAgentSession,
+  type LongMemoryAgentSessionEvent,
   type LongMemoryFile,
   type LongMemoryOverview,
   type LongMemorySearchMatch,
 } from '../../api/client';
+import type { ModelOption } from '../../types/events';
 import { MarkdownContent } from '../MarkdownContent';
 
 type MemoryView = 'map' | 'summary' | 'files';
@@ -23,9 +29,11 @@ export type MemoryTaskGroup = {
 
 type Props = {
   enabled: boolean;
+  agentModelName: string;
   saving: boolean;
   disabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
+  onAgentModelSaved: (modelName: string) => void;
 };
 
 export function parseMemoryTaskGroups(content: string): MemoryTaskGroup[] {
@@ -61,6 +69,12 @@ function formatDate(value?: string) {
   }).format(parsed);
 }
 
+function hasPublishedDate(value?: string) {
+  if (!value) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.getFullYear() >= 2000;
+}
+
 function memoryFailureText(value?: string) {
   const text = value?.trim() || '';
   if (text.includes('模型流式响应超时') || text.includes('context deadline exceeded')) {
@@ -88,11 +102,55 @@ function readableBytes(bytes: number) {
   return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
 }
 
+function agentStatusLabel(status: string) {
+  switch (status) {
+    case 'running': return '正在运行';
+    case 'completed': return '已经完成';
+    case 'failed': return '运行失败';
+    default: return status || '未知状态';
+  }
+}
+
+function agentEventLabel(event: LongMemoryAgentSessionEvent) {
+  switch (event.type) {
+    case 'agent.started': return '开始整理';
+    case 'system.message': return '系统指令';
+    case 'user.message': return '本轮整理任务';
+    case 'assistant.message': return '整理 Agent';
+    case 'tool.started': return `调用工具 · ${event.toolName || '未知工具'}`;
+    case 'tool.completed': return `工具结果 · ${event.toolName || '未知工具'}`;
+    case 'context.compacted': return '压缩上下文';
+    case 'agent.completed': return '整理结束';
+    case 'agent.failed': return '整理失败';
+    default: return event.type;
+  }
+}
+
+function agentEventContent(event: LongMemoryAgentSessionEvent) {
+  if (event.type === 'tool.started' && event.arguments && Object.keys(event.arguments).length > 0) {
+    return JSON.stringify(event.arguments, null, 2);
+  }
+  if (event.text?.trim()) return event.text.trim();
+  if (event.type === 'assistant.message') return '模型返回了工具调用。';
+  if (event.type === 'context.compacted') return '旧的模型调用和工具结果已被压缩，随后继续整理。';
+  if (event.type === 'agent.started') return '整理 Agent 已进入临时记忆工作区。';
+  return '';
+}
+
+function formatAgentTime(value?: string, withDate = false) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat('zh-CN', withDate
+    ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }
+    : { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(parsed);
+}
+
 function taskGroupKey(group: MemoryTaskGroup) {
   return `${group.scope}\u0000${group.appliesTo}\u0000${group.title}`;
 }
 
-export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: Props) {
+export function LongMemoryPanel({ enabled, agentModelName, saving, disabled, onEnabledChange, onAgentModelSaved }: Props) {
   const [overview, setOverview] = useState<LongMemoryOverview | null>(null);
   const [files, setFiles] = useState<LongMemoryFile[]>([]);
   const [memory, setMemory] = useState('');
@@ -110,6 +168,12 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
   const [searching, setSearching] = useState(false);
   const [startingExtraction, setStartingExtraction] = useState(false);
   const [matches, setMatches] = useState<LongMemorySearchMatch[]>([]);
+  const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
+  const [agentModelSaving, setAgentModelSaving] = useState(false);
+  const [agentSessionOpen, setAgentSessionOpen] = useState(false);
+  const [agentSessionLoading, setAgentSessionLoading] = useState(false);
+  const [agentSession, setAgentSession] = useState<LongMemoryAgentSession | null>(null);
+  const agentEventListRef = useRef<HTMLDivElement>(null);
   const memoryTaskRunning = Boolean(overview?.extractionRunning || overview?.phase2Status === 'running');
 
   async function loadMemory() {
@@ -143,9 +207,35 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
 
   useEffect(() => {
     void loadMemory();
+    void listAllModelOptions().then(setModelOptions).catch(() => setModelOptions([]));
     // 页面首次进入时读取当前 generation；后续只由用户主动刷新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function loadAgentSession(silent = false) {
+    if (!silent) setAgentSessionLoading(true);
+    try {
+      setAgentSession(await loadLongMemoryAgentSession());
+    } catch (loadError) {
+      if (!silent) setError(loadError instanceof Error ? loadError.message : '整理 Agent 会话加载失败');
+    } finally {
+      if (!silent) setAgentSessionLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!agentSessionOpen) return;
+    void loadAgentSession();
+    const timer = window.setInterval(() => void loadAgentSession(true), agentSession?.status === 'running' || memoryTaskRunning ? 2000 : 5000);
+    return () => window.clearInterval(timer);
+    // 会话打开期间持续刷新，运行中使用更短间隔。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentSessionOpen, agentSession?.status, memoryTaskRunning]);
+
+  useEffect(() => {
+    if (!agentSessionOpen || !agentEventListRef.current) return;
+    agentEventListRef.current.scrollTop = agentEventListRef.current.scrollHeight;
+  }, [agentSessionOpen, agentSession?.events?.length]);
 
   useEffect(() => {
     setOverview((current) => current ? { ...current, enabled } : current);
@@ -225,10 +315,24 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
     try {
       await startLongMemoryExtraction();
       setOverview((current) => current ? { ...current, extractionRunning: true } : current);
+      setAgentSessionOpen(true);
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : '长期记忆整理启动失败');
     } finally {
       setStartingExtraction(false);
+    }
+  }
+
+  async function handleAgentModelChange(modelName: string) {
+    setAgentModelSaving(true);
+    setError('');
+    try {
+      const settings = await saveLongMemoryAgentModel(modelName);
+      onAgentModelSaved(settings.modelName || '');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : '整理 Agent 模型保存失败');
+    } finally {
+      setAgentModelSaving(false);
     }
   }
 
@@ -244,6 +348,9 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
         <div className="long-memory-actions">
           <button className="primary-button" type="button" onClick={() => void handleStartExtraction()} disabled={disabled || loading || !enabled || extractionRunning} title={!enabled ? '请先开启长期记忆服务' : undefined}>
             {startingExtraction ? '启动中…' : memoryTaskRunning ? '正在整理…' : '开始整理'}
+          </button>
+          <button className="secondary-button" type="button" onClick={() => setAgentSessionOpen(true)}>
+            查看整理 Agent
           </button>
           <button className="secondary-button" type="button" onClick={() => void loadMemory()} disabled={loading}>
             {loading ? '读取中…' : '刷新状态'}
@@ -262,6 +369,21 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
         </label>
       </section>
 
+      <section className="long-memory-agent-config" aria-label="整理 Agent 配置">
+        <div>
+          <strong>整理 Agent 模型</strong>
+          <span>只用于 Phase 2 合并与编写长期记忆；选择“跟随全局默认”时会使用当前默认模型。</span>
+        </div>
+        <label>
+          <span>{agentModelSaving ? '保存中…' : '当前模型'}</span>
+          <select value={agentModelName || ''} onChange={(event) => void handleAgentModelChange(event.target.value)} disabled={disabled || agentModelSaving}>
+            <option value="">跟随全局默认</option>
+            {agentModelName && !modelOptions.some((option) => option.id === agentModelName) && <option value={agentModelName}>{agentModelName}</option>}
+            {modelOptions.map((option) => <option key={option.id} value={option.id}>{option.display_name || option.id}</option>)}
+          </select>
+        </label>
+      </section>
+
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
 
       {overview?.extractionRunning && (
@@ -274,7 +396,7 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
         <div className="long-memory-notice error" role="alert">
           <span>
             <strong>整理未完成。</strong> {memoryFailureText(overview.lastError)}
-            {overview.retryAfter && <> 系统将在 {formatDate(overview.retryAfter)} 后自动重试，也可以点击“开始整理”立即重试。</>}
+            {hasPublishedDate(overview.retryAfter) && <> 系统将在 {formatDate(overview.retryAfter)} 后自动重试，也可以点击“开始整理”立即重试。</>}
           </span>
         </div>
       )}
@@ -288,6 +410,49 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
           <div><dt>来源规模</dt><dd>{overview.rolloutCount} 条 / {overview.projectCount} 个项目</dd></div>
           <div><dt>摘要预算</dt><dd>{overview.summaryTokens.toLocaleString()} / {overview.summaryBudget.toLocaleString()} tokens</dd></div>
         </dl>
+      )}
+
+      {agentSessionOpen && (
+        <section className="long-memory-agent-session" aria-label="整理 Agent 会话">
+          <header>
+            <div>
+              <strong>整理 Agent 会话</strong>
+              <span>{agentSession ? `${agentStatusLabel(agentSession.status)} · ${agentSession.model}` : '查看最近一次 Phase 2 整理过程'}</span>
+            </div>
+            <div>
+              <button type="button" onClick={() => void loadAgentSession()} disabled={agentSessionLoading}>{agentSessionLoading ? '读取中…' : '刷新'}</button>
+              <button type="button" onClick={() => setAgentSessionOpen(false)}>关闭</button>
+            </div>
+          </header>
+          {agentSessionLoading && !agentSession && <p className="long-memory-agent-empty">正在读取整理 Agent 会话…</p>}
+          {!agentSessionLoading && !agentSession && <p className="long-memory-agent-empty">还没有整理 Agent 会话。开始一次整理后，这里会实时显示模型回复和工具调用。</p>}
+          {agentSession && (
+            <>
+              <dl className="long-memory-agent-stats">
+                <div><dt>开始时间</dt><dd>{formatAgentTime(agentSession.startedAt, true)}</dd></div>
+                <div><dt>模型轮次</dt><dd>{agentSession.iterations || agentSession.events?.filter((event) => event.type === 'assistant.message').length || 0}</dd></div>
+                <div><dt>工具调用</dt><dd>{agentSession.toolCalls || agentSession.events?.filter((event) => event.type === 'tool.started').length || 0}</dd></div>
+                <div><dt>上下文压缩</dt><dd>{agentSession.compactions || agentSession.events?.filter((event) => event.type === 'context.compacted').length || 0}</dd></div>
+              </dl>
+              {agentSession.error && <p className="long-memory-agent-error">{agentSession.error}</p>}
+              <div className="long-memory-agent-events" ref={agentEventListRef}>
+                {(agentSession.events || []).map((event) => {
+                  const content = agentEventContent(event);
+                  return (
+                    <article key={event.sequence} className={event.isError ? 'error' : ''}>
+                      <header>
+                        <strong>{agentEventLabel(event)}</strong>
+                        <span>{event.iteration ? `第 ${event.iteration} 轮 · ` : ''}{formatAgentTime(event.createdAt)}</span>
+                      </header>
+                      {content && <pre>{content}</pre>}
+                    </article>
+                  );
+                })}
+                {(agentSession.events || []).length === 0 && <p className="long-memory-agent-empty">会话已经创建，正在等待第一条 Agent 事件。</p>}
+              </div>
+            </>
+          )}
+        </section>
       )}
 
       {!loading && overview && !overview.activeGeneration && (

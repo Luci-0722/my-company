@@ -90,15 +90,31 @@ func (m *Manager) consolidate(ctx context.Context, force bool) (returnErr error)
 	}
 	callCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	agentModel := m.phase2ModelName(settings)
+	if err := m.store.StartPhase2AgentSession(ctx, jobID, agentModel, m.now()); err != nil {
+		return err
+	}
 	heartbeatDone := make(chan struct{})
 	heartbeatErr := make(chan error, 1)
 	go m.heartbeatPhase2Lease(callCtx, cancel, heartbeatDone, heartbeatErr)
-	_, runErr := runner.RunInternalAgent(callCtx, extensions.InternalAgentRequest{
+	agentResult, runErr := runner.RunInternalAgent(callCtx, extensions.InternalAgentRequest{
 		Purpose: "longmemory-phase2", WorkspacePath: stagePath,
 		SystemPrompt: phase2SystemPrompt, Prompt: phase2UserPrompt(diff),
-		Model: m.modelName(settings), ReasoningEffort: m.config.ReasoningEffort,
+		Model: agentModel, ReasoningEffort: m.config.ReasoningEffort,
 		MaxIterations: 0, MaxModelRetries: 4, AutoCompact: true, KeepRecentModelCalls: 10, Tools: phase2Tools(),
+		Observe: func(event extensions.InternalAgentEvent) {
+			if err := m.store.AppendPhase2AgentEvent(context.Background(), jobID, event); err != nil {
+				m.logger.Warn("长期记忆整理 Agent 事件保存失败", "job_id", jobID, "error", err)
+			}
+		},
 	})
+	agentStatus := "completed"
+	if runErr != nil {
+		agentStatus = "failed"
+	}
+	if err := m.store.FinishPhase2AgentSession(context.Background(), jobID, agentStatus, agentResult, runErr, m.now()); err != nil {
+		m.logger.Warn("长期记忆整理 Agent 会话状态保存失败", "job_id", jobID, "error", err)
+	}
 	close(heartbeatDone)
 	select {
 	case err := <-heartbeatErr:
@@ -139,6 +155,13 @@ func (m *Manager) consolidate(ctx context.Context, force bool) (returnErr error)
 	}
 	jobStatus = "completed"
 	return nil
+}
+
+func (m *Manager) phase2ModelName(settings domain.Settings) string {
+	if value := strings.TrimSpace(settings.Company.LongMemory.ModelName); value != "" {
+		return value
+	}
+	return m.modelName(settings)
 }
 
 func (m *Manager) heartbeatPhase2Lease(ctx context.Context, cancel context.CancelFunc, done <-chan struct{}, result chan<- error) {

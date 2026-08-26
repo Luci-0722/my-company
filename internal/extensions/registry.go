@@ -131,6 +131,20 @@ type InternalAgentRequest struct {
 	KeepRecentModelCalls int
 	ContextWindow        int
 	Tools                []tools.Tool
+	// Observe 接收内部 Agent 的可观测事件。观察器失败不得影响 Agent 执行。
+	Observe func(InternalAgentEvent)
+}
+
+// InternalAgentEvent 是内部 Agent 可安全展示的模型与工具事件，不包含模型隐藏推理。
+type InternalAgentEvent struct {
+	Type       string         `json:"type"`
+	Iteration  int            `json:"iteration,omitempty"`
+	Text       string         `json:"text,omitempty"`
+	ToolCallID string         `json:"toolCallId,omitempty"`
+	ToolName   string         `json:"toolName,omitempty"`
+	Arguments  map[string]any `json:"arguments,omitempty"`
+	IsError    bool           `json:"isError,omitempty"`
+	CreatedAt  time.Time      `json:"createdAt"`
 }
 
 // InternalAgentResult 保存内部 Agent 的最终文本和资源使用规模。
@@ -181,6 +195,33 @@ type MemoryInspectionMatch struct {
 	SourceRolloutIDs []string `json:"sourceRolloutIds,omitempty"`
 }
 
+// MemoryAgentSessionEvent 是整理 Agent 会话中的一条持久化事件。
+type MemoryAgentSessionEvent struct {
+	Sequence   int            `json:"sequence"`
+	Type       string         `json:"type"`
+	Iteration  int            `json:"iteration,omitempty"`
+	Text       string         `json:"text,omitempty"`
+	ToolCallID string         `json:"toolCallId,omitempty"`
+	ToolName   string         `json:"toolName,omitempty"`
+	Arguments  map[string]any `json:"arguments,omitempty"`
+	IsError    bool           `json:"isError,omitempty"`
+	CreatedAt  time.Time      `json:"createdAt"`
+}
+
+// MemoryAgentSession 是最近一次 Phase 2 整理 Agent 的可观测会话。
+type MemoryAgentSession struct {
+	ID          string                    `json:"id"`
+	Status      string                    `json:"status"`
+	Model       string                    `json:"model"`
+	StartedAt   time.Time                 `json:"startedAt"`
+	FinishedAt  time.Time                 `json:"finishedAt,omitempty"`
+	Iterations  int                       `json:"iterations"`
+	ToolCalls   int                       `json:"toolCalls"`
+	Compactions int                       `json:"compactions"`
+	Error       string                    `json:"error,omitempty"`
+	Events      []MemoryAgentSessionEvent `json:"events"`
+}
+
 // MemoryInspectionContributor 为 HTTP/UI 提供只读检查能力，不暴露具体 longmemory 包。
 type MemoryInspectionContributor interface {
 	Contributor
@@ -194,6 +235,12 @@ type MemoryInspectionContributor interface {
 type MemoryExtractionContributor interface {
 	Contributor
 	StartMemoryExtraction(context.Context) (MemoryExtractionStart, error)
+}
+
+// MemoryAgentInspectionContributor 提供最近一次整理 Agent 会话的只读检查能力。
+type MemoryAgentInspectionContributor interface {
+	Contributor
+	InspectMemoryAgentSession(context.Context) (MemoryAgentSession, error)
 }
 
 // Registry 保存所有同进程内建扩展。
@@ -462,6 +509,16 @@ func (r *Registry) MemoryExtractor() MemoryExtractionContributor {
 	for _, contributor := range r.snapshot() {
 		if extractor, ok := contributor.(MemoryExtractionContributor); ok {
 			return extractor
+		}
+	}
+	return nil
+}
+
+// MemoryAgentInspector 返回已注册的整理 Agent 会话检查扩展。
+func (r *Registry) MemoryAgentInspector() MemoryAgentInspectionContributor {
+	for _, contributor := range r.snapshot() {
+		if inspector, ok := contributor.(MemoryAgentInspectionContributor); ok {
+			return inspector
 		}
 	}
 	return nil

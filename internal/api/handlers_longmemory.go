@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
 )
 
@@ -21,6 +22,13 @@ func (s *Server) memoryExtractor() extensions.MemoryExtractionContributor {
 		return nil
 	}
 	return s.runtime.Extensions.MemoryExtractor()
+}
+
+func (s *Server) memoryAgentInspector() extensions.MemoryAgentInspectionContributor {
+	if s == nil || s.runtime == nil || s.runtime.Extensions == nil {
+		return nil
+	}
+	return s.runtime.Extensions.MemoryAgentInspector()
 }
 
 func (s *Server) handleLongMemoryOverview(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +66,43 @@ func (s *Server) handleStartLongMemoryExtraction(w http.ResponseWriter, r *http.
 		status = http.StatusAccepted
 	}
 	writeJSON(w, status, result)
+}
+
+func (s *Server) handleLongMemorySettings(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		ModelName string `json:"modelName"`
+	}
+	if err := readJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	settings, err := s.store.UpdateSettings(r.Context(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.LongMemory.ModelName = strings.TrimSpace(request.ModelName)
+		return settings, nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": settings.Company.LongMemory})
+}
+
+func (s *Server) handleLongMemoryAgentSession(w http.ResponseWriter, r *http.Request) {
+	inspector := s.memoryAgentInspector()
+	if inspector == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("长期记忆整理 Agent 尚未初始化"))
+		return
+	}
+	session, err := inspector.InspectMemoryAgentSession(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if session.ID == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"session": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"session": session})
 }
 
 func (s *Server) handleLongMemoryFile(w http.ResponseWriter, r *http.Request) {

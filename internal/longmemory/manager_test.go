@@ -660,7 +660,7 @@ func TestManagerSkipsConversationWithActiveRun(t *testing.T) {
 func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	settings := domain.DefaultSettings()
-	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true, ModelName: "provider/memory-model"}
 	source := &fakeSource{settings: settings, messages: map[domain.ID][]domain.Message{}, runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{}}
 	model := &fixedModel{text: `{}`}
 	config := DefaultConfig()
@@ -671,7 +671,9 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	}
 	defer manager.Close()
 	manager.now = func() time.Time { return now }
+	var phase2Model string
 	manager.SetInternalAgentRunner(&testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		phase2Model = request.Model
 		return os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte("invalid"), 0644)
 	}})
 	rollout := Rollout{
@@ -701,6 +703,9 @@ func TestPhase2FailureKeepsPreviousGenerationActive(t *testing.T) {
 	}
 	if err := manager.Consolidate(t.Context()); err == nil {
 		t.Fatal("无效 Phase 2 输出应失败")
+	}
+	if phase2Model != "provider/memory-model" {
+		t.Fatalf("Phase 2 model = %q", phase2Model)
 	}
 	generation, err := manager.store.ActiveGeneration(t.Context())
 	if err != nil || generation != "generation-existing" {
