@@ -124,7 +124,7 @@ func messagePayload(message domain.Message) map[string]any {
 		"role":             message.Role,
 		"content":          contentText(message.Content),
 		"reasoningContent": message.ReasoningContent,
-		"attachments":      imageAttachments(message.Content),
+		"attachments":      messageAttachments(message.Content),
 		"createdAt":        message.CreatedAt,
 		"runId":            emptyIDAsNil(message.RunID),
 		"turnId":           emptyIDAsNil(message.TurnID),
@@ -232,17 +232,20 @@ func contentText(blocks []domain.ContentBlock) string {
 	return builder.String()
 }
 
-func imageAttachments(blocks []domain.ContentBlock) []map[string]any {
+func messageAttachments(blocks []domain.ContentBlock) []map[string]any {
 	attachments := []map[string]any{}
 	for _, block := range blocks {
-		if block.Type != domain.ContentImageURL {
-			continue
+		switch block.Type {
+		case domain.ContentImageURL:
+			attachments = append(attachments, map[string]any{
+				"type": "image", "mimeType": "image/*", "dataUrl": block.ImageURL,
+			})
+		case domain.ContentLocalFilePath:
+			attachments = append(attachments, map[string]any{
+				"type": "local_file", "path": block.FilePath,
+				"name": block.FileName, "sizeBytes": block.FileSizeBytes,
+			})
 		}
-		attachments = append(attachments, map[string]any{
-			"type":     "image",
-			"mimeType": "image/*",
-			"dataUrl":  block.ImageURL,
-		})
 	}
 	return attachments
 }

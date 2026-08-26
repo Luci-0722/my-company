@@ -1,4 +1,4 @@
-import type { ConversationTurnSnapshot, ImageAttachment, Message, PluginMention, TimelineItem } from './types/events';
+import type { ConversationTurnSnapshot, Message, MessageAttachment, PluginMention, TimelineItem } from './types/events';
 
 /**
  * 中断用户消息内联编辑的判定与内容构建 helper。
@@ -98,11 +98,11 @@ export function isEditableUserMessage(item: TimelineItem, editableTurnId: string
   return true;
 }
 
-/** 构建可编辑内容：保留原文本；图片与插件引用以只读 chips 展示并保留元数据（不修改文本）。 */
+/** 构建可编辑内容：保留原文本；附件与插件引用以只读 chips 展示并保留元数据（不修改文本）。 */
 export function buildEditableContent(message: Message): {
   text: string;
   pluginMentions: PluginMention[];
-  attachments: ImageAttachment[];
+  attachments: MessageAttachment[];
 } {
   const pluginMentions = Array.isArray(message.pluginMentions) ? message.pluginMentions : [];
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { ImageAttachment, Message, PluginMention } from '../types/events';
+import type { Message, MessageAttachment, PluginMention } from '../types/events';
 import { buildEditableContent } from '../timelineEditHelpers';
 
 type Props = {
@@ -8,7 +8,7 @@ type Props = {
   message: Message;
   conversationId: string;
   /** 提交重写；返回错误信息表示失败，返回空串/null 表示成功。 */
-  onRewrite: (input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) => Promise<string | null>;
+  onRewrite: (input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: MessageAttachment[] }) => Promise<string | null>;
   /** API 失败时由外层展示可关闭错误弹窗（App 的 setError）。 */
   onError?: (message: string) => void;
   /** 取消编辑。 */
@@ -17,11 +17,24 @@ type Props = {
   onRewritten?: () => void;
 };
 
-/** Codex 风格内联编辑：替换原消息内容，保留文本/图片/插件引用，展示副作用不回滚提示。 */
+function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+function parentPath(path: string) {
+  const normalized = path.replace(/[\\/]+$/, '');
+  const separator = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'));
+  return separator > 0 ? normalized.slice(0, separator) : normalized;
+}
+
+/** 内联编辑器替换原消息内容，并保留文本、附件与插件引用。 */
 export function InlineMessageEditor({ message, conversationId, onRewrite, onError, onCancel, onRewritten }: Props) {
   const [text, setText] = useState('');
   const [pluginMentions, setPluginMentions] = useState<PluginMention[]>([]);
-  const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
+  const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -42,7 +55,7 @@ export function InlineMessageEditor({ message, conversationId, onRewrite, onErro
   async function handleSubmit() {
     const content = text.trim();
     if (!content && attachments.length === 0) {
-      setFieldError('内容或图片不能为空');
+      setFieldError('内容或附件不能为空');
       return;
     }
     if (!message.turnId) {
@@ -97,8 +110,16 @@ export function InlineMessageEditor({ message, conversationId, onRewrite, onErro
       />
       {(attachments.length > 0 || pluginMentions.length > 0) && (
         <div className="message-inline-editor-meta">
-          {attachments.map((attachment) => (
-            <span className="message-inline-editor-chip" key={attachment.id || attachment.name || attachment.dataUrl}>
+          {attachments.map((attachment) => attachment.type === 'local_file' ? (
+            <span className="message-inline-editor-file" key={attachment.id || attachment.path} title={attachment.path}>
+              <span aria-hidden="true" className="message-local-file-icon" />
+              <span>
+                <strong>{attachment.name}</strong>
+                <small>{formatFileSize(attachment.sizeBytes)} · {parentPath(attachment.path)}</small>
+              </span>
+            </span>
+          ) : (
+            <span className="message-inline-editor-chip" key={attachment.id || attachment.dataUrl}>
               图片 {attachment.name || '未命名'}
             </span>
           ))}
@@ -107,7 +128,7 @@ export function InlineMessageEditor({ message, conversationId, onRewrite, onErro
               @{mention.kind === 'plugin_skill' && mention.skillName ? `${mention.pluginName}/${mention.skillName}` : mention.pluginName}
             </span>
           ))}
-          <span className="message-inline-editor-note">图片与插件引用将随消息保留提交</span>
+          <span className="message-inline-editor-note">附件与插件引用将随消息保留提交</span>
         </div>
       )}
       <div className="message-inline-editor-warning">将丢弃本轮对话记录；已经执行的文件修改和外部操作不会自动回滚</div>

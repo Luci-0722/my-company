@@ -13,9 +13,9 @@ import (
 
 // rewriteTurnRequest 是重写已取消轮次的请求体，字段与创建消息保持一致。
 type rewriteTurnRequest struct {
-	Content        string                  `json:"content"`
-	Attachments    []compatImageAttachment `json:"attachments"`
-	PluginMentions []domain.PluginMention  `json:"plugin_mentions"`
+	Content        string                 `json:"content"`
+	Attachments    []compatAttachment     `json:"attachments"`
+	PluginMentions []domain.PluginMention `json:"plugin_mentions"`
 }
 
 // handleRewriteTurn 原子重写一个已取消的人类聊天轮次并启动新 run。
@@ -31,19 +31,10 @@ func (s *Server) handleRewriteTurn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	text := strings.TrimSpace(req.Content)
-	if text == "" && len(req.Attachments) == 0 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("请输入要替换的消息内容"))
+	content, err := messageContent(req.Content, req.Attachments)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
-	}
-	content := []domain.ContentBlock{}
-	if text != "" {
-		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: text})
-	}
-	for _, attachment := range req.Attachments {
-		if attachment.Type == "image" && attachment.DataURL != "" {
-			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
-		}
 	}
 	pluginMentions, err := s.validatePluginMentions(r.Context(), req.PluginMentions)
 	if err != nil {

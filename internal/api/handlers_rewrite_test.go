@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -135,6 +137,38 @@ func TestRewriteTurnHandlerRejectsEmptyContent(t *testing.T) {
 	})
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+}
+
+func TestRewriteTurnHandlerAcceptsFileOnlyMessage(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	seedRewriteAPI(t, ctx, mem, "conv-rewrite-file", "turn-old", false)
+	server := NewServer(mem, events.NewMemoryBus(), &runtime.Runtime{Store: mem}, permissions.NewInteractiveService())
+	server.gateway.StartRun = func(domain.ID, runtime.RunInput) {}
+	path := filepath.Join(t.TempDir(), "重写文件.md")
+	if err := os.WriteFile(path, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations/conv-rewrite-file/turns/turn-old/rewrite", map[string]any{
+		"content": "", "attachments": []any{map[string]any{"type": "local_file", "path": path}},
+	})
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"type":"local_file"`) {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	messages, err := mem.ListMessages(ctx, "conv-rewrite-file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, message := range messages {
+		for _, block := range message.Content {
+			found = found || block.Type == domain.ContentLocalFilePath && block.FilePath == path
+		}
+	}
+	if !found {
+		t.Fatalf("未持久化文件引用: %#v", messages)
 	}
 }
 

@@ -75,7 +75,7 @@ import { TeamEmployeeEmptyState } from './components/TeamEmployeeEmptyState';
 import type { TeamHomeTab } from './components/TeamHome';
 import { conversationHistoryLoadRequest, DEFAULT_CONVERSATION_TURN_LIMIT, mergeTimelineHistoryPage, trimTimelineWindow } from './conversationPagination';
 import { applyToolImagePreview, findToolItemIndex } from './timelineToolPreview';
-import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, ImageAttachment, Message, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelOption, ModelSettings, PermissionRecord, PluginMention, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
+import type { AgentEvent, ChairmanTodo, CompanySettings, Conversation, ConversationAgent, ConversationPageInfo, ConversationTurnSnapshot, Employee, Message, MessageAttachment, MessageNoticeSummary, MessageNoticeTargetType, MessageSubmitOptions, ModelOption, ModelSettings, PermissionRecord, PluginMention, ReminderTask, RunSnapshot, TeamConfig, TextToSpeechSettings, TimelineItem, TimelineRunStatus, TokenUsagePayload, ToolPermissionMode, WorkspaceFileReference, WorkspaceOption } from './types/events';
 import type { ChairmanTodoFormInput } from './components/pixel-office/officeScene';
 import {
   agentSelectValueForConversation,
@@ -391,13 +391,23 @@ function injectedSourceLabel(event: Extract<AgentEvent, { type: 'runtime.context
     || '运行上下文';
 }
 
-function injectedImageAttachments(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>): ImageAttachment[] | undefined {
-  const attachments = (event.payload.contentBlocks || []).flatMap((block, index) => {
-    if (block.type !== 'image_url' || !block.imageUrl) {
-      return [];
+function injectedMessageAttachments(event: Extract<AgentEvent, { type: 'runtime.context_injected' }>): MessageAttachment[] | undefined {
+  const attachments: MessageAttachment[] = [];
+  (event.payload.contentBlocks || []).forEach((block, index) => {
+    if (block.type === 'image_url' && block.imageUrl) {
+      const mimeType = /^data:([^;,]+)/.exec(block.imageUrl)?.[1] || 'image/*';
+      attachments.push({ id: `${event.payload.messageId}-image-${index}`, type: 'image', mimeType, dataUrl: block.imageUrl });
+      return;
     }
-    const mimeType = /^data:([^;,]+)/.exec(block.imageUrl)?.[1] || 'image/*';
-    return [{ id: `${event.payload.messageId}-image-${index}`, type: 'image' as const, mimeType, dataUrl: block.imageUrl }];
+    if (block.type === 'local_file_path' && block.filePath) {
+      attachments.push({
+        id: `${event.payload.messageId}-file-${index}`,
+        type: 'local_file',
+        path: block.filePath,
+        name: block.fileName || block.filePath.split(/[\\/]/).pop() || '本地文件',
+        sizeBytes: block.fileSizeBytes || 0,
+      });
+    }
   });
   return attachments.length > 0 ? attachments : undefined;
 }
@@ -416,7 +426,7 @@ function contextInjectedItem(event: Extract<AgentEvent, { type: 'runtime.context
     title: event.payload.title || '运行上下文',
     summary: event.payload.summary,
     content: event.payload.content || event.payload.summary,
-    attachments: event.payload.source === 'social_group_message' ? undefined : injectedImageAttachments(event),
+    attachments: event.payload.source === 'social_group_message' ? undefined : injectedMessageAttachments(event),
     socialAttachments: event.payload.source === 'social_group_message' ? event.payload.attachments : undefined,
     createdAt: event.payload.sourceCreatedAt || event.createdAt,
     channel: injectedSourceLabel(event),
@@ -2183,7 +2193,7 @@ function App() {
     setScrollToBottomKey((current) => current + 1);
   }
 
-  async function handleRewriteTurn(input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: ImageAttachment[] }) {
+  async function handleRewriteTurn(input: { conversationId: string; turnId: string; content: string; pluginMentions: PluginMention[]; attachments: MessageAttachment[] }) {
     try {
       await rewriteTurn(input.conversationId, input.turnId, input.content, input.pluginMentions, input.attachments);
       // 成功后强制重新加载快照，避免旧 run 事件残留；并按会话分流刷新
@@ -3113,7 +3123,7 @@ function App() {
     })();
   }
 
-  async function sendMessageToTarget(text: string, attachments: ImageAttachment[], explicitAgentId?: string, explicitConversationId?: string, options: MessageSubmitOptions = {}) {
+  async function sendMessageToTarget(text: string, attachments: MessageAttachment[], explicitAgentId?: string, explicitConversationId?: string, options: MessageSubmitOptions = {}) {
     setError(null);
     const command = text.trim().toLowerCase();
     const requestedAgentId = explicitAgentId || agentSelectValue;
@@ -3253,11 +3263,11 @@ function App() {
     }
   }
 
-  async function sendMessage(text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) {
+  async function sendMessage(text: string, attachments: MessageAttachment[], options?: MessageSubmitOptions) {
     await sendMessageToTarget(text, attachments, undefined, undefined, options);
   }
 
-  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: ImageAttachment[], conversationId?: string, options?: MessageSubmitOptions) {
+  async function sendOfficeMessageToAgent(agentId: string, text: string, attachments: MessageAttachment[], conversationId?: string, options?: MessageSubmitOptions) {
     await sendMessageToTarget(text, attachments, agentId, conversationId, options);
   }
 
@@ -3653,7 +3663,7 @@ function App() {
   const officeChatSuggestions = officeChatSuggestionConversation?.kind === 'company'
     ? []
     : teamComposerSuggestions(officeChatAgents, officeChatSelectedAgentId);
-  async function submitOfficeChat(text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) {
+  async function submitOfficeChat(text: string, attachments: MessageAttachment[], options?: MessageSubmitOptions) {
     if (officeChatTarget) {
       await sendOfficeMessageToAgent(officeChatTarget.agentId, text, attachments, officeChatTarget.conversationId, options);
       if (officeChatUsesExternalConversation) {

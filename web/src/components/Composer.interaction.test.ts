@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { cacheUsageFromContext, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { cacheUsageFromContext, clipboardHasFileCandidates, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -172,6 +172,32 @@ for (const value of ['composer-attachment-copy', "attachment.name || '图片'", 
   if (!composerSource.includes(value)) {
     throw new Error(`内部聊天待发送图片缺少行式文件信息：${value}`);
   }
+}
+
+for (const value of ['readDesktopClipboardFiles', "attachment.type === 'local_file'", 'addLocalFiles', '一次最多添加 6 个图片或文件附件', 'composer-message-queue-file']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`Composer 缺少本地文件粘贴链路：${value}`);
+  }
+}
+
+if (!clipboardHasFileCandidates({ files: [], items: [], types: ['text/uri-list'] } as never)) {
+  throw new Error('Finder file URL 必须触发原生路径读取');
+}
+if (clipboardHasFileCandidates({ files: [], items: [], types: ['text/plain'] } as never)) {
+  throw new Error('普通文本粘贴必须保持原生行为');
+}
+if (localFileParentPath('C:\\Users\\路成\\报告.xlsx') !== 'C:\\Users\\路成') {
+  throw new Error('Windows 文件卡片必须正确显示父目录');
+}
+
+const localFileDraftKey = composerDraftKey('conversation-file', 'agent-file');
+writeComposerDraft(localFileDraftKey, {
+  text: '',
+  attachments: [{ id: 'local-1', type: 'local_file', path: '/tmp/计划.md', name: '计划.md', sizeBytes: 12 }],
+  pluginMentions: [],
+});
+if (readComposerDraft(localFileDraftKey).attachments[0]?.type !== 'local_file') {
+  throw new Error('切换会话草稿时必须保留本地文件引用');
 }
 
 writeComposerDraft(firstAgentDraftKey, { text: '先帮我整理接口方案', attachments: [], pluginMentions: [] });

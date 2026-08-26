@@ -973,9 +973,38 @@ button.composer-voice:not(:disabled):hover {
 
 .composer-message-queue-copy {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
+}
+
+.composer-message-queue-files {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.composer-message-queue-copy .composer-message-queue-file {
+  width: min(300px, 100%);
+  display: flex;
+  align-items: center;
+  flex: 0 1 300px;
+}
+
+.composer-message-queue-copy .composer-message-queue-file > span:last-child {
+  display: block;
+  min-width: 0;
+}
+
+.composer-message-queue-copy .composer-message-queue-file strong,
+.composer-message-queue-copy .composer-message-queue-file small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer-message-queue-copy strong,

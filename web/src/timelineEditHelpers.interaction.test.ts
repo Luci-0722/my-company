@@ -95,13 +95,17 @@ assert(findEditableMessage([makeTurn({ items: [] })], 'agent-001') === null, '�
 const richMessage = {
   ...userMessage,
   content: '你好世界',
-  attachments: [{ id: 'att-1', name: 'pic.png', type: 'image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,xxx' }],
+  attachments: [
+    { id: 'att-1', name: 'pic.png', type: 'image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,xxx' },
+    { id: 'file-1', name: '计划.md', type: 'local_file', path: '/tmp/计划.md', sizeBytes: 12 },
+  ],
   pluginMentions: [{ kind: 'plugin', pluginId: 'p1', pluginName: '插件一' }],
 };
 const content = buildEditableContent(richMessage);
 assert(content.text === '你好世界', '文本应保持原样，不追加 @token');
-assert(content.attachments.length === 1, '应保留原图片附件');
+assert(content.attachments.length === 2, '应保留原图片和文件附件');
 assert(content.attachments[0].id === 'att-1', '图片附件元数据完整');
+assert(content.attachments[1].type === 'local_file' && content.attachments[1].path === '/tmp/计划.md', '本地文件路径元数据完整');
 assert(content.pluginMentions.length === 1, '应保留原插件引用');
 assert(content.pluginMentions[0].pluginName === '插件一', '插件引用元数据完整');
 
@@ -118,11 +122,16 @@ for (const value of ['重新发送', '将丢弃本轮对话记录；已经执行
   }
 }
 assert(!editorSource.includes('⚠️') && !editorSource.includes('🖼') && !editorSource.includes('🔫'), '编辑提示不应包含 emoji');
-assert(editorSource.includes("!content && attachments.length === 0"), '仅在文本和图片都为空时才应拒绝重新发送');
-assert(editorSource.includes("!text.trim() && attachments.length === 0"), '图片消息应保持重新发送按钮可用');
+assert(editorSource.includes("!content && attachments.length === 0"), '仅在文本和附件都为空时才应拒绝重新发送');
+assert(editorSource.includes("!text.trim() && attachments.length === 0"), '附件消息应保持重新发送按钮可用');
 for (const value of ['attachments', 'pluginMentions', 'onError', 'onCancel']) {
   if (!editorSource.includes(value)) {
     throw new Error(`编辑器缺少保留/失败处理逻辑：${value}`);
+  }
+}
+for (const value of ['message-inline-editor-file', 'formatFileSize(attachment.sizeBytes)', 'parentPath(attachment.path)']) {
+  if (!editorSource.includes(value)) {
+    throw new Error(`重写编辑器缺少本地文件卡片信息：${value}`);
   }
 }
 for (const value of ['attachments', 'pluginMentions']) {

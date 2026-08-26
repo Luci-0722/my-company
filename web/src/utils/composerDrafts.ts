@@ -1,9 +1,9 @@
-import type { ImageAttachment } from '../types/events';
+import type { MessageAttachment } from '../types/events';
 import type { PluginMentionBinding } from './pluginMentions';
 
 export type ComposerDraft = {
   text: string;
-  attachments: ImageAttachment[];
+  attachments: MessageAttachment[];
   pluginMentions: PluginMentionBinding[];
 };
 

@@ -1,4 +1,4 @@
-import type { ImageAttachment, PluginMention } from './types/events';
+import type { MessageAttachment, PluginMention } from './types/events';
 
 export type ComposerQueuedMessageStatus = 'queued' | 'sending' | 'sent' | 'failed';
 
@@ -7,7 +7,7 @@ export type ComposerQueuedMessage = {
   conversationId: string;
   agentId: string;
   text: string;
-  attachments: ImageAttachment[];
+  attachments: MessageAttachment[];
   pluginMentions: PluginMention[];
   status: ComposerQueuedMessageStatus;
   createdAt: string;

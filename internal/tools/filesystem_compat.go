@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,10 +36,10 @@ type ReadTool struct{}
 func (ReadTool) Spec() Spec {
 	return Spec{
 		Name:           "read",
-		Description:    "读取工作区内文本文件，返回带行号的文本片段。",
+		Description:    "读取工作区内文本文件，或用户在消息中明确附带的本地文件绝对路径，返回带行号的文本片段。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径（支持相对路径），或用户在消息中明确附带的精确绝对路径。"},
 			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
 			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
 		}, []string{"file_path"}),
@@ -50,9 +51,13 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
+	requestedPath := stringArg(exec.Call.Arguments, "file_path")
+	if err := authorizeReadPath(ctx, exec, requestedPath); err != nil {
+		return domain.ToolResult{}, err
+	}
 	content, err := readWorkspaceFileRange(
 		exec.WorkspacePath,
-		stringArg(exec.Call.Arguments, "file_path"),
+		requestedPath,
 		intArg(exec.Call.Arguments, "offset", 1),
 		intArg(exec.Call.Arguments, "limit", 2000),
 	)
@@ -60,6 +65,51 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		return domain.ToolResult{}, err
 	}
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
+}
+
+// authorizeReadPath 限制工作区外读取只能命中当前会话中明确持久化的文件引用。
+func authorizeReadPath(ctx context.Context, exec Execution, requestedPath string) error {
+	if !filepath.IsAbs(strings.TrimSpace(requestedPath)) {
+		return nil
+	}
+	target, err := filepath.Abs(requestedPath)
+	if err != nil {
+		return err
+	}
+	workspace, err := filepath.Abs(exec.WorkspacePath)
+	if err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(workspace, target)
+	if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return nil
+	}
+	if exec.Store == nil || exec.Conversation.ID == "" {
+		return fmt.Errorf("该绝对路径不在工作区内，也不是当前会话明确附带的本地文件")
+	}
+	messages, err := exec.Store.ListMessages(ctx, exec.Conversation.ID)
+	if err != nil {
+		return fmt.Errorf("校验本地文件授权失败: %w", err)
+	}
+	for _, message := range messages {
+		for _, block := range message.Content {
+			if block.Type != domain.ContentLocalFilePath {
+				continue
+			}
+			reference, absErr := filepath.Abs(block.FilePath)
+			if absErr == nil && sameReadPath(reference, target) {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("该绝对路径不在工作区内，也不是当前会话明确附带的本地文件")
+}
+
+func sameReadPath(left string, right string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(left), filepath.Clean(right))
+	}
+	return filepath.Clean(left) == filepath.Clean(right)
 }
 
 // WriteTool 按 Python 后端协议覆盖写入文本文件。

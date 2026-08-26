@@ -391,18 +391,10 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
-	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
+	content, err := messageContent(req.Content, req.Attachments)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
-	}
-	content := []domain.ContentBlock{}
-	if req.Content != "" {
-		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
-	}
-	for _, attachment := range req.Attachments {
-		if attachment.Type == "image" && attachment.DataURL != "" {
-			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
-		}
 	}
 	pluginMentions, err := s.validatePluginMentions(r.Context(), req.PluginMentions)
 	if err != nil {
@@ -448,18 +440,10 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
-	if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("message content or image attachment is required"))
+	content, err := messageContent(req.Content, req.Attachments)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
-	}
-	content := []domain.ContentBlock{}
-	if req.Content != "" {
-		content = append(content, domain.ContentBlock{Type: domain.ContentText, Text: req.Content})
-	}
-	for _, attachment := range req.Attachments {
-		if attachment.Type == "image" && attachment.DataURL != "" {
-			content = append(content, domain.ContentBlock{Type: domain.ContentImageURL, ImageURL: attachment.DataURL})
-		}
 	}
 	pluginMentions, err := s.validatePluginMentions(r.Context(), req.PluginMentions)
 	if err != nil {

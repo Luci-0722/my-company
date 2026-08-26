@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { ImageAttachment } from '../types/events';
 import type { TimelineProcessMessageItem } from './chatTimelineGrouping';
 import { MarkdownContent } from './MarkdownContent';
+import { MessageAttachments } from './MessageAttachments';
 import { SocialMessageAttachments, type SocialImagePreview } from './SocialAttachments';
 
 type Props = {
@@ -68,21 +69,7 @@ export function TimelineProcessInboxBatch({
             </summary>
             <div className="timeline-process-inbox-content">
               {item.content && <MarkdownContent>{item.content}</MarkdownContent>}
-              {item.attachments && item.attachments.length > 0 && (
-                <div className="message-attachments">
-                  {item.attachments.map((attachment, index) => (
-                    <button
-                      aria-label={`预览${attachment.name || `图片 ${index + 1}`}`}
-                      className="message-image-button"
-                      key={attachment.id || `${item.id}-${index}`}
-                      onClick={() => onPreviewAttachment?.(attachment)}
-                      type="button"
-                    >
-                      <img alt={attachment.name || `图片 ${index + 1}`} className="message-image" src={attachment.dataUrl} />
-                    </button>
-                  ))}
-                </div>
-              )}
+              {item.attachments && <MessageAttachments attachments={item.attachments} idPrefix={item.id} onPreview={onPreviewAttachment} />}
               {item.socialAttachments && onPreviewSocialAttachment && (
                 <SocialMessageAttachments attachments={item.socialAttachments} onPreview={onPreviewSocialAttachment} />
               )}

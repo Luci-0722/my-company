@@ -8,7 +8,7 @@ const queuedMessage = createComposerQueuedMessage({
   conversationId: 'conv-1',
   agentId: 'agent-1',
   text: '补充检查 release 文案',
-  attachments: [],
+  attachments: [{ id: 'file-queued', type: 'local_file', path: '/tmp/排队文件.txt', name: '排队文件.txt', sizeBytes: 18 }],
 });
 const afterEnqueue = enqueueComposerMessage(queued, queuedMessage);
 
@@ -18,6 +18,9 @@ if (targetQueue.length !== 1 || targetQueue[0]?.status !== 'queued') {
 }
 if (targetQueue[0]?.id !== queuedMessage.id || targetQueue[0]?.createdAt !== queuedMessage.createdAt) {
   throw new Error('队列项必须在进入 React 状态更新前固定 ID 和创建时间');
+}
+if (targetQueue[0]?.attachments[0]?.type !== 'local_file' || targetQueue[0].attachments[0].path !== '/tmp/排队文件.txt') {
+  throw new Error('排队发送必须保留本地文件引用');
 }
 
 const strictModeReplay = enqueueComposerMessage(queued, queuedMessage);

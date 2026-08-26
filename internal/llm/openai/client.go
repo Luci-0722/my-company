@@ -452,6 +452,12 @@ func convertContent(blocks []domain.ContentBlock, supportsImageInput bool) any {
 			})
 		}
 	}
+	if localFiles := llm.LocalFileContext(blocks); localFiles != "" {
+		if text.Len() > 0 {
+			text.WriteString("\n\n")
+		}
+		text.WriteString(localFiles)
+	}
 	if imageCount > 0 && !supportsImageInput {
 		if text.Len() > 0 {
 			text.WriteString("\n\n")

@@ -1,5 +1,5 @@
 import { DEFAULT_CONVERSATION_TURN_LIMIT, conversationRequestPath, type LoadConversationOptions } from '../conversationPagination';
-import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, ImageAttachment, LoadConversationPayload, McpSettings, McpServerSettings, Message, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, PluginMention, PluginMentionCatalog, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentSettings, AgentToolboxConfig, ChairmanTodo, ChairmanTodoPriority, ChairmanTodoStatus, ChannelConnection, CompanySettings, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, LoadConversationPayload, LocalFileAttachment, McpSettings, McpServerSettings, Message, MessageAttachment, MessageNoticeScope, MessageNoticeStatus, MessageNoticeSummary, MessageNoticeTargetType, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, PermissionRecord, PermissionSummary, PluginCenterPayload, PluginInstallation, PluginMention, PluginMentionCatalog, ProjectFileReferencePayload, ProjectFilesPayload, ProjectGitActionPayload, ProjectGitCommit, ProjectStatus, ProjectTerminalRunPayload, ProviderSettings, ProxySettings, ReminderTask, ReminderTaskStatus, SkillMarketItem, SkillOption, TeamAgentConfig, TeamSettings, TeamTask, TeamTaskDetail, TeamTaskPriority, TeamTaskStatus, TextToSpeechSettings, ToolOption, ToolPermissionMode, TranscriptionSettings, WebSearchSettings, WorkspaceOption } from '../types/events';
 
 const API_BASE = import.meta.env?.VITE_NOCODE_API_BASE ?? '';
 
@@ -867,7 +867,7 @@ export async function createMessage(
   conversationId: string,
   agentId: string,
   content: string,
-  attachments: ImageAttachment[] = [],
+  attachments: MessageAttachment[] = [],
   reasoningEffort = '',
   toolPermissionMode: ToolPermissionMode = 'full_access',
   pluginMentions: PluginMention[] = [],
@@ -880,7 +880,7 @@ export async function createMessage(
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
       plugin_mentions: pluginMentions,
-      attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+      attachments: attachments.map(messageAttachmentRequest),
     }),
   });
 }
@@ -895,7 +895,7 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
-export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: ImageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = []): Promise<Message> {
+export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: MessageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
     body: JSON.stringify({
@@ -904,7 +904,7 @@ export async function createPendingInput(conversationId: string, agentId: string
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
       plugin_mentions: pluginMentions,
-      attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+      attachments: attachments.map(messageAttachmentRequest),
     }),
   });
   return payload.message;
@@ -913,14 +913,14 @@ export async function createPendingInput(conversationId: string, agentId: string
 /**
  * rewriteTurn 重写一条已中断（cancelled）的本地用户消息轮次。
  * 后端按 POST /api/conversations/{conversationId}/turns/{turnId}/rewrite 约定接入。
- * 成功后旧 turn 被替换，新消息进入运行态。原图片附件与插件引用一并保留提交。
+ * 成功后旧 turn 被替换，新消息进入运行态。原附件与插件引用一并保留提交。
  */
 export async function rewriteTurn(
   conversationId: string,
   turnId: string,
   content: string,
   pluginMentions: PluginMention[] = [],
-  attachments: ImageAttachment[] = [],
+  attachments: MessageAttachment[] = [],
 ): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
   return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(
     `/api/conversations/${conversationId}/turns/${turnId}/rewrite`,
@@ -929,10 +929,40 @@ export async function rewriteTurn(
       body: JSON.stringify({
         content,
         plugin_mentions: pluginMentions,
-        attachments: attachments.map(({ type, mimeType, dataUrl, name }) => ({ type, mimeType, dataUrl, name })),
+        attachments: attachments.map(messageAttachmentRequest),
       }),
     },
   );
+}
+
+function messageAttachmentRequest(attachment: MessageAttachment) {
+  if (attachment.type === 'local_file') {
+    return {
+      type: attachment.type,
+      path: attachment.path,
+      name: attachment.name,
+      sizeBytes: attachment.sizeBytes,
+    };
+  }
+  return {
+    type: attachment.type,
+    mimeType: attachment.mimeType,
+    dataUrl: attachment.dataUrl,
+    name: attachment.name,
+    sizeBytes: attachment.sizeBytes,
+  };
+}
+
+export async function readDesktopClipboardFiles(): Promise<{ supported: boolean; files: LocalFileAttachment[] }> {
+  const payload = await request<{ supported: boolean; files: LocalFileAttachment[] }>('/api/desktop/clipboard-files', {
+    method: 'POST',
+    headers: { 'X-MyCompany-Desktop': 'clipboard-files' },
+    body: JSON.stringify({}),
+  });
+  return {
+    supported: Boolean(payload.supported),
+    files: Array.isArray(payload.files) ? payload.files : [],
+  };
 }
 
 export async function listPluginMentions(): Promise<PluginMentionCatalog> {

@@ -1,7 +1,7 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { listPluginMentions, listSkills, transcribeAudio } from '../api/client';
-import type { ImageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
+import { listPluginMentions, listSkills, readDesktopClipboardFiles, transcribeAudio } from '../api/client';
+import type { ImageAttachment, LocalFileAttachment, MessageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
 import { employeeModelOptionValue, employeeModelSupportsReasoningEffort, employeeReasoningEffortLabel } from './EmployeeManagementPanel.helpers';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
@@ -36,7 +36,7 @@ type Props = {
   speechControl?: ReactNode;
   suggestions?: string[];
   onCancel: () => void;
-  onSubmit: (text: string, attachments: ImageAttachment[], options?: MessageSubmitOptions) => Promise<void>;
+  onSubmit: (text: string, attachments: MessageAttachment[], options?: MessageSubmitOptions) => Promise<void>;
 };
 
 export function composerSuggestionText(current: string, suggestion: string) {
@@ -73,7 +73,7 @@ export function permissionArgumentsPreview(record?: PermissionRecord) {
 export type ComposerQueueItem = {
   id: string;
   text: string;
-  attachments: ImageAttachment[];
+  attachments: MessageAttachment[];
   status: 'queued' | 'sending' | 'sent' | 'failed';
   error?: string;
 };
@@ -99,7 +99,7 @@ const CONTEXT_USAGE_VIEWPORT_MARGIN = 12;
 const CONTEXT_USAGE_MIN_HEIGHT = 96;
 
 function nextAttachmentId() {
-  return globalThis.crypto?.randomUUID?.() ?? `image-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return globalThis.crypto?.randomUUID?.() ?? `attachment-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function readImageFile(file: File): Promise<ImageAttachment> {
@@ -123,6 +123,32 @@ function readImageFile(file: File): Promise<ImageAttachment> {
     reader.onerror = () => reject(new Error('图片读取失败'));
     reader.readAsDataURL(file);
   });
+}
+
+export function localFileParentPath(path: string) {
+  const normalized = path.replace(/[\\/]+$/, '');
+  const separator = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'));
+  return separator > 0 ? normalized.slice(0, separator) : normalized;
+}
+
+export function clipboardHasFileCandidates(data: DataTransfer) {
+  const types = Array.from(data.types || []).map((type) => type.toLowerCase());
+  return data.files.length > 0
+    || Array.from(data.items || []).some((item) => item.kind === 'file')
+    || types.includes('files')
+    || types.includes('text/uri-list');
+}
+
+function localFilePathKey(path: string) {
+  return /^[a-z]:[\\/]|^\\\\/.test(path) ? path.toLocaleLowerCase() : path;
+}
+
+function queuedAttachmentSummary(attachments: MessageAttachment[]) {
+  const images = attachments.filter((attachment) => attachment.type === 'image').length;
+  const files = attachments.length - images;
+  if (images > 0 && files > 0) return `${images} 张图片 · ${files} 个文件`;
+  if (files > 0) return `${files} 个文件`;
+  return `${images} 张图片`;
 }
 
 function matchesSkill(skill: SkillOption, query: string) {
@@ -646,7 +672,7 @@ export function Composer({
     });
   }
 
-  async function addFiles(files: Iterable<File>) {
+  async function addImageFiles(files: Iterable<File>) {
     setError('');
     const selectedFiles = Array.from(files);
     const unsupportedFiles = selectedFiles.filter((file) => !SUPPORTED_IMAGE_TYPES.has(file.type));
@@ -663,15 +689,41 @@ export function Composer({
     if (imageFiles.length === 0) {
       return;
     }
-    if (attachments.length + imageFiles.length > 6) {
-      setError('一次最多发送 6 张图片');
+    if (draftRef.current.attachments.length + imageFiles.length > 6) {
+      setError('一次最多添加 6 个图片或文件附件');
       return;
     }
     try {
       const next = await Promise.all(imageFiles.map(readImageFile));
+      if (draftRef.current.attachments.length + next.length > 6) {
+        setError('一次最多添加 6 个图片或文件附件');
+        return;
+      }
       setDraft((current) => ({ ...current, attachments: [...current.attachments, ...next] }));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }
+
+  function addLocalFiles(files: LocalFileAttachment[]) {
+    setError('');
+    const current = draftRef.current.attachments;
+    const existingPaths = new Set(current.flatMap((attachment) => (
+      attachment.type === 'local_file' ? [localFilePathKey(attachment.path)] : []
+    )));
+    const next: LocalFileAttachment[] = [];
+    for (const file of files) {
+      const key = localFilePathKey(file.path);
+      if (!file.path || existingPaths.has(key)) continue;
+      existingPaths.add(key);
+      next.push({ ...file, id: nextAttachmentId(), type: 'local_file' });
+    }
+    if (current.length + next.length > 6) {
+      setError('一次最多添加 6 个图片或文件附件');
+      return;
+    }
+    if (next.length > 0) {
+      setDraft((draft) => ({ ...draft, attachments: [...draft.attachments, ...next] }));
     }
   }
 
@@ -832,18 +884,39 @@ export function Composer({
   function selectFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
     if (files) {
-      addFiles(files).catch((caught) => setError(String(caught)));
+      addImageFiles(files).catch((caught) => setError(String(caught)));
     }
     event.target.value = '';
   }
 
   function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = Array.from(event.clipboardData.files);
-    if (files.length === 0) {
+    const clipboard = event.clipboardData;
+    if (!clipboardHasFileCandidates(clipboard)) {
       return;
     }
     event.preventDefault();
-    addFiles(files).catch((caught) => setError(String(caught)));
+    const clipboardFiles = Array.from(clipboard.files);
+    void (async () => {
+      try {
+        const localFiles = await readDesktopClipboardFiles();
+        if (localFiles.files.length > 0) {
+          addLocalFiles(localFiles.files);
+          return;
+        }
+      } catch (caught) {
+        const imageFiles = clipboardFiles.filter((file) => SUPPORTED_IMAGE_TYPES.has(file.type));
+        if (imageFiles.length === 0) {
+          setError(caught instanceof Error ? caught.message : '无法读取系统剪贴板中的文件路径');
+          return;
+        }
+      }
+      const imageFiles = clipboardFiles.filter((file) => SUPPORTED_IMAGE_TYPES.has(file.type));
+      if (imageFiles.length > 0) {
+        await addImageFiles(imageFiles);
+        return;
+      }
+      setError('无法读取文件原始路径，请在桌面客户端中重试');
+    })().catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)));
   }
 
   const contextUsagePopover = contextUsage && contextUsageDetails && contextUsagePopoverOpen && typeof document !== 'undefined'
@@ -1085,21 +1158,28 @@ export function Composer({
         {attachments.length > 0 && (
           <div className="composer-attachments">
             {attachments.map((attachment) => (
-              <div className="composer-attachment" key={attachment.id}>
-                <button
-                  aria-label={`预览${attachment.name || '待发送图片'}`}
-                  className="composer-attachment-preview"
-                  onClick={() => setPreviewAttachment(attachment)}
-                  type="button"
-                >
-                  <img alt={attachment.name || '待发送图片'} src={attachment.dataUrl} />
-                </button>
+              <div className={`composer-attachment ${attachment.type === 'local_file' ? 'local-file' : 'image'}`} key={attachment.id || (attachment.type === 'local_file' ? attachment.path : attachment.dataUrl)}>
+                {attachment.type === 'image' ? (
+                  <button
+                    aria-label={`预览${attachment.name || '待发送图片'}`}
+                    className="composer-attachment-preview"
+                    onClick={() => setPreviewAttachment(attachment)}
+                    type="button"
+                  >
+                    <img alt={attachment.name || '待发送图片'} src={attachment.dataUrl} />
+                  </button>
+                ) : (
+                  <span className="composer-file-icon" aria-hidden="true" />
+                )}
                 <span className="composer-attachment-copy">
-                  <strong title={attachment.name || '图片'}>{attachment.name || '图片'}</strong>
-                  <small>{formatComposerAttachmentSize(attachment.sizeBytes || 0)}</small>
+                  <strong title={attachment.type === 'local_file' ? attachment.path : attachment.name || '图片'}>{attachment.name || '图片'}</strong>
+                  <small title={attachment.type === 'local_file' ? localFileParentPath(attachment.path) : undefined}>
+                    {formatComposerAttachmentSize(attachment.sizeBytes || 0)}
+                    {attachment.type === 'local_file' ? ` · ${localFileParentPath(attachment.path)}` : ''}
+                  </small>
                 </span>
                 <button
-                  aria-label="移除图片"
+                  aria-label={attachment.type === 'local_file' ? '移除文件' : '移除图片'}
                   className="composer-remove-image"
                   disabled={disabled}
                   onClick={() => setDraft((current) => ({ ...current, attachments: current.attachments.filter((item) => item.id !== attachment.id) }))}
@@ -1120,9 +1200,22 @@ export function Composer({
                 <div className={`composer-message-queue-item status-${item.status}`} key={item.id}>
                   <div className="composer-message-queue-copy">
                     <strong>{queueStatusLabel(item.status)}</strong>
-                    <span>{item.text || (item.attachments.length > 0 ? '图片消息' : '空消息')}</span>
-                    {item.attachments.length > 0 && <em>{item.attachments.length} 张图片</em>}
+                    <span>{item.text || (item.attachments.length > 0 ? '附件消息' : '空消息')}</span>
+                    {item.attachments.length > 0 && <em>{queuedAttachmentSummary(item.attachments)}</em>}
                     {item.error && <em>{item.error}</em>}
+                    {item.attachments.some((attachment) => attachment.type === 'local_file') && (
+                      <div className="composer-message-queue-files">
+                        {item.attachments.map((attachment) => attachment.type === 'local_file' ? (
+                          <span className="composer-message-queue-file" key={attachment.id || attachment.path} title={attachment.path}>
+                            <span aria-hidden="true" className="composer-file-icon" />
+                            <span>
+                              <strong>{attachment.name}</strong>
+                              <small>{formatComposerAttachmentSize(attachment.sizeBytes)} · {localFileParentPath(attachment.path)}</small>
+                            </span>
+                          </span>
+                        ) : null)}
+                      </div>
+                    )}
                   </div>
                   {canMove && (
                     <div className="composer-message-queue-move" aria-label="调整发送顺序">

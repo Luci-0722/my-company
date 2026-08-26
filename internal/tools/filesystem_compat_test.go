@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/store"
 )
 
 func TestBuiltinsIncludePythonToolNames(t *testing.T) {
@@ -120,6 +121,39 @@ func TestReadToolReturnsNumberedRange(t *testing.T) {
 	}
 	if !strings.Contains(result.Content, "显示第 2-2 行") {
 		t.Fatalf("expected range suffix, got %q", result.Content)
+	}
+}
+
+func TestReadToolOnlyAllowsExplicitReferencedPathOutsideWorkspace(t *testing.T) {
+	ctx := context.Background()
+	workspace := t.TempDir()
+	external := t.TempDir()
+	referencedPath := filepath.Join(external, "授权文件.txt")
+	siblingPath := filepath.Join(external, "未授权文件.txt")
+	writeTestFile(t, external, "授权文件.txt", "allowed\n")
+	writeTestFile(t, external, "未授权文件.txt", "blocked\n")
+	memory := store.NewMemoryStore()
+	now := time.Now().UTC()
+	conversation := domain.Conversation{ID: "conv-read-reference", WorkspacePath: workspace, CreatedAt: now, UpdatedAt: now}
+	if err := memory.CreateConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	message := domain.Message{
+		ID: "msg-file-reference", ConversationID: conversation.ID, Role: domain.RoleUser, CreatedAt: now,
+		Content: []domain.ContentBlock{{Type: domain.ContentLocalFilePath, FilePath: referencedPath, FileName: filepath.Base(referencedPath)}},
+	}
+	if err := memory.AddMessage(ctx, message); err != nil {
+		t.Fatal(err)
+	}
+	execution := Execution{WorkspacePath: workspace, Conversation: conversation, Store: memory}
+	execution.Call = domain.ToolCall{ID: "read-allowed", Name: "read", Arguments: map[string]any{"file_path": referencedPath}}
+	result, err := (ReadTool{}).Execute(ctx, execution)
+	if err != nil || !strings.Contains(result.Content, "allowed") {
+		t.Fatalf("result=%#v err=%v", result, err)
+	}
+	execution.Call = domain.ToolCall{ID: "read-blocked", Name: "read", Arguments: map[string]any{"file_path": siblingPath}}
+	if _, err := (ReadTool{}).Execute(ctx, execution); err == nil || !strings.Contains(err.Error(), "不是当前会话明确附带") {
+		t.Fatalf("err=%v", err)
 	}
 }
 

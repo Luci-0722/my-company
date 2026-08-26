@@ -214,3 +214,20 @@ func TestStreamReturnsChineseQuotaError(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+func TestConvertUserContentAddsLocalFileAsStructuredTextOnly(t *testing.T) {
+	content := convertUserContent([]domain.ContentBlock{{
+		Type: domain.ContentLocalFilePath, FilePath: `C:\Users\路成\报告.xlsx`, FileName: "报告.xlsx", FileSizeBytes: 88,
+	}})
+	if len(content) != 1 {
+		t.Fatalf("content=%#v", content)
+	}
+	item, ok := content[0].(map[string]any)
+	if !ok || item["type"] != "input_text" {
+		t.Fatalf("item=%#v", content[0])
+	}
+	text, _ := item["text"].(string)
+	if !strings.Contains(text, `C:\\Users\\路成\\报告.xlsx`) || strings.Contains(text, "input_file") {
+		t.Fatalf("text=%q", text)
+	}
+}

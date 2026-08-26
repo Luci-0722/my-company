@@ -92,7 +92,7 @@ func estimateMessageTokens(ctx context.Context, messages []domain.Message) (int,
 			return 0, err
 		}
 		for _, block := range message.Content {
-			chars += len(block.Text) + len(block.ImageURL)
+			chars += len(block.Text) + len(block.ImageURL) + len(block.FilePath) + len(block.FileName)
 		}
 		if message.ToolResult != nil {
 			chars += len(message.ToolResult.Content)

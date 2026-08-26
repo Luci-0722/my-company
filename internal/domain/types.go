@@ -37,6 +37,8 @@ const (
 	ContentText ContentType = "text"
 	// ContentImageURL 表示图片引用，通常是 data URL 或远程 URL。
 	ContentImageURL ContentType = "image_url"
+	// ContentLocalFilePath 表示用户明确粘贴的本地普通文件路径引用。
+	ContentLocalFilePath ContentType = "local_file_path"
 )
 
 // ContentBlock 是消息内容中的一个结构化内容块。
@@ -47,6 +49,12 @@ type ContentBlock struct {
 	Text string `json:"text,omitempty"`
 	// ImageURL 在 Type 为 ContentImageURL 时保存图片 URL。
 	ImageURL string `json:"imageUrl,omitempty"`
+	// FilePath 在 Type 为 ContentLocalFilePath 时保存用户授权读取的绝对路径。
+	FilePath string `json:"filePath,omitempty"`
+	// FileName 保存本地文件的展示名称。
+	FileName string `json:"fileName,omitempty"`
+	// FileSizeBytes 保存消息提交时观察到的文件大小，不包含文件内容。
+	FileSizeBytes int64 `json:"fileSizeBytes,omitempty"`
 }
 
 // PluginMentionKind 表示用户显式选择的是整个插件还是插件内的具体 Skill。

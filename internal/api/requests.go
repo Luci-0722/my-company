@@ -162,21 +162,21 @@ type compatCreateContextCompressionRequest struct {
 }
 
 type compatCreateMessageRequest struct {
-	AgentID            string                  `json:"agent_id"`
-	Content            string                  `json:"content"`
-	Attachments        []compatImageAttachment `json:"attachments"`
-	PluginMentions     []domain.PluginMention  `json:"plugin_mentions"`
-	ReasoningEffort    string                  `json:"reasoning_effort"`
-	ToolPermissionMode string                  `json:"tool_permission_mode"`
+	AgentID            string                 `json:"agent_id"`
+	Content            string                 `json:"content"`
+	Attachments        []compatAttachment     `json:"attachments"`
+	PluginMentions     []domain.PluginMention `json:"plugin_mentions"`
+	ReasoningEffort    string                 `json:"reasoning_effort"`
+	ToolPermissionMode string                 `json:"tool_permission_mode"`
 }
 
 type compatCreatePendingInputRequest struct {
-	AgentID            string                  `json:"agent_id"`
-	Content            string                  `json:"content"`
-	Attachments        []compatImageAttachment `json:"attachments"`
-	PluginMentions     []domain.PluginMention  `json:"plugin_mentions"`
-	ReasoningEffort    string                  `json:"reasoning_effort"`
-	ToolPermissionMode string                  `json:"tool_permission_mode"`
+	AgentID            string                 `json:"agent_id"`
+	Content            string                 `json:"content"`
+	Attachments        []compatAttachment     `json:"attachments"`
+	PluginMentions     []domain.PluginMention `json:"plugin_mentions"`
+	ReasoningEffort    string                 `json:"reasoning_effort"`
+	ToolPermissionMode string                 `json:"tool_permission_mode"`
 }
 
 type markMessageNoticesReadRequest struct {
@@ -191,9 +191,11 @@ type markMessageNoticesReadRequest struct {
 	TargetID       string   `json:"target_id"`
 }
 
-type compatImageAttachment struct {
-	Type     string `json:"type"`
-	MimeType string `json:"mimeType"`
-	DataURL  string `json:"dataUrl"`
-	Name     string `json:"name"`
+type compatAttachment struct {
+	Type      string `json:"type"`
+	MimeType  string `json:"mimeType"`
+	DataURL   string `json:"dataUrl"`
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"sizeBytes"`
 }

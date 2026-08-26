@@ -399,3 +399,17 @@ func writeTextStream(w http.ResponseWriter, text string) {
 	_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":" + strconv.Quote(text) + "}}]}\n\n"))
 	_, _ = w.Write([]byte("data: [DONE]\n\n"))
 }
+
+func TestConvertContentIncludesEscapedLocalFileReferenceWithoutBytes(t *testing.T) {
+	content := convertContent([]domain.ContentBlock{
+		{Type: domain.ContentText, Text: "请检查"},
+		{Type: domain.ContentLocalFilePath, FilePath: "/tmp/a\"b.txt", FileName: "a\"b.txt", FileSizeBytes: 42},
+	}, true)
+	rendered, ok := content.(string)
+	if !ok {
+		t.Fatalf("content=%#v", content)
+	}
+	if !strings.Contains(rendered, `<local_file_references>`) || !strings.Contains(rendered, `"path":"/tmp/a\"b.txt"`) || strings.Contains(rendered, "FILE_BYTES") {
+		t.Fatalf("rendered=%q", rendered)
+	}
+}

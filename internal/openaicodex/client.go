@@ -176,6 +176,9 @@ func convertUserContent(blocks []domain.ContentBlock) []any {
 			}
 		}
 	}
+	if localFiles := llm.LocalFileContext(blocks); localFiles != "" {
+		content = append(content, map[string]any{"type": "input_text", "text": localFiles})
+	}
 	return content
 }
 

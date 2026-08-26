@@ -1617,6 +1617,15 @@ func contentBlocksText(blocks []domain.ContentBlock) string {
 				builder.WriteString("\n")
 			}
 			builder.WriteString("[图片]")
+		case domain.ContentLocalFilePath:
+			if builder.Len() > 0 {
+				builder.WriteString("\n")
+			}
+			name := strings.TrimSpace(block.FileName)
+			if name == "" {
+				name = "本地文件"
+			}
+			builder.WriteString("[文件：" + name + "]")
 		}
 	}
 	return strings.TrimSpace(builder.String())

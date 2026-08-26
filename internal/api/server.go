@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nocode_go/internal/channels"
+	"nocode_go/internal/clipboardfiles"
 	"nocode_go/internal/cloudnode"
 	"nocode_go/internal/desktoppet"
 	"nocode_go/internal/domain"
@@ -47,6 +48,7 @@ type Server struct {
 	teamNameGenerations   map[domain.ID]struct{}
 	openAICodex           *openaicodex.Manager
 	plugins               *plugins.Service
+	clipboardFiles        clipboardfiles.Reader
 	mu                    sync.Mutex
 	runCancels            map[domain.ID]context.CancelFunc
 
@@ -80,6 +82,7 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 		attachmentDownloads: make(map[string]struct{}),
 		secretaryDeliveries: make(map[string]struct{}),
 		teamNameGenerations: make(map[domain.ID]struct{}),
+		clipboardFiles:      clipboardfiles.SystemReader{},
 	}
 	server.launchDesktopPet = func(ctx context.Context, serverURL string) error {
 		return desktoppet.Launch(ctx, desktoppet.LaunchOptions{ServerURL: serverURL})
@@ -102,6 +105,11 @@ func NewServer(store store.Store, events *events.MemoryBus, rt *runtime.Runtime,
 	server.cancelAbandonedRuns(context.Background())
 	server.resumeTeamTaskFlows(context.Background())
 	return server
+}
+
+// SetClipboardFileReader 注入桌面文件剪贴板读取器，主要用于原生层测试。
+func (s *Server) SetClipboardFileReader(reader clipboardfiles.Reader) {
+	s.clipboardFiles = reader
 }
 
 func newAgentInbox(store store.Store, rt *runtime.Runtime) runtime.AgentInbox {
