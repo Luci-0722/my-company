@@ -148,17 +148,24 @@ type InternalAgentRunner interface {
 
 // MemoryInspectionOverview 是公司管理页使用的只读长期记忆状态。
 type MemoryInspectionOverview struct {
-	Enabled          bool      `json:"enabled"`
-	ActiveGeneration string    `json:"activeGeneration,omitempty"`
-	LastPublishedAt  time.Time `json:"lastPublishedAt,omitempty"`
-	Phase2Status     string    `json:"phase2Status"`
-	LastError        string    `json:"lastError,omitempty"`
-	RetryAfter       time.Time `json:"retryAfter,omitempty"`
-	AttemptCount     int       `json:"attemptCount"`
-	RolloutCount     int       `json:"rolloutCount"`
-	ProjectCount     int       `json:"projectCount"`
-	SummaryTokens    int       `json:"summaryTokens"`
-	SummaryBudget    int       `json:"summaryBudget"`
+	Enabled           bool      `json:"enabled"`
+	ExtractionRunning bool      `json:"extractionRunning"`
+	ActiveGeneration  string    `json:"activeGeneration,omitempty"`
+	LastPublishedAt   time.Time `json:"lastPublishedAt,omitempty"`
+	Phase2Status      string    `json:"phase2Status"`
+	LastError         string    `json:"lastError,omitempty"`
+	RetryAfter        time.Time `json:"retryAfter,omitempty"`
+	AttemptCount      int       `json:"attemptCount"`
+	RolloutCount      int       `json:"rolloutCount"`
+	ProjectCount      int       `json:"projectCount"`
+	SummaryTokens     int       `json:"summaryTokens"`
+	SummaryBudget     int       `json:"summaryBudget"`
+}
+
+// MemoryExtractionStart 描述一次主动长期记忆整理是否新建了后台任务。
+type MemoryExtractionStart struct {
+	Started bool `json:"started"`
+	Running bool `json:"running"`
 }
 
 type MemoryInspectionFile struct {
@@ -181,6 +188,12 @@ type MemoryInspectionContributor interface {
 	ListMemoryFiles(context.Context) ([]MemoryInspectionFile, error)
 	ReadMemoryFile(context.Context, string) (string, error)
 	SearchMemoryFiles(context.Context, string, string, int) ([]MemoryInspectionMatch, error)
+}
+
+// MemoryExtractionContributor 提供用户主动触发长期记忆整理的能力。
+type MemoryExtractionContributor interface {
+	Contributor
+	StartMemoryExtraction(context.Context) (MemoryExtractionStart, error)
 }
 
 // Registry 保存所有同进程内建扩展。
@@ -439,6 +452,16 @@ func (r *Registry) MemoryInspector() MemoryInspectionContributor {
 	for _, contributor := range r.snapshot() {
 		if inspector, ok := contributor.(MemoryInspectionContributor); ok {
 			return inspector
+		}
+	}
+	return nil
+}
+
+// MemoryExtractor 返回已注册的长期记忆主动整理扩展。
+func (r *Registry) MemoryExtractor() MemoryExtractionContributor {
+	for _, contributor := range r.snapshot() {
+		if extractor, ok := contributor.(MemoryExtractionContributor); ok {
+			return extractor
 		}
 	}
 	return nil

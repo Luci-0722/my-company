@@ -39,9 +39,15 @@ type Manager struct {
 	owner         string
 	now           func() time.Time
 
-	mu     sync.Mutex
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu                sync.Mutex
+	cancel            context.CancelFunc
+	ctx               context.Context
+	done              chan struct{}
+	closing           bool
+	jobs              sync.WaitGroup
+	scanMu            sync.Mutex
+	extractionRunning bool
+	extractionError   string
 }
 
 // SetInternalAgentRunner 注入 Phase 2 使用的受限 Runtime Agent。
@@ -136,6 +142,7 @@ func (m *Manager) Start(parent context.Context) {
 	}
 	ctx, cancel := context.WithCancel(parent)
 	m.cancel = cancel
+	m.ctx = ctx
 	m.done = make(chan struct{})
 	go func() {
 		defer close(m.done)
@@ -163,7 +170,9 @@ func (m *Manager) Close() error {
 	m.mu.Lock()
 	cancel := m.cancel
 	done := m.done
+	m.closing = true
 	m.cancel = nil
+	m.ctx = nil
 	m.done = nil
 	m.mu.Unlock()
 	if cancel != nil {
@@ -172,11 +181,60 @@ func (m *Manager) Close() error {
 	if done != nil {
 		<-done
 	}
+	m.jobs.Wait()
 	return m.store.Close()
 }
 
 // ScanOnce 扫描所有满足 6 小时空闲条件的会话员工流。
 func (m *Manager) ScanOnce(ctx context.Context) (int, error) {
+	return m.scanOnce(ctx, false)
+}
+
+// StartMemoryExtraction 启动一次不受空闲时间和 Phase 2 退避限制的主动整理。
+func (m *Manager) StartMemoryExtraction(ctx context.Context) (extensions.MemoryExtractionStart, error) {
+	settings, err := m.source.GetSettings(ctx)
+	if err != nil {
+		return extensions.MemoryExtractionStart{}, err
+	}
+	if !settings.Company.LongMemory.Enabled {
+		return extensions.MemoryExtractionStart{}, fmt.Errorf("请先开启长期记忆服务")
+	}
+	m.mu.Lock()
+	if m.extractionRunning {
+		m.mu.Unlock()
+		return extensions.MemoryExtractionStart{Running: true}, nil
+	}
+	if m.closing || m.ctx == nil {
+		m.mu.Unlock()
+		return extensions.MemoryExtractionStart{}, fmt.Errorf("长期记忆服务尚未启动")
+	}
+	taskCtx := m.ctx
+	m.extractionRunning = true
+	m.extractionError = ""
+	m.jobs.Add(1)
+	m.mu.Unlock()
+	go func() {
+		defer m.jobs.Done()
+		_, scanErr := m.scanOnce(taskCtx, true)
+		if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
+			m.logger.Warn("主动整理长期记忆失败", "error", scanErr)
+		}
+		m.mu.Lock()
+		m.extractionRunning = false
+		if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
+			m.extractionError = scanErr.Error()
+		}
+		m.mu.Unlock()
+	}()
+	return extensions.MemoryExtractionStart{Started: true, Running: true}, nil
+}
+
+func (m *Manager) scanOnce(ctx context.Context, force bool) (int, error) {
+	m.scanMu.Lock()
+	defer m.scanMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	settings, err := m.source.GetSettings(ctx)
 	if err != nil {
 		return 0, err
@@ -191,25 +249,38 @@ func (m *Manager) ScanOnce(ctx context.Context) (int, error) {
 	}
 	sort.SliceStable(conversations, func(i, j int) bool { return conversations[i].UpdatedAt.Before(conversations[j].UpdatedAt) })
 	created, attempted := 0, 0
+	phase1Failures := 0
+	var firstPhase1Error error
 	for _, conversation := range conversations {
 		if attempted >= m.config.MaxPhase1AttemptsPerScan {
 			break
 		}
-		createdCount, attemptedCount, err := m.extractConversation(ctx, settings, conversation, now, m.config.MaxPhase1AttemptsPerScan-attempted)
+		createdCount, attemptedCount, err := m.extractConversationWithOptions(ctx, settings, conversation, now, m.config.MaxPhase1AttemptsPerScan-attempted, force)
 		attempted += attemptedCount
 		if err != nil {
 			m.logger.Warn("长期记忆 Phase 1 提炼失败", "conversation_id", conversation.ID, "error", err)
+			phase1Failures++
+			if firstPhase1Error == nil {
+				firstPhase1Error = err
+			}
 			continue
 		}
 		created += createdCount
 	}
-	if err := m.Consolidate(ctx); err != nil {
+	if err := m.consolidate(ctx, force); err != nil {
 		return created, err
+	}
+	if force && phase1Failures > 0 {
+		return created, fmt.Errorf("%d 个会话提炼失败，首个原因: %w", phase1Failures, firstPhase1Error)
 	}
 	return created, nil
 }
 
 func (m *Manager) extractConversation(ctx context.Context, settings domain.Settings, conversation domain.Conversation, now time.Time, limit int) (int, int, error) {
+	return m.extractConversationWithOptions(ctx, settings, conversation, now, limit, false)
+}
+
+func (m *Manager) extractConversationWithOptions(ctx context.Context, settings domain.Settings, conversation domain.Conversation, now time.Time, limit int, ignoreIdle bool) (int, int, error) {
 	runs, err := m.source.ListRunsByConversation(ctx, conversation.ID)
 	if err != nil {
 		return 0, 0, err
@@ -245,7 +316,7 @@ func (m *Manager) extractConversation(ctx context.Context, settings domain.Setti
 		if err != nil {
 			return created, attempted, err
 		}
-		if len(pending) == 0 || pending[len(pending)-1].CreatedAt.Add(m.config.IdleAfter).After(now) {
+		if len(pending) == 0 || (!ignoreIdle && pending[len(pending)-1].CreatedAt.Add(m.config.IdleAfter).After(now)) {
 			continue
 		}
 		leaseKey := string(conversation.ID) + ":" + agentID

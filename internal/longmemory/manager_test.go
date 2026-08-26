@@ -59,6 +59,14 @@ type queuedModel struct {
 	requests []llm.Request
 }
 
+type blockingNoMemoryModel struct {
+	mu      sync.Mutex
+	calls   int
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
 type testInternalAgentRunner struct {
 	calls int
 	run   func(extensions.InternalAgentRequest) error
@@ -87,6 +95,19 @@ func (m *queuedModel) Stream(_ context.Context, request llm.Request) (llm.Stream
 func (m *fixedModel) Stream(context.Context, llm.Request) (llm.Stream, error) {
 	m.calls++
 	return &textStream{text: m.text}, nil
+}
+
+func (m *blockingNoMemoryModel) Stream(ctx context.Context, _ llm.Request) (llm.Stream, error) {
+	m.mu.Lock()
+	m.calls++
+	m.mu.Unlock()
+	m.once.Do(func() { close(m.started) })
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-m.release:
+		return &textStream{text: `{"no_memory":true,"raw_memory":"","rollout_summary":"","rollout_slug":""}`}, nil
+	}
 }
 
 func (m *memoryModel) Stream(_ context.Context, request llm.Request) (llm.Stream, error) {
@@ -348,6 +369,134 @@ func TestManagerBackfillsHistoryWhenEnabledWithoutCursor(t *testing.T) {
 	created, attempted, err := manager.extractConversation(t.Context(), settings, conversation, now, 1)
 	if err != nil || created != 1 || attempted != 1 || model.calls != 1 {
 		t.Fatalf("首次开启应从现有历史开始提炼: created=%d attempted=%d calls=%d err=%v", created, attempted, model.calls, err)
+	}
+}
+
+func TestManualExtractionIgnoresIdleAndDeduplicatesStarts(t *testing.T) {
+	now := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	conversation := domain.Conversation{ID: "conv-manual", WorkspacePath: "/workspace/manual", UpdatedAt: now}
+	source := &fakeSource{
+		settings: settings, conversations: []domain.Conversation{conversation},
+		messages: map[domain.ID][]domain.Message{conversation.ID: {
+			{ID: "msg-fresh", ConversationID: conversation.ID, AgentID: "agent", Role: domain.RoleAssistant, Content: textBlocks("刚刚完成的决定"), CreatedAt: now},
+		}},
+		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	model := &blockingNoMemoryModel{started: make(chan struct{}), release: make(chan struct{})}
+	config := DefaultConfig()
+	config.ModelName = "test-model"
+	config.ScanInterval = time.Hour
+	manager, err := NewManager(t.TempDir(), source, model, config, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.now = func() time.Time { return now }
+	manager.Start(context.Background())
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(model.release) }) }
+	t.Cleanup(func() {
+		release()
+		_ = manager.Close()
+	})
+
+	started, err := manager.StartMemoryExtraction(t.Context())
+	if err != nil || !started.Started || !started.Running {
+		t.Fatalf("启动主动整理: result=%#v err=%v", started, err)
+	}
+	select {
+	case <-model.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("主动整理没有跳过空闲时间并调用模型")
+	}
+	repeated, err := manager.StartMemoryExtraction(t.Context())
+	if err != nil || repeated.Started || !repeated.Running {
+		t.Fatalf("重复启动不应创建第二个任务: result=%#v err=%v", repeated, err)
+	}
+	overview, err := manager.InspectMemory(t.Context())
+	if err != nil || !overview.ExtractionRunning {
+		t.Fatalf("主动整理运行状态未暴露: overview=%#v err=%v", overview, err)
+	}
+
+	release()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		overview, err = manager.InspectMemory(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !overview.ExtractionRunning {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("主动整理没有结束")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	model.mu.Lock()
+	modelCalls := model.calls
+	model.mu.Unlock()
+	if modelCalls != 1 {
+		t.Fatalf("模型调用次数=%d", modelCalls)
+	}
+	if cursor, err := manager.store.Cursor(t.Context(), string(conversation.ID), "agent"); err != nil || cursor.ThroughMessageID != "msg-fresh" {
+		t.Fatalf("主动整理没有推进新消息游标: cursor=%#v err=%v", cursor, err)
+	}
+}
+
+func TestManualConsolidationBypassesRetryWindow(t *testing.T) {
+	now := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
+	settings := domain.DefaultSettings()
+	settings.Company.LongMemory = domain.LongMemorySettings{Enabled: true}
+	source := &fakeSource{
+		settings: settings, messages: map[domain.ID][]domain.Message{},
+		runs: map[domain.ID][]domain.Run{}, turns: map[domain.ID]domain.ConversationTurn{},
+	}
+	manager, err := NewManager(t.TempDir(), source, &fixedModel{}, DefaultConfig(), slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	manager.now = func() time.Time { return now }
+	rollout := Rollout{
+		ID: "rollout-retry", ConversationID: "conv-retry", AgentID: "agent", WorkspacePath: "/workspace/retry",
+		FromMessageID: "msg", ThroughMessageID: "msg", ThroughMessageTime: now.Add(-time.Hour),
+		RawMemory: "需要重新整理的项目知识", RolloutSummary: "重试摘要", RolloutSlug: "retry",
+		CreatedAt: now.Add(-time.Hour), SourceUpdatedAt: now.Add(-time.Hour),
+	}
+	if saved, err := manager.store.SaveRollout(t.Context(), rollout, 0); err != nil || !saved {
+		t.Fatalf("保存 rollout: saved=%v err=%v", saved, err)
+	}
+	if err := manager.store.RecordPhase2Attempt(t.Context(), "", phase2Fingerprint([]Rollout{rollout}), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.store.RecordPhase2Failure(t.Context(), fmt.Errorf("上次整理失败"), now, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if ready, err := manager.store.Phase2RetryReady(t.Context(), now); err != nil || ready {
+		t.Fatalf("测试前应处于退避期: ready=%v err=%v", ready, err)
+	}
+	runner := &testInternalAgentRunner{run: func(request extensions.InternalAgentRequest) error {
+		items := []MemoryItem{{
+			ID: "retry-memory", Scope: ScopeProject, WorkspacePath: rollout.WorkspacePath,
+			Content: "# Task Group: 主动重试\n\n- 已完成整理。", SourceRolloutIDs: []string{rollout.ID},
+		}}
+		if err := os.WriteFile(filepath.Join(request.WorkspacePath, "MEMORY.md"), []byte(renderMemoryArtifact(items)), 0644); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(request.WorkspacePath, "memory_summary.md"), []byte(renderSummaryArtifact(items)), 0644)
+	}}
+	manager.SetInternalAgentRunner(runner)
+
+	if err := manager.consolidate(t.Context(), true); err != nil {
+		t.Fatalf("主动整理应跳过退避期: %v", err)
+	}
+	if runner.calls != 1 {
+		t.Fatalf("Phase 2 调用次数=%d", runner.calls)
+	}
+	if generation, err := manager.store.ActiveGeneration(t.Context()); err != nil || generation == "" {
+		t.Fatalf("主动整理没有发布 generation: generation=%q err=%v", generation, err)
 	}
 }
 

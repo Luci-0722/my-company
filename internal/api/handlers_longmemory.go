@@ -16,6 +16,13 @@ func (s *Server) memoryInspector() extensions.MemoryInspectionContributor {
 	return s.runtime.Extensions.MemoryInspector()
 }
 
+func (s *Server) memoryExtractor() extensions.MemoryExtractionContributor {
+	if s == nil || s.runtime == nil || s.runtime.Extensions == nil {
+		return nil
+	}
+	return s.runtime.Extensions.MemoryExtractor()
+}
+
 func (s *Server) handleLongMemoryOverview(w http.ResponseWriter, r *http.Request) {
 	inspector := s.memoryInspector()
 	if inspector == nil {
@@ -33,6 +40,24 @@ func (s *Server) handleLongMemoryOverview(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"overview": overview, "files": files})
+}
+
+func (s *Server) handleStartLongMemoryExtraction(w http.ResponseWriter, r *http.Request) {
+	extractor := s.memoryExtractor()
+	if extractor == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("长期记忆服务尚未初始化"))
+		return
+	}
+	result, err := extractor.StartMemoryExtraction(r.Context())
+	if err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	status := http.StatusOK
+	if result.Started {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, result)
 }
 
 func (s *Server) handleLongMemoryFile(w http.ResponseWriter, r *http.Request) {

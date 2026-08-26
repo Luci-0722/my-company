@@ -3823,6 +3823,13 @@
   align-items: flex-start;
 }
 
+.long-memory-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
 .long-memory-heading .settings-section-desc {
   margin-bottom: 14px;
 }
@@ -4376,6 +4383,15 @@
 }
 
 @media (max-width: 860px) {
+  .long-memory-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .long-memory-actions {
+    justify-content: flex-end;
+  }
+
   .long-memory-control {
     grid-template-columns: 1fr;
   }

@@ -97,6 +97,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/company/team-tasks/{taskId}", s.handleCompanyTeamTask)
 	mux.HandleFunc("POST /api/company/team-tasks/{taskId}/{action}", s.handleCompanyTeamTask)
 	mux.HandleFunc("GET /api/company/long-memory", s.handleLongMemoryOverview)
+	mux.HandleFunc("POST /api/company/long-memory/extract", s.handleStartLongMemoryExtraction)
 	mux.HandleFunc("GET /api/company/long-memory/file", s.handleLongMemoryFile)
 	mux.HandleFunc("GET /api/company/long-memory/search", s.handleLongMemorySearch)
 	mux.HandleFunc("GET /api/conversations/{conversationId}/team-tasks", s.handleConversationTeamTasks)

@@ -13,7 +13,9 @@ import (
 	"nocode_go/internal/store"
 )
 
-type testMemoryInspector struct{}
+type testMemoryInspector struct {
+	started bool
+}
 
 func (testMemoryInspector) ID() string { return "test-memory" }
 func (testMemoryInspector) InspectMemory(context.Context) (extensions.MemoryInspectionOverview, error) {
@@ -28,10 +30,15 @@ func (testMemoryInspector) ReadMemoryFile(context.Context, string) (string, erro
 func (testMemoryInspector) SearchMemoryFiles(context.Context, string, string, int) ([]extensions.MemoryInspectionMatch, error) {
 	return []extensions.MemoryInspectionMatch{{Path: "MEMORY.md", LineStart: 1, LineEnd: 1, Snippet: "test"}}, nil
 }
+func (inspector *testMemoryInspector) StartMemoryExtraction(context.Context) (extensions.MemoryExtractionStart, error) {
+	inspector.started = true
+	return extensions.MemoryExtractionStart{Started: true, Running: true}, nil
+}
 
 func TestLongMemoryInspectionAPI(t *testing.T) {
 	registry := extensions.NewRegistry()
-	if err := registry.Register(testMemoryInspector{}); err != nil {
+	inspector := &testMemoryInspector{}
+	if err := registry.Register(inspector); err != nil {
 		t.Fatal(err)
 	}
 	memory := store.NewMemoryStore()
@@ -48,6 +55,11 @@ func TestLongMemoryInspectionAPI(t *testing.T) {
 			t.Fatalf("%s status=%d body=%s", testCase.path, response.Code, response.Body.String())
 		}
 	}
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/company/long-memory/extract", nil)
+	if response.Code != http.StatusAccepted || !inspector.started || !strings.Contains(response.Body.String(), `"running":true`) {
+		t.Fatalf("start status=%d started=%v body=%s", response.Code, inspector.started, response.Body.String())
+	}
 }
 
-var _ extensions.MemoryInspectionContributor = testMemoryInspector{}
+var _ extensions.MemoryInspectionContributor = (*testMemoryInspector)(nil)
+var _ extensions.MemoryExtractionContributor = (*testMemoryInspector)(nil)

@@ -151,6 +151,10 @@ func (m *Manager) InspectMemory(ctx context.Context) (extensions.MemoryInspectio
 		return extensions.MemoryInspectionOverview{}, err
 	}
 	overview := extensions.MemoryInspectionOverview{Enabled: settings.Company.LongMemory.Enabled, SummaryBudget: 4000, Phase2Status: "idle"}
+	m.mu.Lock()
+	overview.ExtractionRunning = m.extractionRunning
+	extractionError := m.extractionError
+	m.mu.Unlock()
 	rollouts, err := m.store.ListAllRollouts(ctx)
 	if err != nil {
 		return overview, err
@@ -180,10 +184,15 @@ func (m *Manager) InspectMemory(ctx context.Context) (extensions.MemoryInspectio
 		overview.Phase2Status = status
 	}
 	overview.LastError, overview.RetryAfter, overview.AttemptCount = lastError, retryAfter, attempts
+	if extractionError != "" {
+		overview.Phase2Status = "failed"
+		overview.LastError = extractionError
+	}
 	return overview, nil
 }
 
 var _ extensions.MemoryInspectionContributor = (*Manager)(nil)
+var _ extensions.MemoryExtractionContributor = (*Manager)(nil)
 
 func sourceIDsForLine(path, content string, line int) []string {
 	if strings.HasPrefix(path, "rollout_summaries/") {

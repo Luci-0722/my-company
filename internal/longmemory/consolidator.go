@@ -13,10 +13,16 @@ import (
 
 // Consolidate 使用“已有记忆 + 当前保留的 Phase 1 原料”生成一代新的语义记忆。
 func (m *Manager) Consolidate(ctx context.Context) (returnErr error) {
+	return m.consolidate(ctx, false)
+}
+
+func (m *Manager) consolidate(ctx context.Context, force bool) (returnErr error) {
 	now := m.now()
-	ready, err := m.store.Phase2RetryReady(ctx, now)
-	if err != nil || !ready {
-		return err
+	if !force {
+		ready, err := m.store.Phase2RetryReady(ctx, now)
+		if err != nil || !ready {
+			return err
+		}
 	}
 	acquired, err := m.store.AcquireLease(ctx, "phase2", "global", m.owner, now, m.config.Phase2LeaseDuration)
 	if err != nil || !acquired {
@@ -122,6 +128,9 @@ func (m *Manager) Consolidate(ctx context.Context) (returnErr error) {
 	if err := m.store.RecordPhase2Success(ctx, generationID, m.now()); err != nil {
 		m.logger.Warn("长期记忆 Phase 2 成功状态保存失败", "generation_id", generationID, "error", err)
 	}
+	m.mu.Lock()
+	m.extractionError = ""
+	m.mu.Unlock()
 	if err := m.workspace.MaterializeGeneration(generationID); err != nil {
 		m.logger.Warn("长期记忆正式文件镜像失败，runtime 仍使用已生效 generation", "generation_id", generationID, "error", err)
 	}

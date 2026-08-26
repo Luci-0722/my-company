@@ -1,4 +1,15 @@
+// @ts-nocheck
+import { readFileSync } from 'node:fs';
+
 import { parseMemoryTaskGroups } from './LongMemoryPanel';
+
+const panelSource = readFileSync(new URL('./LongMemoryPanel.tsx', import.meta.url), 'utf8');
+if (!panelSource.includes('开始整理')
+  || !panelSource.includes('startLongMemoryExtraction()')
+  || !panelSource.includes('overview?.extractionRunning')
+  || !panelSource.includes('memoryFailureText(overview.lastError)')) {
+  throw new Error('长期记忆页面必须支持主动整理、运行状态和失败原因展示');
+}
 
 const groups = parseMemoryTaskGroups(`# Task Group: Long memory architecture
 

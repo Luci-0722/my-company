@@ -82,6 +82,7 @@ export async function saveCompanySettings(settings: CompanySettings): Promise<Co
 
 export type LongMemoryOverview = {
   enabled: boolean;
+  extractionRunning: boolean;
   activeGeneration?: string;
   lastPublishedAt?: string;
   phase2Status: string;
@@ -114,6 +115,10 @@ export type LongMemorySearchMatch = {
 
 export async function loadLongMemoryOverview(): Promise<LongMemoryPayload> {
   return request<LongMemoryPayload>('/api/company/long-memory');
+}
+
+export async function startLongMemoryExtraction(): Promise<{ started: boolean; running: boolean }> {
+  return request<{ started: boolean; running: boolean }>('/api/company/long-memory/extract', { method: 'POST' });
 }
 
 export async function readLongMemoryFile(path: string): Promise<string> {

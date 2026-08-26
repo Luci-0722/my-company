@@ -4,6 +4,7 @@ import {
   loadLongMemoryOverview,
   readLongMemoryFile,
   searchLongMemory,
+  startLongMemoryExtraction,
   type LongMemoryFile,
   type LongMemoryOverview,
   type LongMemorySearchMatch,
@@ -60,6 +61,23 @@ function formatDate(value?: string) {
   }).format(parsed);
 }
 
+function memoryFailureText(value?: string) {
+  const text = value?.trim() || '';
+  if (text.includes('模型流式响应超时') || text.includes('context deadline exceeded')) {
+    return '模型服务响应超时，本次整理没有完成。';
+  }
+  if (text.includes('缺少真人证据')) {
+    return '整理出的董事长偏好缺少真人来源，系统没有发布该版本。';
+  }
+  if (text.includes('memory_summary.md')) {
+    return '整理结果的摘要格式没有通过校验，系统没有发布该版本。';
+  }
+  if (text.includes('MEMORY.md')) {
+    return '整理结果的记忆文件没有通过校验，系统没有发布该版本。';
+  }
+  return '本次整理没有完成，请稍后重新开始整理。';
+}
+
 function shortGeneration(value?: string) {
   if (!value) return '—';
   return value.length > 22 ? `${value.slice(0, 12)}…${value.slice(-7)}` : value;
@@ -90,7 +108,9 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [startingExtraction, setStartingExtraction] = useState(false);
   const [matches, setMatches] = useState<LongMemorySearchMatch[]>([]);
+  const memoryTaskRunning = Boolean(overview?.extractionRunning || overview?.phase2Status === 'running');
 
   async function loadMemory() {
     setLoading(true);
@@ -130,6 +150,30 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
   useEffect(() => {
     setOverview((current) => current ? { ...current, enabled } : current);
   }, [enabled]);
+
+  useEffect(() => {
+    if (!memoryTaskRunning) return;
+    let stopped = false;
+    const timer = window.setInterval(() => {
+      void loadLongMemoryOverview().then((payload) => {
+        if (stopped) return;
+        setOverview(payload.overview);
+        setFiles(payload.files || []);
+        if (!payload.overview.extractionRunning && payload.overview.phase2Status !== 'running') {
+          window.clearInterval(timer);
+          void loadMemory();
+        }
+      }).catch(() => {
+        // 轮询失败不覆盖任务本身的状态，用户仍可手动刷新。
+      });
+    }, 5000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+    // 仅在主动整理开始或结束时建立、销毁轮询。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryTaskRunning]);
 
   const taskGroups = useMemo(() => parseMemoryTaskGroups(memory), [memory]);
   const projects = useMemo(() => Array.from(new Set(taskGroups
@@ -175,16 +219,36 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
     }
   }
 
+  async function handleStartExtraction() {
+    setStartingExtraction(true);
+    setError('');
+    try {
+      await startLongMemoryExtraction();
+      setOverview((current) => current ? { ...current, extractionRunning: true } : current);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : '长期记忆整理启动失败');
+    } finally {
+      setStartingExtraction(false);
+    }
+  }
+
+  const extractionRunning = startingExtraction || memoryTaskRunning;
+
   return (
     <div className="settings-section long-memory-section" data-autosave-scope="ignore">
       <header className="long-memory-heading">
         <div>
           <h3 className="settings-section-title">长期记忆</h3>
-          <p className="settings-section-desc">全公司共享的知识地图。这里仅用于查看整理结果，不会修改记忆或触发重新整理。</p>
+          <p className="settings-section-desc">全公司共享的知识地图。可以查看现有结果，也可以立即整理一批尚未提炼的消息。</p>
         </div>
-        <button className="secondary-button" type="button" onClick={() => void loadMemory()} disabled={loading}>
-          {loading ? '读取中…' : '刷新状态'}
-        </button>
+        <div className="long-memory-actions">
+          <button className="primary-button" type="button" onClick={() => void handleStartExtraction()} disabled={disabled || loading || !enabled || extractionRunning} title={!enabled ? '请先开启长期记忆服务' : undefined}>
+            {startingExtraction ? '启动中…' : memoryTaskRunning ? '正在整理…' : '开始整理'}
+          </button>
+          <button className="secondary-button" type="button" onClick={() => void loadMemory()} disabled={loading}>
+            {loading ? '读取中…' : '刷新状态'}
+          </button>
+        </div>
       </header>
 
       <section className="long-memory-control" aria-label="长期记忆开关">
@@ -200,6 +264,21 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
 
       {error && <div className="long-memory-notice error" role="alert"><span>{error}</span><button type="button" onClick={() => setError('')}>关闭</button></div>}
 
+      {overview?.extractionRunning && (
+        <div className="long-memory-notice pending" role="status">
+          <span><strong>正在主动整理。</strong> 系统正在提炼一批待处理消息并尝试生成新的长期记忆版本。</span>
+        </div>
+      )}
+
+      {!overview?.extractionRunning && overview?.phase2Status === 'failed' && overview.lastError && (
+        <div className="long-memory-notice error" role="alert">
+          <span>
+            <strong>整理未完成。</strong> {memoryFailureText(overview.lastError)}
+            {overview.retryAfter && <> 系统将在 {formatDate(overview.retryAfter)} 后自动重试，也可以点击“开始整理”立即重试。</>}
+          </span>
+        </div>
+      )}
+
       {overview && (
         <dl className="long-memory-status" aria-label="长期记忆运行状态">
           <div><dt>记忆服务</dt><dd><i className={overview.enabled ? 'online' : ''} />{overview.enabled ? '已开启' : '已关闭'}</dd></div>
@@ -214,7 +293,7 @@ export function LongMemoryPanel({ enabled, saving, disabled, onEnabledChange }: 
       {!loading && overview && !overview.activeGeneration && (
         <div className="long-memory-empty">
           <strong>{overview.enabled ? '还没有形成第一版长期记忆' : '长期记忆当前未开启'}</strong>
-          <p>{overview.enabled ? '会话空闲 6 小时并完成两阶段整理后，这里会出现知识地图。' : '可以在“公司信息”中开启；已有文件不会在关闭时被删除。'}</p>
+          <p>{overview.enabled ? '会话空闲 6 小时后会自动整理，也可以点击“开始整理”立即处理。' : '可以在“公司信息”中开启；已有文件不会在关闭时被删除。'}</p>
         </div>
       )}
 

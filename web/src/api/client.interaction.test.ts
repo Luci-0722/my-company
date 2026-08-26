@@ -9,6 +9,10 @@ if (clientSource.includes('forgetMemory')
   throw new Error('会话删除 API 不应携带长期记忆删除参数');
 }
 
+if (!clientSource.includes("'/api/company/long-memory/extract', { method: 'POST' }")) {
+  throw new Error('长期记忆客户端必须提供主动整理接口');
+}
+
 if (chairmanTodoListFromPayload({ todos: null }).length !== 0) {
   throw new Error('董事长待办接口返回 null 时，前端应按空列表处理');
 }
