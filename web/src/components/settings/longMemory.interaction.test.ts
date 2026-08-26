@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 
-import { parseMemoryTaskGroups } from './LongMemoryPanel';
+import { groupMemorySkills, memorySkillBody, parseMemoryTaskGroups } from './LongMemoryPanel';
 
 const panelSource = readFileSync(new URL('./LongMemoryPanel.tsx', import.meta.url), 'utf8');
 if (!panelSource.includes('开始整理')
@@ -32,6 +32,29 @@ if (!panelSource.includes('<details>')
   || !panelSource.includes('查看工具返回内容')
   || panelSource.includes('<details open')) {
   throw new Error('整理 Agent 的工具调用结果必须默认折叠并支持手动展开');
+}
+
+for (const tab of ['完整 MEMORY', '记忆 Skills']) {
+  if (!panelSource.includes(tab)) {
+    throw new Error(`长期记忆内容缺少视图：${tab}`);
+  }
+}
+
+const memorySkills = groupMemorySkills([
+  { path: 'MEMORY.md', bytes: 100 },
+  { path: 'skills/release/SKILL.md', bytes: 80 },
+  { path: 'skills/release/references/checklist.md', bytes: 40 },
+  { path: 'skills/incomplete/README.md', bytes: 20 },
+]);
+if (memorySkills.length !== 1
+  || memorySkills[0]?.name !== 'release'
+  || memorySkills[0]?.manifestPath !== 'skills/release/SKILL.md'
+  || memorySkills[0]?.files.length !== 2) {
+  throw new Error('记忆 Skills 必须按包含 SKILL.md 的目录归组，并忽略不完整目录');
+}
+
+if (memorySkillBody('---\nname: release\n---\n# 发布流程') !== '# 发布流程') {
+  throw new Error('记忆 Skill 的说明视图必须隐藏 YAML frontmatter');
 }
 
 const groups = parseMemoryTaskGroups(`# Task Group: Long memory architecture

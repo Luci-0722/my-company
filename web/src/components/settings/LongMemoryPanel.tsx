@@ -18,7 +18,7 @@ import {
 import type { ModelOption } from '../../types/events';
 import { MarkdownContent } from '../MarkdownContent';
 
-type MemoryView = 'map' | 'summary' | 'files';
+type MemoryView = 'map' | 'memory' | 'summary' | 'skills' | 'files';
 type MemorySection = 'overview' | 'content' | 'agent' | 'models';
 type ProjectFilter = 'all' | 'boss' | string;
 
@@ -27,6 +27,12 @@ export type MemoryTaskGroup = {
   scope: string;
   appliesTo: string;
   content: string;
+};
+
+export type MemorySkillEntry = {
+  name: string;
+  manifestPath: string;
+  files: LongMemoryFile[];
 };
 
 type Props = {
@@ -49,6 +55,29 @@ export function parseMemoryTaskGroups(content: string): MemoryTaskGroup[] {
     const appliesTo = /^applies_to:\s*(.+)$/m.exec(block)?.[1]?.trim() || '';
     return { title: match[1].trim(), scope, appliesTo, content: block };
   });
+}
+
+export function groupMemorySkills(files: LongMemoryFile[]): MemorySkillEntry[] {
+  const grouped = new Map<string, LongMemoryFile[]>();
+  for (const file of files) {
+    const match = /^skills\/([^/]+)\/(.+)$/.exec(file.path);
+    if (!match) continue;
+    const current = grouped.get(match[1]) || [];
+    current.push(file);
+    grouped.set(match[1], current);
+  }
+  return Array.from(grouped.entries())
+    .filter(([, skillFiles]) => skillFiles.some((file) => file.path.endsWith('/SKILL.md')))
+    .map(([name, skillFiles]) => ({
+      name,
+      manifestPath: `skills/${name}/SKILL.md`,
+      files: skillFiles.sort((left, right) => left.path.localeCompare(right.path)),
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+export function memorySkillBody(content: string) {
+  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim();
 }
 
 function phase2StatusLabel(status: string) {
@@ -179,6 +208,11 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
   const [selectedFile, setSelectedFile] = useState('MEMORY.md');
   const [selectedFileContent, setSelectedFileContent] = useState('');
   const [showSource, setShowSource] = useState(false);
+  const [showFullMemorySource, setShowFullMemorySource] = useState(false);
+  const [selectedSkillPath, setSelectedSkillPath] = useState('');
+  const [selectedSkillContent, setSelectedSkillContent] = useState('');
+  const [showSkillSource, setShowSkillSource] = useState(false);
+  const [skillLoading, setSkillLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [error, setError] = useState('');
@@ -205,6 +239,8 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
         setMemory('');
         setSummary('');
         setSelectedFileContent('');
+        setSelectedSkillPath('');
+        setSelectedSkillContent('');
         return;
       }
       const [nextMemory, nextSummary] = await Promise.all([
@@ -215,6 +251,8 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
       setSummary(nextSummary);
       setSelectedFile('MEMORY.md');
       setSelectedFileContent(nextMemory);
+      setSelectedSkillPath('');
+      setSelectedSkillContent('');
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : '长期记忆加载失败');
     } finally {
@@ -283,6 +321,7 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
   }, [memoryTaskRunning]);
 
   const taskGroups = useMemo(() => parseMemoryTaskGroups(memory), [memory]);
+  const memorySkills = useMemo(() => groupMemorySkills(files), [files]);
   const projects = useMemo(() => Array.from(new Set(taskGroups
     .filter((group) => group.scope !== 'boss_preference' && group.appliesTo)
     .map((group) => group.appliesTo))).sort(), [taskGroups]);
@@ -292,6 +331,7 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
     return group.appliesTo === projectFilter;
   }), [projectFilter, taskGroups]);
   const activeTask = visibleTaskGroups.find((group) => taskGroupKey(group) === selectedTask) || visibleTaskGroups[0];
+  const activeSkill = memorySkills.find((skill) => skill.manifestPath === selectedSkillPath) || memorySkills[0];
 
   async function openFile(path: string, lineStart?: number) {
     setView('files');
@@ -306,6 +346,31 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
       setError(readError instanceof Error ? readError.message : '记忆文件读取失败');
     } finally {
       setFileLoading(false);
+    }
+  }
+
+  async function openSkill(path: string) {
+    setSelectedSkillPath(path);
+    setSkillLoading(true);
+    setError('');
+    try {
+      setSelectedSkillContent(await readLongMemoryFile(path));
+    } catch (readError) {
+      setError(readError instanceof Error ? readError.message : '记忆 Skill 读取失败');
+      setSelectedSkillContent('');
+    } finally {
+      setSkillLoading(false);
+    }
+  }
+
+  function handleMemoryViewChange(nextView: MemoryView) {
+    setView(nextView);
+    if (nextView !== 'skills' || memorySkills.length === 0) return;
+    const nextPath = memorySkills.some((skill) => skill.manifestPath === selectedSkillPath)
+      ? selectedSkillPath
+      : memorySkills[0].manifestPath;
+    if (nextPath !== selectedSkillPath || !selectedSkillContent) {
+      void openSkill(nextPath);
     }
   }
 
@@ -516,8 +581,8 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
         <>
           <div className="long-memory-toolbar">
             <div className="long-memory-tabs" role="tablist" aria-label="长期记忆视图">
-              {([['map', '记忆地图'], ['summary', '上下文摘要'], ['files', '来源文件']] as const).map(([value, label]) => (
-                <button key={value} className={view === value ? 'active' : ''} type="button" role="tab" aria-selected={view === value} onClick={() => setView(value)}>{label}</button>
+              {([['map', '记忆地图'], ['memory', '完整 MEMORY'], ['summary', '上下文摘要'], ['skills', '记忆 Skills'], ['files', '来源文件']] as const).map(([value, label]) => (
+                <button key={value} className={view === value ? 'active' : ''} type="button" role="tab" aria-selected={view === value} onClick={() => handleMemoryViewChange(value)}>{label}</button>
               ))}
             </div>
             <div className="long-memory-search">
@@ -566,6 +631,21 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
             </div>
           )}
 
+          {view === 'memory' && (
+            <section className="long-memory-standalone-file long-memory-file-preview" aria-label="完整 MEMORY 文件">
+              <header>
+                <div><strong>MEMORY.md</strong><span>{readableBytes(files.find((file) => file.path === 'MEMORY.md')?.bytes || 0)}</span></div>
+                <div className="long-memory-view-toggle">
+                  <button className={!showFullMemorySource ? 'active' : ''} type="button" onClick={() => setShowFullMemorySource(false)}>渲染</button>
+                  <button className={showFullMemorySource ? 'active' : ''} type="button" onClick={() => setShowFullMemorySource(true)}>源码</button>
+                </div>
+              </header>
+              {showFullMemorySource
+                ? <pre>{memory}</pre>
+                : <article className="long-memory-document"><MarkdownContent>{memory}</MarkdownContent></article>}
+            </section>
+          )}
+
           {view === 'summary' && (
             <section className="long-memory-summary-view">
               <div className="long-memory-context-note">
@@ -574,6 +654,39 @@ export function LongMemoryPanel({ enabled, extractModelName, consolidationModelN
               </div>
               <article className="long-memory-document"><MarkdownContent>{summary}</MarkdownContent></article>
             </section>
+          )}
+
+          {view === 'skills' && memorySkills.length === 0 && (
+            <div className="long-memory-empty long-memory-skills-empty">
+              <strong>当前版本没有记忆 Skill</strong>
+              <p>只有整理 Agent 生成并通过独立校验的 Skill 才会出现在这里；被隔离的无效 Skill 不会进入当前 generation。</p>
+            </div>
+          )}
+
+          {view === 'skills' && memorySkills.length > 0 && (
+            <div className="long-memory-skills-view">
+              <aside className="long-memory-file-list long-memory-skill-list" aria-label="记忆 Skills">
+                <span className="long-memory-column-label">当前 generation</span>
+                {memorySkills.map((skill) => (
+                  <button className={activeSkill?.manifestPath === skill.manifestPath ? 'active' : ''} type="button" key={skill.manifestPath} onClick={() => void openSkill(skill.manifestPath)}>
+                    <strong>{skill.name}</strong>
+                    <em>{skill.files.length} 个文件</em>
+                  </button>
+                ))}
+              </aside>
+              <section className="long-memory-file-preview">
+                <header>
+                  <div><strong>{activeSkill?.manifestPath || 'SKILL.md'}</strong><span>记忆生成</span></div>
+                  <div className="long-memory-view-toggle">
+                    <button className={!showSkillSource ? 'active' : ''} type="button" onClick={() => setShowSkillSource(false)}>说明</button>
+                    <button className={showSkillSource ? 'active' : ''} type="button" onClick={() => setShowSkillSource(true)}>源码</button>
+                  </div>
+                </header>
+                {skillLoading ? <p className="long-memory-file-loading">正在读取 Skill…</p> : showSkillSource
+                  ? <pre>{selectedSkillContent}</pre>
+                  : <article className="long-memory-document"><MarkdownContent>{memorySkillBody(selectedSkillContent)}</MarkdownContent></article>}
+              </section>
+            </div>
           )}
 
           {view === 'files' && (
