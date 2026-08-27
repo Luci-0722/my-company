@@ -14,6 +14,7 @@ import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPrevie
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
 import { SETTINGS_AUTOSAVE_DELAY_MS, settingsAutosaveDelay, settingsAutosaveState, settingsAutosaveStateLabel } from './settings/settingsAutosave';
 import { mergeWebSearchSaveResponse } from './settings/webSearchSettings';
+import { modelSettingsSnapshot, modelTypesForModels, normalizeModelType } from './settings/modelSettings';
 import { AGENT_REASONING_OPTIONS, CHANNEL_STATUS_LABEL, DEFAULT_MAX_OUTPUT_TOKENS, defaultModelForProvider, normalizeAgentSettings, normalizeTeamAgentTypes, normalizeTeamSettings, qualifyModelName, resetBuiltInAgentToDefault, resetBuiltInTeamToDefault, slugifyTeamId, splitModelName, teamUserVisible, unqualifyModelName, withDefaultAgentPromptSource } from './settings/settingsHelpers';
 import type { AgentToolboxTab, DeleteConfirmation, InstalledProjectSkillGroup, InstalledSkillFilter, InstalledSkillFilterOption, SettingsTab } from './settings/types';
 
@@ -39,14 +40,6 @@ const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'ma
 const DEFAULT_TTS_VOICE_SEND_MODE: TextToSpeechSettings['voiceSendMode'] = 'queue';
 const OPENAI_CODEX_PROVIDER = 'openai-codex';
 const OPENAI_CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
-
-function normalizeModelType(value: ModelType | string | undefined): ModelType {
-  return value === 'multimodal' ? 'multimodal' : 'text';
-}
-
-function modelTypesForModels(models: string[], modelTypes?: Record<string, ModelType>): Record<string, ModelType> {
-  return Object.fromEntries(models.map((model) => [model, normalizeModelType(modelTypes?.[model])]));
-}
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -365,7 +358,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     temperature: number;
     maxOutputTokens: number;
   }) {
-    return JSON.stringify(value);
+    return modelSettingsSnapshot(value);
   }
 
   function currentModelSnapshot() {
@@ -1575,8 +1568,8 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     }
   }
 
-  function updateProviderModelType(name: string, modelType: ModelType) {
-    const nextModelTypes = { ...providerModelTypes, [name]: normalizeModelType(modelType) };
+  function updateProviderModelMultimodal(name: string, enabled: boolean) {
+    const nextModelTypes = { ...providerModelTypes, [name]: enabled ? 'multimodal' as ModelType : 'text' as ModelType };
     setProviderModelTypes(nextModelTypes);
     updateSelectedProviderDraft({ modelTypes: nextModelTypes });
   }
@@ -3518,15 +3511,16 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                             {providerModels.map((item) => (
                               <div className="provider-model-row" key={item}>
                                 <span className="provider-model-name">{item}</span>
-                                <label className="provider-model-type">
-                                  <select
-                                    value={normalizeModelType(providerModelTypes[item])}
-                                    onChange={(event) => updateProviderModelType(item, event.target.value as ModelType)}
-                                    aria-label={`${item} 的模型类型`}
-                                  >
-                                    <option value="text">文本</option>
-                                    <option value="multimodal">多模态</option>
-                                  </select>
+                                <label className="model-multimodal-toggle provider-model-multimodal">
+                                  <input
+                                    type="checkbox"
+                                    role="switch"
+                                    checked={normalizeModelType(providerModelTypes[item]) === 'multimodal'}
+                                    onChange={(event) => updateProviderModelMultimodal(item, event.target.checked)}
+                                    aria-label={`${item} 是否为多模态模型`}
+                                  />
+                                  <span className="model-multimodal-track" aria-hidden="true"><span /></span>
+                                  <span>多模态</span>
                                 </label>
                                 {!editingOpenAICodex && (
                                   <button className="provider-model-remove" type="button" onClick={() => removeProviderModel(item)} title="移除模型" aria-label={`移除模型 ${item}`}>
@@ -3537,7 +3531,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                                 )}
                               </div>
                             ))}
-                            <p className="provider-model-type-help">文本类型不会发送图片；多模态类型会把图片原样提交给模型。</p>
+                            <p className="provider-model-type-help">开启后会把图片原样提交给模型；关闭时仅发送文本。</p>
                           </div>
                         )}
 

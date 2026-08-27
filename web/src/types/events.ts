@@ -474,7 +474,7 @@ export type ProviderSettings = {
   baseUrl: string;
   apiKey: string;
   models: string[];
-  modelTypes: Record<string, ModelType>;
+  modelTypes?: Record<string, ModelType>;
   apiKeyConfigured: boolean;
   enabled: boolean;
 };

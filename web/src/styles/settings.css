@@ -2664,7 +2664,7 @@
 
 .provider-model-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   min-height: 40px;
@@ -2681,14 +2681,10 @@
   white-space: nowrap;
 }
 
-.provider-model-type select {
-  width: 100%;
-  min-height: 30px;
-  border: 1px solid #d2d2ca;
-  border-radius: 6px;
-  background: #f8f8f5;
-  color: #30302b;
-  padding: 0 8px;
+.provider-model-multimodal {
+  color: #4e4e47;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .provider-model-remove {

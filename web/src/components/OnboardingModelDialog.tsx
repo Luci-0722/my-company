@@ -233,13 +233,15 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
               </div>
             </label>
           </div>
-          <label>
-            <span>模型类型</span>
-            <select value={modelType} onChange={(event) => setModelType(event.target.value as ModelType)}>
-              <option value="text">文本</option>
-              <option value="multimodal">多模态</option>
-            </select>
-            <small>文本类型不会发送图片；多模态类型会把图片原样提交给模型。</small>
+          <label className="model-multimodal-toggle onboarding-model-multimodal">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={modelType === 'multimodal'}
+              onChange={(event) => setModelType(event.target.checked ? 'multimodal' : 'text')}
+            />
+            <span className="model-multimodal-track" aria-hidden="true"><span /></span>
+            <span>多模态模型</span>
           </label>
           {message && <div className="dialog-message">{message}</div>}
           {error && <div className="dialog-error">{error}</div>}
