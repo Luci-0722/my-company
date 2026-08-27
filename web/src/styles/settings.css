@@ -2657,41 +2657,75 @@
 }
 
 .provider-model-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
   margin-top: 12px;
 }
 
-.provider-model-chip {
-  display: inline-flex;
+.provider-model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px auto;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 34px;
+  gap: 8px;
+  min-height: 40px;
   border: 1px solid #c9c9c1;
   border-radius: 8px;
   background: #ffffff;
   color: #242421;
-  cursor: pointer;
-  padding: 5px 9px;
+  padding: 5px 6px 5px 10px;
 }
 
-.provider-model-chip span {
+.provider-model-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.provider-model-chip svg {
+.provider-model-type select {
+  width: 100%;
+  min-height: 30px;
+  border: 1px solid #d2d2ca;
+  border-radius: 6px;
+  background: #f8f8f5;
+  color: #30302b;
+  padding: 0 8px;
+}
+
+.provider-model-remove {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #696961;
+  cursor: pointer;
+  padding: 0;
+}
+
+.provider-model-remove:hover,
+.provider-model-remove:focus-visible {
+  background: #f1efeb;
+  color: #8c3028;
+  outline: 0;
+}
+
+.provider-model-remove svg {
   width: 14px;
   height: 14px;
-  flex: 0 0 auto;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
+}
+
+.provider-model-type-help {
+  color: #73736b;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 2px;
 }
 
 .primary-button,

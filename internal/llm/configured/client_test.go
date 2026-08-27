@@ -41,7 +41,7 @@ func TestResolveUsesProviderSpecificConfiguration(t *testing.T) {
 		DefaultModel: "deepseek/deepseek-chat",
 		Providers: []domain.ProviderSettings{
 			{Name: "deepseek", BaseURL: "https://api.deepseek.com/v1", APIKey: "deepseek-key", Enabled: true},
-			{Name: "zhipu", BaseURL: "https://open.bigmodel.cn/api/coding/paas/v4", APIKey: "zhipu-key"},
+			{Name: "zhipu", BaseURL: "https://open.bigmodel.cn/api/coding/paas/v4", APIKey: "zhipu-key", ModelTypes: map[string]domain.ModelType{"glm-4-flash": domain.ModelTypeMultimodal}},
 		},
 	}
 
@@ -60,6 +60,9 @@ func TestResolveUsesProviderSpecificConfiguration(t *testing.T) {
 	}
 	if resolved.APIKey != "zhipu-key" {
 		t.Fatalf("api key was not read from provider")
+	}
+	if resolved.ModelType != domain.ModelTypeMultimodal {
+		t.Fatalf("model type = %q", resolved.ModelType)
 	}
 }
 
@@ -139,7 +142,7 @@ func TestClientDropsUnsupportedReasoningEffort(t *testing.T) {
 	}
 }
 
-func TestClientSharesImageInputCapabilityAcrossRequests(t *testing.T) {
+func TestClientDefaultsModelTypeToText(t *testing.T) {
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
@@ -147,24 +150,12 @@ func TestClientSharesImageInputCapabilityAcrossRequests(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hasImageURL := strings.Contains(string(data), `"image_url"`)
-		switch requests {
-		case 1:
-			if !hasImageURL {
-				t.Fatalf("first request should include image_url: %s", string(data))
-			}
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":{"message":"This model does not support image","type":"invalid_request_error"}}`))
-		case 2, 3:
-			if hasImageURL || !strings.Contains(string(data), "当前模型不支持图片输入") {
-				t.Fatalf("cached request should mask image: %s", string(data))
-			}
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
-			_, _ = w.Write([]byte("data: [DONE]\n\n"))
-		default:
-			t.Fatalf("unexpected request count %d", requests)
+		if strings.Contains(string(data), `"image_url"`) || !strings.Contains(string(data), "模型类型设置为文本") {
+			t.Fatalf("文本模型请求不符合预期：%s", string(data))
 		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	}))
 	defer server.Close()
 
@@ -188,19 +179,54 @@ func TestClientSharesImageInputCapabilityAcrossRequests(t *testing.T) {
 			{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
 		}}},
 	}
-	for range 2 {
-		stream, err := client.Stream(t.Context(), request)
+	stream, err := client.Stream(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	if requests != 1 {
+		t.Fatalf("requests = %d", requests)
+	}
+}
+
+func TestClientSendsImagesForMultimodalModel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := stream.Recv(); err != nil {
-			t.Fatal(err)
+		if !strings.Contains(string(data), `"image_url"`) || strings.Contains(string(data), "模型类型设置为文本") {
+			t.Fatalf("多模态模型请求不符合预期：%s", string(data))
 		}
-		_ = stream.Close()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer server.Close()
+
+	memory := store.NewMemoryStore()
+	settings := domain.DefaultSettings()
+	settings.Model = domain.ModelSettings{
+		ProviderName: "custom",
+		DefaultModel: "custom/vision-model",
+		Providers: []domain.ProviderSettings{{
+			Name: "custom", BaseURL: server.URL, APIKey: "key", Models: []string{"vision-model"},
+			ModelTypes: map[string]domain.ModelType{"vision-model": domain.ModelTypeMultimodal}, Enabled: true,
+		}},
 	}
-	if requests != 3 {
-		t.Fatalf("requests = %d", requests)
+	if err := memory.SaveSettings(t.Context(), settings); err != nil {
+		t.Fatal(err)
 	}
+	stream, err := (&Client{Store: memory}).Stream(t.Context(), llm.Request{
+		Model: "custom/vision-model",
+		Messages: []domain.Message{{Role: domain.RoleUser, Content: []domain.ContentBlock{
+			{Type: domain.ContentText, Text: "看图"},
+			{Type: domain.ContentImageURL, ImageURL: "data:image/png;base64,aaa"},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
 }
 
 func TestResolveAPIKeyPrefersStoredProviderKey(t *testing.T) {

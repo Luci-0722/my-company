@@ -272,6 +272,7 @@ func modelSettingsPayload(settings domain.ModelSettings) map[string]any {
 			"baseUrl":          provider.BaseURL,
 			"apiKey":           provider.APIKey,
 			"models":           cleanStringList(provider.Models),
+			"modelTypes":       effectiveProviderModelTypes(provider),
 			"apiKeyConfigured": provider.APIKeyConfigured || provider.APIKey != "",
 			"enabled":          provider.Enabled,
 		})
@@ -346,6 +347,9 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 				if len(next.Models) == 0 {
 					next.Models = provider.Models
 				}
+				if next.ModelTypes == nil {
+					next.ModelTypes = cloneModelTypes(provider.ModelTypes)
+				}
 				break
 			}
 		}
@@ -357,6 +361,9 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 				if len(next.Models) == 0 {
 					next.Models = provider.Models
 				}
+				if next.ModelTypes == nil {
+					next.ModelTypes = cloneModelTypes(provider.ModelTypes)
+				}
 				break
 			}
 		}
@@ -365,6 +372,9 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 		for _, provider := range providers {
 			if (previousName != "" && provider.Name == previousName) || provider.Name == next.Name {
 				next.Models = provider.Models
+				if next.ModelTypes == nil {
+					next.ModelTypes = cloneModelTypes(provider.ModelTypes)
+				}
 				break
 			}
 		}
@@ -390,6 +400,25 @@ func mergeProvider(providers []domain.ProviderSettings, previousName string, nex
 	}
 	if !found {
 		out = append(out, next)
+	}
+	return out
+}
+
+func cloneModelTypes(values map[string]domain.ModelType) map[string]domain.ModelType {
+	if values == nil {
+		return nil
+	}
+	out := make(map[string]domain.ModelType, len(values))
+	for model, modelType := range values {
+		out[model] = modelType
+	}
+	return out
+}
+
+func effectiveProviderModelTypes(provider domain.ProviderSettings) map[string]domain.ModelType {
+	out := make(map[string]domain.ModelType, len(provider.Models))
+	for _, model := range cleanStringList(provider.Models) {
+		out[model] = domain.NormalizeModelType(provider.ModelTypes[model])
 	}
 	return out
 }

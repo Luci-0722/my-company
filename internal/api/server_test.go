@@ -4117,6 +4117,40 @@ func TestCompatSaveInactiveProviderModels(t *testing.T) {
 	}
 }
 
+func TestCompatSaveModelTypesPerModel(t *testing.T) {
+	server := newTestServer()
+	response := performJSON(t, server.Routes(), http.MethodPut, "/api/settings/model", map[string]any{
+		"provider_name": "glm",
+		"base_url":      "https://open.bigmodel.cn/api/coding/paas/v4",
+		"api_key":       "glm-secret",
+		"model":         "glm-5.3-flash",
+		"default_model": "glm/glm-5.3-flash",
+		"models":        []string{"glm-5.3-flash", "glm-text"},
+		"providers": []map[string]any{{
+			"name":       "glm",
+			"baseUrl":    "https://open.bigmodel.cn/api/coding/paas/v4",
+			"apiKey":     "glm-secret",
+			"models":     []string{"glm-5.3-flash", "glm-text"},
+			"modelTypes": map[string]string{"glm-5.3-flash": "multimodal", "glm-text": "text"},
+			"enabled":    true,
+		}},
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("save model types status = %d body=%s", response.Code, response.Body.String())
+	}
+	settings, err := server.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := settings.Model.Providers[0]
+	if provider.ModelTypes["glm-5.3-flash"] != domain.ModelTypeMultimodal || provider.ModelTypes["glm-text"] != domain.ModelTypeText {
+		t.Fatalf("saved model types = %#v", provider.ModelTypes)
+	}
+	if !strings.Contains(response.Body.String(), `"modelTypes":{"glm-5.3-flash":"multimodal","glm-text":"text"}`) {
+		t.Fatalf("response missing model types: %s", response.Body.String())
+	}
+}
+
 func TestCompatListModelsPreservesNamespacedProviderModel(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

@@ -271,15 +271,34 @@ type ModelSettings struct {
 	Providers              []ProviderSettings `json:"providers" yaml:"providers"`
 }
 
+// ModelType 描述模型可以接收的输入类型。
+type ModelType string
+
+const (
+	// ModelTypeText 表示模型只接收文本输入。
+	ModelTypeText ModelType = "text"
+	// ModelTypeMultimodal 表示模型可以接收图片等多模态输入。
+	ModelTypeMultimodal ModelType = "multimodal"
+)
+
+// NormalizeModelType 将空值或非法值收敛为默认的文本类型。
+func NormalizeModelType(value ModelType) ModelType {
+	if value == ModelTypeMultimodal {
+		return ModelTypeMultimodal
+	}
+	return ModelTypeText
+}
+
 // ProviderSettings 保存一个模型供应商的 UI 配置。
 type ProviderSettings struct {
-	Name             string   `json:"name" yaml:"name"`
-	AuthType         string   `json:"authType,omitempty" yaml:"authType,omitempty"`
-	BaseURL          string   `json:"baseUrl" yaml:"baseUrl"`
-	APIKey           string   `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
-	Models           []string `json:"models" yaml:"models"`
-	APIKeyConfigured bool     `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
-	Enabled          bool     `json:"enabled" yaml:"enabled"`
+	Name             string               `json:"name" yaml:"name"`
+	AuthType         string               `json:"authType,omitempty" yaml:"authType,omitempty"`
+	BaseURL          string               `json:"baseUrl" yaml:"baseUrl"`
+	APIKey           string               `json:"apiKey,omitempty" yaml:"apiKey,omitempty"`
+	Models           []string             `json:"models" yaml:"models"`
+	ModelTypes       map[string]ModelType `json:"modelTypes,omitempty" yaml:"modelTypes,omitempty"`
+	APIKeyConfigured bool                 `json:"apiKeyConfigured" yaml:"apiKeyConfigured"`
+	Enabled          bool                 `json:"enabled" yaml:"enabled"`
 }
 
 // TranscriptionSettings 保存语音转文字模型配置。

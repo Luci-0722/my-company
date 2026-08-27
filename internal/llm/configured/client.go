@@ -20,9 +20,8 @@ import (
 
 // Client 根据持久化模型设置为每次请求解析真实供应商客户端。
 type Client struct {
-	Store                  store.Store
-	OpenAICodex            llm.Client
-	imageInputCapabilities openai.ImageInputCapabilityCache
+	Store       store.Store
+	OpenAICodex llm.Client
 }
 
 // Stream 按 provider/model 解析配置，并发起真实模型请求。
@@ -39,6 +38,9 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 		return nil, err
 	}
 	req.Model = resolved.Model
+	if resolved.ModelType == domain.ModelTypeText {
+		req = llm.WithoutImageInput(req)
+	}
 	if req.ReasoningEffort != "" && !modelcatalog.SupportsReasoningEffort(resolved.ProviderName+"/"+resolved.Model) {
 		// 不支持标准 reasoning_effort 的模型安全回退为供应商默认行为。
 		req.ReasoningEffort = ""
@@ -64,10 +66,9 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 			return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
 		}
 		stream, err = openai.Client{
-			APIKey:                 resolved.APIKey,
-			BaseURL:                resolved.BaseURL,
-			HTTPClient:             httpclient.New(settings.Proxy, 0),
-			ImageInputCapabilities: &c.imageInputCapabilities,
+			APIKey:     resolved.APIKey,
+			BaseURL:    resolved.BaseURL,
+			HTTPClient: httpclient.New(settings.Proxy, 0),
 		}.Stream(ctx, req)
 	}
 	if err != nil {
@@ -82,6 +83,7 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 type ResolvedModel struct {
 	ProviderName string
 	Model        string
+	ModelType    domain.ModelType
 	BaseURL      string
 	APIKey       string
 }
@@ -114,6 +116,7 @@ func Resolve(settings domain.ModelSettings, requested string) (ResolvedModel, er
 	return ResolvedModel{
 		ProviderName: provider.Name,
 		Model:        modelID,
+		ModelType:    domain.NormalizeModelType(provider.ModelTypes[modelID]),
 		BaseURL:      baseURL,
 		APIKey:       strings.TrimSpace(apiKey),
 	}, nil

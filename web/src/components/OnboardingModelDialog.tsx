@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { fetchModelOptions, loadModelSettings, saveModelSettings } from '../api/client';
-import type { ModelOption, ModelSettings, ProviderSettings } from '../types/events';
+import type { ModelOption, ModelSettings, ModelType, ProviderSettings } from '../types/events';
 import { splitModelName, unqualifyModelName } from './settings/settingsHelpers';
 
 type Props = {
@@ -18,6 +18,7 @@ function configuredProviders(settings: ModelSettings): ProviderSettings[] {
     baseUrl: settings.baseUrl,
     apiKey: settings.apiKey || '',
     models: settings.model ? [settings.model] : [],
+    modelTypes: {},
     apiKeyConfigured: settings.apiKeyConfigured,
     enabled: true,
   }];
@@ -30,6 +31,8 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
   const [model, setModel] = useState('');
   const [models, setModels] = useState<ModelOption[]>([]);
   const [providerModels, setProviderModels] = useState<string[]>([]);
+  const [providerModelTypes, setProviderModelTypes] = useState<Record<string, ModelType>>({});
+  const [modelType, setModelType] = useState<ModelType>('text');
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,9 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
         setApiKeyConfigured(Boolean(active?.apiKeyConfigured || settings.apiKeyConfigured));
         setShowApiKey(false);
         setModel(defaultParts.modelName || settings.model || active?.models?.[0] || '');
+        const selectedModel = defaultParts.modelName || settings.model || active?.models?.[0] || '';
+        setProviderModelTypes(active?.modelTypes || {});
+        setModelType(active?.modelTypes?.[selectedModel] === 'multimodal' ? 'multimodal' : 'text');
         setProviderModels(active?.models || []);
         setModels((active?.models || []).map((item) => ({ id: item, display_name: item })));
       })
@@ -93,6 +99,7 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
       setModelMenuOpen(next.length > 0);
       if (next.length > 0 && !next.some((item) => item.id === selectedModel)) {
         setModel(next[0].id);
+        setModelType(providerModelTypes[next[0].id] === 'multimodal' ? 'multimodal' : 'text');
       }
       setMessage(`已拉取 ${next.length} 个模型，请选择默认模型。`);
     } catch (caught) {
@@ -120,6 +127,7 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
         baseUrl: baseUrl.trim(),
         apiKey: apiKey.trim(),
         models: nextModels,
+        modelTypes: { ...providerModelTypes, [cleanedModel]: modelType },
         apiKeyConfigured: apiKeyConfigured || apiKey.trim().length > 0,
         enabled: true,
       };
@@ -192,7 +200,10 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
               <div className="onboarding-model-combobox" ref={pickerRef}>
                 <input
                   value={model}
-                  onChange={(event) => setModel(event.target.value)}
+                  onChange={(event) => {
+                    setModel(event.target.value);
+                    setModelType(providerModelTypes[event.target.value] === 'multimodal' ? 'multimodal' : 'text');
+                  }}
                   onFocus={() => setModelMenuOpen(models.length > 0)}
                   placeholder={models.length > 0 ? '选择或输入模型名称' : '先拉取或手动输入模型'}
                   autoComplete="off"
@@ -207,6 +218,7 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
                         key={item.id}
                         onClick={() => {
                           setModel(item.id);
+                          setModelType(providerModelTypes[item.id] === 'multimodal' ? 'multimodal' : 'text');
                           setModelMenuOpen(false);
                         }}
                         role="option"
@@ -221,6 +233,14 @@ export function OnboardingModelDialog({ open, onCancel, onSaved }: Props) {
               </div>
             </label>
           </div>
+          <label>
+            <span>模型类型</span>
+            <select value={modelType} onChange={(event) => setModelType(event.target.value as ModelType)}>
+              <option value="text">文本</option>
+              <option value="multimodal">多模态</option>
+            </select>
+            <small>文本类型不会发送图片；多模态类型会把图片原样提交给模型。</small>
+          </label>
           {message && <div className="dialog-message">{message}</div>}
           {error && <div className="dialog-error">{error}</div>}
         </div>

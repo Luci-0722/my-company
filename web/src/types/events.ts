@@ -466,12 +466,15 @@ export type MessageNoticeSummary = {
   conversationAgentTargetUnread: Record<string, Record<string, number>>;
 };
 
+export type ModelType = 'text' | 'multimodal';
+
 export type ProviderSettings = {
   name: string;
   authType?: 'api_key' | 'chatgpt_oauth';
   baseUrl: string;
   apiKey: string;
   models: string[];
+  modelTypes: Record<string, ModelType>;
   apiKeyConfigured: boolean;
   enabled: boolean;
 };

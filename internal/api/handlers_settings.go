@@ -637,6 +637,10 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 		if req.Providers != nil {
 			baseProviders = cleanProviderSettings(req.Providers)
 		}
+		modelTypes := providerModelTypes(baseProviders, providerName)
+		if modelTypes == nil && previousProviderName != providerName {
+			modelTypes = providerModelTypes(baseProviders, previousProviderName)
+		}
 		authType := providerAuthType(baseProviders, providerName)
 		if providerName == openaicodex.ProviderName {
 			authType = openaicodex.AuthType
@@ -649,6 +653,7 @@ func (s *Server) handleCompatSaveModelSettings(w http.ResponseWriter, r *http.Re
 			BaseURL:          baseURL,
 			APIKey:           apiKey,
 			Models:           models,
+			ModelTypes:       modelTypes,
 			APIKeyConfigured: apiKey != "",
 			Enabled:          enableProvider,
 		})
@@ -861,10 +866,30 @@ func cleanProviderSettings(providers []domain.ProviderSettings) []domain.Provide
 			provider.APIKeyConfigured = false
 		}
 		provider.Models = cleanStringList(provider.Models)
+		cleanedModelTypes := make(map[string]domain.ModelType, len(provider.ModelTypes))
+		for _, model := range provider.Models {
+			if modelType, ok := provider.ModelTypes[model]; ok {
+				cleanedModelTypes[model] = domain.NormalizeModelType(modelType)
+			}
+		}
+		if len(cleanedModelTypes) == 0 {
+			provider.ModelTypes = nil
+		} else {
+			provider.ModelTypes = cleanedModelTypes
+		}
 		provider.APIKeyConfigured = provider.APIKeyConfigured || provider.APIKey != ""
 		out = append(out, provider)
 	}
 	return out
+}
+
+func providerModelTypes(providers []domain.ProviderSettings, providerName string) map[string]domain.ModelType {
+	for _, provider := range providers {
+		if provider.Name == providerName {
+			return cloneModelTypes(provider.ModelTypes)
+		}
+	}
+	return nil
 }
 
 func splitDefaultModel(value string) (string, string) {

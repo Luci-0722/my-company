@@ -845,7 +845,8 @@ body.resizing-sidebar {
   font-weight: 650;
 }
 
-.onboarding-model-body input {
+.onboarding-model-body input,
+.onboarding-model-body select {
   width: 100%;
   min-width: 0;
   min-height: 38px;
@@ -856,9 +857,16 @@ body.resizing-sidebar {
   padding: 0 10px;
 }
 
-.onboarding-model-body input:focus {
+.onboarding-model-body input:focus,
+.onboarding-model-body select:focus {
   outline: 2px solid #b8b8ae;
   outline-offset: 1px;
+}
+
+.onboarding-model-body label > small {
+  color: #73736b;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .onboarding-secret-input,

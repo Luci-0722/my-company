@@ -1,6 +1,6 @@
 import { FocusEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, revealWebSearchApiKey, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
-import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
+import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ModelType, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges } from '../utils/keyboardShortcuts';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
@@ -39,6 +39,14 @@ const DEFAULT_TTS_VOICE_INPUT_MODE: TextToSpeechSettings['voiceInputMode'] = 'ma
 const DEFAULT_TTS_VOICE_SEND_MODE: TextToSpeechSettings['voiceSendMode'] = 'queue';
 const OPENAI_CODEX_PROVIDER = 'openai-codex';
 const OPENAI_CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
+
+function normalizeModelType(value: ModelType | string | undefined): ModelType {
+  return value === 'multimodal' ? 'multimodal' : 'text';
+}
+
+function modelTypesForModels(models: string[], modelTypes?: Record<string, ModelType>): Record<string, ModelType> {
+  return Object.fromEntries(models.map((model) => [model, normalizeModelType(modelTypes?.[model])]));
+}
 export const COMPANY_DECORATION_THEMES = [
   { id: 'classic', name: '纸面红', detail: '干净纸面、深色文字，只用红色做少量强调。', swatches: ['#fbfaf6', '#b94a3f', '#262b33'] },
   { id: 'forest', name: '竹影绿', detail: '低饱和绿灰和暖白底，适合长时间看设置。', swatches: ['#f7f8f2', '#4f7a5b', '#27382d'] },
@@ -168,6 +176,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const [defaultModel, setDefaultModel] = useState('');
   const [defaultReasoningEffort, setDefaultReasoningEffort] = useState('');
   const [providerModels, setProviderModels] = useState<string[]>([]);
+  const [providerModelTypes, setProviderModelTypes] = useState<Record<string, ModelType>>({});
   const [temperature, setTemperature] = useState(0.7);
   const [maxOutputTokens, setMaxOutputTokens] = useState(DEFAULT_MAX_OUTPUT_TOKENS);
   const [transcription, setTranscription] = useState<TranscriptionSettings>(transcriptionDraftFromSettings());
@@ -497,6 +506,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     setApiKeyConfigured(provider.apiKeyConfigured);
     setModel(provider.enabled ? selectedModel : '');
     setProviderModels(provider.models || []);
+    setProviderModelTypes(modelTypesForModels(provider.models || [], provider.modelTypes));
     setModels((provider.models || []).map((item) => ({ id: item, display_name: item })));
   }
 
@@ -520,6 +530,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       baseUrl: editingOpenAICodex ? OPENAI_CODEX_BASE_URL : baseUrl,
       apiKey: editingOpenAICodex ? '' : apiKey || persistedProvider?.apiKey || '',
       models: providerModelsForSave(),
+      modelTypes: modelTypesForModels(providerModelsForSave(), providerModelTypes),
       apiKeyConfigured: editingOpenAICodex ? false : apiKeyConfigured || Boolean(apiKey.trim()),
       enabled: nextDefaultProviderName === providerName.trim(),
     };
@@ -1007,7 +1018,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       .then((settings) => {
         const nextProviders = settings.providers.length > 0
           ? settings.providers
-          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+          : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], modelTypes: {}, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
         const nextDefaultProviderName = splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '';
         const nextDefaultReasoningEffort = settings.defaultReasoningEffort || '';
         setProviders(nextProviders);
@@ -1296,9 +1307,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     const modelIDs = items.map((item) => item.id).filter(Boolean);
     const options = items.map((item) => ({ id: item.id, display_name: item.displayName || item.id }));
     setProviderModels(modelIDs);
+    setProviderModelTypes((current) => modelTypesForModels(modelIDs, current));
     setModels(options);
     setProviders((current) => current.map((provider) => provider.name === OPENAI_CODEX_PROVIDER
-      ? { ...provider, authType: 'chatgpt_oauth', baseUrl: OPENAI_CODEX_BASE_URL, apiKey: '', apiKeyConfigured: false, models: modelIDs }
+      ? { ...provider, authType: 'chatgpt_oauth', baseUrl: OPENAI_CODEX_BASE_URL, apiKey: '', apiKeyConfigured: false, models: modelIDs, modelTypes: modelTypesForModels(modelIDs, provider.modelTypes) }
       : provider));
     if (!modelIDs.includes(model)) {
       setModel(modelIDs[0] || '');
@@ -1336,6 +1348,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       baseUrl: OPENAI_CODEX_BASE_URL,
       apiKey: '',
       models: [],
+      modelTypes: {},
       apiKeyConfigured: false,
       enabled: providers.length === 0,
     };
@@ -1427,7 +1440,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = await saveModelSettings(providerName, selectedProviderName, baseUrl, apiKey, nextModel, nextDefaultModel, defaultReasoningEffort, nextProviderModels, nextProviderDrafts, temperature, maxOutputTokens);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
-        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], modelTypes: {}, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
       const savedProvider = nextProviders.find((provider) => provider.name === savedProviderName) ?? nextProviders.find((provider) => provider.enabled) ?? nextProviders[0];
       setPersistedProviderNames(nextProviders.map((provider) => provider.name));
       savedModelRef.current = modelSnapshot({
@@ -1443,6 +1456,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setBaseUrl(savedProvider.baseUrl);
         setModel(savedProvider.enabled ? settings.model : '');
         setProviderModels(savedProvider.models || []);
+        setProviderModelTypes(modelTypesForModels(savedProvider.models || [], savedProvider.modelTypes));
         setTemperature(settings.temperature);
         setMaxOutputTokens(settings.maxOutputTokens);
         setDefaultProviderName(splitModelName(settings.defaultModel).providerName || settings.providerName || nextProviders[0]?.name || '');
@@ -1478,7 +1492,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       const settings = await deleteModelProvider(name);
       const nextProviders = settings.providers.length > 0
         ? settings.providers
-        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
+        : [{ name: settings.providerName || 'custom', baseUrl: settings.baseUrl, apiKey: settings.apiKey || '', models: settings.model ? [settings.model] : [], modelTypes: {}, apiKeyConfigured: settings.apiKeyConfigured, enabled: true }];
       setProviders(nextProviders);
       setPersistedProviderNames(nextProviders.map((provider) => provider.name));
       setTemperature(settings.temperature);
@@ -1517,7 +1531,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       index += 1;
       name = `provider${index}`;
     }
-	const next: ProviderSettings = { name, authType: 'api_key', baseUrl: '', apiKey: '', models: [], apiKeyConfigured: false, enabled: false };
+	const next: ProviderSettings = { name, authType: 'api_key', baseUrl: '', apiKey: '', models: [], modelTypes: {}, apiKeyConfigured: false, enabled: false };
     setProviders((current) => [...current, next]);
     selectProvider(next);
     setMessage('');
@@ -1540,8 +1554,10 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       return;
     }
     const nextModels = [...providerModels, nextModel];
+    const nextModelTypes = { ...providerModelTypes, [nextModel]: 'text' as ModelType };
     setProviderModels(nextModels);
-    updateSelectedProviderDraft({ models: nextModels });
+    setProviderModelTypes(nextModelTypes);
+    updateSelectedProviderDraft({ models: nextModels, modelTypes: nextModelTypes });
     if (providerName === defaultProviderName && !defaultModel) {
       setDefaultModel(`${providerName}/${nextModel}`);
     }
@@ -1550,11 +1566,19 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
 
   function removeProviderModel(name: string) {
     const nextModels = providerModels.filter((item) => item !== name);
+    const nextModelTypes = modelTypesForModels(nextModels, providerModelTypes);
     setProviderModels(nextModels);
-    updateSelectedProviderDraft({ models: nextModels });
+    setProviderModelTypes(nextModelTypes);
+    updateSelectedProviderDraft({ models: nextModels, modelTypes: nextModelTypes });
     if (defaultModel === `${providerName}/${name}`) {
       setDefaultModel(nextModels[0] ? `${providerName}/${nextModels[0]}` : '');
     }
+  }
+
+  function updateProviderModelType(name: string, modelType: ModelType) {
+    const nextModelTypes = { ...providerModelTypes, [name]: normalizeModelType(modelType) };
+    setProviderModelTypes(nextModelTypes);
+    updateSelectedProviderDraft({ modelTypes: nextModelTypes });
   }
 
   async function persistProxySettings() {
@@ -3492,15 +3516,28 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         {providerModels.length > 0 && (
                           <div className="provider-model-list" aria-label="已添加模型">
                             {providerModels.map((item) => (
-                              <button className="provider-model-chip" type="button" key={item} onClick={() => { if (!editingOpenAICodex) removeProviderModel(item); }} title={editingOpenAICodex ? '由 ChatGPT 账号提供' : '移除模型'} disabled={editingOpenAICodex}>
-                                <span>{item}</span>
+                              <div className="provider-model-row" key={item}>
+                                <span className="provider-model-name">{item}</span>
+                                <label className="provider-model-type">
+                                  <select
+                                    value={normalizeModelType(providerModelTypes[item])}
+                                    onChange={(event) => updateProviderModelType(item, event.target.value as ModelType)}
+                                    aria-label={`${item} 的模型类型`}
+                                  >
+                                    <option value="text">文本</option>
+                                    <option value="multimodal">多模态</option>
+                                  </select>
+                                </label>
                                 {!editingOpenAICodex && (
-                                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                                    <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-                                  </svg>
+                                  <button className="provider-model-remove" type="button" onClick={() => removeProviderModel(item)} title="移除模型" aria-label={`移除模型 ${item}`}>
+                                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                                      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                                    </svg>
+                                  </button>
                                 )}
-                              </button>
+                              </div>
                             ))}
+                            <p className="provider-model-type-help">文本类型不会发送图片；多模态类型会把图片原样提交给模型。</p>
                           </div>
                         )}
 
