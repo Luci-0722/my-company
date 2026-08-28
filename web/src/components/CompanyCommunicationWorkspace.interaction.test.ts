@@ -203,7 +203,10 @@ if (!workspaceSource.includes('communication-team-archive-button')
   || !apiSource.includes("'/api/conversations?archived=only'")
   || !apiSource.includes('`/api/conversations/${conversationId}/archive`')
   || !apiSource.includes('`/api/conversations/${conversationId}/restore`')
-  || !stylesSource.includes('grid-template-columns: minmax(0, 1fr) 38px 26px')
+  || !workspaceSource.includes('<svg aria-hidden="true" viewBox="0 0 20 20">')
+  || !workspaceSource.includes('title="归档团队"')
+  || !stylesSource.includes('grid-template-columns: minmax(0, 1fr) 28px 26px')
+  || !stylesSource.includes('.communication-team-row:hover .communication-team-archive-button')
   || !stylesSource.includes('.communication-archived-team-row')) {
   throw new Error('团队行必须在更多操作左侧提供快捷归档，并支持确认、归档箱展示与恢复');
 }

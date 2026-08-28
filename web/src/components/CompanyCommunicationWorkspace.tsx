@@ -836,7 +836,9 @@ export function CompanyCommunicationWorkspace({
                                 title="归档团队"
                                 onClick={() => onArchiveTeam(conversation.id)}
                               >
-                                归档
+                                <svg aria-hidden="true" viewBox="0 0 20 20">
+                                  <path d="M3.5 6.5h13v10h-13zM2.5 3.5h15v3h-15zM8 10h4" />
+                                </svg>
                               </button>
                               <div className="communication-team-actions" data-team-actions={conversation.id}>
                               <button

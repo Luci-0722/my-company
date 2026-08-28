@@ -4024,7 +4024,7 @@ body.employee-directory-resizing {
 .communication-team-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 38px 26px;
+  grid-template-columns: minmax(0, 1fr) 28px 26px;
   align-items: center;
   min-width: 0;
 }
@@ -4032,7 +4032,7 @@ body.employee-directory-resizing {
   grid-column: 1 / -1;
   grid-row: 1;
   padding-left: 9px;
-  padding-right: 68px;
+  padding-right: 58px;
 }
 .communication-team-row.sortable > .communication-navigation-item.team {
   cursor: grab;
@@ -4053,23 +4053,34 @@ body.employee-directory-resizing {
 .communication-team-archive-button {
   position: relative;
   z-index: 4;
+  display: grid;
   grid-column: 2;
   grid-row: 1;
-  min-height: 24px;
-  border: 1px solid transparent;
+  width: 26px;
+  min-height: 26px;
+  place-items: center;
+  border: 0;
   border-radius: 3px;
   background: transparent;
   color: var(--team-theme-muted);
   cursor: pointer;
-  font-size: 10px;
-  font-weight: 900;
-  padding: 0 4px;
+  padding: 0;
+  opacity: 0;
 }
-.communication-team-archive-button:hover,
+.communication-team-archive-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+.communication-team-row:hover .communication-team-archive-button,
 .communication-team-archive-button:focus-visible {
-  border-color: var(--team-theme-line-strong);
   background: color-mix(in srgb, #a47842 12%, var(--team-theme-panel));
   color: #76552f;
+  opacity: 1;
   outline: 0;
 }
 .communication-team-actions {
