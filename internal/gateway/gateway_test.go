@@ -60,6 +60,51 @@ func TestDeliverUserMessageWhenIdleRejectsRunningAgentWithoutSideEffects(t *test
 	}
 }
 
+func TestDeliverUserSteerInputEnqueuesCurrentRunWithoutCreatingTurn(t *testing.T) {
+	ctx := context.Background()
+	mem := store.NewMemoryStore()
+	conversation := seedGatewayConversation(t, ctx, mem)
+	inbox := runtime.NewMemoryAgentInbox()
+	service := &Service{Store: mem, Inbox: inbox, Runtime: &runtime.Runtime{Store: mem}}
+	seedRunningGatewayTurn(t, ctx, mem, conversation.ID, "main", "run-main")
+
+	result, err := service.DeliverUserSteerInputWithPluginMentions(
+		ctx,
+		conversation.ID,
+		"main",
+		[]domain.ContentBlock{{Type: domain.ContentText, Text: "先不要改接口，调整实现方向"}},
+		[]domain.PluginMention{{PluginID: "plugin-1"}},
+		"full_access",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RunID != "run-main" || result.TurnID != "" || !result.Message.ContextOnly {
+		t.Fatalf("steer result = %#v", result)
+	}
+	batch, err := inbox.Claim(ctx, conversation.ID, "main", domain.AgentInboxModeSteer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Entries) != 1 {
+		t.Fatalf("steer inbox = %#v", batch)
+	}
+	entry := batch.Entries[0]
+	if entry.Source != domain.AgentInboxSourceHumanSteer || entry.Content != "先不要改接口，调整实现方向" || len(entry.PluginMentions) != 1 || entry.PluginMentions[0].PluginID != "plugin-1" {
+		t.Fatalf("steer entry = %#v", entry)
+	}
+	if err := inbox.Ack(ctx, batch.ClaimID); err != nil {
+		t.Fatal(err)
+	}
+	page, err := mem.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.ID != "turn-run-main" {
+		t.Fatalf("调整方向不能创建独立 Turn：%#v", page.Turns)
+	}
+}
+
 func TestDeliverUserMessageWhenIdleReservesRunForConcurrentSubmissions(t *testing.T) {
 	ctx := context.Background()
 	mem := store.NewMemoryStore()

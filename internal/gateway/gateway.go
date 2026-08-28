@@ -346,6 +346,67 @@ func (s *Service) DeliverUserMessageWithPluginMentions(ctx context.Context, conv
 	})
 }
 
+// DeliverUserSteerInputWithPluginMentions 把董事长追加的方向调整投递到当前运行的 steer inbox。
+// 该路径不创建独立 Turn；如果消息恰好错过当前运行的最后一个安全点，Inbox 唤醒守卫会保证消息不会丢失。
+func (s *Service) DeliverUserSteerInputWithPluginMentions(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, pluginMentions []domain.PluginMention, toolPermissionMode string) (UserMessageResult, error) {
+	if s == nil || s.Store == nil || s.Inbox == nil {
+		return UserMessageResult{}, fmt.Errorf("missing agent inbox")
+	}
+	targetAgentID = strings.TrimSpace(targetAgentID)
+	if targetAgentID == "" {
+		return UserMessageResult{}, fmt.Errorf("target_agent_id is required")
+	}
+	conversation, err := s.Store.GetConversation(ctx, conversationID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	if strings.EqualFold(targetAgentID, groupMessageTargetName) {
+		return UserMessageResult{}, fmt.Errorf("group does not support steer input")
+	}
+	if _, ok := findConversationAgent(conversation.Participants, targetAgentID); !ok {
+		return UserMessageResult{}, fmt.Errorf("Agent %s is not in the current discussion", targetAgentID)
+	}
+	now := time.Now().UTC()
+	message := domain.Message{
+		ID:             domain.NewID("msg"),
+		ConversationID: conversation.ID,
+		AgentID:        targetAgentID,
+		Role:           domain.RoleUser,
+		Content:        append([]domain.ContentBlock(nil), content...),
+		PluginMentions: clonePluginMentions(pluginMentions),
+		ContextOnly:    true,
+		CreatedAt:      now,
+	}
+	activeRunID, _, err := s.activeRunIDWithError(ctx, conversation.ID, targetAgentID)
+	if err != nil {
+		return UserMessageResult{}, err
+	}
+	entry := domain.AgentInboxMessage{
+		ID:             message.ID,
+		ConversationID: conversation.ID,
+		AgentID:        targetAgentID,
+		Role:           domain.RoleUser,
+		Content:        messageDisplayText(message),
+		ContentBlocks:  append([]domain.ContentBlock(nil), content...),
+		PluginMentions: clonePluginMentions(pluginMentions),
+		Source:         domain.AgentInboxSourceHumanSteer,
+		Mode:           domain.AgentInboxModeSteer,
+		ContextOnly:    true,
+		AvailableAt:    now,
+		CreatedAt:      now,
+		Metadata: map[string]any{
+			"channel":           "chat",
+			"display_content":   messageDisplayText(message),
+			"source_message_id": message.ID,
+		},
+	}
+	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
+		return UserMessageResult{}, err
+	}
+	s.WakeAgentInbox(conversation, targetAgentID, toolPermissionMode, domain.AgentInboxModeSteer)
+	return UserMessageResult{Message: message, RunID: activeRunID}, nil
+}
+
 // DeliverUserMessageWhenIdle 仅在目标 Agent 空闲时投递用户消息。
 func (s *Service) DeliverUserMessageWhenIdle(ctx context.Context, conversationID domain.ID, targetAgentID string, content []domain.ContentBlock, reasoningEffort string, toolPermissionMode string) (UserMessageResult, error) {
 	return s.deliverUserMessage(ctx, conversationID, targetAgentID, content, reasoningEffort, toolPermissionMode, deliveryOptions{rejectActiveAgent: true})

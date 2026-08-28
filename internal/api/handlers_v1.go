@@ -153,7 +153,7 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 		writeError(w, http.StatusBadRequest, fmt.Errorf("Agent is not in this conversation: %s", agentID))
 		return
 	}
-	result, err := s.gateway.DeliverUserMessage(r.Context(), conversationID, agentID, []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}}, req.ReasoningEffort, req.ToolPermissionMode)
+	result, err := s.gateway.DeliverUserSteerInputWithPluginMentions(r.Context(), conversationID, agentID, []domain.ContentBlock{{Type: domain.ContentText, Text: req.Text}}, nil, req.ToolPermissionMode)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

@@ -433,7 +433,7 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	result, err := s.gateway.DeliverUserMessageWithPluginMentions(r.Context(), conversationID, agentID, content, pluginMentions, req.ReasoningEffort, req.ToolPermissionMode)
+	result, err := s.gateway.DeliverUserSteerInputWithPluginMentions(r.Context(), conversationID, agentID, content, pluginMentions, req.ToolPermissionMode)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

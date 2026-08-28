@@ -260,6 +260,8 @@ const (
 	AgentInboxSourceSocialGroupMessage AgentInboxSource = "social_group_message"
 	// AgentInboxSourceSchedule 表示定时任务产生的消息。
 	AgentInboxSourceSchedule AgentInboxSource = "schedule"
+	// AgentInboxSourceHumanSteer 表示董事长在当前运行中追加的方向调整。
+	AgentInboxSourceHumanSteer AgentInboxSource = "human_steer"
 )
 
 // AgentInboxMessage 是员工运行时启动或安全点 drain 的待注入消息。
@@ -278,6 +280,8 @@ type AgentInboxMessage struct {
 	Content string `json:"content"`
 	// ContentBlocks 保存需要注入图片等多模态内容的消息块；非空时优先于 Content。
 	ContentBlocks []ContentBlock `json:"contentBlocks,omitempty"`
+	// PluginMentions 保存方向调整中携带的结构化插件引用。
+	PluginMentions []PluginMention `json:"pluginMentions,omitempty"`
 	// Source 标识消息来源。
 	Source AgentInboxSource `json:"source"`
 	// Mode 表示消息是否需要触发运行时。
@@ -373,6 +377,7 @@ func (m AgentInboxMessage) ToMessage() Message {
 		AgentID:        m.AgentID,
 		Role:           m.Role,
 		Content:        content,
+		PluginMentions: append([]PluginMention(nil), m.PluginMentions...),
 		ContextOnly:    true,
 		CreatedAt:      m.CreatedAt,
 	}

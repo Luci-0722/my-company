@@ -85,7 +85,21 @@ func TestCompatCreateAndPendingInputPersistFileOnlyMessages(t *testing.T) {
 			}
 		}
 	}
-	if fileMessages != 2 {
-		t.Fatalf("fileMessages=%d messages=%#v", fileMessages, messages)
+	if fileMessages != 1 {
+		t.Fatalf("普通文件消息应持久化一次，fileMessages=%d messages=%#v", fileMessages, messages)
+	}
+	batch, err := server.store.ClaimAgentInboxMessages(ctx, conversation.ID, "agent-file", domain.AgentInboxModeSteer, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Entries) != 1 || len(batch.Entries[0].ContentBlocks) != 1 {
+		t.Fatalf("pending file steer=%#v", batch.Entries)
+	}
+	block := batch.Entries[0].ContentBlocks[0]
+	if block.Type != domain.ContentLocalFilePath || block.FilePath != path {
+		t.Fatalf("pending file block=%#v", block)
+	}
+	if err := server.store.AckAgentInboxClaim(ctx, batch.ClaimID); err != nil {
+		t.Fatal(err)
 	}
 }

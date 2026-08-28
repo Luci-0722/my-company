@@ -1082,6 +1082,63 @@ func TestRunInjectsContextOnlyInboxMessage(t *testing.T) {
 	}
 }
 
+func TestRunInjectsHumanSteerAfterToolSafetyPoint(t *testing.T) {
+	ctx := context.Background()
+	memoryStore := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	conversation, userMessage := seedConversation(t, ctx, memoryStore)
+	inbox := NewMemoryAgentInbox()
+	now := time.Now().UTC()
+	steer := domain.AgentInboxMessage{
+		ID: "msg-human-steer", ConversationID: conversation.ID, AgentID: "main",
+		Role: domain.RoleUser, Content: "改为先修复安全点，不要继续原方案",
+		PluginMentions: []domain.PluginMention{{Kind: domain.PluginMentionPlugin, PluginID: "plugin-steer", PluginName: "测试插件"}},
+		Source:         domain.AgentInboxSourceHumanSteer, Mode: domain.AgentInboxModeSteer, ContextOnly: true,
+		AvailableAt: now, CreatedAt: now,
+	}
+	client := &scriptedClient{streams: [][]llm.Chunk{
+		{
+			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{ID: "tool-steer", Name: "inject_steer", Arguments: map[string]any{}}},
+			{Type: llm.ChunkDone},
+		},
+		{{Type: llm.ChunkText, Text: "已调整方向"}, {Type: llm.ChunkDone}},
+	}}
+	runtime := Runtime{
+		LLM:   client,
+		Tools: tools.NewStaticRegistry(inboxInjectingTool{inbox: inbox, message: steer}),
+		Store: memoryStore, Events: bus, EventLog: memoryStore, Inbox: inbox,
+		Limits: Limits{MaxIterations: 3, MaxToolCalls: 4},
+	}
+
+	run, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Status != domain.RunCompleted || len(client.requests) != 2 {
+		t.Fatalf("run=%#v model requests=%d", run, len(client.requests))
+	}
+	foundSteer := false
+	for _, message := range client.requests[1].Messages {
+		if message.Role != domain.RoleUser || len(message.Content) == 0 || message.Content[0].Text != steer.Content {
+			continue
+		}
+		if len(message.PluginMentions) != 1 || message.PluginMentions[0].PluginID != "plugin-steer" {
+			t.Fatalf("方向调整的插件引用丢失：%#v", message.PluginMentions)
+		}
+		foundSteer = true
+	}
+	if !foundSteer {
+		t.Fatalf("工具安全点后的模型请求未包含方向调整：%#v", client.requests[1].Messages)
+	}
+	page, err := memoryStore.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 1 || page.Turns[0].Turn.ID != "turn-1" {
+		t.Fatalf("方向调整不应创建新 Turn：%#v", page.Turns)
+	}
+}
+
 func TestRunDoesNotPublishMessageAddedForContextOnlyInput(t *testing.T) {
 	ctx := context.Background()
 	memoryStore := store.NewMemoryStore()
@@ -2488,6 +2545,22 @@ func nestedPayload(t *testing.T, event domain.Event) map[string]any {
 		t.Fatalf("nested payload is %T in %#v", outer["payload"], outer)
 	}
 	return payload
+}
+
+type inboxInjectingTool struct {
+	inbox   AgentInbox
+	message domain.AgentInboxMessage
+}
+
+func (inboxInjectingTool) Spec() tools.Spec {
+	return tools.Spec{Name: "inject_steer", Description: "测试工具安全点注入。", PermissionMode: tools.PermissionNone, Parameters: map[string]any{"type": "object"}}
+}
+
+func (tool inboxInjectingTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	if err := tool.inbox.AddInboxMessage(ctx, tool.message); err != nil {
+		return domain.ToolResult{}, err
+	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "ok"}, nil
 }
 
 type echoTool struct{}

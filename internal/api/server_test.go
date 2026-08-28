@@ -421,6 +421,12 @@ func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	if err := server.store.CreateConversation(ctx, conversation); err != nil {
 		t.Fatal(err)
 	}
+	if err := server.store.CreateRun(ctx, domain.Run{
+		ID: "run-pending-agent", ConversationID: conversation.ID, AgentID: "agent-b",
+		Status: domain.RunRunning, CreatedAt: now, StartedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations/conv-pending-agent/pending-inputs", map[string]any{
 		"agent_id": "agent-b",
@@ -434,8 +440,18 @@ func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 1 || messages[0].AgentID != "agent-b" || messages[0].Content[0].Text != "插入当前运行" || messages[0].TurnID == "" {
-		t.Fatalf("messages = %#v", messages)
+	if len(messages) != 0 {
+		t.Fatalf("调整方向不能提前写入独立消息流：%#v", messages)
+	}
+	batch, err := server.store.ClaimAgentInboxMessages(ctx, conversation.ID, "agent-b", domain.AgentInboxModeSteer, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Entries) != 1 || batch.Entries[0].AgentID != "agent-b" || batch.Entries[0].Content != "插入当前运行" || batch.Entries[0].Source != domain.AgentInboxSourceHumanSteer {
+		t.Fatalf("steer inbox = %#v", batch.Entries)
+	}
+	if err := server.store.AckAgentInboxClaim(ctx, batch.ClaimID); err != nil {
+		t.Fatal(err)
 	}
 	otherBatch, err := server.store.ClaimAgentInboxMessages(ctx, conversation.ID, "agent-a", domain.AgentInboxModeSteer, time.Now().UTC())
 	if err != nil {
@@ -444,6 +460,13 @@ func TestAddPendingInputUsesRequestedAgent(t *testing.T) {
 	other := otherBatch.Entries
 	if len(other) != 0 {
 		t.Fatalf("default agent inbox should be empty, got %#v", other)
+	}
+	page, err := server.store.ListConversationTurnPage(ctx, conversation.ID, store.ConversationTurnPageOptions{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Turns) != 0 {
+		t.Fatalf("调整方向不能创建新的排队 Turn：%#v", page.Turns)
 	}
 }
 

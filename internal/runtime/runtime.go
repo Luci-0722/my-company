@@ -1066,6 +1066,8 @@ func injectedContextTitle(source domain.AgentInboxSource) string {
 		return "群聊消息"
 	case domain.AgentInboxSourceSchedule:
 		return "定时上下文"
+	case domain.AgentInboxSourceHumanSteer:
+		return "方向调整"
 	default:
 		return "系统上下文"
 	}
