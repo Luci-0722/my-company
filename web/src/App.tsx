@@ -1287,7 +1287,6 @@ function App() {
   const [composerQueue, setComposerQueue] = useState<ComposerQueueState>({});
   const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
-  const [archiveTeamConfirmationId, setArchiveTeamConfirmationId] = useState<string | null>(null);
   const [archivingTeamId, setArchivingTeamId] = useState<string | null>(null);
   const [restoringTeamId, setRestoringTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
@@ -2307,7 +2306,6 @@ function App() {
         }
         return next;
       });
-      setArchiveTeamConfirmationId(null);
       refreshMessageNotices().catch(() => undefined);
     } finally {
       setArchivingTeamId(null);
@@ -3472,7 +3470,6 @@ function App() {
     ? { [officeAssistantAgentId]: officeAssistantRunningRunByAgent[officeAssistantAgentId] || '' }
     : {};
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
-  const archiveTeamConfirmation = conversations.find((conversation) => conversation.id === archiveTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
@@ -3519,12 +3516,6 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape' || page === 'settings') return;
-      if (archiveTeamConfirmationId) {
-        event.preventDefault();
-        clearEscapeStopShortcut();
-        setArchiveTeamConfirmationId(null);
-        return;
-      }
       if (deleteTeamConfirmationId) {
         event.preventDefault();
         clearEscapeStopShortcut();
@@ -3618,7 +3609,7 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeId, agentSelectValue, archiveTeamConfirmationId, cancellingRunIds, clearEscapeStopShortcut, communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeChatRunningRunByAgent, officeChatTarget, officeWorkspaceDialogOpen, page, runningRunByAgent, sessionView]);
+  }, [activeId, agentSelectValue, cancellingRunIds, clearEscapeStopShortcut, communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeChatRunningRunByAgent, officeChatTarget, officeWorkspaceDialogOpen, page, runningRunByAgent, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -3988,7 +3979,10 @@ function App() {
         onOpenEmployeeDetail={(agentId, tab) => setCommunicationEmployeeDetail({ agentId, tab })}
         onRenameTeam={renameConversationById}
         onReorderConversations={reorderConversationSidebar}
-        onArchiveTeam={(conversationId) => setArchiveTeamConfirmationId(conversationId)}
+        onArchiveTeam={(conversationId) => {
+          archiveConversationById(conversationId).catch((caught) => setError(errorMessage(caught)));
+        }}
+        archivingTeamId={archivingTeamId}
         onRestoreTeam={restoreConversationById}
         restoringTeamId={restoringTeamId}
         onDeleteTeam={(conversationId) => {
@@ -4279,54 +4273,6 @@ function App() {
         </section>
       )}
       {officeWorkspaceDialog}
-      {archiveTeamConfirmation && (
-        <div
-          className="modal-backdrop team-delete-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !archivingTeamId) {
-              setArchiveTeamConfirmationId(null);
-            }
-          }}
-        >
-          <section className="team-delete-dialog team-archive-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-archive-title">
-            <div className="dialog-header">
-              <h2 id="team-archive-title">归档团队</h2>
-              <button
-                className="dialog-close"
-                type="button"
-                onClick={() => setArchiveTeamConfirmationId(null)}
-                aria-label="关闭"
-                disabled={Boolean(archivingTeamId)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="dialog-body team-delete-dialog-body">
-              <strong>归档“{appTeamName(archiveTeamConfirmation)}”？</strong>
-              <p>团队会从办公室和普通团队列表中隐藏，聊天记录、看板、文件及成员资料都会保留，可在归档箱恢复。</p>
-            </div>
-            <div className="dialog-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => setArchiveTeamConfirmationId(null)}
-                disabled={Boolean(archivingTeamId)}
-              >
-                取消
-              </button>
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => archiveConversationById(archiveTeamConfirmation.id).catch((caught) => setError(errorMessage(caught)))}
-                disabled={Boolean(archivingTeamId)}
-              >
-                {archivingTeamId ? '归档中…' : '确认归档'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
       {deleteTeamConfirmation && (
         <div
           className="modal-backdrop team-delete-backdrop"

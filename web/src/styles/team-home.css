@@ -4067,6 +4067,9 @@ body.employee-directory-resizing {
   padding: 0;
   opacity: 0;
 }
+.communication-team-archive-button:disabled {
+  cursor: wait;
+}
 .communication-team-archive-button svg {
   width: 16px;
   height: 16px;

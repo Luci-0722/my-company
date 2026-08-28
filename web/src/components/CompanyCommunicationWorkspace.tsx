@@ -155,6 +155,7 @@ type Props = {
   onRenameTeam: (conversationId: string, name: string) => Promise<void>;
   onReorderConversations: (conversationIds: string[]) => Promise<void>;
   onArchiveTeam: (conversationId: string) => void;
+  archivingTeamId?: string | null;
   onRestoreTeam: (conversationId: string) => Promise<void>;
   restoringTeamId?: string | null;
   onDeleteTeam: (conversationId: string) => void;
@@ -224,6 +225,7 @@ export function CompanyCommunicationWorkspace({
   onRenameTeam,
   onReorderConversations,
   onArchiveTeam,
+  archivingTeamId = null,
   onRestoreTeam,
   restoringTeamId = null,
   onDeleteTeam,
@@ -835,6 +837,7 @@ export function CompanyCommunicationWorkspace({
                                 aria-label={`归档团队：${communicationTeamName(conversation)}`}
                                 title="归档团队"
                                 onClick={() => onArchiveTeam(conversation.id)}
+                                disabled={archivingTeamId === conversation.id}
                               >
                                 <svg aria-hidden="true" viewBox="0 0 20 20">
                                   <path d="M3.5 6.5h13v10h-13zM2.5 3.5h15v3h-15zM8 10h4" />
