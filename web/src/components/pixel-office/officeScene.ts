@@ -171,6 +171,7 @@ export type Props = {
   chatPanel: ReactNode;
   externalCommunicationUnreadCount?: number;
   permissionPendingCount?: number;
+  interactionDisabled?: boolean;
   onSelectAgent: (agentId: string, conversationId?: string) => void;
   onCreateConversation: () => void;
   onSelectConversation: (conversationId: string) => void;

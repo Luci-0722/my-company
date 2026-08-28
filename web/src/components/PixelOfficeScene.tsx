@@ -143,6 +143,7 @@ export function PixelOfficeScene({
   chatPanel,
   externalCommunicationUnreadCount = 0,
   permissionPendingCount = 0,
+  interactionDisabled = false,
   onSelectAgent,
   onCreateConversation,
   onSelectConversation,
@@ -798,8 +799,8 @@ export function PixelOfficeScene({
   }, [finishOfficeVoiceRecording, officeVoiceAssistant]);
 
   const officeVoiceBlockedByOverlay = useCallback(() => (
-    Boolean(chatOpen || officeNavigatorOpen || taskBoardOpen || deliveryBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId || actionMenuAgentId)
-  ), [actionMenuAgentId, chatOpen, deliveryBoardOpen, dialogueInputAgentId, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+    Boolean(interactionDisabled || chatOpen || officeNavigatorOpen || taskBoardOpen || deliveryBoardOpen || reminderBoardOpen || teamListOpen || dialogueInputAgentId || actionMenuAgentId)
+  ), [actionMenuAgentId, chatOpen, deliveryBoardOpen, dialogueInputAgentId, interactionDisabled, officeNavigatorOpen, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   useEffect(() => {
     if (!chatOpen && !officeNavigatorOpen && !taskBoardOpen && !deliveryBoardOpen && !reminderBoardOpen && !teamListOpen && !dialogueInputAgentId) return;
@@ -939,6 +940,7 @@ export function PixelOfficeScene({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (interactionDisabled) return;
       const navigatorAction = pixelOfficeNavigatorKeyAction({
         isOpen: officeNavigatorOpen,
         key: event.key,
@@ -1052,7 +1054,7 @@ export function PixelOfficeScene({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, deliveryBoardOpen, dialogueInputAgentId, handleAgentActionMenuChange, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenApprovalCenter, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
+  }, [actionMenuAgentId, chatOpen, companyOfficeConversation, deliveryBoardOpen, dialogueInputAgentId, handleAgentActionMenuChange, interactionDisabled, nearbyDialogueAgentId, officeNavigatorItems, officeNavigatorOpen, officeNavigatorSelectedId, onOpenApprovalCenter, onOpenCompanyManagement, onSelectConversation, openAgentChat, openCurrentTeamChat, openQuickAgentDialogue, reminderBoardOpen, taskBoardOpen, teamListOpen]);
 
   async function submitOfficeDialogue() {
     const agentId = dialogueInputAgentId || nearbyDialogueAgentId;
@@ -1412,6 +1414,11 @@ export function PixelOfficeScene({
       sceneRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!gameRef.current) return;
+    gameRef.current.input.enabled = !interactionDisabled;
+  }, [interactionDisabled]);
 
   useEffect(() => {
     sceneRef.current?.refresh({

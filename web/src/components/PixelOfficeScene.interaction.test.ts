@@ -4,7 +4,20 @@ import { chairmanTodoBoardSummary, chairmanTodoVisibleItems, pixelOfficeNavigato
 import type { ChairmanTodo, ReminderTask } from '../types/events';
 
 const pixelOfficeSceneSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const pixelOfficeCss = readFileSync(new URL('../styles/pixel-office.css', import.meta.url), 'utf8');
+
+if (!appSource.includes("interactionDisabled={page !== 'chat'}")) {
+  throw new Error('公司管理等覆盖层打开时必须显式暂停后台办公室交互');
+}
+
+if (!pixelOfficeSceneSource.includes('gameRef.current.input.enabled = !interactionDisabled;')) {
+  throw new Error('办公室覆盖层打开时必须暂停 Phaser 全局鼠标输入，避免点击穿透到作战地图');
+}
+
+if (!pixelOfficeSceneSource.includes('if (interactionDisabled) return;')) {
+  throw new Error('办公室覆盖层打开时必须暂停后台办公室全局快捷键');
+}
 
 if (!pixelOfficeSceneSource.includes('pixel-office-quick-actions') || !pixelOfficeSceneSource.includes('pixel-office-approval-action')) {
   throw new Error('审批中心入口应放在办公室右上角快捷操作区');

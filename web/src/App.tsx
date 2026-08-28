@@ -4333,6 +4333,7 @@ function App() {
           chatPanel={companyMemberChatPanel}
           externalCommunicationUnreadCount={totalFriendUnread(friendUnreadState.counts)}
           permissionPendingCount={permissionPendingCount}
+          interactionDisabled={page !== 'chat'}
           onSelectAgent={selectOfficeAgent}
           onCreateConversation={() => setNewConversationOpen(true)}
           onSelectConversation={selectConversation}
