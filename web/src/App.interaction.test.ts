@@ -36,6 +36,11 @@ if (!appSource.includes("setCommunicationWorkspaceTab('files')")
   throw new Error('代码引用应从内部聊天进入当前会话文件面板，并在跨会话时先切换到引用所属会话');
 }
 
+if (!appSource.includes("const showFloatingContextCompression = compressing && sessionView === 'workspace'")
+  || appSource.includes('{compressing && <div className="team-floating-compact"')) {
+  throw new Error('上下文压缩浮层不应显示在董事长办公室等办公室场景里，只能显示在工作台视图');
+}
+
 const directAgentMessage = agentMessageNoticeText(JSON.stringify({
   type: 'agent_message_notice',
   system_message: '收到来自 “傅舟” 的消息。',

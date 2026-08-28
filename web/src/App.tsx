@@ -4099,6 +4099,7 @@ function App() {
     officeConversationKind: officeConversation?.kind,
     teamHomeTab,
   });
+  const showFloatingContextCompression = compressing && sessionView === 'workspace';
 
   const appOverlays = (
     <>
@@ -4283,7 +4284,7 @@ function App() {
           </section>
         </div>
       )}
-      {compressing && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
+      {showFloatingContextCompression && <div className="team-floating-compact"><span /> 正在压缩上下文</div>}
       {escapeStopHintVisible && (
         <div className="escape-stop-hint" role="status" aria-live="polite">
           再按一次 <kbd>Esc</kbd> 停止当前会话
