@@ -3867,6 +3867,11 @@ body.employee-directory-resizing {
   font-size: 12px;
   font-weight: 900;
 }
+.communication-team-list-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
 .communication-team-list-header button {
   min-height: 28px;
   border: 1px solid var(--team-theme-line-strong);
@@ -3878,10 +3883,70 @@ body.employee-directory-resizing {
   font-weight: 800;
   padding: 0 8px;
 }
+.communication-team-list-header button.active {
+  border-color: var(--team-theme-accent);
+  background: color-mix(in srgb, var(--team-theme-accent) 11%, var(--team-theme-panel));
+  color: var(--team-theme-accent);
+}
 .communication-team-list {
   min-height: 0;
   overflow: auto;
   padding: 6px 8px 12px;
+}
+.communication-archive-list {
+  display: grid;
+  gap: 7px;
+}
+.communication-archived-team-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--team-theme-line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--team-theme-panel-soft) 82%, #b59870 18%);
+  padding: 9px;
+}
+.communication-archived-team-row > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.communication-archived-team-row strong,
+.communication-archived-team-row span,
+.communication-archived-team-row time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.communication-archived-team-row strong {
+  color: var(--team-theme-ink);
+  font-size: 12px;
+}
+.communication-archived-team-row span,
+.communication-archived-team-row time {
+  color: var(--team-theme-muted);
+  font-size: 10px;
+  font-style: normal;
+}
+.communication-archived-team-row > button {
+  min-height: 28px;
+  border: 1px solid var(--team-theme-line-strong);
+  border-radius: 4px;
+  background: var(--team-theme-panel);
+  color: var(--team-theme-ink);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 0 7px;
+}
+.communication-archived-team-row > button:disabled {
+  cursor: wait;
+  opacity: .55;
+}
+.communication-team-empty small {
+  color: var(--team-theme-muted);
+  font-size: 10px;
 }
 .communication-project-group {
   margin-bottom: 8px;
@@ -3959,7 +4024,7 @@ body.employee-directory-resizing {
 .communication-team-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 26px;
+  grid-template-columns: minmax(0, 1fr) 38px 26px;
   align-items: center;
   min-width: 0;
 }
@@ -3967,7 +4032,7 @@ body.employee-directory-resizing {
   grid-column: 1 / -1;
   grid-row: 1;
   padding-left: 9px;
-  padding-right: 32px;
+  padding-right: 68px;
 }
 .communication-team-row.sortable > .communication-navigation-item.team {
   cursor: grab;
@@ -3985,10 +4050,32 @@ body.employee-directory-resizing {
 .communication-team-row.drop-target {
   box-shadow: inset 0 2px 0 var(--team-theme-accent);
 }
-.communication-team-actions {
+.communication-team-archive-button {
   position: relative;
   z-index: 4;
   grid-column: 2;
+  grid-row: 1;
+  min-height: 24px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 0 4px;
+}
+.communication-team-archive-button:hover,
+.communication-team-archive-button:focus-visible {
+  border-color: var(--team-theme-line-strong);
+  background: color-mix(in srgb, #a47842 12%, var(--team-theme-panel));
+  color: #76552f;
+  outline: 0;
+}
+.communication-team-actions {
+  position: relative;
+  z-index: 4;
+  grid-column: 3;
   grid-row: 1;
 }
 .communication-team-actions-trigger {

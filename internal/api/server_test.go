@@ -2718,6 +2718,78 @@ func TestCompatConversationMessageAndRun(t *testing.T) {
 	t.Fatalf("compat run did not complete")
 }
 
+func TestCompatArchiveConversationLifecycle(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	created := performJSON(t, handler, http.MethodPost, "/api/conversations", map[string]any{
+		"title":            "待归档团队",
+		"creation_mode":    "template",
+		"team_template_id": "team",
+		"workspace_path":   t.TempDir(),
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create status = %d body=%s", created.Code, created.Body.String())
+	}
+	var createdBody struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, created, &createdBody)
+	conversationID := createdBody.Conversation.ID
+	participantCount := len(createdBody.Conversation.Participants)
+
+	archived := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversationID)+"/archive", nil)
+	if archived.Code != http.StatusOK || !strings.Contains(archived.Body.String(), `"archivedAt"`) {
+		t.Fatalf("archive status = %d body=%s", archived.Code, archived.Body.String())
+	}
+	activeList := performJSON(t, handler, http.MethodGet, "/api/conversations", nil)
+	if strings.Contains(activeList.Body.String(), string(conversationID)) {
+		t.Fatalf("active list contains archived team: %s", activeList.Body.String())
+	}
+	archivedList := performJSON(t, handler, http.MethodGet, "/api/conversations?archived=only", nil)
+	if archivedList.Code != http.StatusOK || !strings.Contains(archivedList.Body.String(), string(conversationID)) {
+		t.Fatalf("archived list status = %d body=%s", archivedList.Code, archivedList.Body.String())
+	}
+	stored, err := server.store.GetConversation(context.Background(), conversationID)
+	if err != nil || stored.ArchivedAt == nil || len(stored.Participants) != participantCount {
+		t.Fatalf("archived conversation = %#v error=%v", stored, err)
+	}
+
+	restored := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversationID)+"/restore", nil)
+	if restored.Code != http.StatusOK {
+		t.Fatalf("restore status = %d body=%s", restored.Code, restored.Body.String())
+	}
+	activeList = performJSON(t, handler, http.MethodGet, "/api/conversations", nil)
+	if !strings.Contains(activeList.Body.String(), string(conversationID)) {
+		t.Fatalf("active list does not contain restored team: %s", activeList.Body.String())
+	}
+}
+
+func TestCompatArchiveConversationProtectsCompanyOfficeAndActiveRuns(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	now := time.Now().UTC()
+	company := domain.Conversation{ID: "conv-company-archive", Kind: domain.ConversationKindCompany, Title: "董事长办公室", CreatedAt: now, UpdatedAt: now}
+	team := domain.Conversation{ID: "conv-running-archive", Kind: domain.ConversationKindTeam, Title: "运行中团队", CreatedAt: now, UpdatedAt: now}
+	if err := server.store.CreateConversation(context.Background(), company); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.store.CreateConversation(context.Background(), team); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.store.CreateRun(context.Background(), domain.Run{ID: "run-archive-active", ConversationID: team.ID, AgentID: "agent", Status: domain.RunRunning, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	protected := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(company.ID)+"/archive", nil)
+	if protected.Code != http.StatusBadRequest || !strings.Contains(protected.Body.String(), "董事长办公室不能归档") {
+		t.Fatalf("company archive status = %d body=%s", protected.Code, protected.Body.String())
+	}
+	blocked := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(team.ID)+"/archive", nil)
+	if blocked.Code != http.StatusConflict || !strings.Contains(blocked.Body.String(), "等待授权") {
+		t.Fatalf("active archive status = %d body=%s", blocked.Code, blocked.Body.String())
+	}
+}
+
 func TestCompatDeleteConversationDeletesTeamEmployees(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

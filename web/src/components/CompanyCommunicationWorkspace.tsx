@@ -130,6 +130,7 @@ type PointerReorderState = {
 
 type Props = {
   conversations: Conversation[];
+  archivedConversations: Conversation[];
   activeConversation: Conversation | null;
   selectedAgentId: string;
   activeTab: TeamWorkspaceTab;
@@ -153,6 +154,9 @@ type Props = {
   onOpenEmployeeDetail: (agentId: string, tab: 'basic' | 'capability') => void;
   onRenameTeam: (conversationId: string, name: string) => Promise<void>;
   onReorderConversations: (conversationIds: string[]) => Promise<void>;
+  onArchiveTeam: (conversationId: string) => void;
+  onRestoreTeam: (conversationId: string) => Promise<void>;
+  restoringTeamId?: string | null;
   onDeleteTeam: (conversationId: string) => void;
   onTeamOperationError: (error: unknown) => void;
 };
@@ -195,6 +199,7 @@ function ChangesPanelIcon() {
 
 export function CompanyCommunicationWorkspace({
   conversations,
+  archivedConversations,
   activeConversation,
   selectedAgentId,
   activeTab,
@@ -218,10 +223,14 @@ export function CompanyCommunicationWorkspace({
   onOpenEmployeeDetail,
   onRenameTeam,
   onReorderConversations,
+  onArchiveTeam,
+  onRestoreTeam,
+  restoringTeamId = null,
   onDeleteTeam,
   onTeamOperationError,
 }: Props) {
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [archiveViewOpen, setArchiveViewOpen] = useState(false);
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
     typeof window === 'undefined' || window.innerWidth > 960
   ));
@@ -685,8 +694,17 @@ export function CompanyCommunicationWorkspace({
         {navigationOpen && <button type="button" className="communication-navigation-scrim" aria-label="关闭会话列表" onClick={() => setNavigationOpen(false)} />}
         {communicationScope === 'internal' && <aside className={`communication-navigation ${navigationOpen ? 'open' : ''}`} aria-label="公司内会话">
           <div className="communication-team-list-header">
-            <strong>项目与团队</strong>
-            <button type="button" onClick={onCreateTeam}>新建团队</button>
+            <strong>{archiveViewOpen ? '归档箱' : '项目与团队'}</strong>
+            <div className="communication-team-list-header-actions">
+              <button
+                type="button"
+                className={archiveViewOpen ? 'active' : ''}
+                onClick={() => setArchiveViewOpen((current) => !current)}
+              >
+                {archiveViewOpen ? '返回团队' : `归档箱 ${archivedConversations.length}`}
+              </button>
+              {!archiveViewOpen && <button type="button" onClick={onCreateTeam}>新建团队</button>}
+            </div>
           </div>
           <div
             className="communication-team-list"
@@ -695,6 +713,33 @@ export function CompanyCommunicationWorkspace({
             onPointerUp={finishPointerReorder}
             onPointerCancel={cancelPointerReorder}
           >
+            {archiveViewOpen ? (
+              <div className="communication-archive-list" role="list" aria-label="已归档团队">
+                {communicationTeams(archivedConversations).map((conversation) => (
+                  <article className="communication-archived-team-row" role="listitem" key={conversation.id}>
+                    <div>
+                      <strong>{communicationTeamName(conversation)}</strong>
+                      <span>{communicationProjectName(conversation)} · {conversation.participants.length} 位成员</span>
+                      <time>{conversation.archivedAt ? new Date(conversation.archivedAt).toLocaleDateString('zh-CN') : '已归档'}</time>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRestoreTeam(conversation.id).catch(onTeamOperationError)}
+                      disabled={restoringTeamId === conversation.id}
+                    >
+                      {restoringTeamId === conversation.id ? '恢复中…' : '恢复团队'}
+                    </button>
+                  </article>
+                ))}
+                {archivedConversations.length === 0 && (
+                  <div className="communication-team-empty">
+                    <span>归档箱为空</span>
+                    <small>归档团队后，可在这里恢复。</small>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
             {projectGroups.map((project) => {
               const projectPinned = project.teams.some((conversation) => conversation.kind === 'company');
               const projectCollapsed = collapsedProjectKeys.has(project.key);
@@ -783,7 +828,17 @@ export function CompanyCommunicationWorkspace({
                             <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
                           </button>
                           {conversation.kind !== 'company' && (
-                            <div className="communication-team-actions" data-team-actions={conversation.id}>
+                            <>
+                              <button
+                                type="button"
+                                className="communication-team-archive-button"
+                                aria-label={`归档团队：${communicationTeamName(conversation)}`}
+                                title="归档团队"
+                                onClick={() => onArchiveTeam(conversation.id)}
+                              >
+                                归档
+                              </button>
+                              <div className="communication-team-actions" data-team-actions={conversation.id}>
                               <button
                                 type="button"
                                 className="communication-team-actions-trigger"
@@ -809,7 +864,8 @@ export function CompanyCommunicationWorkspace({
                                   </button>
                                 </div>
                               )}
-                            </div>
+                              </div>
+                            </>
                           )}
                         </>
                       )}
@@ -824,6 +880,8 @@ export function CompanyCommunicationWorkspace({
                 <span>还没有团队</span>
                 <button type="button" onClick={onCreateTeam}>创建团队</button>
               </div>
+            )}
+              </>
             )}
           </div>
         </aside>}

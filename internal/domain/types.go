@@ -407,6 +407,8 @@ type Conversation struct {
 	WorkspacePath string `json:"workspacePath"`
 	// SidebarOrder 是公司通讯左侧项目与团队的手工排序值；未设置时继续按最近活动排序。
 	SidebarOrder *int `json:"sidebarOrder,omitempty"`
+	// ArchivedAt 记录团队被归档的时间；为空表示团队仍在使用中。
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
 	// ReasoningEffort 保存模型相关的推理强度偏好。
 	ReasoningEffort string `json:"reasoningEffort"`
 	// CreatedAt 记录会话创建时间。

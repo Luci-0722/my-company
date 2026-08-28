@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cancelRun,
   archiveChairmanTodo,
+  archiveConversation,
   archiveReminderTask,
   cancelReminderTask,
   createReminderTask,
@@ -15,6 +16,7 @@ import {
   generateAssistantProfile,
   approvePermission,
   listConversations,
+  listArchivedConversations,
   listChairmanTodos,
   listEmployees,
   listReminderTasks,
@@ -35,6 +37,7 @@ import {
   pauseReminderTask,
   rejectPermission,
   renameConversation,
+  restoreArchivedConversation,
   resumeReminderTask,
   rewriteTurn,
   saveCompanySettings,
@@ -1191,6 +1194,7 @@ function readStoredFriendUnread(accountUserId: string): FriendUnreadCounts {
 
 function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [archivedConversations, setArchivedConversations] = useState<Conversation[]>([]);
   const [workspaceOptions, setWorkspaceOptions] = useState<WorkspaceOption[]>([]);
   const [defaultWorkspacePath, setDefaultWorkspacePath] = useState('');
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem('activeConversationId'));
@@ -1283,6 +1287,9 @@ function App() {
   const [composerQueue, setComposerQueue] = useState<ComposerQueueState>({});
   const [deleteTeamConfirmationId, setDeleteTeamConfirmationId] = useState<string | null>(null);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
+  const [archiveTeamConfirmationId, setArchiveTeamConfirmationId] = useState<string | null>(null);
+  const [archivingTeamId, setArchivingTeamId] = useState<string | null>(null);
+  const [restoringTeamId, setRestoringTeamId] = useState<string | null>(null);
   const assistantItemIds = useRef<Map<string, string>>(new Map());
   const assistantThinkingItemIds = useRef<Map<string, string>>(new Map());
   const runAgentIds = useRef<Map<string, string>>(new Map());
@@ -1475,8 +1482,12 @@ function App() {
   }
 
   async function refreshConversations(nextActiveId?: string, options: { selectFallback?: boolean } = {}) {
-    const next = await listConversations();
+    const [next, archived] = await Promise.all([
+      listConversations(),
+      listArchivedConversations(),
+    ]);
     setConversations(next);
+    setArchivedConversations(archived);
     if (nextActiveId) {
       activeIdRef.current = nextActiveId;
       setActiveId(nextActiveId);
@@ -2266,6 +2277,53 @@ function App() {
       refreshMessageNotices().catch(() => undefined);
     } finally {
       setDeletingTeamId(null);
+    }
+  }
+
+  async function archiveConversationById(conversationId: string) {
+    if (archivingTeamId) return;
+    setArchivingTeamId(conversationId);
+    setError(null);
+    try {
+      const archived = await archiveConversation(conversationId);
+      setArchivedConversations((current) => [archived, ...current.filter((conversation) => conversation.id !== conversationId)]);
+      setConversations((current) => {
+        const next = current.filter((conversation) => conversation.id !== conversationId);
+        if (conversationId === activeId) {
+          eventSource.current?.close();
+          eventSource.current = null;
+          eventSourceConversationId.current = null;
+          setRunningRunByAgent({});
+          setCancellingRunIds({});
+          clearAssistantItemIds();
+          const fallback = next.find((conversation) => conversation.kind === 'company') || next[0] || null;
+          setActiveId(fallback?.id || null);
+          if (!fallback) {
+            setItems([]);
+            setContextUsage(null);
+            setAgentContextUsage({});
+            setActiveAgentId('');
+          }
+        }
+        return next;
+      });
+      setArchiveTeamConfirmationId(null);
+      refreshMessageNotices().catch(() => undefined);
+    } finally {
+      setArchivingTeamId(null);
+    }
+  }
+
+  async function restoreConversationById(conversationId: string) {
+    if (restoringTeamId) return;
+    setRestoringTeamId(conversationId);
+    setError(null);
+    try {
+      const restored = await restoreArchivedConversation(conversationId);
+      setArchivedConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+      setConversations((current) => [restored, ...current.filter((conversation) => conversation.id !== conversationId)]);
+    } finally {
+      setRestoringTeamId(null);
     }
   }
 
@@ -3414,6 +3472,7 @@ function App() {
     ? { [officeAssistantAgentId]: officeAssistantRunningRunByAgent[officeAssistantAgentId] || '' }
     : {};
   const deleteTeamConfirmation = conversations.find((conversation) => conversation.id === deleteTeamConfirmationId) || null;
+  const archiveTeamConfirmation = conversations.find((conversation) => conversation.id === archiveTeamConfirmationId) || null;
 
   function conversationAgentLabel(agent: ConversationAgent) {
     const name = agent.name?.trim() || agent.id;
@@ -3460,6 +3519,12 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape' || page === 'settings') return;
+      if (archiveTeamConfirmationId) {
+        event.preventDefault();
+        clearEscapeStopShortcut();
+        setArchiveTeamConfirmationId(null);
+        return;
+      }
       if (deleteTeamConfirmationId) {
         event.preventDefault();
         clearEscapeStopShortcut();
@@ -3553,7 +3618,7 @@ function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeId, agentSelectValue, cancellingRunIds, clearEscapeStopShortcut, communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeChatRunningRunByAgent, officeChatTarget, officeWorkspaceDialogOpen, page, runningRunByAgent, sessionView]);
+  }, [activeId, agentSelectValue, archiveTeamConfirmationId, cancellingRunIds, clearEscapeStopShortcut, communicationEmployeeDetail, createEmployeeOpen, deleteTeamConfirmationId, employeePanelReturnTarget, error, modelSetupDialogOpen, newConversationOpen, officeChatRunningRunByAgent, officeChatTarget, officeWorkspaceDialogOpen, page, runningRunByAgent, sessionView]);
 
   function openConsoleTab(tab: TeamHomeTab) {
     setTeamHomeTab(tab);
@@ -3891,6 +3956,7 @@ function App() {
     employeePanelMode === 'communication' ? (
       <CompanyCommunicationWorkspace
         conversations={conversations}
+        archivedConversations={archivedConversations}
         activeConversation={activeConversation}
         selectedAgentId={agentSelectValue}
         activeTab={communicationWorkspaceTab}
@@ -3922,6 +3988,9 @@ function App() {
         onOpenEmployeeDetail={(agentId, tab) => setCommunicationEmployeeDetail({ agentId, tab })}
         onRenameTeam={renameConversationById}
         onReorderConversations={reorderConversationSidebar}
+        onArchiveTeam={(conversationId) => setArchiveTeamConfirmationId(conversationId)}
+        onRestoreTeam={restoreConversationById}
+        restoringTeamId={restoringTeamId}
         onDeleteTeam={(conversationId) => {
           setDeleteTeamConfirmationId(conversationId);
         }}
@@ -4210,6 +4279,54 @@ function App() {
         </section>
       )}
       {officeWorkspaceDialog}
+      {archiveTeamConfirmation && (
+        <div
+          className="modal-backdrop team-delete-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !archivingTeamId) {
+              setArchiveTeamConfirmationId(null);
+            }
+          }}
+        >
+          <section className="team-delete-dialog team-archive-dialog" role="alertdialog" aria-modal="true" aria-labelledby="team-archive-title">
+            <div className="dialog-header">
+              <h2 id="team-archive-title">归档团队</h2>
+              <button
+                className="dialog-close"
+                type="button"
+                onClick={() => setArchiveTeamConfirmationId(null)}
+                aria-label="关闭"
+                disabled={Boolean(archivingTeamId)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="dialog-body team-delete-dialog-body">
+              <strong>归档“{appTeamName(archiveTeamConfirmation)}”？</strong>
+              <p>团队会从办公室和普通团队列表中隐藏，聊天记录、看板、文件及成员资料都会保留，可在归档箱恢复。</p>
+            </div>
+            <div className="dialog-actions">
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => setArchiveTeamConfirmationId(null)}
+                disabled={Boolean(archivingTeamId)}
+              >
+                取消
+              </button>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => archiveConversationById(archiveTeamConfirmation.id).catch((caught) => setError(errorMessage(caught)))}
+                disabled={Boolean(archivingTeamId)}
+              >
+                {archivingTeamId ? '归档中…' : '确认归档'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {deleteTeamConfirmation && (
         <div
           className="modal-backdrop team-delete-backdrop"

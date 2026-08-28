@@ -31,6 +31,11 @@ export async function listConversations(): Promise<Conversation[]> {
   return payload.conversations;
 }
 
+export async function listArchivedConversations(): Promise<Conversation[]> {
+  const payload = await request<{ conversations: Conversation[] }>('/api/conversations?archived=only');
+  return payload.conversations;
+}
+
 export async function loadAgentSettings(): Promise<AgentSettings> {
   const payload = await request<{ settings: AgentSettings }>('/api/settings/agents');
   return payload.settings;
@@ -848,6 +853,20 @@ export async function createConversationEmployee(conversationId: string, input: 
       runtime_config: input.runtimeConfig,
     }),
   });
+}
+
+export async function archiveConversation(conversationId: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${conversationId}/archive`, {
+    method: 'POST',
+  });
+  return payload.conversation;
+}
+
+export async function restoreArchivedConversation(conversationId: string): Promise<Conversation> {
+  const payload = await request<{ conversation: Conversation }>(`/api/conversations/${conversationId}/restore`, {
+    method: 'POST',
+  });
+  return payload.conversation;
 }
 
 export async function deleteConversation(conversationId: string): Promise<void> {

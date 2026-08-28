@@ -24,11 +24,19 @@ func (s *Server) handleCompatListConversations(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	archiveFilter := strings.TrimSpace(r.URL.Query().Get("archived"))
 	sort.Slice(conversations, func(i, j int) bool {
 		return conversations[i].UpdatedAt.After(conversations[j].UpdatedAt)
 	})
 	items := make([]map[string]any, 0, len(conversations))
 	for _, conversation := range conversations {
+		archived := conversation.ArchivedAt != nil
+		if archiveFilter == "only" && !archived {
+			continue
+		}
+		if archiveFilter != "only" && archiveFilter != "all" && archived {
+			continue
+		}
 		items = append(items, conversationPayload(conversation))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": items})
@@ -127,6 +135,10 @@ func (s *Server) handleCompatConversationAction(w http.ResponseWriter, r *http.R
 		s.streamConversationEvents(w, r, conversationID, after)
 	case r.Method == http.MethodDelete && len(parts) == 1:
 		s.handleCompatDeleteConversation(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "archive":
+		s.handleCompatArchiveConversation(w, r, conversationID)
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "restore":
+		s.handleCompatRestoreConversation(w, r, conversationID)
 	case r.Method == http.MethodPatch && len(parts) == 2 && parts[1] == "workspace":
 		s.handleCompatUpdateConversationWorkspace(w, r, conversationID)
 	case r.Method == http.MethodPatch && len(parts) == 2 && parts[1] == "team":
@@ -168,6 +180,64 @@ func (s *Server) handleCompatGetConversation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, conversationTurnPagePayload(conversation, page))
+}
+
+func (s *Server) handleCompatArchiveConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if conversation.Kind != domain.ConversationKindTeam {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("董事长办公室不能归档"))
+		return
+	}
+	if conversation.ArchivedAt != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+		return
+	}
+	runs, err := s.store.ListRunsByConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	for _, run := range runs {
+		if run.Status == domain.RunQueued || run.Status == domain.RunRunning || run.Status == domain.RunWaitingPermission {
+			writeError(w, http.StatusConflict, fmt.Errorf("团队仍有员工正在工作或等待授权，请处理后再归档"))
+			return
+		}
+	}
+	now := time.Now().UTC()
+	conversation.ArchivedAt = &now
+	conversation.UpdatedAt = now
+	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+}
+
+func (s *Server) handleCompatRestoreConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {
+	conversation, err := s.store.GetConversation(r.Context(), conversationID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	if conversation.Kind != domain.ConversationKindTeam {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("董事长办公室不需要恢复"))
+		return
+	}
+	if conversation.ArchivedAt == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
+		return
+	}
+	conversation.ArchivedAt = nil
+	conversation.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateConversation(r.Context(), conversation); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversationPayload(conversation)})
 }
 
 func (s *Server) handleCompatDeleteConversation(w http.ResponseWriter, r *http.Request, conversationID domain.ID) {

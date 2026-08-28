@@ -192,6 +192,7 @@ export type Conversation = {
   participants: ConversationAgent[];
   workspacePath: string;
   sidebarOrder?: number;
+  archivedAt?: string;
   reasoningEffort: string;
   createdAt: string;
   updatedAt: string;

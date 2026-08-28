@@ -18,6 +18,7 @@ import {
 
 const workspaceSource = readFileSync(new URL('./CompanyCommunicationWorkspace.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../api/client.ts', import.meta.url), 'utf8');
 const stylesSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const pointerStartSource = workspaceSource.slice(
   workspaceSource.indexOf('function startPointerReorder'),
@@ -189,6 +190,22 @@ if (!workspaceSource.includes('aria-label="通讯范围"')
   || workspaceSource.includes('暂无未读提醒')
   || !stylesSource.includes('grid-template-rows: auto minmax(0, 1fr)')) {
   throw new Error('通讯工作区必须统一董事长办公室与普通团队目录、五个页签和默认成员选择');
+}
+
+if (!workspaceSource.includes('communication-team-archive-button')
+  || !workspaceSource.includes('aria-label={`归档团队：${communicationTeamName(conversation)}`}')
+  || workspaceSource.indexOf('communication-team-archive-button') > workspaceSource.indexOf('communication-team-actions-trigger')
+  || !workspaceSource.includes("archiveViewOpen ? '归档箱' : '项目与团队'")
+  || !workspaceSource.includes("restoringTeamId === conversation.id ? '恢复中…' : '恢复团队'")
+  || !appSource.includes('setArchiveTeamConfirmationId(conversationId)')
+  || !appSource.includes('聊天记录、看板、文件及成员资料都会保留')
+  || !appSource.includes('archiveConversationById(archiveTeamConfirmation.id)')
+  || !apiSource.includes("'/api/conversations?archived=only'")
+  || !apiSource.includes('`/api/conversations/${conversationId}/archive`')
+  || !apiSource.includes('`/api/conversations/${conversationId}/restore`')
+  || !stylesSource.includes('grid-template-columns: minmax(0, 1fr) 38px 26px')
+  || !stylesSource.includes('.communication-archived-team-row')) {
+  throw new Error('团队行必须在更多操作左侧提供快捷归档，并支持确认、归档箱展示与恢复');
 }
 
 if (!workspaceSource.includes('startPointerReorder')
