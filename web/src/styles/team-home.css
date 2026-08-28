@@ -4176,6 +4176,7 @@ body.employee-directory-resizing {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 286px;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, var(--communication-side-panel-width, 286px));
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -4184,7 +4185,7 @@ body.employee-directory-resizing {
   grid-template-columns: minmax(0, 1fr) 44px;
 }
 .communication-team-chat.changes-open {
-  grid-template-columns: minmax(0, 1fr) clamp(444px, 44vw, 664px);
+  grid-template-columns: minmax(0, 1fr) minmax(444px, var(--communication-side-panel-width, clamp(444px, 44vw, 664px)));
 }
 .communication-team-chat-main {
   display: grid;
@@ -4235,6 +4236,40 @@ body.employee-directory-resizing {
 }
 .communication-team-chat.members-collapsed .communication-member-panel {
   background: var(--team-theme-panel-soft);
+}
+.communication-side-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 10px;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+.communication-side-resize-handle::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 3px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--team-theme-accent);
+  content: '';
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.communication-side-resize-handle:hover::before,
+.communication-side-resize-handle:focus-visible::before {
+  opacity: 0.55;
+}
+.communication-side-resize-handle:focus-visible {
+  outline: 0;
+}
+.communication-team-chat.members-collapsed .communication-side-resize-handle {
+  display: none;
 }
 .communication-side-rail {
   grid-column: 2;
@@ -4572,6 +4607,9 @@ body.employee-directory-resizing {
   }
   .communication-team-chat.changes-open .communication-member-panel {
     width: min(664px, 96vw);
+  }
+  .communication-side-resize-handle {
+    display: none;
   }
   .communication-team-chat.members-collapsed .communication-member-panel {
     width: 44px;

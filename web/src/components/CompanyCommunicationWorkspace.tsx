@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Conversation, MessageNoticeSummary } from '../types/events';
 import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import { TimelineFileDetail } from './TimelineActionLine';
@@ -22,6 +22,22 @@ import {
 
 const GROUP_CHAT_ID = 'group';
 const COLLAPSED_PROJECTS_STORAGE_KEY = 'nocode.companyCommunication.collapsedProjects';
+const SIDE_PANEL_WIDTH_STORAGE_KEY = 'nocode.companyCommunication.sidePanelWidths';
+const SIDE_PANEL_MAIN_MIN_WIDTH = 360;
+const SIDE_PANEL_MAX_STORED_WIDTH = 1200;
+const SIDE_PANEL_KEYBOARD_STEP = 24;
+
+type SidePanelView = 'members' | 'changes';
+type SidePanelWidths = Record<SidePanelView, number | null>;
+
+const SIDE_PANEL_MIN_WIDTHS: Record<SidePanelView, number> = {
+  members: 260,
+  changes: 444,
+};
+const SIDE_PANEL_ARIA_DEFAULT_WIDTHS: Record<SidePanelView, number> = {
+  members: 286,
+  changes: 560,
+};
 
 export type CommunicationFileChangeSelection = TimelineFileChangeSelection & {
   conversationId: string;
@@ -40,6 +56,32 @@ function communicationDiffStats(diff?: string) {
     if (line.startsWith('-') && !line.startsWith('---')) stats.removed += 1;
     return stats;
   }, { added: 0, removed: 0 });
+}
+
+function emptySidePanelWidths(): SidePanelWidths {
+  return { members: null, changes: null };
+}
+
+function normalizeSidePanelWidth(view: SidePanelView, value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(SIDE_PANEL_MAX_STORED_WIDTH, Math.max(SIDE_PANEL_MIN_WIDTHS[view], Math.round(value)));
+}
+
+function readStoredSidePanelWidths(): SidePanelWidths {
+  if (typeof window === 'undefined') return emptySidePanelWidths();
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(SIDE_PANEL_WIDTH_STORAGE_KEY) || '{}');
+    return {
+      members: normalizeSidePanelWidth('members', stored?.members),
+      changes: normalizeSidePanelWidth('changes', stored?.changes),
+    };
+  } catch {
+    return emptySidePanelWidths();
+  }
+}
+
+function clampSidePanelWidth(width: number, minWidth: number, maxWidth: number) {
+  return Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
 }
 
 function communicationFileChangeRows(selection: CommunicationFileChangeSelection | null): CommunicationFileChangeRow[] {
@@ -183,7 +225,7 @@ export function CompanyCommunicationWorkspace({
   const [memberPanelOpen, setMemberPanelOpen] = useState(() => (
     typeof window === 'undefined' || window.innerWidth > 960
   ));
-  const [sidePanelView, setSidePanelView] = useState<'members' | 'changes'>('members');
+  const [sidePanelView, setSidePanelView] = useState<SidePanelView>('members');
   const [selectedChangePath, setSelectedChangePath] = useState('');
   const [teamMenuId, setTeamMenuId] = useState<string | null>(null);
   const [memberMenuId, setMemberMenuId] = useState<string | null>(null);
@@ -204,6 +246,9 @@ export function CompanyCommunicationWorkspace({
       return new Set();
     }
   });
+  const [sidePanelWidths, setSidePanelWidths] = useState<SidePanelWidths>(readStoredSidePanelWidths);
+  const chatLayoutRef = useRef<HTMLDivElement | null>(null);
+  const sidePanelRef = useRef<HTMLElement | null>(null);
   const pointerReorderRef = useRef<PointerReorderState | null>(null);
   const suppressedReorderClickRef = useRef<{
     kind: PointerReorderState['kind'];
@@ -242,6 +287,11 @@ export function CompanyCommunicationWorkspace({
     () => mergedCommunicationFileChange(activeFileChangeSelection, resolvedChangePath),
     [activeFileChangeSelection, resolvedChangePath],
   );
+  const sidePanelWidth = sidePanelWidths[sidePanelView];
+  const sidePanelStyle = memberPanelOpen && sidePanelWidth
+    ? { '--communication-side-panel-width': `${sidePanelWidth}px` } as CSSProperties
+    : undefined;
+  const sidePanelAriaWidth = sidePanelWidth || SIDE_PANEL_ARIA_DEFAULT_WIDTHS[sidePanelView];
   const groupUnread = teamConversation
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
@@ -252,6 +302,18 @@ export function CompanyCommunicationWorkspace({
       // 浏览器禁用本地存储时，当前页面内的折叠状态仍然有效。
     }
   }, [collapsedProjectKeys]);
+
+  useEffect(() => {
+    try {
+      const storedWidths = Object.fromEntries(
+        (Object.entries(sidePanelWidths) as [SidePanelView, number | null][])
+          .filter(([, width]) => typeof width === 'number' && width > 0),
+      );
+      window.localStorage.setItem(SIDE_PANEL_WIDTH_STORAGE_KEY, JSON.stringify(storedWidths));
+    } catch {
+      // 浏览器禁用本地存储时，当前页面内的侧栏宽度仍然有效。
+    }
+  }, [sidePanelWidths]);
 
   useEffect(() => {
     setSidePanelView('members');
@@ -317,13 +379,80 @@ export function CompanyCommunicationWorkspace({
     setTeamMenuId(null);
   }
 
-  function selectSidePanel(view: 'members' | 'changes') {
+  function selectSidePanel(view: SidePanelView) {
     if (memberPanelOpen && sidePanelView === view) {
       setMemberPanelOpen(false);
       return;
     }
     setSidePanelView(view);
     setMemberPanelOpen(true);
+  }
+
+  function sidePanelResizeBounds(view: SidePanelView) {
+    const minWidth = SIDE_PANEL_MIN_WIDTHS[view];
+    const layoutWidth = chatLayoutRef.current?.getBoundingClientRect().width || 0;
+    const maxWidth = layoutWidth > 0
+      ? Math.max(minWidth, Math.floor(layoutWidth - SIDE_PANEL_MAIN_MIN_WIDTH))
+      : SIDE_PANEL_MAX_STORED_WIDTH;
+    return { minWidth, maxWidth: Math.min(SIDE_PANEL_MAX_STORED_WIDTH, maxWidth) };
+  }
+
+  function setSidePanelViewWidth(view: SidePanelView, width: number, minWidth: number, maxWidth: number) {
+    setSidePanelWidths((current) => ({
+      ...current,
+      [view]: clampSidePanelWidth(width, minWidth, maxWidth),
+    }));
+  }
+
+  function resizeSidePanelByKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const { minWidth, maxWidth } = sidePanelResizeBounds(sidePanelView);
+    const currentWidth = sidePanelRef.current?.getBoundingClientRect().width
+      || sidePanelWidths[sidePanelView]
+      || SIDE_PANEL_ARIA_DEFAULT_WIDTHS[sidePanelView];
+    if (event.key === 'Home') {
+      setSidePanelViewWidth(sidePanelView, minWidth, minWidth, maxWidth);
+      return;
+    }
+    if (event.key === 'End') {
+      setSidePanelViewWidth(sidePanelView, maxWidth, minWidth, maxWidth);
+      return;
+    }
+    const step = event.shiftKey ? SIDE_PANEL_KEYBOARD_STEP * 4 : SIDE_PANEL_KEYBOARD_STEP;
+    const delta = event.key === 'ArrowLeft' ? step : -step;
+    setSidePanelViewWidth(sidePanelView, currentWidth + delta, minWidth, maxWidth);
+  }
+
+  function startSidePanelResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || !memberPanelOpen) return;
+    event.preventDefault();
+    const view = sidePanelView;
+    const { minWidth, maxWidth } = sidePanelResizeBounds(view);
+    const startX = event.clientX;
+    const startWidth = sidePanelRef.current?.getBoundingClientRect().width
+      || sidePanelWidths[view]
+      || SIDE_PANEL_ARIA_DEFAULT_WIDTHS[view];
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const resize = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== event.pointerId) return;
+      setSidePanelViewWidth(view, startWidth + startX - pointerEvent.clientX, minWidth, maxWidth);
+    };
+    const stopResize = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== event.pointerId) return;
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      window.removeEventListener('pointermove', resize);
+      window.removeEventListener('pointerup', stopResize);
+      window.removeEventListener('pointercancel', stopResize);
+    };
+    window.addEventListener('pointermove', resize);
+    window.addEventListener('pointerup', stopResize);
+    window.addEventListener('pointercancel', stopResize);
   }
 
   function toggleProjectCollapsed(projectKey: string) {
@@ -727,13 +856,32 @@ export function CompanyCommunicationWorkspace({
               </nav>
 
               {activeTab === 'chat' ? (
-                <div className={`communication-team-chat ${memberPanelOpen ? `members-open ${sidePanelView === 'changes' ? 'changes-open' : ''}` : 'members-collapsed'}`}>
+                <div
+                  ref={chatLayoutRef}
+                  className={`communication-team-chat ${memberPanelOpen ? `members-open ${sidePanelView === 'changes' ? 'changes-open' : ''}` : 'members-collapsed'}`}
+                  style={sidePanelStyle}
+                >
                   {selectedMember || groupSelected ? (
                     <>
                       <div className="communication-team-chat-main">
                         <div className="communication-chat-content employee-chat-panel">{chatPanel}</div>
                       </div>
-                      <aside className="communication-member-panel" aria-label="团队侧栏">
+                      <aside ref={sidePanelRef} className="communication-member-panel" aria-label="团队侧栏">
+                        {memberPanelOpen && (
+                          <div
+                            aria-label="调整右侧栏宽度"
+                            aria-orientation="vertical"
+                            aria-valuemax={sidePanelResizeBounds(sidePanelView).maxWidth}
+                            aria-valuemin={SIDE_PANEL_MIN_WIDTHS[sidePanelView]}
+                            aria-valuenow={Math.round(sidePanelAriaWidth)}
+                            className="communication-side-resize-handle"
+                            onKeyDown={resizeSidePanelByKeyboard}
+                            onPointerDown={startSidePanelResize}
+                            role="separator"
+                            tabIndex={0}
+                            title="拖动调整右侧栏宽度"
+                          />
+                        )}
                         <nav className="communication-side-rail" aria-label="右侧面板">
                           <button
                             aria-label={memberPanelOpen && sidePanelView === 'members' ? '收起成员面板' : '打开成员面板'}
