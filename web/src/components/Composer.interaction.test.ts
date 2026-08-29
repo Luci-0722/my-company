@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { cacheUsageFromContext, clipboardHasFileCandidates, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -16,10 +16,24 @@ for (const value of ['listPluginMentions', 'pluginMentionTrigger', 'plugin-menti
   }
 }
 
-for (const value of ['startStreamingVoiceTranscription', 'composerVoiceShortcutAction', '松开空格发送', 'cancelVoiceRecording', 'composer-voice-live', 'data-voice-active', 'data-error-active', 'role="alertdialog"']) {
+for (const value of ["startVoiceRecording('shortcut')", "startVoiceRecording('button')", 'appendVoiceTranscript', 'composer-voice-capture', 'composer-voice-wave', '正在转写', 'composer-voice-primary', 'data-voice-active', 'data-error-active', 'role="alertdialog"']) {
   if (!composerSource.includes(value)) {
-    throw new Error(`Composer 缺少实时按键语音交互：${value}`);
+    throw new Error(`Composer 缺少波纹语音交互：${value}`);
   }
+}
+if (appendVoiceTranscript('', '  请安排会议  ') !== '请安排会议') {
+  throw new Error('空草稿应直接写入转写结果');
+}
+if (appendVoiceTranscript('先确认时间', '请安排会议') !== '先确认时间\n请安排会议') {
+  throw new Error('点击麦克风的转写结果应追加到现有草稿');
+}
+if (appendVoiceTranscript('先确认时间', '   ') !== '先确认时间') {
+  throw new Error('空转写结果不能改动现有草稿');
+}
+const primaryVoiceIndex = composerSource.lastIndexOf('composer-voice-primary');
+const primarySendIndex = composerSource.lastIndexOf('className="composer-send"');
+if (!(primaryVoiceIndex > composerSource.lastIndexOf('className="composer-spacer"') && primaryVoiceIndex < primarySendIndex)) {
+  throw new Error('麦克风按钮必须位于发送按钮旁边');
 }
 if (!pixelOfficeSource.includes('.composer[data-voice-active="true"]') || !appSource.includes('.composer[data-voice-active="true"]')) {
   throw new Error('语音录制中按 Esc 必须优先取消录音，不能退出公司通讯');

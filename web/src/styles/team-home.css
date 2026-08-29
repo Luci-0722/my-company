@@ -2187,6 +2187,36 @@ body.employee-directory-resizing {
   height: 36px;
   min-height: 36px;
 }
+.employee-chat-panel button.composer-voice-primary.recording span {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 2px;
+  background: currentColor;
+}
+.employee-chat-panel button.composer-voice-primary.recording span::before,
+.employee-chat-panel button.composer-voice-primary.recording span::after {
+  display: none;
+}
+.employee-chat-panel button.composer-voice-primary.transcribing span {
+  width: 15px;
+  height: 15px;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  background: transparent;
+  animation: composer-voice-spin 700ms linear infinite;
+}
+.employee-chat-panel button.composer-voice-primary.transcribing span::before,
+.employee-chat-panel button.composer-voice-primary.transcribing span::after {
+  display: none;
+}
+.employee-chat-panel .composer-toolbar.voice-active {
+  gap: 6px;
+}
+.employee-chat-panel .composer-voice-capture {
+  min-width: 0;
+}
 .employee-chat-panel .composer .composer-permission-trigger {
   width: auto;
   min-width: 132px;

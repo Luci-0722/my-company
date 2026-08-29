@@ -45,6 +45,13 @@ export function composerSuggestionText(current: string, suggestion: string) {
   return text ? `${text}\n${suggestion}` : suggestion;
 }
 
+export function appendVoiceTranscript(current: string, transcript: string) {
+  const next = transcript.trim();
+  if (!next) return current;
+  if (!current.trim()) return next;
+  return `${current.trimEnd()}\n${next}`;
+}
+
 export function composerSuggestionsKey(suggestions: string[]) {
   return suggestions.join('\u0000');
 }
@@ -309,6 +316,7 @@ export function Composer({
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
   const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const [voicePreview, setVoicePreview] = useState('');
+  const [voiceLevels, setVoiceLevels] = useState<number[]>(() => Array(44).fill(0));
   const [dismissedSuggestionsKey, setDismissedSuggestionsKey] = useState<string | null>(null);
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
@@ -320,6 +328,7 @@ export function Composer({
   const pluginPickerOpenRef = useRef(false);
   const voiceSessionRef = useRef<StreamingVoiceSession | null>(null);
   const voiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
+  const voiceModeRef = useRef<'shortcut' | 'button' | null>(null);
   const voiceSpaceDownRef = useRef(false);
   const voiceStopRequestedRef = useRef(false);
   const voiceStartTimerRef = useRef<number | null>(null);
@@ -419,8 +428,10 @@ export function Composer({
     }
     voiceSpaceDownRef.current = false;
     voiceStopRequestedRef.current = false;
+    voiceModeRef.current = null;
     setVoiceStatus('idle');
     setVoicePreview('');
+    setVoiceLevels(Array(44).fill(0));
     activeDraftKeyRef.current = draftKey;
     const nextDraft = readComposerDraft(draftKey);
     draftRef.current = nextDraft;
@@ -532,7 +543,7 @@ export function Composer({
       voiceStartTimerRef.current = window.setTimeout(() => {
         voiceStartTimerRef.current = null;
         if (!voiceSpaceDownRef.current || voiceStateRef.current !== 'idle') return;
-        startVoiceRecording().catch(handleVoiceRuntimeError);
+        startVoiceRecording('shortcut').catch(handleVoiceRuntimeError);
       }, 180);
     };
     const handleKeyUp = (event: globalThis.KeyboardEvent) => {
@@ -850,8 +861,10 @@ export function Composer({
     }
     voiceSpaceDownRef.current = false;
     voiceStopRequestedRef.current = false;
+    voiceModeRef.current = null;
     setVoiceStatus('idle');
     setVoicePreview('');
+    setVoiceLevels(Array(44).fill(0));
   }
 
   function handleVoiceRuntimeError(caught: unknown) {
@@ -867,6 +880,7 @@ export function Composer({
       voiceStopRequestedRef.current = true;
       return;
     }
+    const mode = voiceModeRef.current ?? 'button';
     setVoiceStatus('transcribing');
     setError('');
     let recognizedText = '';
@@ -874,11 +888,16 @@ export function Composer({
       recognizedText = (await session.stop()).trim();
       if (!recognizedText) throw new Error('没有识别到语音内容');
       setVoicePreview(recognizedText);
-      await onSubmit(recognizedText, [], { source: 'voice' });
+      if (mode === 'button') {
+        setDraft((current) => ({ ...current, text: appendVoiceTranscript(current.text, recognizedText) }));
+        window.setTimeout(() => textareaRef.current?.focus(), 0);
+      } else {
+        await onSubmit(recognizedText, [], { source: 'voice' });
+      }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
       if (message === '语音输入已取消') return;
-      if (recognizedText) {
+      if (recognizedText && mode === 'shortcut') {
         setDraft((current) => current.text.trim() ? current : { ...current, text: recognizedText });
       }
       setError(message);
@@ -894,16 +913,19 @@ export function Composer({
     window.setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
-  async function startVoiceRecording() {
+  async function startVoiceRecording(mode: 'shortcut' | 'button') {
     if (disabled || voiceStateRef.current !== 'idle') return;
     setError('');
     setVoicePreview('');
+    setVoiceLevels(Array(44).fill(0));
+    voiceModeRef.current = mode;
     closeSkillPicker();
     closePluginPicker();
     setVoiceStatus('recording');
     try {
       const session = await startStreamingVoiceTranscription(streamingTranscriptionSocketURL(), {
         onText: (nextText) => setVoicePreview(nextText),
+        onLevel: (level) => setVoiceLevels((current) => [...current.slice(1), level]),
         onError: handleVoiceRuntimeError,
       });
       if (currentVoiceStatus() !== 'recording') {
@@ -928,7 +950,7 @@ export function Composer({
     }
     voiceSpaceDownRef.current = false;
     voiceStopRequestedRef.current = false;
-    await startVoiceRecording();
+    await startVoiceRecording('button');
   }
 
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -1400,39 +1422,43 @@ export function Composer({
           className={voiceBusy ? `voice-${voiceState}` : undefined}
           id="message-composer"
           name="message"
-          value={voiceBusy ? voicePreview : text}
+          value={text}
           onBlur={() => setTimeout(() => { closeSkillPicker(); closePluginPicker(); }, 100)}
           onChange={(event) => changeText(event.target.value, event.target.selectionStart)}
           onKeyDown={keyDown}
           onPaste={paste}
-          placeholder={voiceState === 'recording' ? '正在听，请继续说…' : voiceState === 'transcribing' ? '正在确认识别结果…' : '要求后续变更'}
+          placeholder={voiceState === 'recording'
+            ? voiceModeRef.current === 'shortcut' ? '正在听，松开空格后发送…' : '正在听，停止后会补充到输入框…'
+            : voiceState === 'transcribing' ? '正在转写，请稍候…' : '要求后续变更'}
           ref={textareaRef}
           rows={3}
           disabled={disabled || voiceBusy}
         />
-        {voiceBusy && (
-          <div className={`composer-voice-live ${voiceState}`} aria-live="polite">
-            <span aria-hidden="true" />
-            <strong>{voiceState === 'recording' ? '松开空格发送' : '正在完成识别'}</strong>
-            <small>{voicePreview || '请开始说话'}</small>
-            {voiceState === 'recording' && (
-              <button type="button" onClick={cancelVoiceRecording}>取消</button>
-            )}
-          </div>
-        )}
-        <div className="composer-toolbar" aria-label="当前会话配置">
-          <button className="composer-add-image" disabled={disabled || running || voiceBusy} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
+        <div className={voiceBusy ? 'composer-toolbar voice-active' : 'composer-toolbar'} aria-label="当前会话配置">
+          {voiceBusy ? (
+            <div className={`composer-voice-capture ${voiceState}`} aria-live="polite">
+              <button className="composer-voice-cancel" type="button" onClick={cancelVoiceRecording} aria-label="取消本次语音" title="取消本次语音">×</button>
+              {voiceState === 'recording' ? (
+                <div className="composer-voice-wave-wrap">
+                  <div className="composer-voice-wave" aria-hidden="true">
+                    {voiceLevels.map((level, index) => (
+                      <i key={index} style={{ height: `${Math.max(3, Math.round(3 + level * 30))}px` }} />
+                    ))}
+                  </div>
+                  <small>{voicePreview || '正在听…'}</small>
+                </div>
+              ) : (
+                <div className="composer-voice-transcribing">
+                  <span aria-hidden="true" />
+                  <strong>正在转写</strong>
+                  <small>{voiceModeRef.current === 'shortcut' ? '完成后会自动发送' : '完成后会补充到输入框'}</small>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+          <button className="composer-add-image" disabled={disabled || running} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
             +
-          </button>
-          <button
-            className={`composer-voice ${voiceState === 'recording' ? 'recording' : ''}`}
-            disabled={disabled || voiceState === 'transcribing'}
-            onClick={toggleVoiceRecording}
-            type="button"
-            title={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送（也可长按空格说话）'}
-            aria-label={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送，支持长按空格说话'}
-          >
-            <span />
           </button>
           {speechControl}
           <div className="composer-permission-control">
@@ -1581,6 +1607,8 @@ export function Composer({
               )}
             </div>
           )}
+            </>
+          )}
           <div className="composer-spacer" />
           {running && (
             <button
@@ -1594,6 +1622,16 @@ export function Composer({
               <span />
             </button>
           )}
+          <button
+            className={`composer-voice composer-voice-primary ${voiceState}`}
+            disabled={disabled || voiceState === 'transcribing'}
+            onClick={toggleVoiceRecording}
+            type="button"
+            title={voiceState === 'recording' ? '停止录音并转写' : voiceState === 'transcribing' ? '正在转写语音' : '语音输入（也可长按空格说话）'}
+            aria-label={voiceState === 'recording' ? '停止录音并转写' : voiceState === 'transcribing' ? '正在转写语音' : '语音输入，支持长按空格说话'}
+          >
+            <span />
+          </button>
           <button
             className="composer-send"
             type="submit"
