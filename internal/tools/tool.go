@@ -43,6 +43,8 @@ type Execution struct {
 	AgentConfig domain.AgentConfig
 	// WorkspacePath 是工具可以操作的根目录。
 	WorkspacePath string
+	// WorkspaceRoots 是除主工作目录外，当前会话明确授权的项目根目录。
+	WorkspaceRoots []string
 	// SkillEntries 是本次 run 冻结的 Skill 集合，包含项目、用户、内置和扩展 Skill。
 	SkillEntries []resources.SkillEntry
 	// ExplicitSkillNames 是触发本次 run 的真人消息用 /name 明确调用的 Skill。

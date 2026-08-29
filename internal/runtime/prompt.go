@@ -33,7 +33,7 @@ func buildAgentSystemPrompt(conversation domain.Conversation, config domain.Agen
 		sections = append(sections, teamBoardProtocol)
 	}
 	sections = append(sections, resources.CommonAgentPromptSectionsFor(config.ID)...)
-	sections = append(sections, buildEnvironmentSection(workspacePath))
+	sections = append(sections, buildEnvironmentSection(workspacePath, conversation.WorkspaceRoots))
 	if files := loadAgentPromptSources(workspacePath); len(files) > 0 {
 		sections = append(sections, renderInstructionFiles(files))
 	}
@@ -137,17 +137,28 @@ func loadAgentPromptSources(workspacePath string) []instructionFile {
 	return []instructionFile{{path: path, content: content}}
 }
 
-func buildEnvironmentSection(workspacePath string) string {
+func buildEnvironmentSection(workspacePath string, workspaceRoots []string) string {
 	workspace, err := filepath.Abs(workspacePath)
 	if err != nil || strings.TrimSpace(workspacePath) == "" {
 		workspace, _ = os.Getwd()
 	}
-	return strings.Join([]string{
+	lines := []string{
 		"# 环境上下文",
 		fmt.Sprintf(" - 工作目录: %s", workspace),
+	}
+	if len(workspaceRoots) > 0 {
+		lines = append(lines, " - 额外授权项目目录:")
+		for _, root := range workspaceRoots {
+			if strings.TrimSpace(root) != "" {
+				lines = append(lines, fmt.Sprintf("   - %s", root))
+			}
+		}
+	}
+	lines = append(lines,
 		fmt.Sprintf(" - 日期: %s", time.Now().Format(time.DateOnly)),
 		fmt.Sprintf(" - 平台: %s %s", goruntime.GOOS, goruntime.GOARCH),
-	}, "\n")
+	)
+	return strings.Join(lines, "\n")
 }
 
 func discoverInstructionFiles(workspacePath string) []instructionFile {

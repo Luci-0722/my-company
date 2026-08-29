@@ -51,6 +51,7 @@ func (s *Server) handleCompatCreateConversation(w http.ResponseWriter, r *http.R
 	workspacePath := defaultString(req.WorkspacePath, ".")
 	conversation, err := teamcreation.Create(r.Context(), s.store, teamcreation.Input{
 		WorkspacePath:      workspacePath,
+		WorkspaceRoots:     req.WorkspaceRoots,
 		TeamName:           req.Title,
 		AllowAutomaticName: true,
 		CreationMode:       req.CreationMode,

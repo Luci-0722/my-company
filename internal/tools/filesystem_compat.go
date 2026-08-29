@@ -52,12 +52,13 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		return domain.ToolResult{}, err
 	}
 	requestedPath := stringArg(exec.Call.Arguments, "file_path")
-	if err := authorizeReadPath(ctx, exec, requestedPath); err != nil {
+	target, err := resolveReadablePath(ctx, exec, requestedPath)
+	if err != nil {
 		return domain.ToolResult{}, err
 	}
-	content, err := readWorkspaceFileRange(
+	content, err := readResolvedFileRange(
 		exec.WorkspacePath,
-		requestedPath,
+		target,
 		intArg(exec.Call.Arguments, "offset", 1),
 		intArg(exec.Call.Arguments, "limit", 2000),
 	)
@@ -67,42 +68,38 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: content}, nil
 }
 
-// authorizeReadPath 限制工作区外读取只能命中当前会话中明确持久化的文件引用。
-func authorizeReadPath(ctx context.Context, exec Execution, requestedPath string) error {
+// resolveReadablePath 限制项目目录外读取只能命中当前会话明确附带的单个本地文件。
+func resolveReadablePath(ctx context.Context, exec Execution, requestedPath string) (string, error) {
+	target, workspaceErr := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requestedPath)
+	if workspaceErr == nil {
+		return target, nil
+	}
 	if !filepath.IsAbs(strings.TrimSpace(requestedPath)) {
-		return nil
+		return "", workspaceErr
 	}
-	target, err := filepath.Abs(requestedPath)
+	target, err := canonicalWorkspaceTarget(requestedPath)
 	if err != nil {
-		return err
-	}
-	workspace, err := filepath.Abs(exec.WorkspacePath)
-	if err != nil {
-		return err
-	}
-	relative, err := filepath.Rel(workspace, target)
-	if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return nil
+		return "", err
 	}
 	if exec.Store == nil || exec.Conversation.ID == "" {
-		return fmt.Errorf("该绝对路径不在工作区内，也不是当前会话明确附带的本地文件")
+		return "", fmt.Errorf("该绝对路径不在授权项目目录内，也不是当前会话明确附带的本地文件")
 	}
 	messages, err := exec.Store.ListMessages(ctx, exec.Conversation.ID)
 	if err != nil {
-		return fmt.Errorf("校验本地文件授权失败: %w", err)
+		return "", fmt.Errorf("校验本地文件授权失败: %w", err)
 	}
 	for _, message := range messages {
 		for _, block := range message.Content {
 			if block.Type != domain.ContentLocalFilePath {
 				continue
 			}
-			reference, absErr := filepath.Abs(block.FilePath)
-			if absErr == nil && sameReadPath(reference, target) {
-				return nil
+			reference, resolveErr := canonicalWorkspaceTarget(block.FilePath)
+			if resolveErr == nil && sameReadPath(reference, target) {
+				return target, nil
 			}
 		}
 	}
-	return fmt.Errorf("该绝对路径不在工作区内，也不是当前会话明确附带的本地文件")
+	return "", fmt.Errorf("该绝对路径不在授权项目目录内，也不是当前会话明确附带的本地文件")
 }
 
 func sameReadPath(left string, right string) bool {
@@ -160,7 +157,7 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	target, err := resolveWorkspacePath(exec.WorkspacePath, stringArg(exec.Call.Arguments, "file_path"))
+	target, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, stringArg(exec.Call.Arguments, "file_path"))
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -545,7 +542,7 @@ func (GrepTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	content, err := grepWorkspace(ctx, exec.WorkspacePath, grepOptions{
+	content, err := grepWorkspace(ctx, exec.WorkspacePath, exec.WorkspaceRoots, grepOptions{
 		Pattern:      stringArg(exec.Call.Arguments, "pattern"),
 		Path:         defaultToolString(stringArg(exec.Call.Arguments, "path"), "."),
 		FileGlob:     defaultToolString(stringArg(exec.Call.Arguments, "file_glob"), "*"),
@@ -581,7 +578,7 @@ func (BashTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolResu
 }
 
 func writeWorkspaceFile(exec Execution, requested string, content string) (domain.ToolResult, error) {
-	target, err := resolveWorkspacePath(exec.WorkspacePath, requested)
+	target, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requested)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -598,7 +595,7 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	workspace, err := resolveWorkspacePath(execCtx.WorkspacePath, "")
+	workspace, err := resolveWorkspacePath(execCtx.WorkspacePath, execCtx.WorkspaceRoots, "")
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -766,16 +763,12 @@ func (c *limitedOutputCapture) Close() error {
 	return c.temp.Close()
 }
 
-func readWorkspaceFileRange(workspace string, requested string, offset int, limit int) (string, error) {
+func readResolvedFileRange(workspace string, target string, offset int, limit int) (string, error) {
 	if offset <= 0 {
 		offset = 1
 	}
 	if limit <= 0 {
 		limit = 2000
-	}
-	target, err := resolveWorkspacePath(workspace, requested)
-	if err != nil {
-		return "", err
 	}
 	if info, err := os.Stat(target); err != nil {
 		return "", err
@@ -933,7 +926,7 @@ func trimLineToBytes(line string, limit int) string {
 }
 
 func globWorkspace(workspace string, pattern string) ([]string, error) {
-	root, err := resolveWorkspacePath(workspace, "")
+	root, err := resolveWorkspacePath(workspace, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -988,7 +981,7 @@ func listWorkspaceEntries(workspace string, target string, recursive bool, maxEn
 	if maxEntries <= 0 {
 		maxEntries = 200
 	}
-	root, err := resolveWorkspacePath(workspace, "")
+	root, err := resolveWorkspacePath(workspace, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1041,7 +1034,7 @@ type grepOptions struct {
 	MaxMatches   int
 }
 
-func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (string, error) {
+func grepWorkspace(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, error) {
 	if opts.Pattern == "" {
 		return "", fmt.Errorf("pattern is required")
 	}
@@ -1051,22 +1044,22 @@ func grepWorkspace(ctx context.Context, workspace string, opts grepOptions) (str
 	if opts.OutputMode != "content" && opts.OutputMode != "files_with_matches" && opts.OutputMode != "count" {
 		return "错误：output_mode 必须是 content、files_with_matches 或 count。", nil
 	}
-	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, opts); ok || err != nil {
+	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, workspaceRoots, opts); ok || err != nil {
 		return content, err
 	}
-	return grepWorkspaceFallback(ctx, workspace, opts)
+	return grepWorkspaceFallback(ctx, workspace, workspaceRoots, opts)
 }
 
-func grepWorkspaceRipgrep(ctx context.Context, workspace string, opts grepOptions) (string, bool, error) {
+func grepWorkspaceRipgrep(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, bool, error) {
 	rgPath, ok := ripgrepPath()
 	if !ok {
 		return "", false, nil
 	}
-	root, err := resolveWorkspacePath(workspace, "")
+	root, err := resolveWorkspacePath(workspace, workspaceRoots, "")
 	if err != nil {
 		return "", true, err
 	}
-	base, err := resolveWorkspacePath(workspace, opts.Path)
+	base, err := resolveWorkspacePath(workspace, workspaceRoots, opts.Path)
 	if err != nil {
 		return "", true, err
 	}
@@ -1230,16 +1223,16 @@ func slashPath(path string) string {
 	return strings.TrimPrefix(path, "./")
 }
 
-func grepWorkspaceFallback(ctx context.Context, workspace string, opts grepOptions) (string, error) {
+func grepWorkspaceFallback(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, error) {
 	regex, err := regexp.Compile(opts.Pattern)
 	if err != nil {
 		return fmt.Sprintf("错误：无效正则: %s", err), nil
 	}
-	root, err := resolveWorkspacePath(workspace, "")
+	root, err := resolveWorkspacePath(workspace, workspaceRoots, "")
 	if err != nil {
 		return "", err
 	}
-	base, err := resolveWorkspacePath(workspace, opts.Path)
+	base, err := resolveWorkspacePath(workspace, workspaceRoots, opts.Path)
 	if err != nil {
 		return "", err
 	}

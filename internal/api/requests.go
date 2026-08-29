@@ -3,10 +3,11 @@ package api
 import "nocode_go/internal/domain"
 
 type createConversationRequest struct {
-	Title          string `json:"title"`
-	CreationMode   string `json:"creationMode"`
-	TeamTemplateID string `json:"teamTemplateId"`
-	WorkspacePath  string `json:"workspacePath"`
+	Title          string   `json:"title"`
+	CreationMode   string   `json:"creationMode"`
+	TeamTemplateID string   `json:"teamTemplateId"`
+	WorkspacePath  string   `json:"workspacePath"`
+	WorkspaceRoots []string `json:"workspaceRoots"`
 }
 
 type createMessageRequest struct {
@@ -133,10 +134,11 @@ type compatConnectWeixinRequest struct {
 }
 
 type compatCreateConversationRequest struct {
-	Title          string `json:"title"`
-	CreationMode   string `json:"creation_mode"`
-	TeamTemplateID string `json:"team_template_id"`
-	WorkspacePath  string `json:"workspace_path"`
+	Title          string   `json:"title"`
+	CreationMode   string   `json:"creation_mode"`
+	TeamTemplateID string   `json:"team_template_id"`
+	WorkspacePath  string   `json:"workspace_path"`
+	WorkspaceRoots []string `json:"workspace_roots"`
 }
 
 type compatUpdateConversationWorkspaceRequest struct {

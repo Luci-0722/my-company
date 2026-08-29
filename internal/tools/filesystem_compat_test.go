@@ -157,6 +157,35 @@ func TestReadToolOnlyAllowsExplicitReferencedPathOutsideWorkspace(t *testing.T) 
 	}
 }
 
+func TestWriteToolAllowsExplicitAdditionalWorkspaceRoot(t *testing.T) {
+	primary := t.TempDir()
+	additional := t.TempDir()
+	target := filepath.Join(additional, "generated", "result.txt")
+	execution := Execution{
+		WorkspacePath:  primary,
+		WorkspaceRoots: []string{additional},
+		Call: domain.ToolCall{
+			ID:   "write-additional-root",
+			Name: "write",
+			Arguments: map[string]any{
+				"file_path": target,
+				"content":   "跨项目写入",
+			},
+		},
+	}
+
+	if _, err := (WriteTool{}).Execute(context.Background(), execution); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "跨项目写入" {
+		t.Fatalf("content = %q", data)
+	}
+}
+
 func TestReadToolDirectoryReturnsRecoverableListing(t *testing.T) {
 	workspace := t.TempDir()
 	writeTestFile(t, workspace, "memory/index.md", "# 索引\n")

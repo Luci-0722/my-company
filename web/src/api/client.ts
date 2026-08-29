@@ -801,10 +801,10 @@ export async function pickWorkspaceDirectory(initialPath?: string): Promise<stri
 
 export type ConversationCreationMode = 'empty' | 'template';
 
-export async function createConversation(workspacePath: string | undefined, creationMode: ConversationCreationMode, teamTemplateId?: string, title?: string): Promise<Conversation> {
+export async function createConversation(workspacePath: string | undefined, creationMode: ConversationCreationMode, teamTemplateId?: string, title?: string, workspaceRoots?: string[]): Promise<Conversation> {
   const payload = await request<{ conversation: Conversation }>('/api/conversations', {
     method: 'POST',
-    body: JSON.stringify({ creation_mode: creationMode, team_template_id: teamTemplateId, workspace_path: workspacePath, title }),
+    body: JSON.stringify({ creation_mode: creationMode, team_template_id: teamTemplateId, workspace_path: workspacePath, workspace_roots: workspaceRoots, title }),
   });
   return payload.conversation;
 }

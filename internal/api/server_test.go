@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -3114,6 +3115,30 @@ func TestCompatCreateConversationAllowsAutomaticTeamName(t *testing.T) {
 	}
 	if body.Conversation.NameSource != domain.ConversationNameSourceAutoPending {
 		t.Fatalf("name source = %q, want %q", body.Conversation.NameSource, domain.ConversationNameSourceAutoPending)
+	}
+}
+
+func TestCompatCreateConversationPersistsAdditionalWorkspaceRoots(t *testing.T) {
+	server := newTestServer()
+	primary := t.TempDir()
+	additional := []string{t.TempDir(), t.TempDir()}
+
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/conversations", map[string]any{
+		"title":            "多项目团队",
+		"creation_mode":    "template",
+		"workspace_path":   primary,
+		"workspace_roots":  additional,
+		"team_template_id": "team",
+	})
+	if response.Code != http.StatusOK {
+		t.Fatalf("create status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Conversation domain.Conversation `json:"conversation"`
+	}
+	decodeBody(t, response, &body)
+	if !reflect.DeepEqual(body.Conversation.WorkspaceRoots, additional) {
+		t.Fatalf("workspace roots = %#v, want %#v", body.Conversation.WorkspaceRoots, additional)
 	}
 }
 

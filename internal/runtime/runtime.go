@@ -1340,6 +1340,7 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		Conversation:           state.Conversation,
 		AgentConfig:            state.AgentConfig,
 		WorkspacePath:          state.Conversation.WorkspacePath,
+		WorkspaceRoots:         append([]string(nil), state.Conversation.WorkspaceRoots...),
 		SkillEntries:           skillEntries,
 		ExplicitSkillNames:     explicitSkillNames(state),
 		ToolPermissionMode:     state.ToolPermissionMode,

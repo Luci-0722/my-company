@@ -405,6 +405,8 @@ type Conversation struct {
 	Participants []ConversationAgent `json:"participants,omitempty"`
 	// WorkspacePath 是工具执行所在的项目根目录。
 	WorkspacePath string `json:"workspacePath"`
+	// WorkspaceRoots 是当前会话额外授权工具访问的项目根目录。
+	WorkspaceRoots []string `json:"workspaceRoots,omitempty"`
 	// SidebarOrder 是公司通讯左侧项目与团队的手工排序值；未设置时继续按最近活动排序。
 	SidebarOrder *int `json:"sidebarOrder,omitempty"`
 	// ArchivedAt 记录团队被归档的时间；为空表示团队仍在使用中。

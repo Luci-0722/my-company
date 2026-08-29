@@ -34,8 +34,9 @@ var (
 
 // Input 描述一次团队创建请求。
 type Input struct {
-	WorkspacePath string
-	TeamName      string
+	WorkspacePath  string
+	WorkspaceRoots []string
+	TeamName       string
 	// AllowAutomaticName 允许名称为空时先生成临时编号，随后由模型根据首条用户消息命名。
 	AllowAutomaticName bool
 	CreationMode       string
@@ -121,16 +122,17 @@ func Create(ctx context.Context, st store.Store, input Input) (domain.Conversati
 
 	conversationTeam.Name = teamName
 	conversation := domain.Conversation{
-		ID:            domain.NewID("conv"),
-		Kind:          domain.ConversationKindTeam,
-		Title:         teamName,
-		NameSource:    nameSource,
-		ThreadID:      domain.NewID("thread"),
-		Team:          conversationTeam,
-		Participants:  participants,
-		WorkspacePath: workspacePath,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:             domain.NewID("conv"),
+		Kind:           domain.ConversationKindTeam,
+		Title:          teamName,
+		NameSource:     nameSource,
+		ThreadID:       domain.NewID("thread"),
+		Team:           conversationTeam,
+		Participants:   participants,
+		WorkspacePath:  workspacePath,
+		WorkspaceRoots: append([]string(nil), input.WorkspaceRoots...),
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	conversation, err = groups.AssignConversationGroupID(ctx, st, conversation)
 	if err != nil {

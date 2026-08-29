@@ -24,6 +24,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 	}
 	conversation, err := teamcreation.Create(r.Context(), s.store, teamcreation.Input{
 		WorkspacePath:      req.WorkspacePath,
+		WorkspaceRoots:     req.WorkspaceRoots,
 		TeamName:           req.Title,
 		AllowAutomaticName: true,
 		CreationMode:       req.CreationMode,

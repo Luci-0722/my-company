@@ -191,6 +191,7 @@ export type Conversation = {
   team: ConversationTeam;
   participants: ConversationAgent[];
   workspacePath: string;
+  workspaceRoots?: string[];
   sidebarOrder?: number;
   archivedAt?: string;
   reasoningEffort: string;
