@@ -4,6 +4,7 @@ import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import { TimelineFileDetail } from './TimelineActionLine';
 import type { TimelineFileChangeSelection } from './TimelineFileSummary';
 import {
+  COMMUNICATION_PROJECT_TEAM_BATCH_SIZE,
   TEAM_WORKSPACE_TABS,
   communicationAgentUnread,
   communicationMemberStatus,
@@ -15,6 +16,7 @@ import {
   communicationTeamName,
   communicationTeamUnread,
   communicationTeams,
+  communicationVisibleProjectTeams,
   reorderCommunicationProjects,
   reorderCommunicationTeams,
   type TeamWorkspaceTab,
@@ -257,6 +259,7 @@ export function CompanyCommunicationWorkspace({
       return new Set();
     }
   });
+  const [visibleTeamCountByProject, setVisibleTeamCountByProject] = useState<Record<string, number>>({});
   const [sidePanelWidths, setSidePanelWidths] = useState<SidePanelWidths>(readStoredSidePanelWidths);
   const chatLayoutRef = useRef<HTMLDivElement | null>(null);
   const sidePanelRef = useRef<HTMLElement | null>(null);
@@ -474,6 +477,23 @@ export function CompanyCommunicationWorkspace({
       else next.add(projectKey);
       return next;
     });
+  }
+
+  function expandProjectTeams(projectKey: string, teamCount: number) {
+    setVisibleTeamCountByProject((current) => ({
+      ...current,
+      [projectKey]: Math.min(
+        teamCount,
+        (current[projectKey] || COMMUNICATION_PROJECT_TEAM_BATCH_SIZE) + COMMUNICATION_PROJECT_TEAM_BATCH_SIZE,
+      ),
+    }));
+  }
+
+  function collapseProjectTeams(projectKey: string) {
+    setVisibleTeamCountByProject((current) => ({
+      ...current,
+      [projectKey]: COMMUNICATION_PROJECT_TEAM_BATCH_SIZE,
+    }));
   }
 
   function clearDragState() {
@@ -745,6 +765,14 @@ export function CompanyCommunicationWorkspace({
             {projectGroups.map((project) => {
               const projectPinned = project.teams.some((conversation) => conversation.kind === 'company');
               const projectCollapsed = collapsedProjectKeys.has(project.key);
+              const visibleTeamCount = visibleTeamCountByProject[project.key] || COMMUNICATION_PROJECT_TEAM_BATCH_SIZE;
+              const visibleTeams = communicationVisibleProjectTeams(
+                project.teams,
+                visibleTeamCount,
+                teamConversation?.id || '',
+              );
+              const hiddenTeamCount = project.teams.length - visibleTeams.length;
+              const canCollapseTeams = visibleTeamCount > COMMUNICATION_PROJECT_TEAM_BATCH_SIZE;
               return (
               <section
                 className={`communication-project-group${draggedProjectKey === project.key ? ' dragging' : ''}${dropTarget === `project:${project.key}` ? ' drop-target' : ''}`}
@@ -781,7 +809,7 @@ export function CompanyCommunicationWorkspace({
                   aria-label={`${project.name}的团队`}
                   hidden={projectCollapsed}
                 >
-                  {project.teams.map((conversation) => (
+                  {visibleTeams.map((conversation) => (
                     <div
                       role="listitem"
                       key={conversation.id}
@@ -876,6 +904,28 @@ export function CompanyCommunicationWorkspace({
                       )}
                     </div>
                   ))}
+                  {project.teams.length > COMMUNICATION_PROJECT_TEAM_BATCH_SIZE && (
+                    <div className="communication-project-pagination" role="presentation">
+                      {canCollapseTeams && (
+                        <button
+                          type="button"
+                          className="communication-project-collapse-teams"
+                          onClick={() => collapseProjectTeams(project.key)}
+                        >
+                          收起
+                        </button>
+                      )}
+                      {hiddenTeamCount > 0 && (
+                        <button
+                          type="button"
+                          className="communication-project-expand-teams"
+                          onClick={() => expandProjectTeams(project.key, project.teams.length)}
+                        >
+                          展开更多（剩余 {hiddenTeamCount}）
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
               );

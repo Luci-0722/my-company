@@ -4015,6 +4015,36 @@ body.employee-directory-resizing {
   border-left: 1px solid var(--team-theme-line-strong);
   padding-left: 5px;
 }
+.communication-project-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 4px 3px 2px 6px;
+}
+.communication-project-pagination button {
+  min-height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--team-theme-muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0 7px;
+}
+.communication-project-pagination button:hover,
+.communication-project-pagination button:focus-visible {
+  background: var(--team-theme-panel-soft);
+  color: var(--team-theme-accent);
+  outline: 1px solid var(--team-theme-line);
+}
+.communication-project-expand-teams {
+  flex: 1 1 auto;
+}
+.communication-project-collapse-teams {
+  flex: 0 0 auto;
+}
 .communication-navigation-item.team {
   min-height: 44px;
   margin-bottom: 1px;

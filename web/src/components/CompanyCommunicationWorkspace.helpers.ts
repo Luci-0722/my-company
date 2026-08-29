@@ -11,6 +11,8 @@ export type CommunicationProjectGroup = {
   teams: Conversation[];
 };
 
+export const COMMUNICATION_PROJECT_TEAM_BATCH_SIZE = 5;
+
 export const TEAM_WORKSPACE_TABS: ReadonlyArray<{ id: TeamWorkspaceTab; label: string }> = [
   { id: 'chat', label: '聊天' },
   { id: 'board', label: '看板' },
@@ -88,6 +90,20 @@ export function communicationProjectGroups(conversations: readonly Conversation[
 
 export function communicationSidebarConversationIDs(groups: readonly CommunicationProjectGroup[]) {
   return groups.flatMap((group) => group.teams.map((conversation) => conversation.id));
+}
+
+export function communicationVisibleProjectTeams(
+  teams: readonly Conversation[],
+  visibleCount: number,
+  activeConversationId: string,
+) {
+  const normalizedVisibleCount = Math.max(
+    COMMUNICATION_PROJECT_TEAM_BATCH_SIZE,
+    Math.floor(Number.isFinite(visibleCount) ? visibleCount : COMMUNICATION_PROJECT_TEAM_BATCH_SIZE),
+  );
+  return teams.filter((conversation, index) => (
+    index < normalizedVisibleCount || conversation.id === activeConversationId
+  ));
 }
 
 export function reorderCommunicationProjects(

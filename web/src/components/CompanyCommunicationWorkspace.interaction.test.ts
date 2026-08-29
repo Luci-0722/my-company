@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import {
+  COMMUNICATION_PROJECT_TEAM_BATCH_SIZE,
   TEAM_WORKSPACE_TABS,
   communicationAgentUnread,
   communicationMemberStatus,
@@ -12,6 +13,7 @@ import {
   communicationTeamMembers,
   communicationTeamUnread,
   communicationTeams,
+  communicationVisibleProjectTeams,
   reorderCommunicationProjects,
   reorderCommunicationTeams,
 } from './CompanyCommunicationWorkspace.helpers';
@@ -134,6 +136,20 @@ if (reorderCommunicationTeams(projectGroups, projectGroups[1].key, 'same-project
   throw new Error('同项目普通团队必须支持调整顺序，董事长办公室本身必须固定置顶');
 }
 
+const batchedTeams = Array.from({ length: 12 }, (_, index) => ({
+  ...older,
+  id: `batch-team-${index + 1}`,
+}));
+if (COMMUNICATION_PROJECT_TEAM_BATCH_SIZE !== 5
+  || communicationVisibleProjectTeams(batchedTeams, 5, '').map((item) => item.id).join(',')
+    !== batchedTeams.slice(0, 5).map((item) => item.id).join(',')
+  || communicationVisibleProjectTeams(batchedTeams, 10, '').map((item) => item.id).join(',')
+    !== batchedTeams.slice(0, 10).map((item) => item.id).join(',')
+  || communicationVisibleProjectTeams(batchedTeams, 5, 'batch-team-12').map((item) => item.id).join(',')
+    !== [...batchedTeams.slice(0, 5), batchedTeams[11]].map((item) => item.id).join(',')) {
+  throw new Error('项目团队列表必须每批显示 5 个，并在首批之外额外保留当前团队');
+}
+
 if (communicationTeamLeader(company)?.id !== assistant.id) {
   throw new Error('董事长办公室必须默认选择 executive_assistant 秘书');
 }
@@ -241,6 +257,16 @@ if (!workspaceSource.includes('COLLAPSED_PROJECTS_STORAGE_KEY')
   || !workspaceSource.includes('hidden={projectCollapsed}')
   || !stylesSource.includes('.communication-project-toggle')) {
   throw new Error('每个项目必须支持展开和收起团队列表，并在浏览器本地记住折叠状态');
+}
+
+if (!workspaceSource.includes('visibleTeamCountByProject')
+  || !workspaceSource.includes('communicationVisibleProjectTeams(')
+  || !workspaceSource.includes('expandProjectTeams(project.key, project.teams.length)')
+  || !workspaceSource.includes('collapseProjectTeams(project.key)')
+  || !workspaceSource.includes('展开更多（剩余 {hiddenTeamCount}）')
+  || !workspaceSource.includes('收起')
+  || !stylesSource.includes('.communication-project-pagination')) {
+  throw new Error('项目下团队过多时必须按每批 5 个逐步展开，并支持收起和保留当前团队');
 }
 
 if (!workspaceSource.includes("conversation.kind !== 'company' && (")
