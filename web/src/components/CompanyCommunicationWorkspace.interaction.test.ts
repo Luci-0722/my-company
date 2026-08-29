@@ -188,6 +188,16 @@ if (communicationMemberStatus(false, 1) !== '待审批'
   throw new Error('成员状态必须优先显示待审批，其次显示运行状态');
 }
 
+if (!workspaceSource.includes('listCompanyActiveRunConversationIDs')
+  || !workspaceSource.includes('ACTIVE_RUN_REFRESH_INTERVAL_MS')
+  || !workspaceSource.includes('runningConversationIDs.has(conversation.id)')
+  || !workspaceSource.includes('project.teams.some((conversation) => runningConversationIDs.has(conversation.id))')
+  || !workspaceSource.includes('communication-running-indicator')
+  || !stylesSource.includes('@keyframes communication-running-spin')
+  || !stylesSource.includes('@media (prefers-reduced-motion: reduce)')) {
+  throw new Error('公司通讯必须轮询全公司运行快照，并在运行中的项目和团队行展示可访问的转圈提示');
+}
+
 if (!workspaceSource.includes('aria-label="通讯范围"')
   || !workspaceSource.includes('公司内')
   || !workspaceSource.includes('公司外')

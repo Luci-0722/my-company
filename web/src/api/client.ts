@@ -36,6 +36,11 @@ export async function listArchivedConversations(): Promise<Conversation[]> {
   return payload.conversations;
 }
 
+export async function listCompanyActiveRunConversationIDs(): Promise<string[]> {
+  const payload = await request<{ conversationIds: string[] }>('/api/company/active-runs');
+  return payload.conversationIds;
+}
+
 export async function loadAgentSettings(): Promise<AgentSettings> {
   const payload = await request<{ settings: AgentSettings }>('/api/settings/agents');
   return payload.settings;

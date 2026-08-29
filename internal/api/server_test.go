@@ -2791,6 +2791,40 @@ func TestCompatArchiveConversationProtectsCompanyOfficeAndActiveRuns(t *testing.
 	}
 }
 
+func TestCompanyActiveRunsReturnsOnlyNonTerminalConversationIDs(t *testing.T) {
+	server := newTestServer()
+	handler := server.Routes()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	activeConversation := domain.Conversation{ID: "conv-active-indicator", Kind: domain.ConversationKindTeam, Title: "运行中团队", CreatedAt: now, UpdatedAt: now}
+	completedConversation := domain.Conversation{ID: "conv-completed-indicator", Kind: domain.ConversationKindTeam, Title: "已完成团队", CreatedAt: now, UpdatedAt: now}
+	for _, conversation := range []domain.Conversation{activeConversation, completedConversation} {
+		if err := server.store.CreateConversation(ctx, conversation); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, run := range []domain.Run{
+		{ID: "run-active-indicator", ConversationID: activeConversation.ID, AgentID: "agent-active", Status: domain.RunRunning, CreatedAt: now},
+		{ID: "run-completed-indicator", ConversationID: completedConversation.ID, AgentID: "agent-completed", Status: domain.RunCompleted, CreatedAt: now},
+	} {
+		if err := server.store.CreateRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := performJSON(t, handler, http.MethodGet, "/api/company/active-runs", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		ConversationIDs []domain.ID `json:"conversationIds"`
+	}
+	decodeBody(t, response, &body)
+	if len(body.ConversationIDs) != 1 || body.ConversationIDs[0] != activeConversation.ID {
+		t.Fatalf("conversationIds = %#v", body.ConversationIDs)
+	}
+}
+
 func TestCompatDeleteConversationDeletesTeamEmployees(t *testing.T) {
 	server := newTestServer()
 	handler := server.Routes()

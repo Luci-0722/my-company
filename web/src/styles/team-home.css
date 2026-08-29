@@ -3897,6 +3897,33 @@ body.employee-directory-resizing {
   font-size: 12px;
   font-weight: 900;
 }
+.communication-navigation-status,
+.communication-project-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.communication-running-indicator {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 2px solid color-mix(in srgb, var(--team-theme-muted) 34%, transparent);
+  border-top-color: var(--team-theme-ink);
+  border-radius: 50%;
+  animation: communication-running-spin 760ms linear infinite;
+}
+@keyframes communication-running-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .communication-running-indicator {
+    animation: none;
+  }
+}
 .communication-team-list-header-actions {
   display: flex;
   align-items: center;

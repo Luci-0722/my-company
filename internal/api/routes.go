@@ -93,6 +93,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/team-tasks/events", s.serveTeamTaskEvents)
 	mux.HandleFunc("GET /api/company/team-tasks", s.handleCompanyTeamTasks)
 	mux.HandleFunc("POST /api/company/team-tasks", s.handleCompanyTeamTasks)
+	mux.HandleFunc("GET /api/company/active-runs", s.handleCompanyActiveRuns)
 	mux.HandleFunc("GET /api/company/team-tasks/{taskId}", s.handleCompanyTeamTask)
 	mux.HandleFunc("PATCH /api/company/team-tasks/{taskId}", s.handleCompanyTeamTask)
 	mux.HandleFunc("POST /api/company/team-tasks/{taskId}/{action}", s.handleCompanyTeamTask)

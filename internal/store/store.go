@@ -88,6 +88,8 @@ type Store interface {
 	UpdateRun(ctx context.Context, run domain.Run) error
 	// ListRunsByConversation 返回某个会话的 run。
 	ListRunsByConversation(ctx context.Context, conversationID domain.ID) ([]domain.Run, error)
+	// ListActiveRuns 返回公司内尚未进入终态的全部 run。
+	ListActiveRuns(ctx context.Context) ([]domain.Run, error)
 
 	// CreatePermissionRecord 持久化一条待审批权限申请。
 	CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error

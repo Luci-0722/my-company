@@ -750,6 +750,22 @@ func (s *MemoryStore) ListRunsByConversation(ctx context.Context, conversationID
 	return runs, nil
 }
 
+// ListActiveRuns 返回公司内尚未进入终态的全部 run。
+func (s *MemoryStore) ListActiveRuns(ctx context.Context) ([]domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	runs := make([]domain.Run, 0)
+	for _, run := range s.runs {
+		if !isTerminalRunStatus(run.Status) {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
+}
+
 // CreatePermissionRecord 持久化一条待审批权限申请。
 func (s *MemoryStore) CreatePermissionRecord(ctx context.Context, record domain.PermissionRecord) error {
 	if err := ctx.Err(); err != nil {

@@ -300,6 +300,7 @@ func (s *SQLiteStore) init() error {
 		`CREATE INDEX IF NOT EXISTS idx_employees_conversation ON employees(conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_conversation_created ON runs(conversation_id, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_runs_agent_created ON runs(conversation_id, agent_id, created_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_runs_status_created ON runs(status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_permission_records_status_created ON permission_records(status, created_at, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_status_target ON message_notices(status, target_type, target_id, conversation_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_message_notices_conversation ON message_notices(conversation_id, created_at, id)`,
@@ -1629,6 +1630,32 @@ func (s *SQLiteStore) ListRunsByConversation(ctx context.Context, conversationID
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM runs WHERE conversation_id = ? ORDER BY created_at, id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var runs []domain.Run
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		var run domain.Run
+		if err := json.Unmarshal([]byte(value), &run); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+// ListActiveRuns 返回公司内尚未进入终态的全部 run。
+func (s *SQLiteStore) ListActiveRuns(ctx context.Context) ([]domain.Run, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value_json FROM runs WHERE status IN (?, ?, ?, ?) ORDER BY created_at, id`,
+		domain.RunQueued, domain.RunRunning, domain.RunWaitingPermission, domain.RunCancelling)
 	if err != nil {
 		return nil, err
 	}

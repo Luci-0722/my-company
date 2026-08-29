@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { listCompanyActiveRunConversationIDs } from '../api/client';
 import type { Conversation, MessageNoticeSummary } from '../types/events';
 import { teamAgentAvatarSrc } from './TeamHome.helpers';
 import { TimelineFileDetail } from './TimelineActionLine';
@@ -28,6 +29,7 @@ const SIDE_PANEL_WIDTH_STORAGE_KEY = 'nocode.companyCommunication.sidePanelWidth
 const SIDE_PANEL_MAIN_MIN_WIDTH = 360;
 const SIDE_PANEL_MAX_STORED_WIDTH = 1200;
 const SIDE_PANEL_KEYBOARD_STEP = 24;
+const ACTIVE_RUN_REFRESH_INTERVAL_MS = 1600;
 
 type SidePanelView = 'members' | 'changes';
 type SidePanelWidths = Record<SidePanelView, number | null>;
@@ -169,6 +171,10 @@ function NoticeBadge({ count }: { count: number }) {
   return <span className="communication-unread-badge" aria-label={`${count} 条未读`}>{count > 99 ? '99+' : count}</span>;
 }
 
+function RunningIndicator({ label }: { label: string }) {
+  return <span className="communication-running-indicator" role="img" aria-label={label} />;
+}
+
 function TeamGroupIcon() {
   return (
     <span className="team-group-avatar communication-group-chat-icon" aria-hidden="true">
@@ -260,6 +266,7 @@ export function CompanyCommunicationWorkspace({
     }
   });
   const [visibleTeamCountByProject, setVisibleTeamCountByProject] = useState<Record<string, number>>({});
+  const [activeRunConversationIDs, setActiveRunConversationIDs] = useState<Set<string>>(() => new Set());
   const [sidePanelWidths, setSidePanelWidths] = useState<SidePanelWidths>(readStoredSidePanelWidths);
   const chatLayoutRef = useRef<HTMLDivElement | null>(null);
   const sidePanelRef = useRef<HTMLElement | null>(null);
@@ -278,6 +285,15 @@ export function CompanyCommunicationWorkspace({
   }, [conversations, pendingSidebarOrder]);
   const teams = useMemo(() => communicationTeams(orderedConversations), [orderedConversations]);
   const projectGroups = useMemo(() => communicationProjectGroups(orderedConversations), [orderedConversations]);
+  const runningConversationIDs = useMemo(() => {
+    const next = new Set(activeRunConversationIDs);
+    conversations.forEach((conversation) => {
+      if (conversation.participants.some((member) => Boolean(runningRunByAgent[member.id]))) {
+        next.add(conversation.id);
+      }
+    });
+    return next;
+  }, [activeRunConversationIDs, conversations, runningRunByAgent]);
   const teamConversation = activeConversation;
   const companyOfficeSelected = teamConversation?.kind === 'company';
   const target = communicationScope === 'external'
@@ -309,6 +325,23 @@ export function CompanyCommunicationWorkspace({
   const groupUnread = teamConversation
     ? Math.max(0, messageNoticeSummary?.conversationTargetUnread?.[teamConversation.id] || 0)
     : 0;
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      listCompanyActiveRunConversationIDs()
+        .then((conversationIDs) => {
+          if (!cancelled) setActiveRunConversationIDs(new Set(conversationIDs));
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, ACTIVE_RUN_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(COLLAPSED_PROJECTS_STORAGE_KEY, JSON.stringify([...collapsedProjectKeys]));
@@ -765,6 +798,7 @@ export function CompanyCommunicationWorkspace({
             {projectGroups.map((project) => {
               const projectPinned = project.teams.some((conversation) => conversation.kind === 'company');
               const projectCollapsed = collapsedProjectKeys.has(project.key);
+              const projectRunning = project.teams.some((conversation) => runningConversationIDs.has(conversation.id));
               const visibleTeamCount = visibleTeamCountByProject[project.key] || COMMUNICATION_PROJECT_TEAM_BATCH_SIZE;
               const visibleTeams = communicationVisibleProjectTeams(
                 project.teams,
@@ -801,7 +835,10 @@ export function CompanyCommunicationWorkspace({
                     <span aria-hidden="true">{projectCollapsed ? '▸' : '▾'}</span>
                     <strong>{project.name}</strong>
                   </button>
-                  <span className="communication-project-count">{project.teams.length} 个团队</span>
+                  <span className="communication-project-status">
+                    <span className="communication-project-count">{project.teams.length} 个团队</span>
+                    {projectRunning && <RunningIndicator label={`${project.name} 有员工运行中`} />}
+                  </span>
                 </header>
                 <div
                   id={`communication-project-teams-${encodeURIComponent(project.key)}`}
@@ -855,7 +892,12 @@ export function CompanyCommunicationWorkspace({
                               <strong>{communicationTeamName(conversation)}</strong>
                               <span>{conversation.participants.length} 位成员</span>
                             </span>
-                            <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
+                            <span className="communication-navigation-status">
+                              {runningConversationIDs.has(conversation.id) && (
+                                <RunningIndicator label={`${communicationTeamName(conversation)} 有员工运行中`} />
+                              )}
+                              <NoticeBadge count={communicationTeamUnread(messageNoticeSummary, conversation)} />
+                            </span>
                           </button>
                           {conversation.kind !== 'company' && (
                             <>
