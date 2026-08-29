@@ -30,7 +30,7 @@ export type TimelineActionBatch = {
 
 export type TimelineProcessEntry =
   | { kind: 'commentary'; item: Extract<TimelineItem, { kind: 'message' }> }
-  | { kind: 'thinking'; id: string }
+  | { kind: 'thinking'; id: string; content: string }
   | { kind: 'inbox-batch'; id: string; items: TimelineProcessMessageItem[]; size: number }
   | { kind: 'action'; action: TimelineActionGroup };
 
@@ -369,17 +369,25 @@ export function buildTimelineRenderEntries(items: TimelineItem[]): TimelineRende
       const thinkingOnly = item.role === 'assistant'
         && item.showingThinking
         && (!content || content === thinking);
+      if (item.role === 'assistant' && item.runId && thinking) {
+        const status = statuses.get(item.runId) || item.runStatus || 'running';
+        const previous = entries[entries.length - 1];
+        const lastProcessEntry = previous?.kind === 'process'
+          ? previous.process.entries[previous.process.entries.length - 1]
+          : undefined;
+        if (previous?.kind !== 'process'
+          || previous.process.runId !== item.runId
+          || lastProcessEntry?.kind !== 'thinking'
+          || cleanText(lastProcessEntry.content) !== thinking) {
+          appendProcessEntry(entries, item.runId, status, durations.get(item.runId), starts.get(item.runId), {
+            kind: 'thinking',
+            id: `${item.id}-thinking`,
+            content: thinking,
+          });
+        }
+      }
       if (item.role === 'assistant' && item.runId && !item.responseCompleted) {
         const status = statuses.get(item.runId) || item.runStatus || 'running';
-        if (item.showingThinking && status === 'running') {
-          const previous = entries[entries.length - 1];
-          const lastProcessEntry = previous?.kind === 'process'
-            ? previous.process.entries[previous.process.entries.length - 1]
-            : undefined;
-          if (previous?.kind !== 'process' || previous.process.runId !== item.runId || lastProcessEntry?.kind !== 'thinking') {
-            appendProcessEntry(entries, item.runId, status, durations.get(item.runId), starts.get(item.runId), { kind: 'thinking', id: `${item.id}-thinking` });
-          }
-        }
         if (!thinkingOnly && content) {
           appendProcessEntry(entries, item.runId, status, durations.get(item.runId), starts.get(item.runId), {
             kind: 'commentary',

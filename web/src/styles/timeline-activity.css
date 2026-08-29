@@ -201,7 +201,9 @@
 }
 
 .timeline-process-commentary > :first-child,
-.timeline-process-commentary > :last-child {
+.timeline-process-commentary > :last-child,
+.timeline-process-thinking > :first-child,
+.timeline-process-thinking > :last-child {
   margin-block: 0;
 }
 

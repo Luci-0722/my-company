@@ -142,13 +142,13 @@ const thinkingCount = duplicateThinkingEntries.reduce((count, entry) => (
     : count
 ), 0);
 if (thinkingCount !== 1) {
-  throw new Error('运行中只能展示一条通用思考状态');
+  throw new Error('相同的连续思考内容只能展示一次');
 }
 const duplicateThinkingMarkup = renderToStaticMarkup(<ChatTimeline items={[
-  { id: 'thinking-live', kind: 'message', role: 'assistant', content: '内部原始推理', thinkingContent: '内部原始推理', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
+  { id: 'thinking-live', kind: 'message', role: 'assistant', content: '正在核对输入与现有实现', thinkingContent: '正在核对输入与现有实现', showingThinking: true, runId: 'run-duplicate-thinking', runStatus: 'running' },
 ]} />);
-if (!duplicateThinkingMarkup.includes('正在思考') || duplicateThinkingMarkup.includes('内部原始推理')) {
-  throw new Error('聊天时间线只能显示通用思考状态，不得泄露 reasoningContent');
+if (!duplicateThinkingMarkup.includes('正在核对输入与现有实现') || duplicateThinkingMarkup.includes('>正在思考<')) {
+  throw new Error('聊天时间线必须显示模型返回的可展示思考内容');
 }
 
 const fileAction = actions.find((entry) => entry.action.kind === 'file');
@@ -178,8 +178,11 @@ if (copyButtonCount !== 1 || !timelineMarkup.includes('class="message-copy-butto
 if (!timelineMarkup.includes('timeline-process-inbox') || !timelineMarkup.includes('处理中收到 1 条消息')) {
   throw new Error('运行中 Drain 的外部消息必须显示在处理详情内');
 }
-if (timelineMarkup.includes('timeline-thinking') || timelineMarkup.includes('process-message-card')) {
-  throw new Error('完成后的时间线不得显示 reasoningContent 或旧过程消息卡');
+if (!timelineMarkup.includes('timeline-process-thinking')
+  || !timelineMarkup.includes('先检查仓库状态。')
+  || !timelineMarkup.includes('反馈与本地检查一致。')
+  || timelineMarkup.includes('process-message-card')) {
+  throw new Error('完成后的处理详情必须保留思考内容，且不得回退到旧过程消息卡');
 }
 if (!timelineMarkup.includes('timeline-process completed') || !timelineMarkup.includes('我先检查仓库状态。')) {
   throw new Error('完成后必须折叠处理过程，并在详情中保留中间 Content');
@@ -406,12 +409,25 @@ if (!codexProcessMarkup.startsWith('<details class="timeline-process timeline-pr
   || codexProcessMarkup.includes('class="timeline-process timeline-process-stream running" open=""')
   || codexProcessDetailsEnd < 0
   || codexProcessMarkup.indexOf('先检查现有实现。') >= codexProcessDetailsEnd
+  || !codexProcessMarkup.includes('内部思考')
   || !codexProcessActionSummary.includes('正在读取 go.mod')
   || codexProcessActionSummary.includes('README.md')
   || codexProcessActionSummary.includes('npm test')
   || !codexProcessMarkup.includes('README.md')
   || !codexProcessMarkup.includes('npm test')) {
   throw new Error('运行中处理记录必须整体默认收起，展开后保留过程文字和工具调用');
+}
+
+const persistedThinkingMarkup = renderToStaticMarkup(<ChatTimeline items={[
+  { id: 'persisted-start', kind: 'run-boundary', phase: 'started', createdAt: '2026-08-24T01:00:00Z', runId: 'run-persisted-thinking', runStatus: 'completed' },
+  { id: 'persisted-thinking', kind: 'message', role: 'assistant', content: '', thinkingContent: '刷新后仍然保留的思考摘要', runId: 'run-persisted-thinking', runStatus: 'completed' },
+  { id: 'persisted-final', kind: 'message', role: 'assistant', content: '处理完成', thinkingContent: '形成最终结论', responseCompleted: true, runId: 'run-persisted-thinking', runStatus: 'completed' },
+  { id: 'persisted-completed', kind: 'run-boundary', phase: 'completed', createdAt: '2026-08-24T01:01:00Z', runId: 'run-persisted-thinking', runStatus: 'completed' },
+]} />);
+if (!persistedThinkingMarkup.includes('刷新后仍然保留的思考摘要')
+  || !persistedThinkingMarkup.includes('形成最终结论')
+  || !persistedThinkingMarkup.includes('处理完成')) {
+  throw new Error('刷新或任务完成后展开处理详情仍须显示已持久化的思考摘要');
 }
 
 const orderedRunningEntries = buildTimelineRenderEntries([

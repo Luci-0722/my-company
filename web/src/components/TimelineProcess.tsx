@@ -77,7 +77,11 @@ function ProcessVisibleEntries({
 }) {
   return entries.map((entry) => {
     if (entry.kind === 'thinking') {
-      return <div className="timeline-process-thinking" key={entry.id}>正在思考</div>;
+      return (
+        <div className="timeline-process-thinking" key={entry.id}>
+          <MarkdownContent>{entry.content}</MarkdownContent>
+        </div>
+      );
     }
     if (entry.kind === 'commentary') {
       return (
