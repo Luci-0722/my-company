@@ -36,10 +36,10 @@ type ReadTool struct{}
 func (ReadTool) Spec() Spec {
 	return Spec{
 		Name:           "read",
-		Description:    "读取工作区内文本文件，或用户在消息中明确附带的本地文件绝对路径，返回带行号的文本片段。",
+		Description:    "读取允许访问的文本文件并返回带行号的文本片段；完全访问模式支持任意本地路径。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径（支持相对路径），或用户在消息中明确附带的精确绝对路径。"},
+			"file_path": map[string]any{"type": "string", "description": "文件路径，支持相对路径和绝对路径；受限模式仅允许授权项目目录或用户明确附带的文件。"},
 			"offset":    map[string]any{"type": "integer", "description": "起始行号，从 1 开始，默认 1。"},
 			"limit":     map[string]any{"type": "integer", "description": "最多读取多少行，默认 2000。"},
 		}, []string{"file_path"}),
@@ -57,7 +57,7 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 		return domain.ToolResult{}, err
 	}
 	content, err := readResolvedFileRange(
-		exec.WorkspacePath,
+		exec,
 		target,
 		intArg(exec.Call.Arguments, "offset", 1),
 		intArg(exec.Call.Arguments, "limit", 2000),
@@ -70,7 +70,7 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 
 // resolveReadablePath 限制项目目录外读取只能命中当前会话明确附带的单个本地文件。
 func resolveReadablePath(ctx context.Context, exec Execution, requestedPath string) (string, error) {
-	target, workspaceErr := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requestedPath)
+	target, workspaceErr := resolveExecutionPath(exec, requestedPath)
 	if workspaceErr == nil {
 		return target, nil
 	}
@@ -116,10 +116,10 @@ type WriteTool struct{}
 func (WriteTool) Spec() Spec {
 	return Spec{
 		Name:           "write",
-		Description:    "覆盖写入工作区内文本文件。该工具会创建缺失的父目录。",
+		Description:    "覆盖写入允许访问的文本文件。该工具会创建缺失的父目录。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path": map[string]any{"type": "string", "description": "工作区内的文件路径，支持相对路径。"},
+			"file_path": map[string]any{"type": "string", "description": "文件路径，支持相对路径和绝对路径；受限模式仅允许授权项目目录。"},
 			"content":   map[string]any{"type": "string", "description": "完整文件内容。"},
 		}, []string{"file_path", "content"}),
 	}
@@ -143,7 +143,7 @@ func (EditTool) Spec() Spec {
 		Description:    "在文件中查找 old_string 并替换为 new_string。old_string 必须包含足够上下文以唯一定位目标，或显式使用 replace_all 替换全部匹配。",
 		PermissionMode: PermissionAsk,
 		Parameters: objectSchema(map[string]any{
-			"file_path":   map[string]any{"type": "string", "description": "工作区内的文件路径。"},
+			"file_path":   map[string]any{"type": "string", "description": "文件路径；受限模式仅允许授权项目目录。"},
 			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。必须包含足够上下文确保唯一匹配。"},
 			"new_string":  map[string]any{"type": "string", "description": "替换后的新文本（可为空表示删除）。", "default": ""},
 			"replace_all": map[string]any{"type": "boolean", "description": "替换所有匹配。L3/L4降级匹配时禁用。", "default": false},
@@ -157,7 +157,7 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	target, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, stringArg(exec.Call.Arguments, "file_path"))
+	target, err := resolveExecutionPath(exec, stringArg(exec.Call.Arguments, "file_path"))
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -486,17 +486,18 @@ func isHex(s string) bool {
 	return true
 }
 
-// GlobTool 在工作区内执行 glob 搜索。
+// GlobTool 在指定目录内执行 glob 搜索。
 type GlobTool struct{}
 
 // Spec 返回工具规格。
 func (GlobTool) Spec() Spec {
 	return Spec{
 		Name:           "glob",
-		Description:    "在工作区内执行 glob 搜索，返回按修改时间降序排列的路径。",
+		Description:    "在允许访问的目录内执行 glob 搜索，返回按修改时间降序排列的路径。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
 			"pattern": map[string]any{"type": "string", "description": "glob 模式，例如 **/*.go。"},
+			"path":    map[string]any{"type": "string", "description": "搜索起点目录，默认当前工作区；完全访问模式支持任意本地目录。"},
 		}, []string{"pattern"}),
 	}
 }
@@ -506,7 +507,7 @@ func (GlobTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	matches, err := globWorkspace(exec.WorkspacePath, stringArg(exec.Call.Arguments, "pattern"))
+	matches, err := globWorkspace(exec, defaultToolString(stringArg(exec.Call.Arguments, "path"), "."), stringArg(exec.Call.Arguments, "pattern"))
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -524,11 +525,11 @@ type GrepTool struct{}
 func (GrepTool) Spec() Spec {
 	return Spec{
 		Name:           "grep",
-		Description:    "在工作区内搜索文本，支持正则、文件 glob、计数和文件名输出模式。",
+		Description:    "在允许访问的目录内搜索文本，支持正则、文件 glob、计数和文件名输出模式。",
 		PermissionMode: PermissionReadonly,
 		Parameters: objectSchema(map[string]any{
 			"pattern":       map[string]any{"type": "string", "description": "正则表达式。"},
-			"path":          map[string]any{"type": "string", "description": "搜索起点目录，默认当前工作区。"},
+			"path":          map[string]any{"type": "string", "description": "搜索起点目录，默认当前工作区；完全访问模式支持任意本地目录。"},
 			"file_glob":     map[string]any{"type": "string", "description": "文件筛选 glob，例如 *.go。"},
 			"output_mode":   map[string]any{"type": "string", "description": "content、files_with_matches 或 count。"},
 			"context_lines": map[string]any{"type": "integer", "description": "content 模式下的上下文行数。"},
@@ -542,7 +543,7 @@ func (GrepTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	content, err := grepWorkspace(ctx, exec.WorkspacePath, exec.WorkspaceRoots, grepOptions{
+	content, err := grepWorkspace(ctx, exec, grepOptions{
 		Pattern:      stringArg(exec.Call.Arguments, "pattern"),
 		Path:         defaultToolString(stringArg(exec.Call.Arguments, "path"), "."),
 		FileGlob:     defaultToolString(stringArg(exec.Call.Arguments, "file_glob"), "*"),
@@ -578,7 +579,7 @@ func (BashTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolResu
 }
 
 func writeWorkspaceFile(exec Execution, requested string, content string) (domain.ToolResult, error) {
-	target, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requested)
+	target, err := resolveExecutionPath(exec, requested)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -763,7 +764,7 @@ func (c *limitedOutputCapture) Close() error {
 	return c.temp.Close()
 }
 
-func readResolvedFileRange(workspace string, target string, offset int, limit int) (string, error) {
+func readResolvedFileRange(execCtx Execution, target string, offset int, limit int) (string, error) {
 	if offset <= 0 {
 		offset = 1
 	}
@@ -773,6 +774,10 @@ func readResolvedFileRange(workspace string, target string, offset int, limit in
 	if info, err := os.Stat(target); err != nil {
 		return "", err
 	} else if info.IsDir() {
+		workspace, err := resolveExecutionPath(execCtx, "")
+		if err != nil {
+			return "", err
+		}
 		return renderWorkspaceDirectoryListing(workspace, target)
 	}
 	file, err := os.Open(target)
@@ -850,11 +855,7 @@ func renderWorkspaceDirectoryListing(workspace string, target string) (string, e
 		if walkErr != nil || path == target {
 			return nil
 		}
-		relative, err := filepath.Rel(workspace, path)
-		if err != nil {
-			return nil
-		}
-		relative = filepath.ToSlash(relative)
+		relative := renderFileToolPath(workspace, path)
 		if entry.IsDir() {
 			relative += "/"
 		}
@@ -925,10 +926,21 @@ func trimLineToBytes(line string, limit int) string {
 	return line[:limit]
 }
 
-func globWorkspace(workspace string, pattern string) ([]string, error) {
-	root, err := resolveWorkspacePath(workspace, nil, "")
+func globWorkspace(execCtx Execution, requestedPath string, pattern string) ([]string, error) {
+	root, err := resolveExecutionPath(execCtx, "")
 	if err != nil {
 		return nil, err
+	}
+	base, err := resolveExecutionPath(execCtx, requestedPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(base)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("搜索路径不是目录: %s", requestedPath)
 	}
 	pattern = filepath.ToSlash(strings.TrimSpace(pattern))
 	if pattern == "" {
@@ -943,22 +955,23 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 		modTime time.Time
 	}
 	matches := []match{}
-	err = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil || path == root {
+	err = filepath.WalkDir(base, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil || path == base {
 			return nil
 		}
-		rel := filepath.ToSlash(renderWorkspacePath(root, path))
-		if !regex.MatchString(rel) {
+		matchPath, relErr := filepath.Rel(base, path)
+		if relErr != nil || !regex.MatchString(filepath.ToSlash(matchPath)) {
 			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
 			return nil
 		}
+		displayPath := renderFileToolPath(root, path)
 		if entry.IsDir() {
-			rel += "/"
+			displayPath += "/"
 		}
-		matches = append(matches, match{path: rel, modTime: info.ModTime()})
+		matches = append(matches, match{path: displayPath, modTime: info.ModTime()})
 		return nil
 	})
 	if err != nil {
@@ -975,6 +988,13 @@ func globWorkspace(workspace string, pattern string) ([]string, error) {
 		out = append(out, match.path)
 	}
 	return out, nil
+}
+
+func renderFileToolPath(workspace string, path string) string {
+	if pathWithinRoot(workspace, path) {
+		return filepath.ToSlash(renderWorkspacePath(workspace, path))
+	}
+	return filepath.ToSlash(path)
 }
 
 func listWorkspaceEntries(workspace string, target string, recursive bool, maxEntries int) ([]string, error) {
@@ -1034,7 +1054,7 @@ type grepOptions struct {
 	MaxMatches   int
 }
 
-func grepWorkspace(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, error) {
+func grepWorkspace(ctx context.Context, execCtx Execution, opts grepOptions) (string, error) {
 	if opts.Pattern == "" {
 		return "", fmt.Errorf("pattern is required")
 	}
@@ -1044,22 +1064,22 @@ func grepWorkspace(ctx context.Context, workspace string, workspaceRoots []strin
 	if opts.OutputMode != "content" && opts.OutputMode != "files_with_matches" && opts.OutputMode != "count" {
 		return "错误：output_mode 必须是 content、files_with_matches 或 count。", nil
 	}
-	if content, ok, err := grepWorkspaceRipgrep(ctx, workspace, workspaceRoots, opts); ok || err != nil {
+	if content, ok, err := grepWorkspaceRipgrep(ctx, execCtx, opts); ok || err != nil {
 		return content, err
 	}
-	return grepWorkspaceFallback(ctx, workspace, workspaceRoots, opts)
+	return grepWorkspaceFallback(ctx, execCtx, opts)
 }
 
-func grepWorkspaceRipgrep(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, bool, error) {
+func grepWorkspaceRipgrep(ctx context.Context, execCtx Execution, opts grepOptions) (string, bool, error) {
 	rgPath, ok := ripgrepPath()
 	if !ok {
 		return "", false, nil
 	}
-	root, err := resolveWorkspacePath(workspace, workspaceRoots, "")
+	root, err := resolveExecutionPath(execCtx, "")
 	if err != nil {
 		return "", true, err
 	}
-	base, err := resolveWorkspacePath(workspace, workspaceRoots, opts.Path)
+	base, err := resolveExecutionPath(execCtx, opts.Path)
 	if err != nil {
 		return "", true, err
 	}
@@ -1223,16 +1243,16 @@ func slashPath(path string) string {
 	return strings.TrimPrefix(path, "./")
 }
 
-func grepWorkspaceFallback(ctx context.Context, workspace string, workspaceRoots []string, opts grepOptions) (string, error) {
+func grepWorkspaceFallback(ctx context.Context, execCtx Execution, opts grepOptions) (string, error) {
 	regex, err := regexp.Compile(opts.Pattern)
 	if err != nil {
 		return fmt.Sprintf("错误：无效正则: %s", err), nil
 	}
-	root, err := resolveWorkspacePath(workspace, workspaceRoots, "")
+	root, err := resolveExecutionPath(execCtx, "")
 	if err != nil {
 		return "", err
 	}
-	base, err := resolveWorkspacePath(workspace, workspaceRoots, opts.Path)
+	base, err := resolveExecutionPath(execCtx, opts.Path)
 	if err != nil {
 		return "", err
 	}

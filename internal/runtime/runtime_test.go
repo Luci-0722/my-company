@@ -2308,6 +2308,17 @@ func TestFullAccessSkipsToolPermission(t *testing.T) {
 	}
 }
 
+func TestNormalizeToolPermissionModeKeepsImplicitFullAccessDefault(t *testing.T) {
+	for _, value := range []string{"", "unknown"} {
+		if got := normalizeToolPermissionMode(value); got != ToolPermissionFullAccess {
+			t.Fatalf("normalizeToolPermissionMode(%q) = %q, want %q", value, got, ToolPermissionFullAccess)
+		}
+	}
+	if got := normalizeToolPermissionMode(ToolPermissionDefault); got != ToolPermissionDefault {
+		t.Fatalf("explicit default mode = %q", got)
+	}
+}
+
 func seedConversation(t *testing.T, ctx context.Context, s *store.MemoryStore) (domain.Conversation, domain.Message) {
 	t.Helper()
 	now := time.Now().UTC()

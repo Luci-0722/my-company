@@ -155,9 +155,9 @@ type tokenLedger struct {
 
 const (
 	// ToolPermissionDefault 表示高风险工具需要人工审批。
-	ToolPermissionDefault = "default"
+	ToolPermissionDefault = tools.ToolPermissionDefault
 	// ToolPermissionFullAccess 表示本次 run 自动允许高风险工具。
-	ToolPermissionFullAccess = "full_access"
+	ToolPermissionFullAccess = tools.ToolPermissionFullAccess
 )
 
 var (

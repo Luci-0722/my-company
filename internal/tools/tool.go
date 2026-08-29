@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"strings"
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/resources"
@@ -19,6 +20,10 @@ const (
 	PermissionAsk PermissionMode = "ask"
 	// PermissionReadonly 表示工具预期不会修改工作区状态。
 	PermissionReadonly PermissionMode = "readonly"
+	// ToolPermissionDefault 表示文件工具只能访问授权项目目录。
+	ToolPermissionDefault = "default"
+	// ToolPermissionFullAccess 表示文件工具可访问当前系统用户有权限访问的任意路径。
+	ToolPermissionFullAccess = "full_access"
 )
 
 // Spec 是 runtime 和模型可见的工具描述。
@@ -67,6 +72,11 @@ type Execution struct {
 	DispatchTeamTask func(ctx context.Context, task domain.TeamTask, request teamtask.DispatchRequest) (domain.TeamTask, error)
 	// NotifyTeamTaskAssignee 向任务当前负责人投递看板变更消息。
 	NotifyTeamTaskAssignee func(ctx context.Context, task domain.TeamTask, actorEmployeeID domain.ID, content string) error
+}
+
+// FullAccessEnabled 返回本次工具调用是否使用完全访问权限；空值和未知值保持现有的完全访问默认值。
+func (e Execution) FullAccessEnabled() bool {
+	return strings.TrimSpace(e.ToolPermissionMode) != ToolPermissionDefault
 }
 
 // Tool 是 agent 可使用的可执行能力。

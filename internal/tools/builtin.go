@@ -130,6 +130,27 @@ func resolveWorkspacePath(workspace string, workspaceRoots []string, requested s
 	return "", fmt.Errorf("路径不在当前会话授权的项目目录内")
 }
 
+// resolveExecutionPath 按本次工具权限解析路径；完全访问模式只做路径规范化，不限制授权根。
+func resolveExecutionPath(exec Execution, requested string) (string, error) {
+	if !exec.FullAccessEnabled() {
+		return resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requested)
+	}
+	roots, err := canonicalWorkspaceRoots(exec.WorkspacePath, nil)
+	if err != nil {
+		return "", err
+	}
+	target := roots[0]
+	trimmed := strings.TrimSpace(requested)
+	if trimmed != "" {
+		if filepath.IsAbs(trimmed) {
+			target = trimmed
+		} else {
+			target = filepath.Join(roots[0], trimmed)
+		}
+	}
+	return canonicalWorkspaceTarget(target)
+}
+
 // canonicalWorkspaceRoots 返回主工作目录和额外授权目录的真实路径。
 func canonicalWorkspaceRoots(workspace string, workspaceRoots []string) ([]string, error) {
 	primary := strings.TrimSpace(workspace)

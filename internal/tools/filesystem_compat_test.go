@@ -145,7 +145,7 @@ func TestReadToolOnlyAllowsExplicitReferencedPathOutsideWorkspace(t *testing.T) 
 	if err := memory.AddMessage(ctx, message); err != nil {
 		t.Fatal(err)
 	}
-	execution := Execution{WorkspacePath: workspace, Conversation: conversation, Store: memory}
+	execution := Execution{WorkspacePath: workspace, Conversation: conversation, Store: memory, ToolPermissionMode: "default"}
 	execution.Call = domain.ToolCall{ID: "read-allowed", Name: "read", Arguments: map[string]any{"file_path": referencedPath}}
 	result, err := (ReadTool{}).Execute(ctx, execution)
 	if err != nil || !strings.Contains(result.Content, "allowed") {
@@ -162,8 +162,9 @@ func TestWriteToolAllowsExplicitAdditionalWorkspaceRoot(t *testing.T) {
 	additional := t.TempDir()
 	target := filepath.Join(additional, "generated", "result.txt")
 	execution := Execution{
-		WorkspacePath:  primary,
-		WorkspaceRoots: []string{additional},
+		WorkspacePath:      primary,
+		WorkspaceRoots:     []string{additional},
+		ToolPermissionMode: "default",
 		Call: domain.ToolCall{
 			ID:   "write-additional-root",
 			Name: "write",
@@ -183,6 +184,109 @@ func TestWriteToolAllowsExplicitAdditionalWorkspaceRoot(t *testing.T) {
 	}
 	if string(data) != "跨项目写入" {
 		t.Fatalf("content = %q", data)
+	}
+}
+
+func TestFullAccessFileToolsCanOperateOutsideWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	external := t.TempDir()
+	sourcePath := filepath.Join(external, "source.txt")
+	writeTestFile(t, external, "source.txt", "hello outside\n")
+	relativeSource, err := filepath.Rel(workspace, sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseExecution := Execution{WorkspacePath: workspace, ToolPermissionMode: ToolPermissionFullAccess}
+
+	readExecution := baseExecution
+	readExecution.Call = domain.ToolCall{ID: "read-outside", Name: "read", Arguments: map[string]any{"file_path": relativeSource}}
+	readResult, err := (ReadTool{}).Execute(context.Background(), readExecution)
+	if err != nil || !strings.Contains(readResult.Content, "hello outside") {
+		t.Fatalf("read result=%#v err=%v", readResult, err)
+	}
+	readDirectoryExecution := baseExecution
+	readDirectoryExecution.Call = domain.ToolCall{ID: "read-outside-directory", Name: "read", Arguments: map[string]any{"file_path": external}}
+	directoryResult, err := (ReadTool{}).Execute(context.Background(), readDirectoryExecution)
+	if err != nil || !strings.Contains(directoryResult.Content, filepath.ToSlash(sourcePath)) {
+		t.Fatalf("read directory result=%#v err=%v", directoryResult, err)
+	}
+
+	writtenPath := filepath.Join(external, "nested", "written.txt")
+	writeExecution := baseExecution
+	writeExecution.Call = domain.ToolCall{ID: "write-outside", Name: "write", Arguments: map[string]any{"file_path": writtenPath, "content": "before"}}
+	if _, err := (WriteTool{}).Execute(context.Background(), writeExecution); err != nil {
+		t.Fatal(err)
+	}
+
+	editExecution := baseExecution
+	editExecution.Call = domain.ToolCall{ID: "edit-outside", Name: "edit", Arguments: map[string]any{
+		"file_path": writtenPath, "old_string": "before", "new_string": "after", "match_mode": "exact",
+	}}
+	if result, err := (EditTool{}).Execute(context.Background(), editExecution); err != nil || result.IsError {
+		t.Fatalf("edit result=%#v err=%v", result, err)
+	}
+	if data, err := os.ReadFile(writtenPath); err != nil || string(data) != "after" {
+		t.Fatalf("written data=%q err=%v", data, err)
+	}
+
+	grepExecution := baseExecution
+	grepExecution.Call = domain.ToolCall{ID: "grep-outside", Name: "grep", Arguments: map[string]any{
+		"pattern": "hello outside", "path": external, "file_glob": "*.txt", "output_mode": "content",
+	}}
+	grepResult, err := (GrepTool{}).Execute(context.Background(), grepExecution)
+	if err != nil || !strings.Contains(grepResult.Content, "source.txt") {
+		t.Fatalf("grep result=%#v err=%v", grepResult, err)
+	}
+
+	globExecution := baseExecution
+	globExecution.Call = domain.ToolCall{ID: "glob-outside", Name: "glob", Arguments: map[string]any{"path": external, "pattern": "**/*.txt"}}
+	globResult, err := (GlobTool{}).Execute(context.Background(), globExecution)
+	if err != nil || !strings.Contains(globResult.Content, filepath.ToSlash(writtenPath)) {
+		t.Fatalf("glob result=%#v err=%v", globResult, err)
+	}
+}
+
+func TestRestrictedFileToolsRejectOutsideWorkspace(t *testing.T) {
+	workspace := t.TempDir()
+	external := t.TempDir()
+	target := filepath.Join(external, "outside.txt")
+	writeTestFile(t, external, "outside.txt", "outside\n")
+	baseExecution := Execution{WorkspacePath: workspace, ToolPermissionMode: "default"}
+
+	toolCalls := []struct {
+		name string
+		call domain.ToolCall
+		run  func(Execution) error
+	}{
+		{name: "read", call: domain.ToolCall{ID: "read-restricted", Name: "read", Arguments: map[string]any{"file_path": target}}, run: func(exec Execution) error {
+			_, err := (ReadTool{}).Execute(context.Background(), exec)
+			return err
+		}},
+		{name: "write", call: domain.ToolCall{ID: "write-restricted", Name: "write", Arguments: map[string]any{"file_path": target, "content": "changed"}}, run: func(exec Execution) error {
+			_, err := (WriteTool{}).Execute(context.Background(), exec)
+			return err
+		}},
+		{name: "edit", call: domain.ToolCall{ID: "edit-restricted", Name: "edit", Arguments: map[string]any{"file_path": target, "old_string": "outside", "new_string": "changed"}}, run: func(exec Execution) error {
+			_, err := (EditTool{}).Execute(context.Background(), exec)
+			return err
+		}},
+		{name: "grep", call: domain.ToolCall{ID: "grep-restricted", Name: "grep", Arguments: map[string]any{"pattern": "outside", "path": external}}, run: func(exec Execution) error {
+			_, err := (GrepTool{}).Execute(context.Background(), exec)
+			return err
+		}},
+		{name: "glob", call: domain.ToolCall{ID: "glob-restricted", Name: "glob", Arguments: map[string]any{"pattern": "*.txt", "path": external}}, run: func(exec Execution) error {
+			_, err := (GlobTool{}).Execute(context.Background(), exec)
+			return err
+		}},
+	}
+	for _, testCase := range toolCalls {
+		t.Run(testCase.name, func(t *testing.T) {
+			execution := baseExecution
+			execution.Call = testCase.call
+			if err := testCase.run(execution); err == nil || !strings.Contains(err.Error(), "授权") {
+				t.Fatalf("err=%v, want authorized-root rejection", err)
+			}
+		})
 	}
 }
 
