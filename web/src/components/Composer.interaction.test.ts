@@ -21,6 +21,9 @@ for (const value of ["startVoiceRecording('shortcut')", "startVoiceRecording('bu
     throw new Error(`Composer 缺少波纹语音交互：${value}`);
   }
 }
+if (composerSource.includes('activeElement !== textareaRef.current')) {
+  throw new Error('焦点在输入框时必须保留正常空格输入，不能触发语音');
+}
 if (appendVoiceTranscript('', '  请安排会议  ') !== '请安排会议') {
   throw new Error('空草稿应直接写入转写结果');
 }

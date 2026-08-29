@@ -103,7 +103,7 @@ if (composerVoiceShortcutAction({ key: ' ' }, { hasDraftContent: true, blocked: 
   throw new Error('员工聊天输入框已有内容时必须保留正常空格输入');
 }
 if (composerVoiceShortcutAction({ key: ' ' }, { hasDraftContent: false, blocked: false, editingOtherControl: true }) !== 'none') {
-  throw new Error('焦点在其他控件时空格不能触发员工语音输入');
+  throw new Error('焦点在输入框或其他控件时，空格不能触发员工语音输入');
 }
 if (composerVoiceShortcutAction({ key: ' ', ctrlKey: true }, { hasDraftContent: false, blocked: false, editingOtherControl: false }) !== 'none') {
   throw new Error('带修饰键的空格不能触发员工语音输入');

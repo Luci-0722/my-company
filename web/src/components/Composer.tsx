@@ -531,7 +531,6 @@ export function Composer({
       }
       const activeElement = document.activeElement as HTMLElement | null;
       const editingOtherControl = Boolean(activeElement
-        && activeElement !== textareaRef.current
         && (activeElement.matches('input, textarea, select, button, a[href], [role="button"]') || activeElement.isContentEditable));
       const action = composerVoiceShortcutAction(event, {
         hasDraftContent: Boolean(text.trim() || attachments.length > 0),
