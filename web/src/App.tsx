@@ -1062,7 +1062,7 @@ function replayConversation(
   }
 
   function shouldReplaySavedAssistantMessage(message: Message) {
-    if (!message.content.trim() && !message.reasoningContent?.trim()) {
+    if (!message.content.trim()) {
       return false;
     }
     if (!message.runId) {

@@ -41,7 +41,6 @@ export function messageToItem(message: Message, runStatus?: TimelineRunStatus): 
     turnId: message.turnId || undefined,
     runId: message.runId || undefined,
     runStatus,
-    thinkingContent: message.role === 'assistant' ? message.reasoningContent || undefined : undefined,
     createdAt: message.createdAt,
     senderKind: message.senderKind,
     senderCompanyName: message.senderCompanyName,

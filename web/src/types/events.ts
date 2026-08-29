@@ -390,7 +390,6 @@ export type Message = {
   agentId: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
-  reasoningContent?: string;
   toolCalls?: unknown[];
   toolResult?: {
     toolCallId: string;

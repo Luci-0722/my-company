@@ -195,7 +195,7 @@ func TestRunDeliversAssistantOutbound(t *testing.T) {
 	}
 }
 
-func TestRunDoesNotPersistStreamingDeltaEvents(t *testing.T) {
+func TestRunOnlyPublishesVisibleAssistantContent(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()
 	bus := events.NewMemoryBus()
@@ -206,7 +206,7 @@ func TestRunDoesNotPersistStreamingDeltaEvents(t *testing.T) {
 			{Type: llm.ChunkText, Text: "你"},
 			{Type: llm.ChunkText, Text: "好"},
 			{Type: llm.ChunkThinking, Text: "思考"},
-			{Type: llm.ChunkDone},
+			{Type: llm.ChunkDone, Metadata: map[string]string{"message_phase": "final_answer"}},
 		}},
 		Store:    store,
 		Events:   bus,
@@ -219,6 +219,17 @@ func TestRunDoesNotPersistStreamingDeltaEvents(t *testing.T) {
 	}
 	if hasEventType(bus.Events(), domain.EventAssistantDelta) == false {
 		t.Fatalf("streaming delta should still be published to live bus")
+	}
+	if hasEventType(bus.Events(), domain.EventAssistantThinking) {
+		t.Fatalf("reasoning content should not be published to the live bus")
+	}
+	messages, err := store.ListMessages(ctx, conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assistant := messages[len(messages)-1]
+	if assistant.ReasoningContent != "思考" || assistant.ProviderMetadata["message_phase"] != "final_answer" {
+		t.Fatalf("hidden model context was not preserved: %#v", assistant)
 	}
 	persisted, err := store.ListRunEvents(ctx, run.ID)
 	if err != nil {

@@ -120,19 +120,18 @@ func conversationTurnPagePayload(conversation domain.Conversation, page store.Co
 
 func messagePayload(message domain.Message) map[string]any {
 	return map[string]any{
-		"id":               message.ID,
-		"conversationId":   message.ConversationID,
-		"agentId":          message.AgentID,
-		"role":             message.Role,
-		"content":          contentText(message.Content),
-		"reasoningContent": message.ReasoningContent,
-		"attachments":      messageAttachments(message.Content),
-		"createdAt":        message.CreatedAt,
-		"runId":            emptyIDAsNil(message.RunID),
-		"turnId":           emptyIDAsNil(message.TurnID),
-		"contextOnly":      message.ContextOnly,
-		"notice":           message.Notice,
-		"pluginMentions":   message.PluginMentions,
+		"id":             message.ID,
+		"conversationId": message.ConversationID,
+		"agentId":        message.AgentID,
+		"role":           message.Role,
+		"content":        contentText(message.Content),
+		"attachments":    messageAttachments(message.Content),
+		"createdAt":      message.CreatedAt,
+		"runId":          emptyIDAsNil(message.RunID),
+		"turnId":         emptyIDAsNil(message.TurnID),
+		"contextOnly":    message.ContextOnly,
+		"notice":         message.Notice,
+		"pluginMentions": message.PluginMentions,
 	}
 }
 

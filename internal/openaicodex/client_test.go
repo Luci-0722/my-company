@@ -39,9 +39,9 @@ func TestStreamBuildsPiRequestAndDecodesTextThinkingToolAndUsage(t *testing.T) {
 			`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}`,
 			`{"type":"response.reasoning_summary_text.delta","output_index":0,"delta":"思考"}`,
 			`{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"思考"}],"encrypted_content":"encrypted"}}`,
-			`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","content":[]}}`,
+			`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","phase":"commentary","content":[]}}`,
 			`{"type":"response.output_text.delta","output_index":1,"delta":"回答"}`,
-			`{"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"回答","annotations":[]}]}}`,
+			`{"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"回答","annotations":[]}]}}`,
 			`{"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":""}}`,
 			`{"type":"response.function_call_arguments.delta","output_index":2,"delta":"{\"path\":\"."}`,
 			`{"type":"response.function_call_arguments.done","output_index":2,"arguments":"{\"path\":\".\"}"}`,
@@ -104,6 +104,9 @@ func TestStreamBuildsPiRequestAndDecodesTextThinkingToolAndUsage(t *testing.T) {
 	if !strings.Contains(done.Metadata[reasoningMetadataKey], "encrypted") {
 		t.Fatalf("metadata = %#v", done.Metadata)
 	}
+	if done.Metadata[messagePhaseMetadataKey] != "commentary" {
+		t.Fatalf("message phase metadata = %#v", done.Metadata)
+	}
 	if requestBody["store"] != false || requestBody["stream"] != true || requestBody["instructions"] != "系统提示" {
 		t.Fatalf("request = %#v", requestBody)
 	}
@@ -118,7 +121,7 @@ func TestStreamBuildsPiRequestAndDecodesTextThinkingToolAndUsage(t *testing.T) {
 func TestBuildResponsesRequestReplaysReasoningAndToolPair(t *testing.T) {
 	reasoning := `[{"type":"reasoning","id":"rs_1","encrypted_content":"secret","summary":[]}]`
 	request, err := buildResponsesRequest(llm.Request{Model: "gpt-live", Messages: []domain.Message{
-		{Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "调用工具"}}, ProviderMetadata: map[string]string{reasoningMetadataKey: reasoning}, ToolCalls: []domain.ToolCall{{ID: "call_1|fc_1", Name: "read", Arguments: map[string]any{"path": "."}}}},
+		{Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "调用工具"}}, ProviderMetadata: map[string]string{reasoningMetadataKey: reasoning, messagePhaseMetadataKey: "commentary"}, ToolCalls: []domain.ToolCall{{ID: "call_1|fc_1", Name: "read", Arguments: map[string]any{"path": "."}}}},
 		{Role: domain.RoleTool, ToolResult: &domain.ToolResult{ToolCallID: "call_1|fc_1", Name: "read", Content: "内容"}},
 	}})
 	if err != nil {
@@ -126,7 +129,7 @@ func TestBuildResponsesRequestReplaysReasoningAndToolPair(t *testing.T) {
 	}
 	data, _ := json.Marshal(request.Input)
 	text := string(data)
-	for _, want := range []string{`"encrypted_content":"secret"`, `"type":"function_call"`, `"id":"fc_1"`, `"call_id":"call_1"`, `"type":"function_call_output"`} {
+	for _, want := range []string{`"encrypted_content":"secret"`, `"phase":"commentary"`, `"type":"function_call"`, `"id":"fc_1"`, `"call_id":"call_1"`, `"type":"function_call_output"`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("input missing %s: %s", want, text)
 		}

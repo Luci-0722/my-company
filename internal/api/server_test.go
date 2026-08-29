@@ -1607,7 +1607,7 @@ func TestTeamDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	}
 }
 
-func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
+func TestMessagePayloadOmitsReasoningContent(t *testing.T) {
 	payload := messagePayload(domain.Message{
 		ID:               "msg-1",
 		ConversationID:   "conv-1",
@@ -1617,8 +1617,8 @@ func TestMessagePayloadIncludesReasoningContent(t *testing.T) {
 		ReasoningContent: "thinking details",
 		CreatedAt:        time.Now().UTC(),
 	})
-	if payload["reasoningContent"] != "thinking details" {
-		t.Fatalf("reasoningContent = %#v", payload["reasoningContent"])
+	if _, ok := payload["reasoningContent"]; ok {
+		t.Fatalf("reasoningContent should not be user-visible: %#v", payload)
 	}
 }
 

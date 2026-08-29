@@ -16,7 +16,10 @@ import (
 	"nocode_go/internal/llm"
 )
 
-const reasoningMetadataKey = "openai_codex_reasoning_items"
+const (
+	reasoningMetadataKey    = "openai_codex_reasoning_items"
+	messagePhaseMetadataKey = "openai_codex_message_phase"
+)
 
 // Stream 使用 ChatGPT Codex Responses SSE 发起模型请求。
 func (m *Manager) Stream(ctx context.Context, request llm.Request) (llm.Stream, error) {
@@ -111,11 +114,15 @@ func buildResponsesRequest(request llm.Request) (responsesRequest, error) {
 				}
 			}
 			if text := messageText(message); text != "" {
-				input = append(input, map[string]any{
+				item := map[string]any{
 					"type": "message", "role": "assistant", "status": "completed",
 					"id":      fmt.Sprintf("msg_nocode_%d", index),
 					"content": []any{map[string]any{"type": "output_text", "text": text, "annotations": []any{}}},
-				})
+				}
+				if phase := strings.TrimSpace(message.ProviderMetadata[messagePhaseMetadataKey]); phase != "" {
+					item["phase"] = phase
+				}
+				input = append(input, item)
 			}
 			for _, call := range message.ToolCalls {
 				callID, itemID := splitToolCallID(string(call.ID))
@@ -224,18 +231,20 @@ func splitToolCallID(value string) (string, string) {
 type responseSlot struct {
 	Type      string
 	ID        string
+	Phase     string
 	CallID    string
 	Name      string
 	Arguments strings.Builder
 }
 
 type responseStream struct {
-	body      io.ReadCloser
-	scanner   *bufio.Scanner
-	slots     map[int]*responseSlot
-	queue     []llm.Chunk
-	reasoning []json.RawMessage
-	terminal  bool
+	body         io.ReadCloser
+	scanner      *bufio.Scanner
+	slots        map[int]*responseSlot
+	queue        []llm.Chunk
+	reasoning    []json.RawMessage
+	messagePhase string
+	terminal     bool
 }
 
 func (s *responseStream) Recv() (llm.Chunk, error) {
@@ -297,6 +306,7 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 		var item struct {
 			Type      string `json:"type"`
 			ID        string `json:"id"`
+			Phase     string `json:"phase"`
 			CallID    string `json:"call_id"`
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
@@ -304,7 +314,7 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 		if json.Unmarshal(envelope.Item, &item) != nil {
 			return llm.Chunk{}, false, nil
 		}
-		slot := &responseSlot{Type: item.Type, ID: item.ID, CallID: item.CallID, Name: item.Name}
+		slot := &responseSlot{Type: item.Type, ID: item.ID, Phase: item.Phase, CallID: item.CallID, Name: item.Name}
 		slot.Arguments.WriteString(item.Arguments)
 		s.slots[envelope.OutputIndex] = slot
 	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
@@ -339,6 +349,12 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 				metadata[reasoningMetadataKey] = string(raw)
 			}
 		}
+		if s.messagePhase == "" {
+			s.messagePhase = messagePhaseFromResponse(envelope.Response)
+		}
+		if s.messagePhase != "" {
+			metadata[messagePhaseMetadataKey] = s.messagePhase
+		}
 		s.terminal = true
 		return llm.Chunk{Type: llm.ChunkDone, Usage: usage, Metadata: metadata}, true, nil
 	case "response.failed":
@@ -353,6 +369,7 @@ func (s *responseStream) finishItem(index int, raw json.RawMessage) (llm.Chunk, 
 	var item struct {
 		Type      string `json:"type"`
 		ID        string `json:"id"`
+		Phase     string `json:"phase"`
 		CallID    string `json:"call_id"`
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
@@ -362,6 +379,18 @@ func (s *responseStream) finishItem(index int, raw json.RawMessage) (llm.Chunk, 
 	}
 	if item.Type == "reasoning" {
 		s.reasoning = append(s.reasoning, append(json.RawMessage(nil), raw...))
+		delete(s.slots, index)
+		return llm.Chunk{}, false, nil
+	}
+	if item.Type == "message" {
+		if item.Phase == "" {
+			if slot := s.slots[index]; slot != nil {
+				item.Phase = slot.Phase
+			}
+		}
+		if item.Phase != "" {
+			s.messagePhase = item.Phase
+		}
 		delete(s.slots, index)
 		return llm.Chunk{}, false, nil
 	}
@@ -400,6 +429,25 @@ func (s *responseStream) finishItem(index int, raw json.RawMessage) (llm.Chunk, 
 	}
 	call := domain.ToolCall{ID: domain.ID(id), Name: item.Name, Arguments: arguments}
 	return llm.Chunk{Type: llm.ChunkToolCall, ToolCall: &call}, true, nil
+}
+
+func messagePhaseFromResponse(raw json.RawMessage) string {
+	var response struct {
+		Output []struct {
+			Type  string `json:"type"`
+			Phase string `json:"phase"`
+		} `json:"output"`
+	}
+	if json.Unmarshal(raw, &response) != nil {
+		return ""
+	}
+	for index := len(response.Output) - 1; index >= 0; index-- {
+		item := response.Output[index]
+		if item.Type == "message" && item.Phase != "" {
+			return item.Phase
+		}
+	}
+	return ""
 }
 
 func reasoningItemsFromResponse(raw json.RawMessage) []json.RawMessage {

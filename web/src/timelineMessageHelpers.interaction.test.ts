@@ -68,7 +68,6 @@ const reconciledThinking = appendUniqueMessageItem([
   agentId: 'agent-thinking',
   role: 'assistant',
   content: '检查完成。',
-  reasoningContent: '先检查当前状态。',
   attachments: [],
   runId: 'run-thinking',
   createdAt: '2026-08-05T03:41:10.126Z',
@@ -76,8 +75,8 @@ const reconciledThinking = appendUniqueMessageItem([
 if (reconciledThinking.length !== 1 || reconciledThinking[0]?.id !== 'msg-thinking-final') {
   throw new Error('持久化回复必须替换同一段流式思考占位');
 }
-if (reconciledThinking[0]?.kind !== 'message' || reconciledThinking[0].thinkingContent !== '先检查当前状态。' || reconciledThinking[0].showingThinking) {
-  throw new Error('归并后必须保留一份思考内容并恢复为最终回复');
+if (reconciledThinking[0]?.kind !== 'message' || reconciledThinking[0].content !== '检查完成。' || reconciledThinking[0].showingThinking) {
+  throw new Error('归并后必须只保留正式 Content 并退出临时思考展示');
 }
 
 const reconciledInterleavedCommentary = appendUniqueMessageItem([

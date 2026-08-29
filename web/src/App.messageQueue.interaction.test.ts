@@ -119,7 +119,6 @@ const persistedAssistant: Message = {
   agentId: 'agent-1',
   role: 'assistant',
   content: '在，路总。有什么事？',
-  reasoningContent: '路总在问我是否在，简单回复就好。',
   runId: 'run-1',
   attachments: [],
   createdAt: '2026-08-04T06:08:45Z',

@@ -561,11 +561,6 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 				continue
 			}
 			thinking.WriteString(chunk.Text)
-			if err := r.publish(ctx, domain.EventAssistantThinking, state.Run.ID, map[string]any{
-				"text": chunk.Text,
-			}); err != nil {
-				return modelTurn{}, err
-			}
 		case llm.ChunkToolCall:
 			if chunk.ToolCall != nil {
 				toolCalls = append(toolCalls, *chunk.ToolCall)
