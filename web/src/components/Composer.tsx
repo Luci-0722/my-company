@@ -1437,7 +1437,20 @@ export function Composer({
         <div className={voiceBusy ? 'composer-toolbar voice-active' : 'composer-toolbar'} aria-label="当前会话配置">
           {voiceBusy ? (
             <div className={`composer-voice-capture ${voiceState}`} aria-live="polite">
-              <button className="composer-voice-cancel" type="button" onClick={cancelVoiceRecording} aria-label="取消本次语音" title="取消本次语音">×</button>
+              <button
+                className="composer-voice-cancel"
+                type="button"
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancelVoiceRecording();
+                }}
+                onClick={cancelVoiceRecording}
+                aria-label="取消本次语音"
+                title="取消本次语音"
+              >
+                ×
+              </button>
               {voiceState === 'recording' ? (
                 <div className="composer-voice-wave-wrap">
                   <div className="composer-voice-wave" aria-hidden="true">

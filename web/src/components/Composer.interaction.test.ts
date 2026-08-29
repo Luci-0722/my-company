@@ -16,7 +16,7 @@ for (const value of ['listPluginMentions', 'pluginMentionTrigger', 'plugin-menti
   }
 }
 
-for (const value of ["startVoiceRecording('shortcut')", "startVoiceRecording('button')", 'appendVoiceTranscript', 'composer-voice-capture', 'composer-voice-wave', '正在转写', 'composer-voice-primary', 'data-voice-active', 'data-error-active', 'role="alertdialog"']) {
+for (const value of ["startVoiceRecording('shortcut')", "startVoiceRecording('button')", 'appendVoiceTranscript', 'composer-voice-capture', 'composer-voice-wave', '正在转写', 'composer-voice-primary', 'onPointerDown={(event)', 'data-voice-active', 'data-error-active', 'role="alertdialog"']) {
   if (!composerSource.includes(value)) {
     throw new Error(`Composer 缺少波纹语音交互：${value}`);
   }
