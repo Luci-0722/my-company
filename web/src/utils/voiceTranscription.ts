@@ -18,6 +18,7 @@ export type StreamingVoiceOptions = {
   onText: (text: string, final: boolean) => void;
   onError?: (error: Error) => void;
   onLevel?: (level: number) => void;
+  signal?: AbortSignal;
 };
 
 export type VoiceRecordingOptions = {
@@ -137,6 +138,7 @@ export async function startStreamingVoiceTranscription(
   socketURL: string,
   options: StreamingVoiceOptions,
 ): Promise<StreamingVoiceSession> {
+  throwIfVoiceStartAborted(options.signal);
   const mediaDevices = navigator.mediaDevices;
   if (!mediaDevices?.getUserMedia) {
     throw new Error('当前浏览器不支持麦克风录音');
@@ -156,13 +158,20 @@ export async function startStreamingVoiceTranscription(
       },
     });
   } catch {
+    throwIfVoiceStartAborted(options.signal);
     throw new Error('请允许 NoCode 使用麦克风后再发送语音');
+  }
+
+  if (options.signal?.aborted) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw voiceStartAbortError();
   }
 
   const context = new AudioContextClass();
   const source = context.createMediaStreamSource(stream);
   const processor = context.createScriptProcessor(2048, 1, 1);
   const mute = context.createGain();
+  mute.gain.value = 0;
   const socket = new WebSocket(socketURL);
   let stopped = false;
   let settled = false;
@@ -233,25 +242,32 @@ export async function startStreamingVoiceTranscription(
     }
   };
 
+  processor.onaudioprocess = (event) => {
+    if (stopped) return;
+    const input = event.inputBuffer.getChannelData(0);
+    options.onLevel?.(voiceInputMeterLevel(input));
+    if (socket.readyState !== WebSocket.OPEN) return;
+    const pcm = pcm16ChunkFromFloat32(input, context.sampleRate || 48000);
+    if (pcm.byteLength > 0) socket.send(pcm);
+  };
+
   try {
-    await waitForVoiceSocket(socket);
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(context.destination);
+    if (context.state === 'suspended') {
+      await context.resume();
+    }
+    throwIfVoiceStartAborted(options.signal);
+    if (context.state !== 'running') {
+      throw new Error('麦克风未能启动，请重试');
+    }
+    await waitForVoiceSocket(socket, options.signal);
   } catch (caught) {
     cleanupCapture();
     socket.close();
     throw caught;
   }
-
-  mute.gain.value = 0;
-  processor.onaudioprocess = (event) => {
-    if (stopped || socket.readyState !== WebSocket.OPEN) return;
-    const input = event.inputBuffer.getChannelData(0);
-    options.onLevel?.(voiceInputMeterLevel(input));
-    const pcm = pcm16ChunkFromFloat32(input, context.sampleRate || 48000);
-    if (pcm.byteLength > 0) socket.send(pcm);
-  };
-  source.connect(processor);
-  processor.connect(mute);
-  mute.connect(context.destination);
 
   return {
     async stop() {
@@ -261,7 +277,12 @@ export async function startStreamingVoiceTranscription(
       } else if (!settled) {
         settle(new Error('实时语音连接已断开，请重试'));
       }
+      const finishTimeout = window.setTimeout(() => {
+        settle(new Error('语音转写收尾超时，请重试'));
+        socket.close();
+      }, 15000);
       await outcome;
+      window.clearTimeout(finishTimeout);
       socket.close();
       if (outcomeError) throw outcomeError;
       if (!finalText) throw new Error('没有识别到语音内容');
@@ -278,12 +299,34 @@ export async function startStreamingVoiceTranscription(
   };
 }
 
-function waitForVoiceSocket(socket: WebSocket) {
+function voiceStartAbortError() {
+  return new DOMException('语音输入已取消', 'AbortError');
+}
+
+function throwIfVoiceStartAborted(signal?: AbortSignal) {
+  if (signal?.aborted) {
+    throw voiceStartAbortError();
+  }
+}
+
+export function isVoiceStartAbortError(caught: unknown) {
+  return caught instanceof DOMException && caught.name === 'AbortError';
+}
+
+function waitForVoiceSocket(socket: WebSocket, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(voiceStartAbortError());
+      return;
+    }
     if (socket.readyState === WebSocket.OPEN) {
       resolve();
       return;
     }
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('实时语音连接超时，请重试'));
+    }, 8000);
     const handleOpen = () => {
       cleanup();
       resolve();
@@ -292,12 +335,19 @@ function waitForVoiceSocket(socket: WebSocket) {
       cleanup();
       reject(new Error('实时语音连接失败，请稍后重试'));
     };
+    const handleAbort = () => {
+      cleanup();
+      reject(voiceStartAbortError());
+    };
     const cleanup = () => {
+      window.clearTimeout(timeout);
       socket.removeEventListener('open', handleOpen);
       socket.removeEventListener('error', handleError);
+      signal?.removeEventListener('abort', handleAbort);
     };
     socket.addEventListener('open', handleOpen);
     socket.addEventListener('error', handleError);
+    signal?.addEventListener('abort', handleAbort, { once: true });
   });
 }
 

@@ -1,4 +1,4 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listPluginMentions, listSkills, readDesktopClipboardFiles, streamingTranscriptionSocketURL } from '../api/client';
 import type { ImageAttachment, LocalFileAttachment, MessageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
@@ -7,7 +7,7 @@ import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../ut
 import { composerVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
-import { startStreamingVoiceTranscription, type StreamingVoiceSession } from '../utils/voiceTranscription';
+import { isVoiceStartAbortError, startStreamingVoiceTranscription, type StreamingVoiceSession } from '../utils/voiceTranscription';
 
 type Props = {
   disabled: boolean;
@@ -327,6 +327,7 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pluginPickerOpenRef = useRef(false);
   const voiceSessionRef = useRef<StreamingVoiceSession | null>(null);
+  const voiceStartAbortRef = useRef<AbortController | null>(null);
   const voiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
   const voiceModeRef = useRef<'shortcut' | 'button' | null>(null);
   const voiceSpaceDownRef = useRef(false);
@@ -422,6 +423,8 @@ export function Composer({
     writeComposerDraft(activeDraftKeyRef.current, draftRef.current);
     voiceSessionRef.current?.cancel();
     voiceSessionRef.current = null;
+    voiceStartAbortRef.current?.abort();
+    voiceStartAbortRef.current = null;
     if (voiceStartTimerRef.current !== null) {
       window.clearTimeout(voiceStartTimerRef.current);
       voiceStartTimerRef.current = null;
@@ -461,6 +464,8 @@ export function Composer({
     }
     voiceSessionRef.current?.cancel();
     voiceSessionRef.current = null;
+    voiceStartAbortRef.current?.abort();
+    voiceStartAbortRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -854,6 +859,8 @@ export function Composer({
   }
 
   function resetVoiceInteraction() {
+    voiceStartAbortRef.current?.abort();
+    voiceStartAbortRef.current = null;
     voiceSessionRef.current = null;
     if (voiceStartTimerRef.current !== null) {
       window.clearTimeout(voiceStartTimerRef.current);
@@ -877,7 +884,8 @@ export function Composer({
   async function finishVoiceRecording() {
     const session = voiceSessionRef.current;
     if (!session) {
-      voiceStopRequestedRef.current = true;
+      resetVoiceInteraction();
+      window.setTimeout(() => textareaRef.current?.focus(), 0);
       return;
     }
     const mode = voiceModeRef.current ?? 'button';
@@ -922,12 +930,18 @@ export function Composer({
     closeSkillPicker();
     closePluginPicker();
     setVoiceStatus('recording');
+    const startAbort = new AbortController();
+    voiceStartAbortRef.current = startAbort;
     try {
       const session = await startStreamingVoiceTranscription(streamingTranscriptionSocketURL(), {
         onText: (nextText) => setVoicePreview(nextText),
         onLevel: (level) => setVoiceLevels((current) => [...current.slice(1), level]),
         onError: handleVoiceRuntimeError,
+        signal: startAbort.signal,
       });
+      if (voiceStartAbortRef.current === startAbort) {
+        voiceStartAbortRef.current = null;
+      }
       if (currentVoiceStatus() !== 'recording') {
         session.cancel();
         return;
@@ -937,8 +951,21 @@ export function Composer({
         await finishVoiceRecording();
       }
     } catch (caught) {
+      if (isVoiceStartAbortError(caught)) return;
       handleVoiceRuntimeError(caught);
     }
+  }
+
+  function handleVoiceButtonPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggleVoiceRecording().catch(handleVoiceRuntimeError);
+  }
+
+  function handleVoiceButtonClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (event.detail !== 0) return;
+    toggleVoiceRecording().catch(handleVoiceRuntimeError);
   }
 
   async function toggleVoiceRecording() {
@@ -1445,7 +1472,9 @@ export function Composer({
                   event.stopPropagation();
                   cancelVoiceRecording();
                 }}
-                onClick={cancelVoiceRecording}
+                onClick={(event) => {
+                  if (event.detail === 0) cancelVoiceRecording();
+                }}
                 aria-label="取消本次语音"
                 title="取消本次语音"
               >
@@ -1638,7 +1667,8 @@ export function Composer({
           <button
             className={`composer-voice composer-voice-primary ${voiceState}`}
             disabled={disabled || voiceState === 'transcribing'}
-            onClick={toggleVoiceRecording}
+            onPointerDown={handleVoiceButtonPointerDown}
+            onClick={handleVoiceButtonClick}
             type="button"
             title={voiceState === 'recording' ? '停止录音并转写' : voiceState === 'transcribing' ? '正在转写语音' : '语音输入（也可长按空格说话）'}
             aria-label={voiceState === 'recording' ? '停止录音并转写' : voiceState === 'transcribing' ? '正在转写语音' : '语音输入，支持长按空格说话'}

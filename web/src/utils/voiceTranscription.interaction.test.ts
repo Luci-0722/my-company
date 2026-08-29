@@ -1,4 +1,5 @@
-import { PauseVoiceSegmenter, isEmptyVoiceInputError, pcm16ChunkFromFloat32, submitTranscribedVoice, voiceInputMeterLevel, wavBlobFromFloat32Chunks } from './voiceTranscription';
+// @ts-nocheck
+import { PauseVoiceSegmenter, isEmptyVoiceInputError, isVoiceStartAbortError, pcm16ChunkFromFloat32, startStreamingVoiceTranscription, submitTranscribedVoice, voiceInputMeterLevel, wavBlobFromFloat32Chunks } from './voiceTranscription';
 
 const pcm = pcm16ChunkFromFloat32(new Float32Array([0.5, 0.5, 0.5, -0.5, -0.5, -0.5]), 48000);
 const pcmView = new DataView(pcm);
@@ -105,3 +106,112 @@ if (silentLevel !== 0) {
 if (!(speakingLevel > silentLevel && louderLevel > speakingLevel && louderLevel <= 1)) {
   throw new Error(`波纹强度应随输入音量增加并限制在 1 内，实际 ${JSON.stringify({ silentLevel, speakingLevel, louderLevel })}`);
 }
+
+if (!isVoiceStartAbortError(new DOMException('语音输入已取消', 'AbortError')) || isVoiceStartAbortError(new Error('实时语音连接失败'))) {
+  throw new Error('语音启动取消必须与真实运行错误区分');
+}
+
+async function verifyPendingVoiceStartCanBeCancelled() {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalWebSocket = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
+  let trackStopped = false;
+  let contextResumed = false;
+  let contextClosed = false;
+  let socketClosed = false;
+  let socketInstance;
+  let processorInstance;
+  let latestLevel = 0;
+
+  class FakeWebSocket {
+    static OPEN = 1;
+    readyState = 0;
+    binaryType = '';
+    listeners = new Map();
+    constructor() {
+      socketInstance = this;
+    }
+    addEventListener(type, listener) {
+      const listeners = this.listeners.get(type) || [];
+      listeners.push(listener);
+      this.listeners.set(type, listeners);
+    }
+    removeEventListener(type, listener) {
+      this.listeners.set(type, (this.listeners.get(type) || []).filter((item) => item !== listener));
+    }
+    send() {}
+    close() {
+      socketClosed = true;
+      this.readyState = 3;
+    }
+  }
+
+  class FakeAudioContext {
+    state = 'suspended';
+    sampleRate = 48000;
+    destination = {};
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} };
+    }
+    createScriptProcessor() {
+      processorInstance = { onaudioprocess: null, connect() {}, disconnect() {} };
+      return processorInstance;
+    }
+    createGain() {
+      return { gain: { value: 1 }, connect() {}, disconnect() {} };
+    }
+    async resume() {
+      contextResumed = true;
+      this.state = 'running';
+    }
+    async close() {
+      contextClosed = true;
+      this.state = 'closed';
+    }
+  }
+
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => { trackStopped = true; } }] }) } },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { AudioContext: FakeAudioContext, clearTimeout, setTimeout },
+    });
+    Object.defineProperty(globalThis, 'WebSocket', { configurable: true, value: FakeWebSocket });
+
+    const controller = new AbortController();
+    const pending = startStreamingVoiceTranscription('ws://voice.test', {
+      onText: () => undefined,
+      onLevel: (level) => { latestLevel = Math.max(latestLevel, level); },
+      signal: controller.signal,
+    });
+    for (let index = 0; index < 8 && !socketInstance; index += 1) {
+      await Promise.resolve();
+    }
+    for (let index = 0; index < 4 && !processorInstance?.onaudioprocess; index += 1) {
+      await Promise.resolve();
+    }
+    processorInstance?.onaudioprocess?.({
+      inputBuffer: { getChannelData: () => new Float32Array([0.2, -0.2, 0.2]) },
+    });
+    controller.abort();
+    const caught = await pending.then(() => null, (error) => error);
+    if (!isVoiceStartAbortError(caught) || !trackStopped || !contextResumed || !contextClosed || !socketClosed) {
+      throw new Error(`启动中停止必须立即释放麦克风、音频上下文和连接：${JSON.stringify({ trackStopped, contextResumed, contextClosed, socketClosed })}`);
+    }
+    if (!(latestLevel > 0)) {
+      throw new Error('实时连接尚未建立时，本地麦克风音量也必须驱动波纹');
+    }
+  } finally {
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    else delete globalThis.navigator;
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+    if (originalWebSocket) Object.defineProperty(globalThis, 'WebSocket', originalWebSocket);
+    else delete globalThis.WebSocket;
+  }
+}
+
+await verifyPendingVoiceStartCanBeCancelled();
