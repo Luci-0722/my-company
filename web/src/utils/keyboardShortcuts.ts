@@ -11,6 +11,7 @@ export type ShortcutKeyEvent = {
 export type OfficeDialogueShortcutAction = 'quick-dialogue' | 'open-chat' | 'none';
 export type OfficeDockShortcutAction = 'team-list' | 'company-chat' | 'company-management' | 'approval-center' | 'return-office' | 'none';
 export type OfficeVoiceShortcutAction = 'start' | 'none';
+export type ComposerVoiceShortcutAction = 'start' | 'none';
 export type FriendComposerShortcutAction = 'send' | 'none';
 export type DoubleEscapeStopShortcutAction = 'arm' | 'stop' | 'none';
 
@@ -46,6 +47,17 @@ export function officeVoiceShortcutAction(
   if (!isSpace || event.repeat || event.isComposing) return 'none';
   if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return 'none';
   if (state.isTextEditing || state.blockedByOverlay) return 'none';
+  return 'start';
+}
+
+export function composerVoiceShortcutAction(
+  event: ShortcutKeyEvent,
+  state: { hasDraftContent: boolean; blocked: boolean; editingOtherControl: boolean },
+): ComposerVoiceShortcutAction {
+  const isSpace = event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
+  if (!isSpace || event.repeat || event.isComposing) return 'none';
+  if (event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return 'none';
+  if (state.hasDraftContent || state.blocked || state.editingOtherControl) return 'none';
   return 'start';
 }
 

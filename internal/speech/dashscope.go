@@ -3,6 +3,7 @@ package speech
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -26,6 +27,23 @@ type TranscriptionRequest struct {
 	Languages  []string
 }
 
+// StreamingTranscriptionRequest 描述一次持续输入音频的实时转写请求。
+type StreamingTranscriptionRequest struct {
+	Audio      <-chan []byte
+	Format     string
+	SampleRate int
+	Languages  []string
+}
+
+// TranscriptionUpdate 是实时转写过程中可展示的一次文本更新。
+type TranscriptionUpdate struct {
+	Text  string
+	Final bool
+}
+
+// TranscriptionUpdateHandler 接收实时转写文本。
+type TranscriptionUpdateHandler func(TranscriptionUpdate) error
+
 // DashScopeTranscriber 通过阿里百炼 Paraformer 实时语音识别 WebSocket 转写短音频。
 type DashScopeTranscriber struct {
 	Endpoint    string
@@ -37,17 +55,36 @@ type DashScopeTranscriber struct {
 
 // Transcribe 将单声道音频转写为文本。
 func (t DashScopeTranscriber) Transcribe(ctx context.Context, req TranscriptionRequest) (string, error) {
+	if len(req.Audio) == 0 {
+		return "", fmt.Errorf("没有收到可识别的语音内容")
+	}
+	audio := make(chan []byte, (len(req.Audio)+defaultAudioChunkBytes-1)/defaultAudioChunkBytes)
+	for offset := 0; offset < len(req.Audio); offset += defaultAudioChunkBytes {
+		end := min(offset+defaultAudioChunkBytes, len(req.Audio))
+		audio <- append([]byte(nil), req.Audio[offset:end]...)
+	}
+	close(audio)
+	return t.StreamTranscribe(ctx, StreamingTranscriptionRequest{
+		Audio:      audio,
+		Format:     req.Format,
+		SampleRate: req.SampleRate,
+		Languages:  req.Languages,
+	}, nil)
+}
+
+// StreamTranscribe 持续发送单声道音频，并在识别结果变化时返回完整可展示文本。
+func (t DashScopeTranscriber) StreamTranscribe(ctx context.Context, req StreamingTranscriptionRequest, handle TranscriptionUpdateHandler) (string, error) {
 	apiKey := strings.TrimSpace(t.APIKey)
 	workspaceID := strings.TrimSpace(t.WorkspaceID)
 	if apiKey == "" || (workspaceID == "" && strings.TrimSpace(t.Endpoint) == "") {
 		return "", fmt.Errorf("请先配置阿里语音识别 API Key 和 Workspace ID")
 	}
-	if len(req.Audio) == 0 {
+	if req.Audio == nil {
 		return "", fmt.Errorf("没有收到可识别的语音内容")
 	}
 	format := strings.TrimSpace(req.Format)
 	if format == "" {
-		format = "wav"
+		format = "pcm"
 	}
 	sampleRate := req.SampleRate
 	if sampleRate <= 0 {
@@ -80,22 +117,42 @@ func (t DashScopeTranscriber) Transcribe(ctx context.Context, req TranscriptionR
 	if err := waitDashScopeTaskStarted(callCtx, conn); err != nil {
 		return "", err
 	}
-	for offset := 0; offset < len(req.Audio); offset += defaultAudioChunkBytes {
-		end := offset + defaultAudioChunkBytes
-		if end > len(req.Audio) {
-			end = len(req.Audio)
-		}
-		if err := conn.Write(callCtx, websocket.MessageBinary, req.Audio[offset:end]); err != nil {
-			return "", fmt.Errorf("发送语音内容失败")
-		}
-	}
-	if err := conn.Write(callCtx, websocket.MessageText, mustJSON(dashScopeFinishTask(taskID))); err != nil {
-		return "", fmt.Errorf("结束阿里语音识别任务失败")
-	}
 
-	text, err := collectDashScopeResult(callCtx, conn)
-	if err != nil {
-		return "", err
+	writerDone := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-callCtx.Done():
+				writerDone <- callCtx.Err()
+				return
+			case chunk, ok := <-req.Audio:
+				if !ok {
+					if err := conn.Write(callCtx, websocket.MessageText, mustJSON(dashScopeFinishTask(taskID))); err != nil {
+						writerDone <- fmt.Errorf("结束阿里语音识别任务失败")
+						return
+					}
+					writerDone <- nil
+					return
+				}
+				if len(chunk) == 0 {
+					continue
+				}
+				if err := conn.Write(callCtx, websocket.MessageBinary, chunk); err != nil {
+					writerDone <- fmt.Errorf("发送语音内容失败")
+					return
+				}
+			}
+		}
+	}()
+
+	text, readErr := collectDashScopeStreamResult(callCtx, conn, handle)
+	cancel()
+	writerErr := <-writerDone
+	if writerErr != nil && !errors.Is(writerErr, context.Canceled) {
+		return "", writerErr
+	}
+	if readErr != nil {
+		return "", readErr
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -212,7 +269,7 @@ func waitDashScopeTaskStarted(ctx context.Context, conn *websocket.Conn) error {
 	}
 }
 
-func collectDashScopeResult(ctx context.Context, conn *websocket.Conn) (string, error) {
+func collectDashScopeStreamResult(ctx context.Context, conn *websocket.Conn, handle TranscriptionUpdateHandler) (string, error) {
 	parts := []string{}
 	lastPartial := ""
 	for {
@@ -236,11 +293,14 @@ func collectDashScopeResult(ctx context.Context, conn *websocket.Conn) (string, 
 			} else {
 				lastPartial = text
 			}
-		case "task-finished":
-			if len(parts) > 0 {
-				return strings.Join(parts, ""), nil
+			if handle != nil {
+				visibleText := strings.Join(parts, "") + lastPartial
+				if err := handle(TranscriptionUpdate{Text: visibleText, Final: sentence.SentenceEnd}); err != nil {
+					return "", err
+				}
 			}
-			return lastPartial, nil
+		case "task-finished":
+			return strings.Join(parts, "") + lastPartial, nil
 		}
 	}
 }

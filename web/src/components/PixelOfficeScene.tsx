@@ -941,6 +941,7 @@ export function PixelOfficeScene({
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (interactionDisabled) return;
+      if (event.key === 'Escape' && document.querySelector('.composer[data-voice-active="true"], .composer[data-error-active="true"]')) return;
       const navigatorAction = pixelOfficeNavigatorKeyAction({
         isOpen: officeNavigatorOpen,
         key: event.key,

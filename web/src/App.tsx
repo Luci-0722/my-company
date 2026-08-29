@@ -3516,6 +3516,7 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape' || page === 'settings') return;
+      if (document.querySelector('.composer[data-voice-active="true"], .composer[data-error-active="true"]')) return;
       if (deleteTeamConfirmationId) {
         event.preventDefault();
         clearEscapeStopShortcut();

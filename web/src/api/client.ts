@@ -961,6 +961,12 @@ export async function transcribeAudio(audio: Blob): Promise<string> {
   return payload.text;
 }
 
+export function streamingTranscriptionSocketURL() {
+  const endpoint = new URL(`${API_BASE}/api/audio/transcriptions/stream`, window.location.href);
+  endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+  return endpoint.toString();
+}
+
 export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: MessageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = []): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coder/websocket"
 	"nocode_go/internal/speech"
 )
 
@@ -18,6 +20,10 @@ const maxTranscriptionAudioBytes = 8 * 1024 * 1024
 
 type speechTranscriber interface {
 	Transcribe(ctx context.Context, request speech.TranscriptionRequest) (string, error)
+}
+
+type streamingSpeechTranscriber interface {
+	StreamTranscribe(ctx context.Context, request speech.StreamingTranscriptionRequest, handle speech.TranscriptionUpdateHandler) (string, error)
 }
 
 type speechSynthesizer interface {
@@ -46,6 +52,142 @@ func (s *Server) handleAudioTranscription(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"text": strings.TrimSpace(text)})
+}
+
+type browserTranscriptionCommand struct {
+	Type string `json:"type"`
+}
+
+type browserTranscriptionMessage struct {
+	messageType websocket.MessageType
+	data        []byte
+	err         error
+}
+
+type browserTranscriptionResult struct {
+	text string
+	err  error
+}
+
+func (s *Server) handleStreamingAudioTranscription(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	transcriber, err := s.audioTranscriber(ctx)
+	if err != nil {
+		_ = writeBrowserTranscriptionEvent(ctx, conn, "error", "", safeTranscriptionError(err).Error(), false)
+		return
+	}
+	streaming, ok := transcriber.(streamingSpeechTranscriber)
+	if !ok {
+		_ = writeBrowserTranscriptionEvent(ctx, conn, "error", "", "当前语音识别服务不支持实时转写", false)
+		return
+	}
+
+	audio := make(chan []byte, 24)
+	audioClosed := false
+	closeAudio := func() {
+		if audioClosed {
+			return
+		}
+		audioClosed = true
+		close(audio)
+	}
+	defer closeAudio()
+
+	incoming := make(chan browserTranscriptionMessage, 1)
+	go func() {
+		for {
+			messageType, data, readErr := conn.Read(ctx)
+			select {
+			case incoming <- browserTranscriptionMessage{messageType: messageType, data: data, err: readErr}:
+			case <-ctx.Done():
+				return
+			}
+			if readErr != nil {
+				return
+			}
+		}
+	}()
+
+	streamDone := make(chan browserTranscriptionResult, 1)
+	go func() {
+		text, streamErr := streaming.StreamTranscribe(ctx, speech.StreamingTranscriptionRequest{
+			Audio:      audio,
+			Format:     "pcm",
+			SampleRate: 16000,
+			Languages:  []string{"zh", "en"},
+		}, func(update speech.TranscriptionUpdate) error {
+			return writeBrowserTranscriptionEvent(ctx, conn, "transcript", update.Text, "", update.Final)
+		})
+		streamDone <- browserTranscriptionResult{text: text, err: streamErr}
+	}()
+
+	stopping := false
+	for {
+		select {
+		case result := <-streamDone:
+			if result.err != nil {
+				_ = writeBrowserTranscriptionEvent(ctx, conn, "error", "", safeTranscriptionError(result.err).Error(), false)
+				return
+			}
+			if !stopping {
+				_ = writeBrowserTranscriptionEvent(ctx, conn, "error", "", "实时语音连接已结束，请重试", false)
+				return
+			}
+			_ = writeBrowserTranscriptionEvent(ctx, conn, "done", strings.TrimSpace(result.text), "", true)
+			_ = conn.Close(websocket.StatusNormalClosure, "")
+			return
+		case message := <-incoming:
+			if message.err != nil {
+				return
+			}
+			switch message.messageType {
+			case websocket.MessageBinary:
+				if stopping || len(message.data) == 0 {
+					continue
+				}
+				select {
+				case audio <- append([]byte(nil), message.data...):
+				case <-ctx.Done():
+					return
+				}
+			case websocket.MessageText:
+				var command browserTranscriptionCommand
+				if json.Unmarshal(message.data, &command) != nil {
+					continue
+				}
+				switch command.Type {
+				case "stop":
+					if !stopping {
+						stopping = true
+						closeAudio()
+					}
+				case "cancel":
+					cancel()
+					return
+				}
+			}
+		}
+	}
+}
+
+func writeBrowserTranscriptionEvent(ctx context.Context, conn *websocket.Conn, eventType string, text string, message string, final bool) error {
+	payload, err := json.Marshal(map[string]any{
+		"type":    eventType,
+		"text":    text,
+		"message": message,
+		"final":   final,
+	})
+	if err != nil {
+		return err
+	}
+	return conn.Write(ctx, websocket.MessageText, payload)
 }
 
 func readTranscriptionAudio(w http.ResponseWriter, r *http.Request) ([]byte, string, error) {

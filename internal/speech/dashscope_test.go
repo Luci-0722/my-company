@@ -128,6 +128,88 @@ func TestDashScopeTranscriberStreamsAudioAndCollectsFinalText(t *testing.T) {
 	}
 }
 
+func TestDashScopeTranscriberPublishesPartialTextBeforeStreamStops(t *testing.T) {
+	partialSent := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Errorf("Accept() error = %v", err)
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+		if _, _, err := conn.Read(r.Context()); err != nil {
+			t.Errorf("Read(run-task) error = %v", err)
+			return
+		}
+		_ = conn.Write(r.Context(), websocket.MessageText, []byte(`{"header":{"event":"task-started"},"payload":{}}`))
+		messageType, audio, err := conn.Read(r.Context())
+		if err != nil || messageType != websocket.MessageBinary || string(audio) != string([]byte{1, 2}) {
+			t.Errorf("audio = type %v body %v err %v", messageType, audio, err)
+			return
+		}
+		_ = conn.Write(r.Context(), websocket.MessageText, []byte(`{"header":{"event":"result-generated"},"payload":{"output":{"sentence":{"text":"请安排","sentence_end":false}}}}`))
+		close(partialSent)
+		messageType, data, err := conn.Read(r.Context())
+		if err != nil || messageType != websocket.MessageText || !strings.Contains(string(data), `"action":"finish-task"`) {
+			t.Errorf("finish-task = type %v body %s err %v", messageType, data, err)
+			return
+		}
+		_ = conn.Write(r.Context(), websocket.MessageText, []byte(`{"header":{"event":"result-generated"},"payload":{"output":{"sentence":{"text":"请安排明天的会","sentence_end":true}}}}`))
+		_ = conn.Write(r.Context(), websocket.MessageText, []byte(`{"header":{"event":"task-finished"},"payload":{}}`))
+	}))
+	defer server.Close()
+
+	audio := make(chan []byte, 1)
+	audio <- []byte{1, 2}
+	updates := make(chan TranscriptionUpdate, 2)
+	result := make(chan struct {
+		text string
+		err  error
+	}, 1)
+	transcriber := DashScopeTranscriber{
+		Endpoint: "ws" + strings.TrimPrefix(server.URL, "http"),
+		APIKey:   "test-key",
+		Timeout:  time.Second,
+	}
+	go func() {
+		text, err := transcriber.StreamTranscribe(context.Background(), StreamingTranscriptionRequest{
+			Audio:      audio,
+			Format:     "pcm",
+			SampleRate: 16000,
+		}, func(update TranscriptionUpdate) error {
+			updates <- update
+			return nil
+		})
+		result <- struct {
+			text string
+			err  error
+		}{text: text, err: err}
+	}()
+
+	select {
+	case <-partialSent:
+	case <-time.After(time.Second):
+		t.Fatal("服务端没有在音频流结束前生成中间结果")
+	}
+	select {
+	case update := <-updates:
+		if update.Text != "请安排" || update.Final {
+			t.Fatalf("partial update = %#v", update)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("客户端没有实时收到中间转写")
+	}
+	close(audio)
+	final := <-result
+	if final.err != nil || final.text != "请安排明天的会" {
+		t.Fatalf("final = text %q err %v", final.text, final.err)
+	}
+	update := <-updates
+	if update.Text != "请安排明天的会" || !update.Final {
+		t.Fatalf("final update = %#v", update)
+	}
+}
+
 func TestDashScopeTranscriberRequiresConfiguration(t *testing.T) {
 	_, err := DashScopeTranscriber{}.Transcribe(context.Background(), TranscriptionRequest{
 		Audio:      []byte{1},

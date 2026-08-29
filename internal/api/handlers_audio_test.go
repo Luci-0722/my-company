@@ -12,14 +12,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"nocode_go/internal/domain"
 	"nocode_go/internal/speech"
 )
 
 type fakeSpeechTranscriber struct {
-	request speech.TranscriptionRequest
-	text    string
-	err     error
+	request       speech.TranscriptionRequest
+	streamRequest speech.StreamingTranscriptionRequest
+	text          string
+	err           error
+	streamUpdates []speech.TranscriptionUpdate
+	streamAudio   []byte
 }
 
 type fakeSpeechSynthesizer struct {
@@ -35,6 +39,37 @@ func (f *fakeSpeechTranscriber) Transcribe(ctx context.Context, request speech.T
 		return "", f.err
 	}
 	return f.text, nil
+}
+
+func (f *fakeSpeechTranscriber) StreamTranscribe(ctx context.Context, request speech.StreamingTranscriptionRequest, handle speech.TranscriptionUpdateHandler) (string, error) {
+	f.streamRequest = request
+	updateIndex := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case chunk, ok := <-request.Audio:
+			if !ok {
+				for updateIndex < len(f.streamUpdates) {
+					if err := handle(f.streamUpdates[updateIndex]); err != nil {
+						return "", err
+					}
+					updateIndex++
+				}
+				if f.err != nil {
+					return "", f.err
+				}
+				return f.text, nil
+			}
+			f.streamAudio = append(f.streamAudio, chunk...)
+			if updateIndex < len(f.streamUpdates) {
+				if err := handle(f.streamUpdates[updateIndex]); err != nil {
+					return "", err
+				}
+				updateIndex++
+			}
+		}
+	}
 }
 
 func (f *fakeSpeechSynthesizer) Stream(ctx context.Context, request speech.SynthesisRequest, handle speech.AudioChunkHandler) error {
@@ -100,6 +135,75 @@ func TestAudioTranscriptionEndpointRequiresConfiguration(t *testing.T) {
 	if !bytes.Contains(response.Body.Bytes(), []byte("请先配置阿里语音识别")) {
 		t.Fatalf("body = %s", response.Body.String())
 	}
+}
+
+func TestStreamingAudioTranscriptionPublishesPartialAndFinalText(t *testing.T) {
+	apiServer := newTestServer()
+	fake := &fakeSpeechTranscriber{
+		text: "请安排明天的会议",
+		streamUpdates: []speech.TranscriptionUpdate{
+			{Text: "请安排", Final: false},
+			{Text: "请安排明天的会议", Final: true},
+		},
+	}
+	apiServer.speechTranscriber = fake
+	httpServer := httptest.NewServer(apiServer.Routes())
+	defer httpServer.Close()
+
+	conn, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(httpServer.URL, "http")+"/api/audio/transcriptions/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	if err := conn.Write(context.Background(), websocket.MessageBinary, []byte{1, 2, 3, 4}); err != nil {
+		t.Fatal(err)
+	}
+	partial := readBrowserTranscriptionEvent(t, conn)
+	if partial.Type != "transcript" || partial.Text != "请安排" || partial.Final {
+		t.Fatalf("partial = %#v", partial)
+	}
+	if err := conn.Write(context.Background(), websocket.MessageText, []byte(`{"type":"stop"}`)); err != nil {
+		t.Fatal(err)
+	}
+	final := readBrowserTranscriptionEvent(t, conn)
+	if final.Type != "transcript" || final.Text != "请安排明天的会议" || !final.Final {
+		t.Fatalf("final = %#v", final)
+	}
+	done := readBrowserTranscriptionEvent(t, conn)
+	if done.Type != "done" || done.Text != "请安排明天的会议" || !done.Final {
+		t.Fatalf("done = %#v", done)
+	}
+	if string(fake.streamAudio) != string([]byte{1, 2, 3, 4}) {
+		t.Fatalf("audio = %v", fake.streamAudio)
+	}
+	if fake.streamRequest.Format != "pcm" || fake.streamRequest.SampleRate != 16000 {
+		t.Fatalf("stream request = %#v", fake.streamRequest)
+	}
+}
+
+type browserTranscriptionEvent struct {
+	Type    string `json:"type"`
+	Text    string `json:"text"`
+	Message string `json:"message"`
+	Final   bool   `json:"final"`
+}
+
+func readBrowserTranscriptionEvent(t *testing.T, conn *websocket.Conn) browserTranscriptionEvent {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	messageType, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messageType != websocket.MessageText {
+		t.Fatalf("message type = %v", messageType)
+	}
+	var event browserTranscriptionEvent
+	if err := json.Unmarshal(data, &event); err != nil {
+		t.Fatal(err)
+	}
+	return event
 }
 
 func TestPushRunSpeechAudioPublishesLiveOnlyAudioEvents(t *testing.T) {

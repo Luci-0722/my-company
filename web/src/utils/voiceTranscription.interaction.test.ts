@@ -1,4 +1,10 @@
-import { PauseVoiceSegmenter, isEmptyVoiceInputError, submitTranscribedVoice, voiceInputMeterLevel, wavBlobFromFloat32Chunks } from './voiceTranscription';
+import { PauseVoiceSegmenter, isEmptyVoiceInputError, pcm16ChunkFromFloat32, submitTranscribedVoice, voiceInputMeterLevel, wavBlobFromFloat32Chunks } from './voiceTranscription';
+
+const pcm = pcm16ChunkFromFloat32(new Float32Array([0.5, 0.5, 0.5, -0.5, -0.5, -0.5]), 48000);
+const pcmView = new DataView(pcm);
+if (pcm.byteLength !== 4 || pcmView.getInt16(0, true) <= 0 || pcmView.getInt16(2, true) >= 0) {
+  throw new Error('实时语音必须下采样为 16kHz 单声道 PCM16 小端数据');
+}
 
 const wav = wavBlobFromFloat32Chunks([new Float32Array([0, 0.5, -0.5])], 48000);
 if (wav.type !== 'audio/wav') {

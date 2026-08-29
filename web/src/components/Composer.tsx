@@ -1,12 +1,13 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { listPluginMentions, listSkills, readDesktopClipboardFiles, transcribeAudio } from '../api/client';
+import { listPluginMentions, listSkills, readDesktopClipboardFiles, streamingTranscriptionSocketURL } from '../api/client';
 import type { ImageAttachment, LocalFileAttachment, MessageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
 import { employeeModelOptionValue, employeeModelSupportsReasoningEffort, employeeReasoningEffortLabel } from './EmployeeManagementPanel.helpers';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
+import { composerVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
-import { startWavVoiceRecording, submitTranscribedVoice, type VoiceRecordingSession } from '../utils/voiceTranscription';
+import { startStreamingVoiceTranscription, type StreamingVoiceSession } from '../utils/voiceTranscription';
 
 type Props = {
   disabled: boolean;
@@ -307,6 +308,7 @@ export function Composer({
   const [contextUsagePopoverOpen, setContextUsagePopoverOpen] = useState(false);
   const [contextUsagePopoverPosition, setContextUsagePopoverPosition] = useState<CSSProperties | null>(null);
   const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [voicePreview, setVoicePreview] = useState('');
   const [dismissedSuggestionsKey, setDismissedSuggestionsKey] = useState<string | null>(null);
   const activeDraftKeyRef = useRef(draftKey);
   const draftRef = useRef(draft);
@@ -316,7 +318,11 @@ export function Composer({
   const modelControlRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pluginPickerOpenRef = useRef(false);
-  const voiceSessionRef = useRef<VoiceRecordingSession | null>(null);
+  const voiceSessionRef = useRef<StreamingVoiceSession | null>(null);
+  const voiceStateRef = useRef<'idle' | 'recording' | 'transcribing'>('idle');
+  const voiceSpaceDownRef = useRef(false);
+  const voiceStopRequestedRef = useRef(false);
+  const voiceStartTimerRef = useRef<number | null>(null);
   const contextUsagePopoverId = useId();
   const text = draft.text;
   const attachments = draft.attachments;
@@ -382,6 +388,15 @@ export function Composer({
     );
   }, [contextUsagePopoverOpen]);
 
+  function currentVoiceStatus(): 'idle' | 'recording' | 'transcribing' {
+    return voiceStateRef.current;
+  }
+
+  function setVoiceStatus(next: 'idle' | 'recording' | 'transcribing') {
+    voiceStateRef.current = next;
+    setVoiceState(next);
+  }
+
   function setDraft(next: ComposerDraft | ((current: ComposerDraft) => ComposerDraft)) {
     setDraftState((current) => {
       const resolved = typeof next === 'function' ? next(current) : next;
@@ -396,6 +411,16 @@ export function Composer({
       return;
     }
     writeComposerDraft(activeDraftKeyRef.current, draftRef.current);
+    voiceSessionRef.current?.cancel();
+    voiceSessionRef.current = null;
+    if (voiceStartTimerRef.current !== null) {
+      window.clearTimeout(voiceStartTimerRef.current);
+      voiceStartTimerRef.current = null;
+    }
+    voiceSpaceDownRef.current = false;
+    voiceStopRequestedRef.current = false;
+    setVoiceStatus('idle');
+    setVoicePreview('');
     activeDraftKeyRef.current = draftKey;
     const nextDraft = readComposerDraft(draftKey);
     draftRef.current = nextDraft;
@@ -419,6 +444,10 @@ export function Composer({
   }, [previewAttachment]);
 
   useEffect(() => () => {
+    if (voiceStartTimerRef.current !== null) {
+      window.clearTimeout(voiceStartTimerRef.current);
+      voiceStartTimerRef.current = null;
+    }
     voiceSessionRef.current?.cancel();
     voiceSessionRef.current = null;
   }, []);
@@ -467,6 +496,70 @@ export function Composer({
       window.removeEventListener('keydown', closeModelMenuOnEscape);
     };
   }, [modelMenuOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && error) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setError('');
+        return;
+      }
+      if (event.key === 'Escape' && voiceStateRef.current !== 'idle') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        cancelVoiceRecording();
+        return;
+      }
+      const activeElement = document.activeElement as HTMLElement | null;
+      const editingOtherControl = Boolean(activeElement
+        && activeElement !== textareaRef.current
+        && (activeElement.matches('input, textarea, select, button, a[href], [role="button"]') || activeElement.isContentEditable));
+      const action = composerVoiceShortcutAction(event, {
+        hasDraftContent: Boolean(text.trim() || attachments.length > 0),
+        blocked: disabled || voiceStateRef.current !== 'idle' || skillPickerOpen || pluginPickerOpen || Boolean(error),
+        editingOtherControl,
+      });
+      if (action !== 'start') return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (voiceSpaceDownRef.current) return;
+      voiceSpaceDownRef.current = true;
+      voiceStopRequestedRef.current = false;
+      voiceStartTimerRef.current = window.setTimeout(() => {
+        voiceStartTimerRef.current = null;
+        if (!voiceSpaceDownRef.current || voiceStateRef.current !== 'idle') return;
+        startVoiceRecording().catch(handleVoiceRuntimeError);
+      }, 180);
+    };
+    const handleKeyUp = (event: globalThis.KeyboardEvent) => {
+      const isSpace = event.key === ' ' || event.key === 'Space' || event.key === 'Spacebar';
+      if (!isSpace || !voiceSpaceDownRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (voiceStartTimerRef.current !== null) {
+        window.clearTimeout(voiceStartTimerRef.current);
+        voiceStartTimerRef.current = null;
+      }
+      voiceSpaceDownRef.current = false;
+      if (voiceStateRef.current === 'idle') {
+        voiceStopRequestedRef.current = false;
+        return;
+      }
+      voiceStopRequestedRef.current = true;
+      finishVoiceRecording().catch(handleVoiceRuntimeError);
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+    };
+  }, [attachments.length, disabled, error, pluginPickerOpen, skillPickerOpen, text]);
 
   useEffect(() => {
     if (!contextUsageDetails) {
@@ -749,44 +842,93 @@ export function Composer({
     }
   }
 
-  async function toggleVoiceRecording() {
-    if (disabled || voiceState === 'transcribing') {
+  function resetVoiceInteraction() {
+    voiceSessionRef.current = null;
+    if (voiceStartTimerRef.current !== null) {
+      window.clearTimeout(voiceStartTimerRef.current);
+      voiceStartTimerRef.current = null;
+    }
+    voiceSpaceDownRef.current = false;
+    voiceStopRequestedRef.current = false;
+    setVoiceStatus('idle');
+    setVoicePreview('');
+  }
+
+  function handleVoiceRuntimeError(caught: unknown) {
+    const message = caught instanceof Error ? caught.message : String(caught || '实时语音识别失败，请稍后重试');
+    voiceSessionRef.current?.cancel();
+    resetVoiceInteraction();
+    setError(message);
+  }
+
+  async function finishVoiceRecording() {
+    const session = voiceSessionRef.current;
+    if (!session) {
+      voiceStopRequestedRef.current = true;
       return;
     }
-    if (voiceState === 'recording') {
-      const session = voiceSessionRef.current;
-      if (!session) {
-        setVoiceState('idle');
+    setVoiceStatus('transcribing');
+    setError('');
+    let recognizedText = '';
+    try {
+      recognizedText = (await session.stop()).trim();
+      if (!recognizedText) throw new Error('没有识别到语音内容');
+      setVoicePreview(recognizedText);
+      await onSubmit(recognizedText, [], { source: 'voice' });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : String(caught);
+      if (message === '语音输入已取消') return;
+      if (recognizedText) {
+        setDraft((current) => current.text.trim() ? current : { ...current, text: recognizedText });
+      }
+      setError(message);
+    } finally {
+      resetVoiceInteraction();
+    }
+  }
+
+  function cancelVoiceRecording() {
+    voiceSessionRef.current?.cancel();
+    resetVoiceInteraction();
+    setError('');
+    window.setTimeout(() => textareaRef.current?.focus(), 0);
+  }
+
+  async function startVoiceRecording() {
+    if (disabled || voiceStateRef.current !== 'idle') return;
+    setError('');
+    setVoicePreview('');
+    closeSkillPicker();
+    closePluginPicker();
+    setVoiceStatus('recording');
+    try {
+      const session = await startStreamingVoiceTranscription(streamingTranscriptionSocketURL(), {
+        onText: (nextText) => setVoicePreview(nextText),
+        onError: handleVoiceRuntimeError,
+      });
+      if (currentVoiceStatus() !== 'recording') {
+        session.cancel();
         return;
       }
-      voiceSessionRef.current = null;
-      setVoiceState('transcribing');
-      setError('');
-      closeSkillPicker();
-      closePluginPicker();
-      try {
-        const audio = await session.stop();
-        await submitTranscribedVoice(audio, transcribeAudio, async (voiceText) => {
-          await onSubmit(voiceText, [], { source: 'voice' });
-        });
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : String(caught));
-      } finally {
-        setVoiceState('idle');
+      voiceSessionRef.current = session;
+      if (voiceStopRequestedRef.current) {
+        await finishVoiceRecording();
       }
+    } catch (caught) {
+      handleVoiceRuntimeError(caught);
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if (disabled || voiceStateRef.current === 'transcribing') return;
+    if (voiceStateRef.current === 'recording') {
+      voiceStopRequestedRef.current = true;
+      await finishVoiceRecording();
       return;
     }
-    try {
-      setError('');
-      closeSkillPicker();
-      closePluginPicker();
-      voiceSessionRef.current = await startWavVoiceRecording();
-      setVoiceState('recording');
-    } catch (caught) {
-      voiceSessionRef.current = null;
-      setVoiceState('idle');
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
+    voiceSpaceDownRef.current = false;
+    voiceStopRequestedRef.current = false;
+    await startVoiceRecording();
   }
 
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -1077,7 +1219,7 @@ export function Composer({
           )}
         </div>
       )}
-      <form className="composer" onSubmit={submit}>
+      <form className="composer" data-error-active={error ? 'true' : undefined} data-voice-active={voiceBusy ? 'true' : undefined} onSubmit={submit}>
       <div className="composer-input">
         {pluginPickerOpen && (
           <div className="plugin-mention-picker" role="listbox" aria-label="插件">
@@ -1255,18 +1397,29 @@ export function Composer({
           </div>
         )}
         <textarea
+          className={voiceBusy ? `voice-${voiceState}` : undefined}
           id="message-composer"
           name="message"
-          value={text}
+          value={voiceBusy ? voicePreview : text}
           onBlur={() => setTimeout(() => { closeSkillPicker(); closePluginPicker(); }, 100)}
           onChange={(event) => changeText(event.target.value, event.target.selectionStart)}
           onKeyDown={keyDown}
           onPaste={paste}
-          placeholder="要求后续变更"
+          placeholder={voiceState === 'recording' ? '正在听，请继续说…' : voiceState === 'transcribing' ? '正在确认识别结果…' : '要求后续变更'}
           ref={textareaRef}
           rows={3}
           disabled={disabled || voiceBusy}
         />
+        {voiceBusy && (
+          <div className={`composer-voice-live ${voiceState}`} aria-live="polite">
+            <span aria-hidden="true" />
+            <strong>{voiceState === 'recording' ? '松开空格发送' : '正在完成识别'}</strong>
+            <small>{voicePreview || '请开始说话'}</small>
+            {voiceState === 'recording' && (
+              <button type="button" onClick={cancelVoiceRecording}>取消</button>
+            )}
+          </div>
+        )}
         <div className="composer-toolbar" aria-label="当前会话配置">
           <button className="composer-add-image" disabled={disabled || running || voiceBusy} onClick={() => fileInputRef.current?.click()} type="button" title="添加图片" aria-label="添加图片">
             +
@@ -1276,8 +1429,8 @@ export function Composer({
             disabled={disabled || voiceState === 'transcribing'}
             onClick={toggleVoiceRecording}
             type="button"
-            title={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送'}
-            aria-label={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送'}
+            title={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送（也可长按空格说话）'}
+            aria-label={voiceState === 'recording' ? '停止录音并发送' : voiceState === 'transcribing' ? '正在转写语音' : '语音发送，支持长按空格说话'}
           >
             <span />
           </button>
@@ -1451,7 +1604,6 @@ export function Composer({
             <span />
           </button>
         </div>
-        {error && <div className="composer-error">{error}</div>}
       </div>
       <input
         accept="image/png,image/jpeg,image/webp,image/gif"
@@ -1461,6 +1613,18 @@ export function Composer({
         type="file"
         multiple
       />
+      {error && (
+        <div className="modal-backdrop composer-error-backdrop" role="presentation" onMouseDown={() => setError('')}>
+          <section className="team-error-dialog composer-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="composer-error-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="dialog-header">
+              <h2 id="composer-error-title">语音或消息操作没有完成</h2>
+              <button className="dialog-close" type="button" onClick={() => setError('')} aria-label="关闭">×</button>
+            </div>
+            <div className="dialog-body team-error-dialog-body"><p>{error}</p></div>
+            <div className="dialog-actions"><button className="team-error-confirm-button" type="button" onClick={() => setError('')}>知道了</button></div>
+          </section>
+        </div>
+      )}
       {previewAttachment && (
         <div className="image-preview-backdrop" onClick={() => setPreviewAttachment(null)} role="presentation">
           <section

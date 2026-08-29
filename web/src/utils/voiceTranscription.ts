@@ -9,6 +9,17 @@ export type VoiceRecordingSession = {
   cancel: () => void;
 };
 
+export type StreamingVoiceSession = {
+  stop: () => Promise<string>;
+  cancel: () => void;
+};
+
+export type StreamingVoiceOptions = {
+  onText: (text: string, final: boolean) => void;
+  onError?: (error: Error) => void;
+  onLevel?: (level: number) => void;
+};
+
 export type VoiceRecordingOptions = {
   onLevel?: (level: number) => void;
 };
@@ -120,6 +131,185 @@ export async function startWavVoiceRecording(options: VoiceRecordingOptions = {}
       void context.close().catch(() => undefined);
     },
   };
+}
+
+export async function startStreamingVoiceTranscription(
+  socketURL: string,
+  options: StreamingVoiceOptions,
+): Promise<StreamingVoiceSession> {
+  const mediaDevices = navigator.mediaDevices;
+  if (!mediaDevices?.getUserMedia) {
+    throw new Error('当前浏览器不支持麦克风录音');
+  }
+  const AudioContextClass = window.AudioContext || (window as WebkitAudioWindow).webkitAudioContext;
+  if (!AudioContextClass || typeof WebSocket === 'undefined') {
+    throw new Error('当前浏览器不支持实时语音输入');
+  }
+
+  let stream: MediaStream;
+  try {
+    stream = await mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch {
+    throw new Error('请允许 NoCode 使用麦克风后再发送语音');
+  }
+
+  const context = new AudioContextClass();
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(2048, 1, 1);
+  const mute = context.createGain();
+  const socket = new WebSocket(socketURL);
+  let stopped = false;
+  let settled = false;
+  let finalText = '';
+  let outcomeError: Error | null = null;
+  let resolveOutcome: () => void = () => undefined;
+  const outcome = new Promise<void>((resolve) => {
+    resolveOutcome = resolve;
+  });
+
+  function settle(error?: Error) {
+    if (settled) return;
+    settled = true;
+    outcomeError = error ?? null;
+    resolveOutcome();
+  }
+
+  function cleanupCapture() {
+    if (stopped) return;
+    stopped = true;
+    processor.onaudioprocess = null;
+    source.disconnect();
+    processor.disconnect();
+    mute.disconnect();
+    stream.getTracks().forEach((track) => track.stop());
+    options.onLevel?.(0);
+    void context.close().catch(() => undefined);
+  }
+
+  socket.binaryType = 'arraybuffer';
+  socket.onmessage = (event) => {
+    if (typeof event.data !== 'string') return;
+    let message: { type?: string; text?: string; message?: string; final?: boolean };
+    try {
+      message = JSON.parse(event.data) as typeof message;
+    } catch {
+      return;
+    }
+    if (message.type === 'transcript') {
+      finalText = (message.text || '').trim();
+      options.onText(finalText, Boolean(message.final));
+      return;
+    }
+    if (message.type === 'done') {
+      finalText = (message.text || finalText).trim();
+      settle();
+      return;
+    }
+    if (message.type === 'error') {
+      const error = new Error(message.message || '实时语音识别失败，请稍后重试');
+      cleanupCapture();
+      options.onError?.(error);
+      settle(error);
+    }
+  };
+  socket.onerror = () => {
+    const error = new Error('实时语音连接失败，请稍后重试');
+    cleanupCapture();
+    options.onError?.(error);
+    settle(error);
+  };
+  socket.onclose = () => {
+    if (!settled) {
+      const error = new Error('实时语音连接已断开，请重试');
+      cleanupCapture();
+      options.onError?.(error);
+      settle(error);
+    }
+  };
+
+  try {
+    await waitForVoiceSocket(socket);
+  } catch (caught) {
+    cleanupCapture();
+    socket.close();
+    throw caught;
+  }
+
+  mute.gain.value = 0;
+  processor.onaudioprocess = (event) => {
+    if (stopped || socket.readyState !== WebSocket.OPEN) return;
+    const input = event.inputBuffer.getChannelData(0);
+    options.onLevel?.(voiceInputMeterLevel(input));
+    const pcm = pcm16ChunkFromFloat32(input, context.sampleRate || 48000);
+    if (pcm.byteLength > 0) socket.send(pcm);
+  };
+  source.connect(processor);
+  processor.connect(mute);
+  mute.connect(context.destination);
+
+  return {
+    async stop() {
+      cleanupCapture();
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'stop' }));
+      } else if (!settled) {
+        settle(new Error('实时语音连接已断开，请重试'));
+      }
+      await outcome;
+      socket.close();
+      if (outcomeError) throw outcomeError;
+      if (!finalText) throw new Error('没有识别到语音内容');
+      return finalText;
+    },
+    cancel() {
+      cleanupCapture();
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'cancel' }));
+      }
+      settle(new Error('语音输入已取消'));
+      socket.close();
+    },
+  };
+}
+
+function waitForVoiceSocket(socket: WebSocket) {
+  return new Promise<void>((resolve, reject) => {
+    if (socket.readyState === WebSocket.OPEN) {
+      resolve();
+      return;
+    }
+    const handleOpen = () => {
+      cleanup();
+      resolve();
+    };
+    const handleError = () => {
+      cleanup();
+      reject(new Error('实时语音连接失败，请稍后重试'));
+    };
+    const cleanup = () => {
+      socket.removeEventListener('open', handleOpen);
+      socket.removeEventListener('error', handleError);
+    };
+    socket.addEventListener('open', handleOpen);
+    socket.addEventListener('error', handleError);
+  });
+}
+
+export function pcm16ChunkFromFloat32(input: Float32Array, inputSampleRate: number) {
+  const samples = resampleFloat32(input, inputSampleRate, 16000);
+  const buffer = new ArrayBuffer(samples.length * 2);
+  const view = new DataView(buffer);
+  for (let index = 0; index < samples.length; index += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(index * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return buffer;
 }
 
 export class PauseVoiceSegmenter {

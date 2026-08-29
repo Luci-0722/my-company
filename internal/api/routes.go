@@ -122,6 +122,7 @@ func (s *Server) registerSettingsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/desktop-pet/events", s.handleDesktopPetEvents)
 	mux.HandleFunc("POST /api/desktop/clipboard-files", s.handleDesktopClipboardFiles)
 	mux.HandleFunc("POST /api/audio/transcriptions", s.handleAudioTranscription)
+	mux.HandleFunc("GET /api/audio/transcriptions/stream", s.handleStreamingAudioTranscription)
 	mux.HandleFunc("POST /api/settings/models/fetch", s.handleCompatFetchModels)
 	mux.HandleFunc("GET /api/settings/models", s.handleCompatListModels)
 	mux.HandleFunc("GET /api/settings/openai-codex/status", s.handleOpenAICodexStatus)

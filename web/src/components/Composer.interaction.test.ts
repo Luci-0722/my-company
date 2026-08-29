@@ -15,6 +15,15 @@ for (const value of ['listPluginMentions', 'pluginMentionTrigger', 'plugin-menti
     throw new Error(`Composer 缺少 @插件交互：${value}`);
   }
 }
+
+for (const value of ['startStreamingVoiceTranscription', 'composerVoiceShortcutAction', '松开空格发送', 'cancelVoiceRecording', 'composer-voice-live', 'data-voice-active', 'data-error-active', 'role="alertdialog"']) {
+  if (!composerSource.includes(value)) {
+    throw new Error(`Composer 缺少实时按键语音交互：${value}`);
+  }
+}
+if (!pixelOfficeSource.includes('.composer[data-voice-active="true"]') || !appSource.includes('.composer[data-voice-active="true"]')) {
+  throw new Error('语音录制中按 Esc 必须优先取消录音，不能退出公司通讯');
+}
 for (const value of ['dialoguePluginPickerOpen', 'selectDialoguePlugin', 'pluginMentions: activePluginMentions']) {
   if (!pixelOfficeSource.includes(value)) {
     throw new Error(`像素办公室快捷聊天缺少 @插件交互：${value}`);

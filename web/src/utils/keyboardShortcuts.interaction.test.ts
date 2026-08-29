@@ -1,4 +1,5 @@
 import {
+  composerVoiceShortcutAction,
   doubleEscapeStopShortcutAction,
   friendComposerShortcutAction,
   officeDialogueShortcutAction,
@@ -90,6 +91,22 @@ if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: true, shiftKey:
 
 if (officeVoiceShortcutAction({ key: ' ', repeat: false, altKey: false, shiftKey: false, metaKey: false, ctrlKey: false }, { isTextEditing: false, blockedByOverlay: true }) !== 'none') {
   throw new Error('聊天层或导航弹窗打开时空格不应触发办公室语音输入');
+}
+
+if (composerVoiceShortcutAction({ key: ' ', repeat: false }, { hasDraftContent: false, blocked: false, editingOtherControl: false }) !== 'start') {
+  throw new Error('员工聊天空输入框按住空格应开始实时语音输入');
+}
+if (composerVoiceShortcutAction({ key: ' ', repeat: true }, { hasDraftContent: false, blocked: false, editingOtherControl: false }) !== 'none') {
+  throw new Error('员工聊天按住空格产生的重复事件不能重复开始录音');
+}
+if (composerVoiceShortcutAction({ key: ' ' }, { hasDraftContent: true, blocked: false, editingOtherControl: false }) !== 'none') {
+  throw new Error('员工聊天输入框已有内容时必须保留正常空格输入');
+}
+if (composerVoiceShortcutAction({ key: ' ' }, { hasDraftContent: false, blocked: false, editingOtherControl: true }) !== 'none') {
+  throw new Error('焦点在其他控件时空格不能触发员工语音输入');
+}
+if (composerVoiceShortcutAction({ key: ' ', ctrlKey: true }, { hasDraftContent: false, blocked: false, editingOtherControl: false }) !== 'none') {
+  throw new Error('带修饰键的空格不能触发员工语音输入');
 }
 
 const firstEscape = doubleEscapeStopShortcutAction({ key: 'Escape' }, 0, 1_000);
