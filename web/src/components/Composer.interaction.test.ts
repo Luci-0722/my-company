@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerPrimaryAction, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -37,6 +37,19 @@ const primaryVoiceIndex = composerSource.lastIndexOf('composer-voice-primary');
 const primarySendIndex = composerSource.lastIndexOf('className="composer-send"');
 if (!(primaryVoiceIndex > composerSource.lastIndexOf('className="composer-spacer"') && primaryVoiceIndex < primarySendIndex)) {
   throw new Error('麦克风按钮必须位于发送按钮旁边');
+}
+if (composerPrimaryAction(true, false) !== 'stop') {
+  throw new Error('运行中且输入为空时，主按钮必须显示停止');
+}
+if (composerPrimaryAction(true, true) !== 'send') {
+  throw new Error('运行中输入文字或添加附件后，主按钮必须切换为发送');
+}
+if (composerPrimaryAction(false, false) !== 'send') {
+  throw new Error('未运行时主按钮必须保留发送形态，并由禁用状态表达空输入');
+}
+if (!composerSource.includes("{primaryAction === 'stop' ? (")
+  || composerSource.indexOf('className="composer-stop"') > composerSource.indexOf('className="composer-send"')) {
+  throw new Error('停止和发送必须共用语音按钮右侧的同一个主按钮位置');
 }
 if (!pixelOfficeSource.includes('.composer[data-voice-active="true"]') || !appSource.includes('.composer[data-voice-active="true"]')) {
   throw new Error('语音录制中按 Esc 必须优先取消录音，不能退出公司通讯');

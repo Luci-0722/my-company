@@ -52,6 +52,10 @@ export function appendVoiceTranscript(current: string, transcript: string) {
   return `${current.trimEnd()}\n${next}`;
 }
 
+export function composerPrimaryAction(running: boolean, hasDraftContent: boolean): 'stop' | 'send' {
+  return running && !hasDraftContent ? 'stop' : 'send';
+}
+
 export function composerSuggestionsKey(suggestions: string[]) {
   return suggestions.join('\u0000');
 }
@@ -336,6 +340,8 @@ export function Composer({
   const contextUsagePopoverId = useId();
   const text = draft.text;
   const attachments = draft.attachments;
+  const hasDraftContent = Boolean(text.trim() || attachments.length > 0);
+  const primaryAction = composerPrimaryAction(running, hasDraftContent);
   const pluginMentionBindings = draft.pluginMentions;
   const voiceBusy = voiceState !== 'idle';
   const suggestionsKey = composerSuggestionsKey(suggestions);
@@ -1651,18 +1657,6 @@ export function Composer({
             </>
           )}
           <div className="composer-spacer" />
-          {running && (
-            <button
-              className="composer-stop"
-              type="button"
-              disabled={disabled || voiceBusy}
-              onClick={onCancel}
-              title="停止运行"
-              aria-label="停止运行"
-            >
-              <span />
-            </button>
-          )}
           <button
             className={`composer-voice composer-voice-primary ${voiceState}`}
             disabled={disabled || voiceState === 'transcribing'}
@@ -1674,15 +1668,28 @@ export function Composer({
           >
             <span />
           </button>
-          <button
-            className="composer-send"
-            type="submit"
-            disabled={disabled || voiceBusy || (!text.trim() && attachments.length === 0)}
-            title={running ? '加入发送队列' : '发送'}
-            aria-label={running ? '加入发送队列' : '发送'}
-          >
-            <span />
-          </button>
+          {primaryAction === 'stop' ? (
+            <button
+              className="composer-stop"
+              type="button"
+              disabled={disabled || voiceBusy}
+              onClick={onCancel}
+              title="停止运行"
+              aria-label="停止运行"
+            >
+              <span />
+            </button>
+          ) : (
+            <button
+              className="composer-send"
+              type="submit"
+              disabled={disabled || voiceBusy || !hasDraftContent}
+              title={running ? '加入发送队列' : '发送'}
+              aria-label={running ? '加入发送队列' : '发送'}
+            >
+              <span />
+            </button>
+          )}
         </div>
       </div>
       <input
