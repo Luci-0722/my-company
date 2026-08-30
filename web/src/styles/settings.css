@@ -4273,6 +4273,12 @@
   align-items: flex-end;
   gap: 22px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.long-memory-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .long-memory-tabs button {
