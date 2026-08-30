@@ -76,11 +76,36 @@ type petHitRect struct {
 	Bottom int
 }
 
+const petInteractionBridgePadding = 12
+
 func (r petHitRect) contains(x int, y int) bool {
 	return r.Right > r.Left &&
 		r.Bottom > r.Top &&
 		x >= r.Left && x <= r.Right &&
 		y >= r.Top && y <= r.Bottom
+}
+
+func (r petHitRect) active() bool {
+	return r.Right > r.Left && r.Bottom > r.Top
+}
+
+// petInteractionBridge 连接输入框与人物之间的透明窄缝，避免鼠标快速移向按钮时窗口先切回穿透状态。
+func petInteractionBridge(reply petHitRect, character petHitRect) petHitRect {
+	if !reply.active() || !character.active() {
+		return petHitRect{}
+	}
+	verticalTop := maxInt(reply.Top, character.Top) - petInteractionBridgePadding
+	verticalBottom := minInt(reply.Bottom, character.Bottom) + petInteractionBridgePadding
+	if verticalBottom <= verticalTop {
+		return petHitRect{}
+	}
+	if reply.Right <= character.Left {
+		return petHitRect{Left: reply.Right, Top: verticalTop, Right: character.Left, Bottom: verticalBottom}
+	}
+	if character.Right <= reply.Left {
+		return petHitRect{Left: character.Right, Top: verticalTop, Right: reply.Left, Bottom: verticalBottom}
+	}
+	return petHitRect{}
 }
 
 var (
@@ -470,6 +495,7 @@ func (a *PetApp) acceptsMouseAt(windowX int, windowY int, mouseX int, mouseY int
 	a.mouseMu.RUnlock()
 
 	return state.Reply.contains(localX, localY) ||
+		petInteractionBridge(state.Reply, state.Character).contains(localX, localY) ||
 		state.Bubbles.contains(localX, localY) ||
 		state.Detail.contains(localX, localY) ||
 		state.ContextMenu.contains(localX, localY) ||
@@ -481,6 +507,20 @@ func absInt(value int) int {
 		return -value
 	}
 	return value
+}
+
+func minInt(first int, second int) int {
+	if first < second {
+		return first
+	}
+	return second
+}
+
+func maxInt(first int, second int) int {
+	if first > second {
+		return first
+	}
+	return second
 }
 
 func (a *PetApp) TraceInteraction(event string, dataJSON string) {
@@ -2003,7 +2043,7 @@ const petHTMLTemplate = `<!doctype html>
         }
         mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        }).then((stream) => {
+        }).then(async (stream) => {
           if (voiceStartAbort && voiceStartAbort.signal.aborted) {
             stream.getTracks().forEach((track) => track.stop());
             reject(new DOMException("语音输入已取消", "AbortError"));
@@ -2092,7 +2132,7 @@ const petHTMLTemplate = `<!doctype html>
             processor.connect(mute);
             mute.connect(context.destination);
             if (context.state === "suspended") {
-              void context.resume();
+              await context.resume();
             }
             if (context.state !== "running") {
               throw new Error("麦克风未能启动，请重试");
@@ -2433,9 +2473,18 @@ const petHTMLTemplate = `<!doctype html>
         }
       }
     });
+    replyVoice.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      traceInteraction("voice-pointer-down", { state: voiceState });
+      void toggleVoiceRecording();
+    });
     replyVoice.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (event.detail !== 0) return;
+      traceInteraction("voice-keyboard-click", { state: voiceState });
       void toggleVoiceRecording();
     });
     replyErrorDismiss.addEventListener("click", (event) => {
@@ -2512,6 +2561,10 @@ const petHTMLTemplate = `<!doctype html>
         nativeInvoke: Boolean(window._wails && window._wails.invoke),
         width: window.innerWidth,
         height: window.innerHeight,
+        secureContext: Boolean(window.isSecureContext),
+        mediaDevices: Boolean(navigator.mediaDevices),
+        getUserMedia: Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+        audioContext: Boolean(window.AudioContext || window.webkitAudioContext),
       });
       readWindowPosition().then((position) => {
         traceInteraction("pet-boot-position", position);

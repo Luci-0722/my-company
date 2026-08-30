@@ -174,7 +174,9 @@ func TestPetReplyInputHasVoiceRecordingEntry(t *testing.T) {
 		`aria-label="语音输入"`,
 		`voice-mic-icon`,
 		`voice-stop-icon`,
+		`replyVoice.addEventListener("pointerdown"`,
 		`replyVoice.addEventListener("click"`,
+		`voice-pointer-down`,
 		`toggleVoiceRecording`,
 		`navigator.mediaDevices`,
 		`getUserMedia`,
@@ -183,6 +185,7 @@ func TestPetReplyInputHasVoiceRecordingEntry(t *testing.T) {
 		`setVoiceState`,
 		`voice-recording`,
 		`voice-transcribing`,
+		`await context.resume()`,
 	} {
 		if !strings.Contains(html, required) {
 			t.Fatalf("桌宠输入区应提供话筒录音入口：%s", required)
@@ -544,6 +547,12 @@ func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 	)
 	if !app.acceptsMouseAt(100, 200, 120, 470) {
 		t.Fatal("桌宠输入框打开后，输入区应可交互")
+	}
+	if !app.acceptsMouseAt(100, 200, 390, 470) {
+		t.Fatal("鼠标从人物移向输入按钮时，输入框与人物之间的透明窄缝应保持可交互")
+	}
+	if app.acceptsMouseAt(100, 200, 390, 420) {
+		t.Fatal("输入框与人物之外的透明区域仍应保持鼠标穿透")
 	}
 
 	setState(
