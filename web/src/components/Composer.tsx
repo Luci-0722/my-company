@@ -7,7 +7,7 @@ import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../ut
 import { composerVoiceShortcutAction } from '../utils/keyboardShortcuts';
 import { SLASH_COMMANDS, slashCommandsForPicker } from '../utils/composerSlashCommands';
 import { activePluginMentions, candidateMention, candidateToken, pluginMentionCandidates, pluginMentionTrigger, reconcilePluginMentionBindings, type PluginMentionCandidate, type PluginMentionTrigger } from '../utils/pluginMentions';
-import { isVoiceStartAbortError, startStreamingVoiceTranscription, type StreamingVoiceSession } from '../utils/voiceTranscription';
+import { isEmptyVoiceInputError, isVoiceStartAbortError, startStreamingVoiceTranscription, type StreamingVoiceSession } from '../utils/voiceTranscription';
 
 type Props = {
   disabled: boolean;
@@ -50,6 +50,11 @@ export function appendVoiceTranscript(current: string, transcript: string) {
   if (!next) return current;
   if (!current.trim()) return next;
   return `${current.trimEnd()}\n${next}`;
+}
+
+export function composerVoiceErrorMessage(caught: unknown) {
+  if (isEmptyVoiceInputError(caught)) return '';
+  return caught instanceof Error ? caught.message : String(caught || '实时语音识别失败，请稍后重试');
 }
 
 export function composerPrimaryAction(running: boolean, hasDraftContent: boolean): 'stop' | 'send' {
@@ -880,10 +885,9 @@ export function Composer({
   }
 
   function handleVoiceRuntimeError(caught: unknown) {
-    const message = caught instanceof Error ? caught.message : String(caught || '实时语音识别失败，请稍后重试');
     voiceSessionRef.current?.cancel();
     resetVoiceInteraction();
-    setError(message);
+    setError(composerVoiceErrorMessage(caught));
   }
 
   async function finishVoiceRecording() {
@@ -908,7 +912,7 @@ export function Composer({
         await onSubmit(recognizedText, [], { source: 'voice' });
       }
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : String(caught);
+      const message = composerVoiceErrorMessage(caught);
       if (message === '语音输入已取消') return;
       if (recognizedText && mode === 'shortcut') {
         setDraft((current) => current.text.trim() ? current : { ...current, text: recognizedText });

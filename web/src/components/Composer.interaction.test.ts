@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerPrimaryAction, composerSuggestionsKey, composerSuggestionText, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerPrimaryAction, composerSuggestionsKey, composerSuggestionText, composerVoiceErrorMessage, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -32,6 +32,12 @@ if (appendVoiceTranscript('先确认时间', '请安排会议') !== '先确认�
 }
 if (appendVoiceTranscript('先确认时间', '   ') !== '先确认时间') {
   throw new Error('空转写结果不能改动现有草稿');
+}
+if (composerVoiceErrorMessage(new Error('没有识别到语音内容')) !== '' || composerVoiceErrorMessage(new Error('没有录到语音内容')) !== '') {
+  throw new Error('没有录到或识别到语音时必须静默结束，不能弹出错误弹窗');
+}
+if (composerVoiceErrorMessage(new Error('实时语音连接失败，请稍后重试')) !== '实时语音连接失败，请稍后重试') {
+  throw new Error('真实语音错误仍应保留面向用户的错误提示');
 }
 const primaryVoiceIndex = composerSource.lastIndexOf('composer-voice-primary');
 const primarySendIndex = composerSource.lastIndexOf('className="composer-send"');
