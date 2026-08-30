@@ -909,6 +909,7 @@ const petHTMLTemplate = `<!doctype html>
       pointer-events: none;
       transition: opacity .14s ease, transform .14s ease;
       --wails-draggable: no-drag;
+      z-index: 110;
     }
     .reply-open .reply-form,
     .reply-form:focus-within {
@@ -970,6 +971,8 @@ const petHTMLTemplate = `<!doctype html>
       background: rgba(143, 163, 216, .62);
     }
     .reply-voice {
+      position: relative;
+      z-index: 1;
       width: 32px;
       min-width: 32px;
       height: 30px;
@@ -981,6 +984,7 @@ const petHTMLTemplate = `<!doctype html>
       background: rgba(238, 242, 252, .94);
       color: #536aab;
       cursor: pointer;
+      touch-action: none;
       --wails-draggable: no-drag;
     }
     .reply-voice:hover,
@@ -2064,6 +2068,21 @@ const petHTMLTemplate = `<!doctype html>
         renderVoiceBars();
       }
       syncInteractionState();
+      requestAnimationFrame(() => {
+        const rect = replyVoice.getBoundingClientRect();
+        const centerX = Math.round((rect.left + rect.right) / 2);
+        const centerY = Math.round((rect.top + rect.bottom) / 2);
+        const hit = document.elementFromPoint(centerX, centerY);
+        traceInteraction("voice-control-layout", {
+          state: next,
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          right: Math.round(rect.right),
+          bottom: Math.round(rect.bottom),
+          hitID: hit && hit.id ? hit.id : "",
+          hitClass: hit && typeof hit.className === "string" ? hit.className : "",
+        });
+      });
     }
     function resetVoiceInteraction() {
       voiceSession = null;
@@ -2383,6 +2402,7 @@ const petHTMLTemplate = `<!doctype html>
     }
     function startDrag(event, handle, input) {
       if (dragState && dragState.active) return;
+      if (voiceState !== "idle") return;
       if (event.button === 2) {
         return;
       }
