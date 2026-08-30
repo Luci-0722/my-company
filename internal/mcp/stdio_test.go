@@ -79,8 +79,8 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	if spec.PermissionMode != tools.PermissionNone {
 		t.Fatalf("permission mode = %q", spec.PermissionMode)
 	}
-	if !spec.CompanyWide {
-		t.Fatal("公司配置中启用的 MCP 工具应标记为全公司可见")
+	if !spec.CompanyWide || spec.CompanyScope != "local" {
+		t.Fatalf("company exposure = wide:%v scope:%q", spec.CompanyWide, spec.CompanyScope)
 	}
 	result, err := loaded[0].Execute(context.Background(), tools.Execution{
 		Call: domain.ToolCall{

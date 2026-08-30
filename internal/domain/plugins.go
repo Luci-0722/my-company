@@ -5,10 +5,11 @@ import "strings"
 // ApplyPluginCapabilities 把公司已启用插件的能力合并进员工工具箱。
 func ApplyPluginCapabilities(toolbox AgentToolboxConfig, settings PluginSettings) AgentToolboxConfig {
 	result := AgentToolboxConfig{
-		ToolGroups:    append([]string(nil), toolbox.ToolGroups...),
-		Tools:         append([]string(nil), toolbox.Tools...),
-		DisabledTools: append([]string(nil), toolbox.DisabledTools...),
-		Skills:        append([]string(nil), toolbox.Skills...),
+		ToolGroups:         append([]string(nil), toolbox.ToolGroups...),
+		Tools:              append([]string(nil), toolbox.Tools...),
+		DisabledTools:      append([]string(nil), toolbox.DisabledTools...),
+		Skills:             append([]string(nil), toolbox.Skills...),
+		DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 	}
 	// 插件工具只能通过公司安装状态获得。先统一禁用已安装插件声明的工具，
 	// 防止员工旧配置、手工配置或通配工具组绕过公司的停用状态。

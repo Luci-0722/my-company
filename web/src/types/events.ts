@@ -721,6 +721,7 @@ export type AgentToolboxConfig = {
   tools: string[];
   disabledTools?: string[];
   skills: string[];
+  disabledMcpServers?: string[];
 };
 
 export type EmployeeRuntimeConfig = {

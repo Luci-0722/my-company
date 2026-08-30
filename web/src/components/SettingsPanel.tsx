@@ -1772,6 +1772,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         tools: ['*'],
         disabledTools: [],
         skills: ['*'],
+        disabledMcpServers: [],
       },
       modelName: '',
       reasoningEffort: '',
@@ -1800,12 +1801,18 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     });
   }
 
-  function updateActiveAgentToolbox(value: string, enabled: boolean) {
+  function updateActiveAgentToolbox(key: 'skills' | 'mcpServers', value: string, enabled: boolean) {
     const active = activeAgent();
     if (!active) {
       return;
     }
-    const all = skillOptions.map((item) => item.name);
+    if (key === 'mcpServers') {
+      const disabled = new Set(active.toolbox.disabledMcpServers || []);
+      if (enabled) disabled.delete(value); else disabled.add(value);
+      updateActiveAgent({ toolbox: { ...active.toolbox, disabledMcpServers: [...disabled] } });
+      return;
+    }
+    const all = capabilityNames(key);
     const configured = active.toolbox.skills || [];
     const current = configured.includes('*') ? all : configured;
     const next = enabled ? [...new Set([...current, value])] : current.filter((item) => item !== value);
@@ -2505,6 +2512,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   const toolboxRows: Array<{ key: AgentToolboxTab; label: string; total: number; selected: number }> = activeAgentConfig ? [
     { key: 'tools', label: 'Tools', total: availablePositionTools.length, selected: availablePositionTools.filter((tool) => toolSelected(activeAgentConfig.toolbox, tool)).length },
     { key: 'skills', label: 'Skills', total: skillOptions.length, selected: enabledCapabilityCount(activeAgentConfig.toolbox.skills, skillOptions.length) },
+    { key: 'mcpServers', label: 'MCP', total: mcpServers.length, selected: mcpServers.filter((server) => !(activeAgentConfig.toolbox.disabledMcpServers || []).includes(server.name)).length },
   ] : [];
   const activeAgentReasoningLabel = AGENT_REASONING_OPTIONS.find((option) => option.value === activeAgentConfig?.reasoningEffort)?.label || '默认';
   const activeAgentModelSummary = activeAgentConfig?.modelName || '使用全局默认模型';
@@ -2529,6 +2537,11 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
   function capabilityEnabled(values: string[] | undefined, name: string) {
     const enabled = values || [];
     return enabled.includes('*') || enabled.includes(name);
+  }
+
+  function capabilityNames(key: 'skills' | 'mcpServers') {
+    if (key === 'skills') return skillOptions.map((item) => item.name);
+    return mcpServers.map((item) => item.name);
   }
 
   function toolSelected(toolbox: AgentConfig['toolbox'], tool?: ToolOption) {
@@ -5104,7 +5117,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
             <section className="toolbox-editor-dialog" aria-label="配置工具箱">
               <div className="prompt-editor-header">
                 <div>
-                  <h3>配置 {agentToolboxDialog === 'tools' ? 'Tools' : 'Skills'}</h3>
+                  <h3>配置 {agentToolboxDialog === 'mcpServers' ? 'MCP' : agentToolboxDialog === 'tools' ? 'Tools' : 'Skills'}</h3>
                   <span>{activeAgentConfig.name}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={() => setAgentToolboxDialog(null)}>
@@ -5115,8 +5128,14 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                 {agentToolboxDialog === 'tools' && renderPositionToolGroups(true)}
                 {agentToolboxDialog === 'tools' && renderPositionToolGroups(false)}
                 {agentToolboxDialog === 'skills' && skillOptions.map((skill) => (
-                  <label key={skill.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.skills, skill.name)} onChange={(event) => updateActiveAgentToolbox(skill.name, event.target.checked)} />{skill.name}</label>
+                  <label key={skill.name}><input type="checkbox" checked={capabilityEnabled(activeAgentConfig.toolbox.skills, skill.name)} onChange={(event) => updateActiveAgentToolbox('skills', skill.name, event.target.checked)} />{skill.name}</label>
                 ))}
+                {agentToolboxDialog === 'mcpServers' && mcpServers.map((server) => (
+                  <label key={server.name}><input type="checkbox" checked={!(activeAgentConfig.toolbox.disabledMcpServers || []).includes(server.name)} onChange={(event) => updateActiveAgentToolbox('mcpServers', server.name, event.target.checked)} />{server.name}</label>
+                ))}
+                {agentToolboxDialog === 'mcpServers' && mcpServers.length === 0 && (
+                  <span className="agent-check-empty">暂无已配置 MCP 服务器</span>
+                )}
               </div>
               <div className="prompt-editor-actions">
                 <button className="primary-button" type="button" onClick={() => setAgentToolboxDialog(null)}>

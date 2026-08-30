@@ -2602,8 +2602,9 @@ func TestCreateFreeTeamWithLeaderAndHireIndependentEmployees(t *testing.T) {
 		ModelName:       "custom/model",
 		ReasoningEffort: "high",
 		Toolbox: domain.AgentToolboxConfig{
-			Tools:  []string{"read", "send_message"},
-			Skills: []string{"agent-browser"},
+			Tools:              []string{"read", "send_message"},
+			Skills:             []string{"agent-browser"},
+			DisabledMCPServers: []string{"github"},
 		},
 	}
 	second := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
@@ -5214,10 +5215,11 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 
 	response := performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
 		"toolbox_override": map[string]any{
-			"toolGroups":    []string{"local_perception", "workspace_read", "local_perception"},
-			"tools":         []string{"read", "send_message", "team_task_accept", "company_team_task_create", "read"},
-			"disabledTools": []string{"write", "send_message", ""},
-			"skills":        []string{"find-skills", ""},
+			"toolGroups":         []string{"local_perception", "workspace_read", "local_perception"},
+			"tools":              []string{"read", "send_message", "team_task_accept", "company_team_task_create", "read"},
+			"disabledTools":      []string{"write", "send_message", ""},
+			"skills":             []string{"find-skills", ""},
+			"disabledMcpServers": []string{"github", "gmail"},
 		},
 	})
 	if response.Code != http.StatusOK {
@@ -5261,6 +5263,9 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	}
 	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q", got)
+	}
+	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.DisabledMCPServers, ","); got != "github,gmail" {
+		t.Fatalf("disabled mcp servers = %q", got)
 	}
 
 	response = performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{

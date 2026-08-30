@@ -35,6 +35,8 @@ type AgentDefinition struct {
 	DisabledTools []string `json:"disabledTools,omitempty"`
 	// Skills 是该 agent 默认启用的技能名。
 	Skills []string `json:"skills,omitempty"`
+	// DisabledMCPServers 是该岗位默认关闭的公司级 MCP 服务名。
+	DisabledMCPServers []string `json:"disabledMcpServers,omitempty"`
 	// Prompt 是 markdown 正文中的系统提示。
 	Prompt string `json:"prompt"`
 	// Source 标识来源：builtin、user 或 project。
@@ -106,10 +108,11 @@ func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
 			{Path: "AGENTS.md", Enabled: true},
 		},
 		Toolbox: domain.AgentToolboxConfig{
-			ToolGroups:    cloneStringList(definition.ToolGroups),
-			Tools:         expandDefinitionTools(definition),
-			DisabledTools: cloneStringList(definition.DisabledTools),
-			Skills:        cloneStringList(definition.Skills),
+			ToolGroups:         cloneStringList(definition.ToolGroups),
+			Tools:              expandDefinitionTools(definition),
+			DisabledTools:      cloneStringList(definition.DisabledTools),
+			Skills:             cloneStringList(definition.Skills),
+			DisabledMCPServers: cloneStringList(definition.DisabledMCPServers),
 		},
 	}
 }
@@ -201,17 +204,18 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 		toolGroups := fm.getList("toolGroups", "tool_groups", "tool-groups")
 		disabledTools := fm.getList("disabledTools", "disabled_tools", "disabled-tools")
 		agents = append(agents, AgentDefinition{
-			ID:            id,
-			Name:          name,
-			Description:   description,
-			WhenNotToUse:  fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			Tools:         tools,
-			ToolGroups:    toolGroups,
-			DisabledTools: disabledTools,
-			Skills:        fm.getList("skills"),
-			Prompt:        body,
-			Source:        source,
-			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),
+			ID:                 id,
+			Name:               name,
+			Description:        description,
+			WhenNotToUse:       fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:              tools,
+			ToolGroups:         toolGroups,
+			DisabledTools:      disabledTools,
+			Skills:             fm.getList("skills"),
+			DisabledMCPServers: fm.getList("disabledMcpServers", "disabled_mcp_servers", "disabled-mcp-servers"),
+			Prompt:             body,
+			Source:             source,
+			UserVisible:        fm.getBool(true, "userVisible", "user_visible"),
 		})
 	}
 	return agents, nil
@@ -253,17 +257,18 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 		toolGroups := fm.getList("toolGroups", "tool_groups", "tool-groups")
 		disabledTools := fm.getList("disabledTools", "disabled_tools", "disabled-tools")
 		agents = append(agents, AgentDefinition{
-			ID:            id,
-			Name:          name,
-			Description:   description,
-			WhenNotToUse:  fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
-			Tools:         tools,
-			ToolGroups:    toolGroups,
-			DisabledTools: disabledTools,
-			Skills:        fm.getList("skills"),
-			Prompt:        body,
-			Source:        source,
-			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),
+			ID:                 id,
+			Name:               name,
+			Description:        description,
+			WhenNotToUse:       fm.get("when_not_to_use", "when-not-to-use", "whenNotToUse"),
+			Tools:              tools,
+			ToolGroups:         toolGroups,
+			DisabledTools:      disabledTools,
+			Skills:             fm.getList("skills"),
+			DisabledMCPServers: fm.getList("disabledMcpServers", "disabled_mcp_servers", "disabled-mcp-servers"),
+			Prompt:             body,
+			Source:             source,
+			UserVisible:        fm.getBool(true, "userVisible", "user_visible"),
 		})
 	}
 	return agents, nil

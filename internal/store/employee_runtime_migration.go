@@ -45,9 +45,10 @@ func migrateEmployeePersonality(employee domain.Employee, settings domain.Settin
 
 func cloneAgentToolbox(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {
 	return domain.AgentToolboxConfig{
-		ToolGroups:    append([]string(nil), toolbox.ToolGroups...),
-		Tools:         append([]string(nil), toolbox.Tools...),
-		DisabledTools: append([]string(nil), toolbox.DisabledTools...),
-		Skills:        append([]string(nil), toolbox.Skills...),
+		ToolGroups:         append([]string(nil), toolbox.ToolGroups...),
+		Tools:              append([]string(nil), toolbox.Tools...),
+		DisabledTools:      append([]string(nil), toolbox.DisabledTools...),
+		Skills:             append([]string(nil), toolbox.Skills...),
+		DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 	}
 }

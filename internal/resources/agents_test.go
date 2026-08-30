@@ -25,6 +25,8 @@ tools:
 skills:
   - agent-browser
   - frontend-design
+disabledMcpServers:
+  - filesystem
 ---
 你是 Worker。
 `), 0o644); err != nil {
@@ -46,6 +48,9 @@ skills:
 	}
 	if got := definition.Skills; len(got) != 2 || got[0] != "agent-browser" || got[1] != "frontend-design" {
 		t.Fatalf("Skills = %#v", got)
+	}
+	if got := definition.DisabledMCPServers; len(got) != 1 || got[0] != "filesystem" {
+		t.Fatalf("DisabledMCPServers = %#v", got)
 	}
 }
 

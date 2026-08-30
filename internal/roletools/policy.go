@@ -107,9 +107,10 @@ func EffectiveToolbox(toolbox domain.AgentToolboxConfig, role domain.EmployeeRol
 			disabled = append(disabled, item.Name)
 		}
 		return domain.AgentToolboxConfig{
-			Tools:         []string{"*"},
-			DisabledTools: disabled,
-			Skills:        append([]string(nil), toolbox.Skills...),
+			Tools:              []string{"*"},
+			DisabledTools:      disabled,
+			Skills:             append([]string(nil), toolbox.Skills...),
+			DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 		}
 	}
 	configured := expandedToolNames(toolbox)
@@ -130,8 +131,9 @@ func EffectiveToolbox(toolbox domain.AgentToolboxConfig, role domain.EmployeeRol
 		ordered = append(ordered, item.Name)
 	}
 	return domain.AgentToolboxConfig{
-		Tools:  ordered,
-		Skills: append([]string(nil), toolbox.Skills...),
+		Tools:              ordered,
+		Skills:             append([]string(nil), toolbox.Skills...),
+		DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 	}
 }
 
@@ -150,9 +152,10 @@ func EditableToolbox(toolbox domain.AgentToolboxConfig, role domain.EmployeeRole
 			disabled = append(disabled, name)
 		}
 		return domain.AgentToolboxConfig{
-			Tools:         []string{"*"},
-			DisabledTools: disabled,
-			Skills:        append([]string(nil), toolbox.Skills...),
+			Tools:              []string{"*"},
+			DisabledTools:      disabled,
+			Skills:             append([]string(nil), toolbox.Skills...),
+			DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 		}
 	}
 	configured := expandedToolNames(toolbox)
@@ -163,8 +166,9 @@ func EditableToolbox(toolbox domain.AgentToolboxConfig, role domain.EmployeeRole
 		}
 	}
 	return domain.AgentToolboxConfig{
-		Tools:  tools,
-		Skills: append([]string(nil), toolbox.Skills...),
+		Tools:              tools,
+		Skills:             append([]string(nil), toolbox.Skills...),
+		DisabledMCPServers: append([]string(nil), toolbox.DisabledMCPServers...),
 	}
 }
 

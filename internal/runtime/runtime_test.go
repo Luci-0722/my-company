@@ -435,15 +435,18 @@ func TestAgentRejectsDisabledTeamTools(t *testing.T) {
 	}
 }
 
-func TestCompanyWideToolIsAvailableWithoutEmployeeWhitelist(t *testing.T) {
-	tool := companyWideTestTool{}
-	runtime := Runtime{Tools: tools.NewStaticRegistry(tool)}
-	state := &domain.AgentState{AgentConfig: domain.AgentConfig{ID: "employee"}}
-	if !runtime.agentAllowsTool(state, tool.Spec().Name) {
-		t.Fatal("公司级工具应对未单独配置工具白名单的员工可见")
+func TestCompanyWideMCPToolDefaultsOnAndSupportsEmployeeDisable(t *testing.T) {
+	spec := tools.Spec{Name: "dynamic-tool", CompanyWide: true, CompanyScope: "dynamic-server"}
+	if !agentAllowsToolSpec(domain.AgentToolboxConfig{}, spec) {
+		t.Fatal("公司启用的 MCP 工具应默认对员工可见")
 	}
-	if tool.Spec().PermissionMode != tools.PermissionAsk {
-		t.Fatal("公司级工具应保留自身的权限模式")
+	toolbox := domain.AgentToolboxConfig{DisabledMCPServers: []string{"dynamic-server"}}
+	if agentAllowsToolSpec(toolbox, spec) {
+		t.Fatal("员工单独关闭 MCP server 后，其工具不应可见")
+	}
+	other := tools.Spec{Name: "other-tool", CompanyWide: true, CompanyScope: "other-server"}
+	if !agentAllowsToolSpec(toolbox, other) {
+		t.Fatal("关闭一个 MCP server 不应影响其他公司级 MCP")
 	}
 }
 
@@ -2576,16 +2579,6 @@ func (tool inboxInjectingTool) Execute(ctx context.Context, exec tools.Execution
 	if err := tool.inbox.AddInboxMessage(ctx, tool.message); err != nil {
 		return domain.ToolResult{}, err
 	}
-	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "ok"}, nil
-}
-
-type companyWideTestTool struct{}
-
-func (companyWideTestTool) Spec() tools.Spec {
-	return tools.Spec{Name: "company_tool", Description: "公司级测试工具", PermissionMode: tools.PermissionAsk, CompanyWide: true, Parameters: map[string]any{"type": "object"}}
-}
-
-func (companyWideTestTool) Execute(_ context.Context, exec tools.Execution) (domain.ToolResult, error) {
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "ok"}, nil
 }
 

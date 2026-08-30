@@ -360,10 +360,11 @@ func (s *Server) enqueueEmployeeGenderChangeNotice(ctx context.Context, employee
 
 func normalizeEmployeeToolboxOverride(toolbox domain.AgentToolboxConfig) domain.AgentToolboxConfig {
 	return domain.AgentToolboxConfig{
-		ToolGroups:    uniqueTrimmedStrings(toolbox.ToolGroups),
-		Tools:         uniqueTrimmedStrings(toolbox.Tools),
-		DisabledTools: uniqueTrimmedStrings(toolbox.DisabledTools),
-		Skills:        uniqueTrimmedStrings(toolbox.Skills),
+		ToolGroups:         uniqueTrimmedStrings(toolbox.ToolGroups),
+		Tools:              uniqueTrimmedStrings(toolbox.Tools),
+		DisabledTools:      uniqueTrimmedStrings(toolbox.DisabledTools),
+		Skills:             uniqueTrimmedStrings(toolbox.Skills),
+		DisabledMCPServers: uniqueTrimmedStrings(toolbox.DisabledMCPServers),
 	}
 }
 

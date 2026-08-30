@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModelConfig, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
-import type { AgentConfig, AgentToolboxConfig, Employee, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
+import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolOptions, loadAgentSettings, loadMcpSettings, loadModelSettings, updateEmployeeAppearance, updateEmployeeCustomAppearanceImage, updateEmployeeGender, updateEmployeeModelConfig, updateEmployeeName, updateEmployeePersonality, updateEmployeeToolbox } from '../api/client';
+import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
@@ -99,7 +99,7 @@ type ExternalCommunicationActions = {
   onOpenOwnSecretaryChat: () => void;
 };
 
-type CapabilityTab = 'tools' | 'skills';
+type CapabilityTab = 'tools' | 'skills' | 'mcp';
 
 const CUSTOM_APPEARANCE_CANVAS_SIZE = 512;
 
@@ -226,6 +226,7 @@ export function EmployeeManagementPanel({
   const [agentConfigs, setAgentConfigs] = useState<AgentConfig[]>([]);
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [busyEmployeeId, setBusyEmployeeId] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedDirectoryGroupId, setSelectedDirectoryGroupId] = useState('');
@@ -442,6 +443,13 @@ export function EmployeeManagementPanel({
       .catch(() => {
         if (!cancelled) setSkillOptions([]);
       });
+    loadMcpSettings()
+      .then((settings) => {
+        if (!cancelled) setMcpServers(settings.servers || []);
+      })
+      .catch(() => {
+        if (!cancelled) setMcpServers([]);
+      });
     return () => {
       cancelled = true;
     };
@@ -478,10 +486,12 @@ export function EmployeeManagementPanel({
   const capabilityTotals = {
     tools: Math.max(toolOptions.length, effectiveToolbox.tools.length),
     skills: Math.max(skillOptions.length, effectiveToolbox.skills.length),
+    mcp: mcpServers.length,
   };
   const capabilityCounts = {
     tools: toolOptions.length > 0 ? toolOptions.filter((tool) => toolboxToolSelected(effectiveToolbox, tool)).length : capabilityCount(effectiveToolbox.tools, capabilityTotals.tools),
     skills: capabilityCount(effectiveToolbox.skills, capabilityTotals.skills),
+    mcp: mcpServers.filter((server) => !(effectiveToolbox.disabledMcpServers || []).includes(server.name)).length,
   };
 
   useEffect(() => {
@@ -757,6 +767,7 @@ export function EmployeeManagementPanel({
     if (kind === 'tools' && (!selectedEmployee || !employeeToolConfigurable(selectedEmployee, tool))) return;
     setToolboxDraft((current) => {
       const next = cloneToolbox(current);
+      const key = capabilityToolboxKey(kind);
       if (kind === 'tools') {
         const disabled = new Set(next.disabledTools || []);
         const list = next.tools.includes('*') ? capabilityCandidateNames(kind) : next.tools;
@@ -770,8 +781,14 @@ export function EmployeeManagementPanel({
         next.disabledTools = [...disabled];
         return next;
       }
-      const list = next.skills.includes('*') ? capabilityCandidateNames(kind) : next.skills;
-      next.skills = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+      if (kind === 'skills') {
+        const list = next.skills.includes('*') ? capabilityCandidateNames(kind) : next.skills;
+        next.skills = list.includes(trimmed) ? list.filter((item) => item !== trimmed) : [...list, trimmed];
+        return next;
+      }
+      const disabled = new Set(next.disabledMcpServers || []);
+      if (disabled.has(trimmed)) disabled.delete(trimmed); else disabled.add(trimmed);
+      next.disabledMcpServers = [...disabled];
       return next;
     });
   }
@@ -799,7 +816,8 @@ export function EmployeeManagementPanel({
 
   function capabilityCandidateNames(kind: CapabilityTab) {
     if (kind === 'tools') return toolOptions.map((tool) => tool.name).filter(Boolean);
-    return skillOptions.map((skill) => skill.name).filter(Boolean);
+    if (kind === 'skills') return skillOptions.map((skill) => skill.name).filter(Boolean);
+    return mcpServers.map((server) => server.name).filter(Boolean);
   }
 
   async function saveEmployeeToolboxConfig(employee: Employee) {
@@ -1075,7 +1093,11 @@ export function EmployeeManagementPanel({
     const tool = kind === 'tools' ? toolOptions.find((item) => item.name === name) : undefined;
     const values = key === 'skills' ? toolboxDraft.skills : toolboxDraft.tools;
     const configurable = kind !== 'tools' || employeeToolConfigurable(employee, tool);
-    const selected = kind === 'tools' ? employeeToolSelected(toolboxDraft, tool, employee) : values.includes('*') || values.includes(name);
+    const selected = kind === 'mcp'
+      ? !(toolboxDraft.disabledMcpServers || []).includes(name)
+      : kind === 'tools'
+        ? employeeToolSelected(toolboxDraft, tool, employee)
+        : values.includes('*') || values.includes(name);
     const toolStatus = kind === 'tools' ? systemToolStatusLabel(tool, employee.role) : '';
     return (
       <button
@@ -1144,6 +1166,7 @@ export function EmployeeManagementPanel({
     const dialogCopy: Record<CapabilityTab, { title: string; ariaLabel: string; emptyText: string }> = {
       tools: { title: '配置工具', ariaLabel: '工具选项', emptyText: '还没有可配置工具。' },
       skills: { title: '配置技能', ariaLabel: '技能选项', emptyText: '还没有可配置技能。' },
+      mcp: { title: '配置 MCP', ariaLabel: 'MCP 选项', emptyText: '还没有可配置 MCP 服务。' },
     };
     const visibleTools = toolOptions.length > 0
       ? renderToolGroups()
@@ -1151,7 +1174,14 @@ export function EmployeeManagementPanel({
     const visibleSkills = skillOptions.length > 0
       ? skillOptions.map((skill) => renderCapabilityOption('skills', skill.name, skill.label || skill.name, skill.description, skill.sourceLabel))
       : toolboxDraft.skills.map((skill) => renderCapabilityOption('skills', skill, skill, '当前员工已启用的技能'));
-    const visibleOptions = capabilityTab === 'tools' ? visibleTools : visibleSkills;
+    const visibleMcpServers = mcpServers
+      .filter((server) => server.enabled)
+      .map((server) => renderCapabilityOption('mcp', server.name, server.name, server.type, '公司已启用'));
+    const visibleOptions = capabilityTab === 'tools'
+      ? visibleTools
+      : capabilityTab === 'skills'
+        ? visibleSkills
+        : visibleMcpServers;
     const currentDialogCopy = dialogCopy[capabilityTab];
     return (
       <div className="employee-model-backdrop employee-capability-backdrop" role="presentation" onMouseDown={(event) => {
@@ -1194,7 +1224,7 @@ export function EmployeeManagementPanel({
         <header className="settings-header">
           <div className="settings-header-left">
             <h2>{detailOnly ? (initialTab === 'capability' ? '编辑能力' : '员工资料') : scopeConversationId ? `${scopeTitle || '团队'}设置` : communicationMode ? '公司通讯' : '公司成员详情'}</h2>
-            <span>{detailOnly ? (initialTab === 'capability' ? '配置员工的模型、工具与技能。' : '查看员工基本信息。') : scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
+            <span>{detailOnly ? (initialTab === 'capability' ? '配置员工的模型、工具、技能与 MCP。' : '查看员工基本信息。') : scopeConversationId ? '管理当前团队成员、资料和能力配置。' : communicationMode ? '一边沟通，一边掌握团队进展。' : '查看公司成员目录、聊天和能力配置。'}</span>
           </div>
           <div className="employee-management-header-actions">
             {communicationMode && (
@@ -1746,6 +1776,13 @@ export function EmployeeManagementPanel({
                         </div>
                         <button type="button" onClick={() => openCapabilityDialog('skills')}>配置</button>
                       </article>
+                      <article>
+                        <div>
+                          <span>MCP</span>
+                          <strong>{capabilityCounts.mcp} / {capabilityTotals.mcp}</strong>
+                        </div>
+                        <button type="button" onClick={() => openCapabilityDialog('mcp')}>配置</button>
+                      </article>
                     </section>
                     <section className="employee-capability-note">
                       <strong>生效规则</strong>
@@ -2103,7 +2140,7 @@ function selectedEmployeeCurrentAppearance(employee: Employee, index: number) {
 }
 
 function emptyToolbox(): AgentToolboxConfig {
-  return { toolGroups: [], tools: [], disabledTools: [], skills: [] };
+  return { toolGroups: [], tools: [], disabledTools: [], skills: [], disabledMcpServers: [] };
 }
 
 function cloneToolbox(toolbox?: AgentToolboxConfig | null): AgentToolboxConfig {
@@ -2116,6 +2153,7 @@ function normalizeToolbox(toolbox: AgentToolboxConfig): AgentToolboxConfig {
     tools: uniqueStrings(toolbox.tools || []),
     disabledTools: uniqueStrings(toolbox.disabledTools || []),
     skills: uniqueStrings(toolbox.skills || []),
+    disabledMcpServers: uniqueStrings(toolbox.disabledMcpServers || []),
   };
 }
 
@@ -2148,6 +2186,7 @@ function employeeToolRank(employee: Employee, tool: ToolOption) {
 
 function capabilityToolboxKey(kind: CapabilityTab): keyof AgentToolboxConfig {
   if (kind === 'skills') return 'skills';
+  if (kind === 'mcp') return 'disabledMcpServers';
   return 'tools';
 }
 

@@ -14,9 +14,10 @@ func TestPolicyCatalogIsValid(t *testing.T) {
 
 func TestEffectiveToolboxAppliesEmployeePolicy(t *testing.T) {
 	toolbox := domain.AgentToolboxConfig{
-		Tools:         []string{"read", "recruit_employee", "company_team_task_create"},
-		DisabledTools: []string{"send_message", "team_task_claim"},
-		Skills:        []string{"frontend-design"},
+		Tools:              []string{"read", "recruit_employee", "company_team_task_create"},
+		DisabledTools:      []string{"send_message", "team_task_claim"},
+		Skills:             []string{"frontend-design"},
+		DisabledMCPServers: []string{"github"},
 	}
 	effective := EffectiveToolbox(toolbox, domain.EmployeeRoleEmployee)
 	assertContains(t, effective.Tools,
@@ -25,6 +26,7 @@ func TestEffectiveToolboxAppliesEmployeePolicy(t *testing.T) {
 	)
 	assertExcludes(t, effective.Tools, "recruit_employee", "company_team_task_create", "team_task_assign", "team_task_accept")
 	assertContains(t, effective.Skills, "frontend-design")
+	assertContains(t, effective.DisabledMCPServers, "github")
 }
 
 func TestEffectiveToolboxAppliesLeaderPolicyThroughWildcard(t *testing.T) {
@@ -96,13 +98,15 @@ func TestConfigurableKeepsWorkToolsEditable(t *testing.T) {
 
 func TestEditableToolboxRemovesSystemToolsAndKeepsExtensions(t *testing.T) {
 	editable := EditableToolbox(domain.AgentToolboxConfig{
-		ToolGroups: []string{"team", "team_board_work", "workspace_read", "command"},
-		Tools:      []string{"company_team_task_create", "edit"},
-		Skills:     []string{"frontend-design"},
+		ToolGroups:         []string{"team", "team_board_work", "workspace_read", "command"},
+		Tools:              []string{"company_team_task_create", "edit"},
+		Skills:             []string{"frontend-design"},
+		DisabledMCPServers: []string{"github"},
 	}, domain.EmployeeRoleEmployee)
 	assertContains(t, editable.Tools, "read", "glob", "grep", "bash", "edit")
 	assertExcludes(t, editable.Tools, "send_message", "recruit_employee", "team_task_list", "team_task_claim", "company_team_task_create")
 	assertContains(t, editable.Skills, "frontend-design")
+	assertContains(t, editable.DisabledMCPServers, "github")
 }
 
 func assertContains(t *testing.T, values []string, names ...string) {
