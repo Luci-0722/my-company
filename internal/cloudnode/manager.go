@@ -34,6 +34,7 @@ var (
 	ErrInvalidServerURL      = errors.New("云端 Server 地址无效")
 	ErrInvalidCompanyName    = errors.New("公司名称无效")
 	ErrAlreadyConnected      = errors.New("当前节点已经连接云端")
+	ErrNotConnected          = errors.New("当前节点尚未连接云端")
 	ErrNoPendingBinding      = errors.New("当前没有等待确认的绑定")
 	ErrBindingExpired        = errors.New("节点绑定已经过期")
 	ErrRemoteUnavailable     = errors.New("暂时无法连接云端 Server")
@@ -81,6 +82,8 @@ type pendingBinding struct {
 	NodeSecret     string
 	ExpiresAt      time.Time
 	PollInterval   int64
+	Reconnect      bool
+	Credential     *storedCredential
 }
 
 type devicePairingPayload struct {
@@ -193,36 +196,86 @@ func (m *Manager) StartBinding(ctx context.Context, companyName, displayName, pl
 	if err := m.doJSON(ctx, serverURL, http.MethodPost, "/v1/node-bindings", "", request, &response); err != nil {
 		return Status{}, err
 	}
-	if _, err := uuid.Parse(response.Data.BindingID); err != nil || !validToken(response.Data.DeviceCode, deviceCodePrefix) || strings.TrimSpace(response.Data.PairingCode) == "" || !response.Data.ExpiresAt.After(m.now().UTC()) {
-		return Status{}, ErrRemoteRejected
-	}
-	payloadBytes, err := json.Marshal(devicePairingPayload{
-		Type:        devicePairingPayloadType,
-		Version:     1,
-		ServerURL:   serverURL,
-		PairingCode: response.Data.PairingCode,
-	})
+	pending, err := m.newPendingBinding(serverURL, nodeSecret, response.Data, false, nil)
 	if err != nil {
-		return Status{}, fmt.Errorf("生成扫码内容: %w", err)
-	}
-	qrPNG, err := qrcode.Encode(string(payloadBytes), qrcode.Medium, 280)
-	if err != nil {
-		return Status{}, fmt.Errorf("生成绑定二维码: %w", err)
-	}
-	pending := pendingBinding{
-		ServerURL:      serverURL,
-		BindingID:      response.Data.BindingID,
-		PairingPayload: string(payloadBytes),
-		QRURL:          "data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG),
-		DeviceCode:     response.Data.DeviceCode,
-		NodeSecret:     nodeSecret,
-		ExpiresAt:      response.Data.ExpiresAt,
-		PollInterval:   max(1, response.Data.PollInterval),
+		return Status{}, err
 	}
 	m.mu.Lock()
 	m.pending = &pending
 	m.mu.Unlock()
 	return pendingStatus(pending), nil
+}
+
+// StartDeviceReconnect 使用现有节点身份为原手机生成一次性恢复二维码。
+func (m *Manager) StartDeviceReconnect(ctx context.Context) (Status, error) {
+	m.operationMu.Lock()
+	defer m.operationMu.Unlock()
+
+	m.mu.Lock()
+	if m.pending != nil {
+		pending := *m.pending
+		if pending.ExpiresAt.After(m.now().UTC()) {
+			m.mu.Unlock()
+			return pendingStatus(pending), nil
+		}
+		m.pending = nil
+	}
+	m.mu.Unlock()
+
+	credential, err := m.loadCredential()
+	if errors.Is(err, os.ErrNotExist) {
+		return Status{}, ErrNotConnected
+	}
+	if err != nil {
+		return Status{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
+	}
+	serverURL, err := normalizeServerURL(credential.ServerURL)
+	if err != nil {
+		return Status{}, err
+	}
+	var response remoteEnvelope[remoteCreateBinding]
+	if err := m.doJSON(ctx, serverURL, http.MethodPost, "/v1/node/device-reconnect-pairings", credential.NodeSecret, nil, &response); err != nil {
+		return Status{}, err
+	}
+	pending, err := m.newPendingBinding(serverURL, credential.NodeSecret, response.Data, true, &credential)
+	if err != nil {
+		return Status{}, err
+	}
+	m.mu.Lock()
+	m.pending = &pending
+	m.mu.Unlock()
+	return pendingStatus(pending), nil
+}
+
+func (m *Manager) newPendingBinding(serverURL, nodeSecret string, response remoteCreateBinding, reconnect bool, credential *storedCredential) (pendingBinding, error) {
+	if _, err := uuid.Parse(response.BindingID); err != nil || !validToken(response.DeviceCode, deviceCodePrefix) || strings.TrimSpace(response.PairingCode) == "" || !response.ExpiresAt.After(m.now().UTC()) {
+		return pendingBinding{}, ErrRemoteRejected
+	}
+	payloadBytes, err := json.Marshal(devicePairingPayload{
+		Type:        devicePairingPayloadType,
+		Version:     1,
+		ServerURL:   serverURL,
+		PairingCode: response.PairingCode,
+	})
+	if err != nil {
+		return pendingBinding{}, fmt.Errorf("生成扫码内容: %w", err)
+	}
+	qrPNG, err := qrcode.Encode(string(payloadBytes), qrcode.Medium, 280)
+	if err != nil {
+		return pendingBinding{}, fmt.Errorf("生成绑定二维码: %w", err)
+	}
+	return pendingBinding{
+		ServerURL:      serverURL,
+		BindingID:      response.BindingID,
+		PairingPayload: string(payloadBytes),
+		QRURL:          "data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG),
+		DeviceCode:     response.DeviceCode,
+		NodeSecret:     nodeSecret,
+		ExpiresAt:      response.ExpiresAt,
+		PollInterval:   max(1, response.PollInterval),
+		Reconnect:      reconnect,
+		Credential:     credential,
+	}, nil
 }
 
 // PollBinding 使用临时设备码读取确认结果，成功后验证并保存长期节点密钥。
@@ -271,6 +324,9 @@ func (m *Manager) PollBinding(ctx context.Context) (Status, error) {
 	if verified.Data.Node.ID != response.Data.Node.ID || verified.Data.Node.CompanyID != response.Data.Company.ID {
 		return Status{}, ErrRemoteRejected
 	}
+	if pending.Reconnect && (pending.Credential == nil || pending.Credential.Node.ID != response.Data.Node.ID || pending.Credential.Company.ID != response.Data.Company.ID) {
+		return Status{}, ErrRemoteRejected
+	}
 	credential := storedCredential{
 		Version:    1,
 		ServerURL:  pending.ServerURL,
@@ -282,11 +338,14 @@ func (m *Manager) PollBinding(ctx context.Context) (Status, error) {
 		Node:      localNode(verified.Data.Node),
 		CreatedAt: m.now().UTC(),
 	}
+	if pending.Credential != nil {
+		credential.CreatedAt = pending.Credential.CreatedAt
+	}
 	if err := m.saveCredential(credential); err != nil {
 		return Status{}, fmt.Errorf("%w: %v", ErrCredentialStorage, err)
 	}
 	m.clearPending(pending.BindingID)
-	return connectedStatus(credential, false), nil
+	return connectedStatus(credential, m.relayIsOnline()), nil
 }
 
 func (m *Manager) doJSON(ctx context.Context, serverURL, method, requestPath, bearer string, body, target any) error {
@@ -435,6 +494,10 @@ func validToken(token, prefix string) bool {
 
 func pendingStatus(pending pendingBinding) Status {
 	expiresAt := pending.ExpiresAt
+	message := "请用手机 App 扫描二维码完成绑定。"
+	if pending.Reconnect {
+		message = "请用原来的手机 App 扫描二维码重新连接。"
+	}
 	return Status{
 		Status:         "pending",
 		ServerURL:      pending.ServerURL,
@@ -442,7 +505,7 @@ func pendingStatus(pending pendingBinding) Status {
 		QRURL:          pending.QRURL,
 		ExpiresAt:      &expiresAt,
 		PollInterval:   pending.PollInterval,
-		Message:        "请用手机 App 扫描二维码完成绑定。",
+		Message:        message,
 	}
 }
 
@@ -450,6 +513,12 @@ func (m *Manager) setRelayOnline(online bool) {
 	m.mu.Lock()
 	m.relayOnline = online
 	m.mu.Unlock()
+}
+
+func (m *Manager) relayIsOnline() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.relayOnline
 }
 
 func connectedStatus(credential storedCredential, online bool) Status {

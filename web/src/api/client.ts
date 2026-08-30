@@ -745,6 +745,12 @@ export async function startCloudNodeBinding(companyName: string): Promise<CloudN
   });
 }
 
+export async function startCloudNodeDeviceReconnect(): Promise<CloudNodeBindingStatus> {
+  return await request<CloudNodeBindingStatus>('/api/cloud/node-binding/device-reconnect', {
+    method: 'POST',
+  });
+}
+
 export async function pollCloudNodeBinding(): Promise<CloudNodeBindingStatus> {
   return await request<CloudNodeBindingStatus>('/api/cloud/node-binding/poll', {
     method: 'POST',

@@ -161,6 +161,7 @@ func (s *Server) registerChannelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/channels/settings", s.handleCompatSaveChannelSettings)
 	mux.HandleFunc("GET /api/cloud/node-binding", s.handleCloudNodeBindingStatus)
 	mux.HandleFunc("POST /api/cloud/node-binding", s.handleCloudNodeBindingStart)
+	mux.HandleFunc("POST /api/cloud/node-binding/device-reconnect", s.handleCloudNodeDeviceReconnect)
 	mux.HandleFunc("POST /api/cloud/node-binding/poll", s.handleCloudNodeBindingPoll)
 	mux.HandleFunc("GET /api/social/", s.handleSocial)
 	mux.HandleFunc("POST /api/social/", s.handleSocial)

@@ -53,3 +53,16 @@ func TestCloudNodeBindingRequiresCompanyName(t *testing.T) {
 		t.Fatalf("response = %d %s", response.Code, response.Body.String())
 	}
 }
+
+func TestCloudNodeDeviceReconnectRequiresExistingNode(t *testing.T) {
+	server := newTestServer()
+	server.SetCloudNodeManager(cloudnode.NewManager(filepath.Join(t.TempDir(), "cloud-node.json"), "https://cloud.example.test"))
+	request := httptest.NewRequest(http.MethodPost, "/api/cloud/node-binding/device-reconnect", nil)
+	response := httptest.NewRecorder()
+
+	server.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "请先连接云端公司") {
+		t.Fatalf("response = %d %s", response.Code, response.Body.String())
+	}
+}

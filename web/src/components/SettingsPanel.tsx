@@ -1,5 +1,5 @@
 import { FocusEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react';
-import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, revealWebSearchApiKey, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
+import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, revealWebSearchApiKey, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startCloudNodeDeviceReconnect, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ModelType, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges } from '../utils/keyboardShortcuts';
 import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
@@ -686,6 +686,21 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
       setMessage('二维码已生成，请使用手机 App 扫描。');
     } catch (caught) {
       setError(userFacingError(caught, '云端节点连接暂时无法发起。'));
+    } finally {
+      setCloudNodeBusy(false);
+    }
+  }
+
+  async function handleStartCloudNodeDeviceReconnect() {
+    setCloudNodeBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const status = await startCloudNodeDeviceReconnect();
+      setCloudNodeBinding(status);
+      setMessage('重新连接二维码已生成，请使用原来的手机 App 扫描。');
+    } catch (caught) {
+      setError(userFacingError(caught, '暂时无法生成重新连接二维码。'));
     } finally {
       setCloudNodeBusy(false);
     }
@@ -3807,7 +3822,9 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
                         {cloudNodeBusy ? '检查中' : '立即检查'}
                       </button>
                     ) : cloudNodeBinding?.status === 'connected' ? (
-                      <button className="secondary-button" type="button" disabled>{cloudNodeBinding.online ? '公网在线' : '重连中'}</button>
+                      <button className="secondary-button" type="button" onClick={handleStartCloudNodeDeviceReconnect} disabled={cloudNodeBusy}>
+                        {cloudNodeBusy ? '生成中' : '重新连接手机'}
+                      </button>
                     ) : (
                       <button className="primary-button" type="button" onClick={handleStartCloudNodeBinding} disabled={cloudNodeBusy || !companySettings?.name.trim()}>
                         {cloudNodeBusy ? '连接中' : '连接云端'}

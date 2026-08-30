@@ -57,6 +57,19 @@ func (s *Server) handleCloudNodeBindingStart(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusCreated, status)
 }
 
+func (s *Server) handleCloudNodeDeviceReconnect(w http.ResponseWriter, r *http.Request) {
+	if s.cloudNodeManager == nil {
+		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("云端节点连接尚未初始化"))
+		return
+	}
+	status, err := s.cloudNodeManager.StartDeviceReconnect(r.Context())
+	if err != nil {
+		writeCloudNodeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, status)
+}
+
 func (s *Server) handleCloudNodeBindingPoll(w http.ResponseWriter, r *http.Request) {
 	if s.cloudNodeManager == nil {
 		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("云端节点连接尚未初始化"))
@@ -78,6 +91,8 @@ func writeCloudNodeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("请先设置公司名称"))
 	case errors.Is(err, cloudnode.ErrAlreadyConnected):
 		writeError(w, http.StatusConflict, fmt.Errorf("本机已经连接云端公司"))
+	case errors.Is(err, cloudnode.ErrNotConnected):
+		writeError(w, http.StatusConflict, fmt.Errorf("请先连接云端公司"))
 	case errors.Is(err, cloudnode.ErrNoPendingBinding):
 		writeError(w, http.StatusConflict, fmt.Errorf("当前没有等待确认的绑定"))
 	case errors.Is(err, cloudnode.ErrBindingExpired):
