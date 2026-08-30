@@ -58,6 +58,25 @@ type browserTranscriptionCommand struct {
 	Type string `json:"type"`
 }
 
+// streamingTranscriptionAcceptOptions 为实时语音转写 WebSocket 选择来源校验策略。
+//
+// 该端点只监听回环地址，且仅返回客户端自行上传音频的转写结果，不返回任何用户数据。
+// 主程序前端同源访问；桌宠作为独立 Wails sidecar 使用自定义 wails:// 方案加载页面，
+// 跨源连接时 WebKit 会携带 wails://localhost（macOS）、http(s)://wails.localhost（Windows/Android）
+// 或 opaque 的 "null" Origin。这里对上述可信来源显式放行，其余来源仍走库的默认同源校验被拒绝。
+func streamingTranscriptionAcceptOptions(r *http.Request) *websocket.AcceptOptions {
+	origin := strings.ToLower(strings.TrimSpace(r.Header.Get("Origin")))
+	if origin == "" {
+		return nil
+	}
+	switch origin {
+	case "wails://localhost", "http://wails.localhost", "https://wails.localhost", "null":
+		return &websocket.AcceptOptions{InsecureSkipVerify: true}
+	default:
+		return nil
+	}
+}
+
 type browserTranscriptionMessage struct {
 	messageType websocket.MessageType
 	data        []byte
@@ -70,7 +89,7 @@ type browserTranscriptionResult struct {
 }
 
 func (s *Server) handleStreamingAudioTranscription(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := websocket.Accept(w, r, streamingTranscriptionAcceptOptions(r))
 	if err != nil {
 		return
 	}

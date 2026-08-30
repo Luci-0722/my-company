@@ -166,6 +166,73 @@ func TestPetReplyInputDoesNotSubmitIMEConfirmation(t *testing.T) {
 	}
 }
 
+func TestPetReplyInputHasVoiceRecordingEntry(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`id="replyVoice"`,
+		`class="reply-voice"`,
+		`aria-label="语音输入"`,
+		`voice-mic-icon`,
+		`voice-stop-icon`,
+		`replyVoice.addEventListener("click"`,
+		`toggleVoiceRecording`,
+		`navigator.mediaDevices`,
+		`getUserMedia`,
+		`/api/audio/transcriptions/stream`,
+		`new WebSocket(serverURL + "/api/audio/transcriptions/stream")`,
+		`setVoiceState`,
+		`voice-recording`,
+		`voice-transcribing`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠输入区应提供话筒录音入口：%s", required)
+		}
+	}
+}
+
+func TestPetVoiceTranscriptionFillsInputWithoutAutoSend(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`appendVoiceTranscript`,
+		`replyInput.value = appendVoiceTranscript(replyInput.value, recognizedText)`,
+		`resizeReplyInput()`,
+		`voice-transcribed`,
+		`type: "stop"`,
+		`type: "cancel"`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠语音转写应回填输入框且不自动发送：%s", required)
+		}
+	}
+	if strings.Contains(html, `recognizedText)`+"\n"+`      await callPet("Reply"`) {
+		t.Fatal("桌宠语音转写完成后不应自动发送消息")
+	}
+}
+
+func TestPetVoiceErrorsUseClosableChineseDialog(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`id="replyErrorModal"`,
+		`id="replyErrorMessage"`,
+		`id="replyErrorDismiss"`,
+		`role="alertdialog"`,
+		`>知道了</button>`,
+		`showVoiceError`,
+		`hideVoiceError`,
+		`safeUserError`,
+		`unionHitBounds`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠语音错误应以可关闭中文弹窗提示：%s", required)
+		}
+	}
+	for _, forbidden := range []string{`Error: `, `err.Error()`, `debug`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("桌宠语音错误弹窗不应透出后端内部错误细节：%s", forbidden)
+		}
+	}
+}
+
 func TestPetHTMLRendersBubbleMarkdownSafely(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{

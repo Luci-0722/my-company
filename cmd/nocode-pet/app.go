@@ -916,6 +916,174 @@ const petHTMLTemplate = `<!doctype html>
       cursor: default;
       background: rgba(143, 163, 216, .62);
     }
+    .reply-voice {
+      width: 32px;
+      min-width: 32px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(143, 163, 216, .56);
+      border-radius: 15px;
+      padding: 0;
+      background: rgba(238, 242, 252, .94);
+      color: #536aab;
+      cursor: pointer;
+      --wails-draggable: no-drag;
+    }
+    .reply-voice:hover,
+    .reply-voice:focus-visible {
+      outline: none;
+      border-color: rgba(83, 106, 171, .72);
+      background: #e3e9f8;
+    }
+    .reply-voice:disabled {
+      cursor: default;
+      opacity: .58;
+    }
+    .reply-voice svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.9;
+    }
+    .reply-form.voice-recording .reply-voice {
+      border-color: #d97870;
+      background: #c9473e;
+      color: #fff;
+      box-shadow: 0 0 0 3px rgba(201, 71, 62, .13);
+    }
+    .reply-form.voice-recording .reply-voice .voice-mic-icon,
+    .reply-form:not(.voice-recording) .reply-voice .voice-stop-icon {
+      display: none;
+    }
+    .reply-voice .voice-stop-icon rect {
+      fill: currentColor;
+      stroke: none;
+    }
+    .reply-voice-capture {
+      min-width: 0;
+      flex: 1;
+      height: 30px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      color: #675e54;
+    }
+    .reply-form.voice-active textarea,
+    .reply-form.voice-active button[type="submit"] {
+      display: none;
+    }
+    .reply-form.voice-active .reply-voice-capture {
+      display: flex;
+    }
+    .reply-voice-wave-wrap {
+      min-width: 0;
+      flex: 1;
+      display: grid;
+      grid-template-rows: 18px 10px;
+      overflow: hidden;
+    }
+    .reply-voice-wave {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      overflow: hidden;
+    }
+    .reply-voice-wave i {
+      width: 2px;
+      min-height: 2px;
+      flex: 1;
+      border-radius: 2px;
+      background: #786f65;
+      transition: height 80ms linear;
+    }
+    .reply-voice-wave-wrap small {
+      overflow: hidden;
+      color: #92877a;
+      font-size: 9px;
+      line-height: 10px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .reply-voice-transcribing {
+      min-width: 0;
+      flex: 1;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      color: #675e54;
+      font-size: 12px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .reply-form.voice-transcribing .reply-voice-wave-wrap {
+      display: none;
+    }
+    .reply-form.voice-transcribing .reply-voice-transcribing {
+      display: flex;
+    }
+    .reply-voice-transcribing span {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #c8bba9;
+      border-top-color: #675e54;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    .reply-error-modal {
+      position: absolute;
+      left: 34px;
+      top: 92px;
+      width: 300px;
+      box-sizing: border-box;
+      padding: 16px;
+      border: 1px solid rgba(205, 210, 218, .98);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .99);
+      color: #20242d;
+      box-shadow: 0 16px 36px rgba(18, 24, 38, .22);
+      opacity: 0;
+      transform: translateY(5px) scale(.98);
+      pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
+      z-index: 160;
+      --wails-draggable: no-drag;
+    }
+    .reply-error-modal.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .reply-error-modal strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 15px;
+    }
+    .reply-error-modal p {
+      margin: 0;
+      color: #5f6570;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .reply-error-modal button {
+      display: block;
+      height: 30px;
+      margin: 12px 0 0 auto;
+      border: 0;
+      border-radius: 15px;
+      padding: 0 16px;
+      background: #8fa3d8;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
     @keyframes idle {
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-6px); }
@@ -936,8 +1104,24 @@ const petHTMLTemplate = `<!doctype html>
     <form class="reply-form" id="replyForm" aria-label="给董事长助理发送消息">
       <button class="reply-close" id="replyClose" type="button" aria-label="关闭输入框">×</button>
       <textarea id="replyInput" rows="1" autocomplete="off" placeholder="发给助理"></textarea>
+      <div class="reply-voice-capture" id="replyVoiceCapture" aria-live="polite">
+        <div class="reply-voice-wave-wrap">
+          <div class="reply-voice-wave" id="replyVoiceWave" aria-hidden="true"></div>
+          <small id="replyVoicePreview">正在听…</small>
+        </div>
+        <div class="reply-voice-transcribing"><span aria-hidden="true"></span><strong>正在转写</strong></div>
+      </div>
+      <button class="reply-voice" id="replyVoice" type="button" aria-label="语音输入" title="语音输入">
+        <svg class="voice-mic-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3"></rect><path d="M4.5 9.5v.5a5.5 5.5 0 0 0 11 0v-.5M10 15.5v2M7.5 17.5h5"></path></svg>
+        <svg class="voice-stop-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"></rect></svg>
+      </button>
       <button id="replySend" type="submit">发送</button>
     </form>
+    <section class="reply-error-modal" id="replyErrorModal" role="alertdialog" aria-modal="true" aria-hidden="true" aria-labelledby="replyErrorTitle">
+      <strong id="replyErrorTitle">语音输入失败</strong>
+      <p id="replyErrorMessage"></p>
+      <button id="replyErrorDismiss" type="button">知道了</button>
+    </section>
     <div class="pet" id="pet" role="button" aria-label="和董事长助理对话" title="拖动移动，左键对话">
       <span class="run-indicator" aria-hidden="true">!</span>
       <img id="petImage" alt="" />
@@ -955,6 +1139,12 @@ const petHTMLTemplate = `<!doctype html>
     const replyClose = document.getElementById("replyClose");
     const replyInput = document.getElementById("replyInput");
     const replySend = document.getElementById("replySend");
+    const replyVoice = document.getElementById("replyVoice");
+    const replyVoiceWave = document.getElementById("replyVoiceWave");
+    const replyVoicePreview = document.getElementById("replyVoicePreview");
+    const replyErrorModal = document.getElementById("replyErrorModal");
+    const replyErrorMessage = document.getElementById("replyErrorMessage");
+    const replyErrorDismiss = document.getElementById("replyErrorDismiss");
     const petImage = document.getElementById("petImage");
     const pet = document.getElementById("pet");
     const petContextMenu = document.getElementById("petContextMenu");
@@ -979,6 +1169,11 @@ const petHTMLTemplate = `<!doctype html>
     let interactionSyncQueued = false;
     let replyInputComposing = false;
     let replyCompositionEndTimer = null;
+    let voiceState = "idle";
+    let voiceSession = null;
+    let voiceStartAbort = null;
+    let voiceStopRequested = false;
+    const voiceLevels = Array(18).fill(0);
     const defaultAssistantAppearance = "assistant-01";
     const allowedAssistantAppearances = new Set(["assistant-01", "assistant-02", "assistant-03", "assistant-04"]);
     const assistantPortraitRoot = "/assets/office-sprites/character-bases/";
@@ -1006,6 +1201,11 @@ const petHTMLTemplate = `<!doctype html>
       Reply: 0x4E500008,
       SetInteractionState: 0x4E500009,
     };
+    for (let index = 0; index < voiceLevels.length; index += 1) {
+      const bar = document.createElement("i");
+      bar.style.height = "2px";
+      replyVoiceWave.appendChild(bar);
+    }
 
     function callPet(method, ...args) {
       const serviceName = petMethods[method] || "main.PetApp." + method;
@@ -1161,6 +1361,18 @@ const petHTMLTemplate = `<!doctype html>
         bottom: clamp(Math.ceil(rect.bottom - rootRect.top), 0, root.clientHeight),
       };
     }
+    function unionHitBounds(first, second) {
+      const firstActive = first.right > first.left && first.bottom > first.top;
+      const secondActive = second.right > second.left && second.bottom > second.top;
+      if (!firstActive) return second;
+      if (!secondActive) return first;
+      return {
+        left: Math.min(first.left, second.left),
+        top: Math.min(first.top, second.top),
+        right: Math.max(first.right, second.right),
+        bottom: Math.max(first.bottom, second.bottom),
+      };
+    }
     function syncInteractionState() {
       if (interactionSyncInFlight) {
         interactionSyncQueued = true;
@@ -1170,7 +1382,9 @@ const petHTMLTemplate = `<!doctype html>
       positionReplyFormNearCharacter();
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
-      const replyBounds = elementHitBounds(replyForm, replyOpen);
+      const errorModalOpen = replyErrorModal.classList.contains("visible");
+      let replyBounds = elementHitBounds(replyForm, replyOpen);
+      replyBounds = unionHitBounds(replyBounds, elementHitBounds(replyErrorModal, errorModalOpen));
       const bubbleBounds = elementHitBounds(bubbleStack, hasVisibleBubbles());
       const detailBounds = elementHitBounds(bubbleDetail, detailOpen);
       const contextMenuBounds = elementHitBounds(petContextMenu, contextMenuOpen);
@@ -1243,6 +1457,9 @@ const petHTMLTemplate = `<!doctype html>
       return "working";
     }
     function setReplyOpen(open) {
+      if (!open && voiceState !== "idle") {
+        cancelVoiceRecording();
+      }
       replyOpen = open;
       const status = displayStatus(overview || {});
       root.className = rootClass(status);
@@ -1263,8 +1480,58 @@ const petHTMLTemplate = `<!doctype html>
     function cleanText(value) {
       return String(value || "").replace(/\s+/g, " ").trim();
     }
+    function appendVoiceTranscript(current, transcript) {
+      const next = cleanText(transcript);
+      if (!next) return current;
+      const existing = String(current || "").trimEnd();
+      return existing ? existing + "\n" + next : next;
+    }
+    function safeUserError(caught, fallback) {
+      const raw = caught instanceof Error ? caught.message : String(caught || fallback || "操作失败，请稍后重试");
+      const message = cleanText(raw.replace(/^Error:\s*/i, ""));
+      if (!message) return fallback || "操作失败，请稍后重试";
+      if (/\/(Users|var|tmp|private|Applications)\//.test(message) || /^[A-Z]:\\/.test(message)) {
+        return fallback || "操作失败，请稍后重试";
+      }
+      return message;
+    }
     function cleanDetailText(value) {
       return String(value || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+    }
+    function voiceMeterLevel(samples) {
+      if (!samples || samples.length === 0) return 0;
+      let sum = 0;
+      for (let index = 0; index < samples.length; index += 1) {
+        sum += samples[index] * samples[index];
+      }
+      const rms = Math.sqrt(sum / samples.length);
+      return Math.max(0, Math.min(1, rms * 8));
+    }
+    function resampleFloat32(input, inputSampleRate, outputSampleRate) {
+      if (!input || input.length === 0 || inputSampleRate <= 0 || inputSampleRate === outputSampleRate) {
+        return input;
+      }
+      const ratio = inputSampleRate / outputSampleRate;
+      const outputLength = Math.max(1, Math.round(input.length / ratio));
+      const output = new Float32Array(outputLength);
+      for (let index = 0; index < outputLength; index += 1) {
+        const sourceIndex = index * ratio;
+        const left = Math.floor(sourceIndex);
+        const right = Math.min(left + 1, input.length - 1);
+        const weight = sourceIndex - left;
+        output[index] = input[left] * (1 - weight) + input[right] * weight;
+      }
+      return output;
+    }
+    function pcm16FromFloat32(input, inputSampleRate) {
+      const samples = resampleFloat32(input, inputSampleRate, 16000);
+      const buffer = new ArrayBuffer(samples.length * 2);
+      const view = new DataView(buffer);
+      for (let index = 0; index < samples.length; index += 1) {
+        const clamped = Math.max(-1, Math.min(1, samples[index]));
+        view.setInt16(index * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+      }
+      return buffer;
     }
     function appendText(parent, text) {
       if (text) {
@@ -1668,6 +1935,275 @@ const petHTMLTemplate = `<!doctype html>
       syncInteractionState();
       traceInteraction("right-click-menu-open", {});
     }
+    function showVoiceError(message) {
+      replyErrorMessage.textContent = safeUserError(message, "语音输入失败，请稍后重试");
+      replyErrorModal.classList.add("visible");
+      replyErrorModal.setAttribute("aria-hidden", "false");
+      syncInteractionState();
+      traceInteraction("voice-error", { message: replyErrorMessage.textContent });
+    }
+    function hideVoiceError() {
+      replyErrorModal.classList.remove("visible");
+      replyErrorModal.setAttribute("aria-hidden", "true");
+      syncInteractionState();
+    }
+    function renderVoiceBars() {
+      const bars = replyVoiceWave.children;
+      for (let index = 0; index < bars.length; index += 1) {
+        const level = voiceLevels[index] || 0;
+        bars[index].style.height = Math.max(2, Math.round(2 + level * 14)) + "px";
+      }
+    }
+    function pushVoiceLevel(level) {
+      voiceLevels.push(Math.max(0, Math.min(1, level)));
+      if (voiceLevels.length > 18) voiceLevels.shift();
+      renderVoiceBars();
+    }
+    function setVoiceState(next) {
+      voiceState = next;
+      replyForm.classList.toggle("voice-recording", next === "recording");
+      replyForm.classList.toggle("voice-transcribing", next === "transcribing");
+      replyForm.classList.toggle("voice-active", next !== "idle");
+      replyVoice.disabled = next === "transcribing";
+      replyVoice.setAttribute("aria-label", next === "recording" ? "停止录音" : "语音输入");
+      if (next === "idle") {
+        replyVoicePreview.textContent = "正在听…";
+      } else if (next === "transcribing") {
+        replyVoicePreview.textContent = "正在转写…";
+      }
+      if (next !== "recording") {
+        for (let index = 0; index < voiceLevels.length; index += 1) voiceLevels[index] = 0;
+        renderVoiceBars();
+      }
+      syncInteractionState();
+    }
+    function resetVoiceInteraction() {
+      voiceSession = null;
+      if (voiceStartAbort) {
+        voiceStartAbort.abort();
+        voiceStartAbort = null;
+      }
+      voiceStopRequested = false;
+      setVoiceState("idle");
+      if (replyOpen) {
+        replyInput.focus();
+      }
+    }
+    function beginVoiceRecording() {
+      return new Promise((resolve, reject) => {
+        const mediaDevices = navigator.mediaDevices;
+        if (!mediaDevices || !mediaDevices.getUserMedia) {
+          reject(new Error("当前浏览器不支持麦克风录音"));
+          return;
+        }
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass || typeof WebSocket === "undefined") {
+          reject(new Error("当前浏览器不支持语音输入"));
+          return;
+        }
+        mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        }).then((stream) => {
+          if (voiceStartAbort && voiceStartAbort.signal.aborted) {
+            stream.getTracks().forEach((track) => track.stop());
+            reject(new DOMException("语音输入已取消", "AbortError"));
+            return;
+          }
+          const context = new AudioContextClass();
+          const source = context.createMediaStreamSource(stream);
+          const processor = context.createScriptProcessor(2048, 1, 1);
+          const mute = context.createGain();
+          mute.gain.value = 0;
+          const socket = new WebSocket(serverURL + "/api/audio/transcriptions/stream");
+          socket.binaryType = "arraybuffer";
+          let stopped = false;
+          let settled = false;
+          let finalText = "";
+          let outcomeError = null;
+          let resolveOutcome = null;
+          const outcome = new Promise((resolveOutcomeInner) => {
+            resolveOutcome = resolveOutcomeInner;
+          });
+          const settle = (error) => {
+            if (settled) return;
+            settled = true;
+            outcomeError = error || null;
+            if (resolveOutcome) resolveOutcome();
+          };
+          const cleanupCapture = () => {
+            if (stopped) return;
+            stopped = true;
+            processor.onaudioprocess = null;
+            source.disconnect();
+            processor.disconnect();
+            mute.disconnect();
+            stream.getTracks().forEach((track) => track.stop());
+            pushVoiceLevel(0);
+            void context.close().catch(() => {});
+          };
+          socket.onmessage = (event) => {
+            if (typeof event.data !== "string") return;
+            let message;
+            try {
+              message = JSON.parse(event.data);
+            } catch (_) {
+              return;
+            }
+            if (message.type === "transcript") {
+              finalText = String(message.text || "").trim();
+              replyVoicePreview.textContent = finalText || "正在听…";
+              return;
+            }
+            if (message.type === "done") {
+              finalText = String(message.text || finalText || "").trim();
+              settle();
+              return;
+            }
+            if (message.type === "error") {
+              const error = new Error(message.message || "实时语音识别失败，请稍后重试");
+              cleanupCapture();
+              settle(error);
+            }
+          };
+          socket.onerror = () => {
+            cleanupCapture();
+            settle(new Error("实时语音连接失败，请稍后重试"));
+          };
+          socket.onclose = () => {
+            if (!settled) {
+              cleanupCapture();
+              settle(new Error("实时语音连接已断开，请重试"));
+            }
+          };
+          processor.onaudioprocess = (event) => {
+            if (stopped) return;
+            const input = event.inputBuffer.getChannelData(0);
+            pushVoiceLevel(voiceMeterLevel(input));
+            if (socket.readyState !== WebSocket.OPEN) return;
+            socket.send(pcm16FromFloat32(input, context.sampleRate || 48000));
+          };
+          const fail = (caught) => {
+            cleanupCapture();
+            try { socket.close(); } catch (_) {}
+            reject(caught);
+          };
+          try {
+            source.connect(processor);
+            processor.connect(mute);
+            mute.connect(context.destination);
+            if (context.state === "suspended") {
+              void context.resume();
+            }
+            if (context.state !== "running") {
+              throw new Error("麦克风未能启动，请重试");
+            }
+            const openTimeout = window.setTimeout(() => fail(new Error("实时语音连接超时，请重试")), 8000);
+            socket.addEventListener("open", () => {
+              window.clearTimeout(openTimeout);
+              resolve({
+                stop: () => {
+                  cleanupCapture();
+                  if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: "stop" }));
+                  } else if (!settled) {
+                    settle(new Error("实时语音连接已断开，请重试"));
+                  }
+                  const finishTimeout = window.setTimeout(() => {
+                    settle(new Error("语音转写收尾超时，请重试"));
+                    try { socket.close(); } catch (_) {}
+                  }, 15000);
+                  return outcome.then(() => {
+                    window.clearTimeout(finishTimeout);
+                    try { socket.close(); } catch (_) {}
+                    if (outcomeError) throw outcomeError;
+                    if (!finalText) throw new Error("没有识别到语音内容");
+                    return finalText;
+                  });
+                },
+                cancel: () => {
+                  cleanupCapture();
+                  if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: "cancel" }));
+                  }
+                  settle(new Error("语音输入已取消"));
+                  try { socket.close(); } catch (_) {}
+                },
+              });
+            }, { once: true });
+            socket.addEventListener("error", () => fail(new Error("实时语音连接失败，请稍后重试")), { once: true });
+            voiceStartAbort.signal.addEventListener("abort", () => fail(new DOMException("语音输入已取消", "AbortError")), { once: true });
+          } catch (caught) {
+            fail(caught);
+          }
+        }).catch((error) => {
+          reject(error);
+        });
+      });
+    }
+    async function startVoiceRecording() {
+      if (voiceState !== "idle") return;
+      hideVoiceError();
+      setVoiceState("recording");
+      voiceStopRequested = false;
+      voiceStartAbort = new AbortController();
+      const startAbort = voiceStartAbort;
+      try {
+        const session = await beginVoiceRecording();
+        if (voiceStartAbort === startAbort) {
+          voiceStartAbort = null;
+        }
+        if (voiceState !== "recording") {
+          session.cancel();
+          return;
+        }
+        voiceSession = session;
+        if (voiceStopRequested) {
+          await finishVoiceRecording();
+        }
+      } catch (caught) {
+        if (caught && caught.name === "AbortError") return;
+        resetVoiceInteraction();
+        showVoiceError(caught);
+      }
+    }
+    async function finishVoiceRecording() {
+      const session = voiceSession;
+      if (!session) {
+        resetVoiceInteraction();
+        return;
+      }
+      setVoiceState("transcribing");
+      try {
+        const recognizedText = (await session.stop()).trim();
+        if (!recognizedText) throw new Error("没有识别到语音内容");
+        replyInput.value = appendVoiceTranscript(replyInput.value, recognizedText);
+        resizeReplyInput();
+        replyInput.placeholder = "发给助理";
+        traceInteraction("voice-transcribed", { length: recognizedText.length });
+      } catch (caught) {
+        const message = safeUserError(caught, "语音识别失败，请稍后重试");
+        if (message === "语音输入已取消") return;
+        showVoiceError(message);
+      } finally {
+        resetVoiceInteraction();
+      }
+    }
+    function cancelVoiceRecording() {
+      if (voiceSession) {
+        voiceSession.cancel();
+      }
+      resetVoiceInteraction();
+      hideVoiceError();
+    }
+    async function toggleVoiceRecording() {
+      if (voiceState === "transcribing") return;
+      if (voiceState === "recording") {
+        voiceStopRequested = true;
+        await finishVoiceRecording();
+        return;
+      }
+      await startVoiceRecording();
+    }
     async function sendReply() {
       const text = cleanText(replyInput.value);
       if (!text) {
@@ -1892,7 +2428,20 @@ const petHTMLTemplate = `<!doctype html>
     window.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         hidePetContextMenu();
+        if (replyErrorModal.classList.contains("visible")) {
+          hideVoiceError();
+        }
       }
+    });
+    replyVoice.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void toggleVoiceRecording();
+    });
+    replyErrorDismiss.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      hideVoiceError();
     });
     petContextClose.addEventListener("click", (event) => {
       event.preventDefault();

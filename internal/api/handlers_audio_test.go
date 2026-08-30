@@ -33,6 +33,38 @@ type fakeSpeechSynthesizer struct {
 	streamN int
 }
 
+func TestStreamingTranscriptionAcceptOptionsAllowsTrustedOrigins(t *testing.T) {
+	allowed := []string{
+		"wails://localhost",
+		"http://wails.localhost",
+		"https://wails.localhost",
+		"null",
+		" WAILS://LOCALHOST ",
+	}
+	for _, origin := range allowed {
+		request := httptest.NewRequest(http.MethodGet, "/api/audio/transcriptions/stream", nil)
+		request.Header.Set("Origin", origin)
+		options := streamingTranscriptionAcceptOptions(request)
+		if options == nil || !options.InsecureSkipVerify {
+			t.Fatalf("可信来源 %q 应被放行，got options=%#v", origin, options)
+		}
+	}
+
+	rejected := []string{"http://evil.example.com", "https://malicious.example", "http://localhost:8080"}
+	for _, origin := range rejected {
+		request := httptest.NewRequest(http.MethodGet, "/api/audio/transcriptions/stream", nil)
+		request.Header.Set("Origin", origin)
+		if options := streamingTranscriptionAcceptOptions(request); options != nil {
+			t.Fatalf("未授权来源 %q 不应被放行", origin)
+		}
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/api/audio/transcriptions/stream", nil)
+	if options := streamingTranscriptionAcceptOptions(request); options != nil {
+		t.Fatalf("无 Origin 的请求应交由默认校验，got options=%#v", options)
+	}
+}
+
 func (f *fakeSpeechTranscriber) Transcribe(ctx context.Context, request speech.TranscriptionRequest) (string, error) {
 	f.request = request
 	if f.err != nil {
@@ -178,6 +210,35 @@ func TestStreamingAudioTranscriptionPublishesPartialAndFinalText(t *testing.T) {
 	}
 	if fake.streamRequest.Format != "pcm" || fake.streamRequest.SampleRate != 16000 {
 		t.Fatalf("stream request = %#v", fake.streamRequest)
+	}
+}
+
+func TestStreamingAudioTranscriptionHandshakeOrigin(t *testing.T) {
+	apiServer := newTestServer()
+	fake := &fakeSpeechTranscriber{text: "你好"}
+	apiServer.speechTranscriber = fake
+	httpServer := httptest.NewServer(apiServer.Routes())
+	defer httpServer.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/audio/transcriptions/stream"
+
+	allowedOrigins := []string{"wails://localhost", "http://wails.localhost", "null"}
+	for _, origin := range allowedOrigins {
+		conn, _, err := websocket.Dial(context.Background(), wsURL, &websocket.DialOptions{
+			HTTPHeader: http.Header{"Origin": []string{origin}},
+		})
+		if err != nil {
+			t.Fatalf("允许的来源 %q 握手应成功：%v", origin, err)
+		}
+		_ = conn.CloseNow()
+	}
+
+	conn, _, err := websocket.Dial(context.Background(), wsURL, &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": []string{"http://evil.example.com"}},
+	})
+	if err == nil {
+		_ = conn.CloseNow()
+		t.Fatal("未授权跨源来源不应被允许握手")
 	}
 }
 
