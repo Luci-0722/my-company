@@ -100,6 +100,32 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := server.store.CreateEmployee(ctx, domain.Employee{
+		ID: "employee-mobile-member", AgentType: "002", RuntimeConfig: testEmployeeRuntimeConfig(t, server.store, "002"), ParticipantID: "agent-mobile-member", ConversationID: conversation.ID,
+		WorkspacePath: conversation.WorkspacePath, TeamID: conversation.TeamID, TeamName: conversation.Team.Name,
+		Name: "阿明", Title: "工程师", Role: domain.EmployeeRoleEmployee, Status: domain.EmployeeStatusActive,
+		Appearance: "style-02", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	archivedAt := now
+	archivedConversation := domain.Conversation{
+		ID: "conv-mobile-archived", TeamID: "team-mobile-archived", Kind: domain.ConversationKindTeam,
+		Title: "已归档团队", WorkspacePath: "/workspace/archived-project", Team: domain.ConversationTeam{Name: "已归档团队"},
+		Participants: []domain.ConversationAgent{{ID: "agent-mobile-archived", EmployeeID: "employee-mobile-archived", Name: "旧负责人"}},
+		ArchivedAt:   &archivedAt, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := server.store.CreateConversation(ctx, archivedConversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.store.CreateEmployee(ctx, domain.Employee{
+		ID: "employee-mobile-archived", AgentType: "003", RuntimeConfig: testEmployeeRuntimeConfig(t, server.store, "003"), ParticipantID: "agent-mobile-archived", ConversationID: archivedConversation.ID,
+		WorkspacePath: archivedConversation.WorkspacePath, TeamID: archivedConversation.TeamID, TeamName: archivedConversation.Team.Name,
+		Name: "旧负责人", Title: "负责人", Role: domain.EmployeeRoleTeamLeader, Status: domain.EmployeeStatusActive,
+		Appearance: "style-03", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	server.SetStaticFiles(fstest.MapFS{
 		"assets/office-sprites/characters/style-01/standing/character-style-01-standing.png": {Data: []byte("employee-avatar")},
 	})
@@ -113,8 +139,12 @@ func TestCloudNodeRelayExecutesCompanyDirectoryChatAndConfiguration(t *testing.T
 	directory := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{
 		RequestID: "request-directory", Method: http.MethodGet, Path: "/api/mobile/directory",
 	})
-	if directory.Status != http.StatusOK || !strings.Contains(string(directory.Body), `"name":"梁子"`) || !strings.Contains(string(directory.Body), `"projectName":"mobile-project"`) || !strings.Contains(string(directory.Body), `"avatarUrl":"/api/mobile/employees/employee-mobile/avatar"`) {
+	directoryBody := string(directory.Body)
+	if directory.Status != http.StatusOK || !strings.Contains(directoryBody, `"name":"梁子"`) || !strings.Contains(directoryBody, `"projectName":"mobile-project"`) || !strings.Contains(directoryBody, `"avatarUrl":"/api/mobile/employees/employee-mobile/avatar"`) || !strings.Contains(directoryBody, `"defaultMemberId":"employee-mobile"`) {
 		t.Fatalf("directory = %#v body=%s", directory, directory.Body)
+	}
+	if strings.Contains(directoryBody, "已归档团队") || strings.Contains(directoryBody, "旧负责人") {
+		t.Fatalf("directory exposed archived team: %s", directoryBody)
 	}
 
 	avatar := server.HandleCloudNodeRequest(ctx, cloudnode.RelayRequest{

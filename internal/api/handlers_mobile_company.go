@@ -32,13 +32,14 @@ type mobileCompanyDirectoryResponse struct {
 }
 
 type mobileCompanyTeam struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Kind           string   `json:"kind"`
-	ConversationID string   `json:"conversationId"`
-	GroupID        string   `json:"groupId,omitempty"`
-	ProjectName    string   `json:"projectName"`
-	MemberIDs      []string `json:"memberIds"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Kind            string   `json:"kind"`
+	ConversationID  string   `json:"conversationId"`
+	GroupID         string   `json:"groupId,omitempty"`
+	ProjectName     string   `json:"projectName"`
+	MemberIDs       []string `json:"memberIds"`
+	DefaultMemberID string   `json:"defaultMemberId,omitempty"`
 }
 
 type mobileCompanyMember struct {
@@ -136,14 +137,31 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	activeConversations := make([]domain.Conversation, 0, len(conversations))
+	activeConversationIDs := make(map[domain.ID]struct{}, len(conversations))
+	for _, conversation := range conversations {
+		if conversation.ArchivedAt != nil {
+			continue
+		}
+		if conversation.Kind != domain.ConversationKindTeam && conversation.Kind != domain.ConversationKindCompany {
+			continue
+		}
+		activeConversations = append(activeConversations, conversation)
+		activeConversationIDs[conversation.ID] = struct{}{}
+	}
+
 	members := make([]mobileCompanyMember, 0, len(employees))
-	membersByConversation := make(map[domain.ID][]string)
+	membersByConversation := make(map[domain.ID][]mobileCompanyMember)
 	for _, employee := range employees {
 		if employee.Status != domain.EmployeeStatusActive || employee.ConversationID == "" || strings.TrimSpace(employee.ParticipantID) == "" {
 			continue
 		}
-		members = append(members, mobileCompanyMemberPayload(employee, settings.Plugins))
-		membersByConversation[employee.ConversationID] = append(membersByConversation[employee.ConversationID], string(employee.ID))
+		if _, active := activeConversationIDs[employee.ConversationID]; !active {
+			continue
+		}
+		member := mobileCompanyMemberPayload(employee, settings.Plugins)
+		members = append(members, member)
+		membersByConversation[employee.ConversationID] = append(membersByConversation[employee.ConversationID], member)
 	}
 	sort.Slice(members, func(i, j int) bool {
 		if members[i].TeamName == members[j].TeamName {
@@ -152,8 +170,8 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 		return members[i].TeamName < members[j].TeamName
 	})
 
-	teams := make([]mobileCompanyTeam, 0, len(conversations))
-	for _, conversation := range conversations {
+	teams := make([]mobileCompanyTeam, 0, len(activeConversations))
+	for _, conversation := range activeConversations {
 		teamID := strings.TrimSpace(conversation.TeamID)
 		if teamID == "" {
 			teamID = string(conversation.ID)
@@ -165,16 +183,32 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 		if teamName == "" {
 			teamName = "未命名团队"
 		}
-		memberIDs := append([]string(nil), membersByConversation[conversation.ID]...)
-		sort.Strings(memberIDs)
+		teamMembers := append([]mobileCompanyMember(nil), membersByConversation[conversation.ID]...)
+		sort.Slice(teamMembers, func(i, j int) bool {
+			leftRank := mobileMemberRoleRank(teamMembers[i].Role)
+			rightRank := mobileMemberRoleRank(teamMembers[j].Role)
+			if leftRank != rightRank {
+				return leftRank < rightRank
+			}
+			return teamMembers[i].Name < teamMembers[j].Name
+		})
+		memberIDs := make([]string, 0, len(teamMembers))
+		for _, member := range teamMembers {
+			memberIDs = append(memberIDs, member.ID)
+		}
+		defaultMemberID := ""
+		if len(memberIDs) > 0 {
+			defaultMemberID = memberIDs[0]
+		}
 		teams = append(teams, mobileCompanyTeam{
-			ID:             teamID,
-			Name:           teamName,
-			Kind:           string(conversation.Kind),
-			ConversationID: string(conversation.ID),
-			GroupID:        conversation.GroupID,
-			ProjectName:    mobileProjectName(conversation.WorkspacePath),
-			MemberIDs:      memberIDs,
+			ID:              teamID,
+			Name:            teamName,
+			Kind:            string(conversation.Kind),
+			ConversationID:  string(conversation.ID),
+			GroupID:         conversation.GroupID,
+			ProjectName:     mobileProjectName(conversation.WorkspacePath),
+			MemberIDs:       memberIDs,
+			DefaultMemberID: defaultMemberID,
 		})
 	}
 	sort.Slice(teams, func(i, j int) bool {
@@ -196,6 +230,15 @@ func (s *Server) handleMobileCompanyDirectory(w http.ResponseWriter, r *http.Req
 		Teams:       teams,
 		Members:     members,
 	})
+}
+
+func mobileMemberRoleRank(role domain.EmployeeRole) int {
+	switch role {
+	case domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant:
+		return 0
+	default:
+		return 1
+	}
 }
 
 func mobileCompanyMemberPayload(employee domain.Employee, pluginSettings domain.PluginSettings) mobileCompanyMember {
