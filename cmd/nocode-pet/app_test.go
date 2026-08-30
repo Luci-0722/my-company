@@ -317,6 +317,10 @@ func TestPetHTMLSupportsMouseInteractionAndWalking(t *testing.T) {
 		`syncInteractionState()`,
 		`hasVisibleBubbles()`,
 		`function elementHitBounds(element, active)`,
+		`const replyFocusWithin = replyForm.matches(":focus-within")`,
+		`const replyVisuallyInteractive = replyStyle.pointerEvents !== "none"`,
+		`const replyInteractive = replyOpen || replyFocusWithin || replyVisuallyInteractive`,
+		`replyForm.addEventListener("focusin"`,
 		`const bubbleBounds = elementHitBounds(bubbleStack, hasVisibleBubbles())`,
 		`bubbleBounds.left, bubbleBounds.top, bubbleBounds.right, bubbleBounds.bottom`,
 		`if (interactionSyncInFlight)`,
@@ -367,6 +371,10 @@ func TestPetHTMLSyncsCharacterAlphaHitBounds(t *testing.T) {
 		`function updateCharacterAlphaBounds()`,
 		`context.getImageData(`,
 		`function characterHitBounds()`,
+		`const fallback = elementWidth > 0 && elementHeight > 0`,
+		`return fallback;`,
+		`interaction-bounds`,
+		`characterAlphaReady: Boolean(characterAlphaBounds)`,
 		`function positionBubbleStack()`,
 		`Math.round(characterTop - bubbleHeight - gap)`,
 		`bubbleStack.style.top = top + "px"`,
@@ -538,6 +546,8 @@ func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 		t.Fatal("人物缩放后应使用最新同步的有效区域")
 	}
 
+	window := &fakePetWindow{ignoreMouseEvents: true}
+	app.window = window
 	setState(
 		petHitRect{Left: 8, Top: 254, Right: 264, Bottom: 296},
 		petHitRect{},
@@ -548,11 +558,21 @@ func TestPetAppMouseHitTestIgnoresTransparentWindowArea(t *testing.T) {
 	if !app.acceptsMouseAt(100, 200, 120, 470) {
 		t.Fatal("桌宠输入框打开后，输入区应可交互")
 	}
+	window.mu.Lock()
+	ignoreMouseEvents := window.ignoreMouseEvents
+	window.mu.Unlock()
+	if ignoreMouseEvents {
+		t.Fatal("输入框打开后应立即关闭原生窗口鼠标穿透")
+	}
 	if !app.acceptsMouseAt(100, 200, 390, 470) {
 		t.Fatal("鼠标从人物移向输入按钮时，输入框与人物之间的透明窄缝应保持可交互")
 	}
+	if !app.acceptsMouseAt(100, 200, 390, 420) {
+		t.Fatal("输入框打开期间整个桌宠窗口都应保持可交互，避免按钮点击穿透到后层窗口")
+	}
+	setState(petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{}, petHitRect{Left: 320, Top: 90, Right: 380, Bottom: 300})
 	if app.acceptsMouseAt(100, 200, 390, 420) {
-		t.Fatal("输入框与人物之外的透明区域仍应保持鼠标穿透")
+		t.Fatal("输入框关闭后，人物之外的透明区域应恢复鼠标穿透")
 	}
 
 	setState(

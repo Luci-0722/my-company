@@ -217,15 +217,25 @@ func (a *PetApp) SetInteractionState(
 	contextMenuLeft int, contextMenuTop int, contextMenuRight int, contextMenuBottom int,
 	characterLeft int, characterTop int, characterRight int, characterBottom int,
 ) {
+	reply := petHitRect{Left: replyLeft, Top: replyTop, Right: replyRight, Bottom: replyBottom}
 	a.mouseMu.Lock()
 	a.mouseHit = petMouseHitState{
-		Reply:       petHitRect{Left: replyLeft, Top: replyTop, Right: replyRight, Bottom: replyBottom},
+		Reply:       reply,
 		Bubbles:     petHitRect{Left: bubbleLeft, Top: bubbleTop, Right: bubbleRight, Bottom: bubbleBottom},
 		Detail:      petHitRect{Left: detailLeft, Top: detailTop, Right: detailRight, Bottom: detailBottom},
 		ContextMenu: petHitRect{Left: contextMenuLeft, Top: contextMenuTop, Right: contextMenuRight, Bottom: contextMenuBottom},
 		Character:   petHitRect{Left: characterLeft, Top: characterTop, Right: characterRight, Bottom: characterBottom},
 	}
 	a.mouseMu.Unlock()
+	if reply.active() {
+		a.mu.RLock()
+		window := a.window
+		a.mu.RUnlock()
+		if window != nil {
+			// 输入框打开期间必须持续接收鼠标事件，不能让 50ms 穿透轮询把按钮点击交给后层窗口。
+			window.SetIgnoreMouseEvents(false)
+		}
+	}
 }
 
 func (a *PetApp) OpenMain(openURL string) {
@@ -493,6 +503,9 @@ func (a *PetApp) acceptsMouseAt(windowX int, windowY int, mouseX int, mouseY int
 	a.mouseMu.RLock()
 	state := a.mouseHit
 	a.mouseMu.RUnlock()
+	if state.Reply.active() {
+		return true
+	}
 
 	return state.Reply.contains(localX, localY) ||
 		petInteractionBridge(state.Reply, state.Character).contains(localX, localY) ||
@@ -1209,6 +1222,7 @@ const petHTMLTemplate = `<!doctype html>
     let interactionSyncQueued = false;
     let replyInputComposing = false;
     let replyCompositionEndTimer = null;
+    let lastInteractionBoundsSignature = "";
     let voiceState = "idle";
     let voiceSession = null;
     let voiceStartAbort = null;
@@ -1330,7 +1344,20 @@ const petHTMLTemplate = `<!doctype html>
       const naturalHeight = petImage.naturalHeight;
       const elementWidth = petImage.clientWidth;
       const elementHeight = petImage.clientHeight;
+      const rootRect = root.getBoundingClientRect();
+      const elementRect = petImage.getBoundingClientRect();
+      const fallback = elementWidth > 0 && elementHeight > 0
+        ? {
+            left: clamp(Math.floor(elementRect.left - rootRect.left), 0, root.clientWidth),
+            top: clamp(Math.floor(elementRect.top - rootRect.top - 6), 0, root.clientHeight),
+            right: clamp(Math.ceil(elementRect.right - rootRect.left), 0, root.clientWidth),
+            bottom: clamp(Math.ceil(elementRect.bottom - rootRect.top), 0, root.clientHeight),
+          }
+        : { left: 0, top: 0, right: 0, bottom: 0 };
       if (!alpha || naturalWidth <= 0 || naturalHeight <= 0 || elementWidth <= 0 || elementHeight <= 0) {
+        return fallback;
+      }
+      if (fallback.right <= fallback.left || fallback.bottom <= fallback.top) {
         return { left: 0, top: 0, right: 0, bottom: 0 };
       }
       const imageScale = Math.min(elementWidth / naturalWidth, elementHeight / naturalHeight);
@@ -1423,12 +1450,33 @@ const petHTMLTemplate = `<!doctype html>
       const detailOpen = bubbleDetail.classList.contains("visible");
       const contextMenuOpen = petContextMenu.classList.contains("visible");
       const errorModalOpen = replyErrorModal.classList.contains("visible");
-      let replyBounds = elementHitBounds(replyForm, replyOpen);
+      const replyStyle = window.getComputedStyle(replyForm);
+      const replyFocusWithin = replyForm.matches(":focus-within");
+      const replyVisuallyInteractive = replyStyle.pointerEvents !== "none" && Number.parseFloat(replyStyle.opacity || "0") > .5;
+      const replyInteractive = replyOpen || replyFocusWithin || replyVisuallyInteractive;
+      let replyBounds = elementHitBounds(replyForm, replyInteractive);
       replyBounds = unionHitBounds(replyBounds, elementHitBounds(replyErrorModal, errorModalOpen));
       const bubbleBounds = elementHitBounds(bubbleStack, hasVisibleBubbles());
       const detailBounds = elementHitBounds(bubbleDetail, detailOpen);
       const contextMenuBounds = elementHitBounds(petContextMenu, contextMenuOpen);
       const characterBounds = characterHitBounds();
+      const interactionBoundsSignature = JSON.stringify([
+        replyBounds, bubbleBounds, detailBounds, contextMenuBounds, characterBounds,
+      ]);
+      if (interactionBoundsSignature !== lastInteractionBoundsSignature) {
+        lastInteractionBoundsSignature = interactionBoundsSignature;
+        traceInteraction("interaction-bounds", {
+          reply: replyBounds,
+          bubbles: bubbleBounds,
+          detail: detailBounds,
+          contextMenu: contextMenuBounds,
+          character: characterBounds,
+          characterAlphaReady: Boolean(characterAlphaBounds),
+          replyOpen,
+          replyFocusWithin,
+          replyVisuallyInteractive,
+        });
+      }
       interactionSyncInFlight = true;
       void callPet(
         "SetInteractionState",
@@ -2502,6 +2550,13 @@ const petHTMLTemplate = `<!doctype html>
     replyForm.addEventListener("submit", (event) => {
       event.preventDefault();
       void sendReply();
+    });
+    replyForm.addEventListener("focusin", () => {
+      if (!replyOpen) {
+        replyOpen = true;
+        root.className = rootClass(displayStatus(overview || {}));
+      }
+      syncInteractionState();
     });
     replyClose.addEventListener("click", (event) => {
       event.preventDefault();
