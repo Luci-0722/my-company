@@ -36,6 +36,8 @@ type Spec struct {
 	Parameters map[string]any `json:"parameters"`
 	// PermissionMode 声明默认授权策略。
 	PermissionMode PermissionMode `json:"permissionMode"`
+	// CompanyWide 表示工具由公司级配置统一启用，对所有员工 Agent 可见。
+	CompanyWide bool `json:"-"`
 }
 
 // Execution 包含一次工具调用所需的运行时上下文。

@@ -49,6 +49,5 @@ func cloneAgentToolbox(toolbox domain.AgentToolboxConfig) domain.AgentToolboxCon
 		Tools:         append([]string(nil), toolbox.Tools...),
 		DisabledTools: append([]string(nil), toolbox.DisabledTools...),
 		Skills:        append([]string(nil), toolbox.Skills...),
-		MCPServers:    append([]string(nil), toolbox.MCPServers...),
 	}
 }

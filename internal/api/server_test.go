@@ -1895,7 +1895,7 @@ func TestGenerateAssistantCreatesCompanyConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Model.DefaultModel = "test/model"
-	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}}}}
 	settings.Teams.Items = []domain.TeamConfig{{
 		ID:              "company_office",
 		Name:            "董事长办公室",
@@ -1988,7 +1988,7 @@ func TestGenerateAssistantKeepsSelectedAppearance(t *testing.T) {
 	}
 	settings.Model.DefaultModel = "test/model"
 	settings.Company.Assistant.Appearance = "assistant-04"
-	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}}}
+	settings.Agents.Items = []domain.AgentConfig{{ID: "005", Name: "董事长助理", Enabled: true, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}}}}
 	settings.Teams.Items = []domain.TeamConfig{{
 		ID:              "company_office",
 		Name:            "董事长办公室",
@@ -2602,9 +2602,8 @@ func TestCreateFreeTeamWithLeaderAndHireIndependentEmployees(t *testing.T) {
 		ModelName:       "custom/model",
 		ReasoningEffort: "high",
 		Toolbox: domain.AgentToolboxConfig{
-			Tools:      []string{"read", "send_message"},
-			Skills:     []string{"agent-browser"},
-			MCPServers: []string{"github"},
+			Tools:  []string{"read", "send_message"},
+			Skills: []string{"agent-browser"},
 		},
 	}
 	second := performJSON(t, handler, http.MethodPost, "/api/conversations/"+string(conversation.ID)+"/employees", map[string]any{
@@ -5219,7 +5218,6 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 			"tools":         []string{"read", "send_message", "team_task_accept", "company_team_task_create", "read"},
 			"disabledTools": []string{"write", "send_message", ""},
 			"skills":        []string{"find-skills", ""},
-			"mcpServers":    []string{"github", "gmail"},
 		},
 	})
 	if response.Code != http.StatusOK {
@@ -5252,7 +5250,7 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "send_message") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_claim") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "register_reminder") || !sliceHas(updated.Employee.EffectiveToolbox.Tools, "archive_reminder") {
 		t.Fatalf("effective toolbox should restore employee tools: %#v", updated.Employee.EffectiveToolbox)
 	}
-	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_plugin_tool") || !sliceHas(updated.Employee.EffectiveToolbox.Skills, "company-plugin-skill") || !sliceHas(updated.Employee.EffectiveToolbox.MCPServers, "company-plugin-mcp") {
+	if !sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_plugin_tool") || !sliceHas(updated.Employee.EffectiveToolbox.Skills, "company-plugin-skill") {
 		t.Fatalf("effective toolbox should include company plugin capabilities: %#v", updated.Employee.EffectiveToolbox)
 	}
 	if sliceHas(updated.Employee.EffectiveToolbox.Tools, "team_task_accept") || sliceHas(updated.Employee.EffectiveToolbox.Tools, "company_team_task_create") {
@@ -5263,9 +5261,6 @@ func TestUpdateEmployeeToolboxOverride(t *testing.T) {
 	}
 	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q", got)
-	}
-	if got := strings.Join(reloaded.RuntimeConfig.Toolbox.MCPServers, ","); got != "github,gmail" {
-		t.Fatalf("mcp servers = %q", got)
 	}
 
 	response = performJSON(t, server.Routes(), http.MethodPatch, "/api/employees/emp-toolbox", map[string]any{
@@ -6091,8 +6086,8 @@ func seedAPITestSettings(t *testing.T, memStore *store.MemoryStore) {
 	}
 	hiddenAgent := false
 	settings.Agents.Items = []domain.AgentConfig{
-		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
-		{ID: "005", Name: "董事长助理", Enabled: true, UserVisible: &hiddenAgent, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}, MCPServers: []string{"*"}}},
+		{ID: "001", Name: "负责人", Enabled: true, SystemPrompt: "你是负责人。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}}},
+		{ID: "005", Name: "董事长助理", Enabled: true, UserVisible: &hiddenAgent, SystemPrompt: "你是董事长助理。", Toolbox: domain.AgentToolboxConfig{Tools: []string{"*"}, Skills: []string{"*"}}},
 	}
 	hidden := false
 	settings.Teams.DefaultTeamTemplateID = "team"

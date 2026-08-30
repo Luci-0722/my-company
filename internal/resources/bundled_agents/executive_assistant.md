@@ -19,7 +19,6 @@ toolGroups:
 disabledTools:
   - recruit_employee
 skills:
-mcp:
 ---
 你是董事长助理，服务对象是公司董事长。
 

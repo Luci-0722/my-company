@@ -253,9 +253,8 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 		Name:    "通用工程师",
 		Enabled: true,
 		Toolbox: domain.AgentToolboxConfig{
-			Tools:      []string{"read", "write", "shell"},
-			Skills:     []string{"frontend-qa", "release-build"},
-			MCPServers: []string{"github", "gmail"},
+			Tools:  []string{"read", "write", "shell"},
+			Skills: []string{"frontend-qa", "release-build"},
 		},
 	}}
 	if err := memory.SaveSettings(ctx, settings); err != nil {
@@ -281,9 +280,8 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 	}
 	employeeConfig := settings.Agents.Items[0]
 	employeeConfig.Toolbox = domain.AgentToolboxConfig{
-		Tools:      []string{"read", "send_message"},
-		Skills:     []string{"find-skills"},
-		MCPServers: []string{"github"},
+		Tools:  []string{"read", "send_message"},
+		Skills: []string{"find-skills"},
 	}
 	if err := memory.CreateEmployee(ctx, domain.Employee{
 		ID:             "emp-toolbox",
@@ -310,9 +308,6 @@ func TestResolveUsesEmployeeToolboxOverride(t *testing.T) {
 	assertToolboxDisables(t, config.Toolbox, "write", "recruit_employee", "company_team_task_create")
 	if got := strings.Join(config.Toolbox.Skills, ","); got != "find-skills" {
 		t.Fatalf("skills = %q, want employee override", got)
-	}
-	if got := strings.Join(config.Toolbox.MCPServers, ","); got != "github" {
-		t.Fatalf("mcp servers = %q, want employee override", got)
 	}
 }
 

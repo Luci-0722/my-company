@@ -482,7 +482,6 @@ type AgentToolboxConfig struct {
 	Tools         []string `json:"tools" yaml:"tools"`
 	DisabledTools []string `json:"disabledTools" yaml:"disabledTools"`
 	Skills        []string `json:"skills" yaml:"skills"`
-	MCPServers    []string `json:"mcpServers" yaml:"mcpServers"`
 }
 
 // TeamSettings 保存全局团队配置；默认团队是用户偏好，内置团队由项目版本维护。

@@ -13,7 +13,6 @@ const customizedAgent: AgentConfig = {
   toolbox: {
     tools: ['read'],
     skills: [],
-    mcpServers: [],
   },
   modelName: 'openai/custom-model',
   reasoningEffort: 'high',
@@ -31,7 +30,6 @@ const defaultAgent: AgentConfig = {
   toolbox: {
     tools: ['read', 'recall'],
     skills: ['frontend-design'],
-    mcpServers: [],
   },
   modelName: '',
   reasoningEffort: '',

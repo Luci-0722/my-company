@@ -435,21 +435,15 @@ func TestAgentRejectsDisabledTeamTools(t *testing.T) {
 	}
 }
 
-func TestAgentAllowsToolsFromSelectedMCPServer(t *testing.T) {
-	toolbox := domain.AgentToolboxConfig{MCPServers: []string{"cua-driver"}}
-	if !agentAllowsCapability(toolbox, "cua-driver__click") {
-		t.Fatal("已选择的 MCP server 工具应对 Agent 可见")
+func TestCompanyWideToolIsAvailableWithoutEmployeeWhitelist(t *testing.T) {
+	tool := companyWideTestTool{}
+	runtime := Runtime{Tools: tools.NewStaticRegistry(tool)}
+	state := &domain.AgentState{AgentConfig: domain.AgentConfig{ID: "employee"}}
+	if !runtime.agentAllowsTool(state, tool.Spec().Name) {
+		t.Fatal("公司级工具应对未单独配置工具白名单的员工可见")
 	}
-	if agentAllowsCapability(toolbox, "other-server__click") {
-		t.Fatal("未选择的 MCP server 工具不应对 Agent 可见")
-	}
-	toolbox.DisabledTools = []string{"cua-driver__click"}
-	if agentAllowsCapability(toolbox, "cua-driver__click") {
-		t.Fatal("单独停用的 MCP 工具不应对 Agent 可见")
-	}
-	toolbox = domain.AgentToolboxConfig{MCPServers: []string{"*"}}
-	if !agentAllowsCapability(toolbox, "other-server__status") {
-		t.Fatal("MCP server 通配符应允许所有 MCP 工具")
+	if tool.Spec().PermissionMode != tools.PermissionAsk {
+		t.Fatal("公司级工具应保留自身的权限模式")
 	}
 }
 
@@ -2582,6 +2576,16 @@ func (tool inboxInjectingTool) Execute(ctx context.Context, exec tools.Execution
 	if err := tool.inbox.AddInboxMessage(ctx, tool.message); err != nil {
 		return domain.ToolResult{}, err
 	}
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "ok"}, nil
+}
+
+type companyWideTestTool struct{}
+
+func (companyWideTestTool) Spec() tools.Spec {
+	return tools.Spec{Name: "company_tool", Description: "公司级测试工具", PermissionMode: tools.PermissionAsk, CompanyWide: true, Parameters: map[string]any{"type": "object"}}
+}
+
+func (companyWideTestTool) Execute(_ context.Context, exec tools.Execution) (domain.ToolResult, error) {
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: exec.Call.Name, Content: "ok"}, nil
 }
 

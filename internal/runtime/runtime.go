@@ -1712,7 +1712,7 @@ func (r *Runtime) toolSpecs(state *domain.AgentState) []llm.ToolSpec {
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) {
+			if spec.CompanyWide || agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) {
 				specs = append(specs, spec)
 			}
 		}
@@ -1727,24 +1727,11 @@ func agentAllowsCapability(toolbox domain.AgentToolboxConfig, name string) bool 
 	if toolboxDisables(toolbox, name) {
 		return false
 	}
-	if agentAllowsMCPTool(toolbox.MCPServers, name) {
-		return true
-	}
 	if toolboxHasWildcard(toolbox) {
 		return true
 	}
 	set := normalizeToolSet(expandAgentToolbox(toolbox))
 	return set[name]
-}
-
-func agentAllowsMCPTool(servers []string, toolName string) bool {
-	for _, raw := range servers {
-		server := strings.TrimSpace(raw)
-		if server == "*" || (server != "" && strings.HasPrefix(toolName, server+"__")) {
-			return true
-		}
-	}
-	return false
 }
 
 func agentAllowsNamedCapability(enabled []string, name string) bool {
@@ -1761,6 +1748,11 @@ func (r *Runtime) agentAllowsTool(state *domain.AgentState, name string) bool {
 	}
 	if snapshot := r.snapshot(state); snapshot != nil {
 		return snapshot.EnabledTools["*"] || snapshot.EnabledTools[name]
+	}
+	if r.Tools != nil {
+		if tool, ok := r.Tools.Get(name); ok && tool.Spec().CompanyWide {
+			return true
+		}
 	}
 	return agentAllowsCapability(state.AgentConfig.Toolbox, name)
 }
@@ -1810,7 +1802,7 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) || extensionTools[spec.Name] {
+			if spec.CompanyWide || agentAllowsCapability(state.AgentConfig.Toolbox, spec.Name) || extensionTools[spec.Name] {
 				enabledTools[spec.Name] = true
 				specs = append(specs, spec)
 			}

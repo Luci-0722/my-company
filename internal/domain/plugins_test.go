@@ -17,7 +17,6 @@ func TestApplyPluginCapabilitiesAppliesEnabledPluginsCompanyWide(t *testing.T) {
 	}, settings)
 	assertPluginString(t, effective.Skills, "fixture-plugin:workflow")
 	assertPluginString(t, effective.Tools, "fixture-plugin__service__status")
-	assertPluginString(t, effective.MCPServers, "fixture-plugin__service")
 	assertPluginStringAbsent(t, effective.DisabledTools, "fixture-plugin__service__status")
 
 	settings.Installations[0].Enabled = false

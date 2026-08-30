@@ -9,7 +9,6 @@ func ApplyPluginCapabilities(toolbox AgentToolboxConfig, settings PluginSettings
 		Tools:         append([]string(nil), toolbox.Tools...),
 		DisabledTools: append([]string(nil), toolbox.DisabledTools...),
 		Skills:        append([]string(nil), toolbox.Skills...),
-		MCPServers:    append([]string(nil), toolbox.MCPServers...),
 	}
 	// 插件工具只能通过公司安装状态获得。先统一禁用已安装插件声明的工具，
 	// 防止员工旧配置、手工配置或通配工具组绕过公司的停用状态。
@@ -23,7 +22,6 @@ func ApplyPluginCapabilities(toolbox AgentToolboxConfig, settings PluginSettings
 		result.DisabledTools = removeStrings(result.DisabledTools, installation.MCPToolNames...)
 		result.Tools = appendUniqueStrings(result.Tools, installation.MCPToolNames...)
 		result.Skills = appendUniqueStrings(result.Skills, installation.Skills...)
-		result.MCPServers = appendUniqueStrings(result.MCPServers, installation.MCPServers...)
 	}
 	return result
 }

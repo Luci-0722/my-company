@@ -38,6 +38,18 @@ func TestParseToolCallResultSupportsStructuredContentAndImages(t *testing.T) {
 	}
 }
 
+func TestLoadToolsSkipsDisabledServers(t *testing.T) {
+	loaded, err := LoadTools(context.Background(), domain.McpSettings{Servers: []domain.McpServerSettings{{
+		Name: "disabled", Command: "/path/that/must/not/start", Enabled: false,
+	}}})
+	if err != nil {
+		t.Fatalf("LoadTools() error = %v", err)
+	}
+	if len(loaded) != 0 {
+		t.Fatalf("disabled server tools = %#v", loaded)
+	}
+}
+
 func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	command := os.Args[0]
 	args := []string{"-test.run=TestMCPHelperProcess", "--"}
@@ -66,6 +78,9 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	}
 	if spec.PermissionMode != tools.PermissionNone {
 		t.Fatalf("permission mode = %q", spec.PermissionMode)
+	}
+	if !spec.CompanyWide {
+		t.Fatal("公司配置中启用的 MCP 工具应标记为全公司可见")
 	}
 	result, err := loaded[0].Execute(context.Background(), tools.Execution{
 		Call: domain.ToolCall{

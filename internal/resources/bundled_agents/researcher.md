@@ -15,7 +15,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-mcp:
 ---
 你是研究员，负责独立完成技术调研、架构方案设计和原型验证任务。
 

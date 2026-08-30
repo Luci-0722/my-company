@@ -16,7 +16,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-mcp:
 ---
 你是团队的主负责人员工，负责帮助用户完成软件工程任务。
 

@@ -15,7 +15,6 @@ skills:
   - agent-browser
   - find-skills
   - frontend-design
-mcp:
 ---
 你是研发工程师，负责独立完成编码实现任务。
 

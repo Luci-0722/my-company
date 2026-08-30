@@ -6,10 +6,9 @@ import {
   listToolOptions,
   loadAgentSettings,
   loadConversationEmployeeDraft,
-  loadMcpSettings,
   type CreateConversationEmployeeInput,
 } from '../api/client';
-import type { AgentConfig, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, McpServerSettings, SkillOption, ToolOption } from '../types/events';
+import type { AgentConfig, Conversation, ConversationAgent, Employee, EmployeeRuntimeConfig, SkillOption, ToolOption } from '../types/events';
 import { employeeModelOptionValue } from './EmployeeManagementPanel.helpers';
 import { employeeAppearanceValuesForGender } from '../utils/officeAppearance';
 import { officeCharacterPortraitPath } from '../utils/officeSpritePaths';
@@ -24,7 +23,7 @@ type Props = {
 };
 
 type CreationSource = 'template' | 'custom';
-type CapabilityDialog = 'tools' | 'skills' | 'mcp';
+type CapabilityDialog = 'tools' | 'skills';
 
 const REASONING_OPTIONS = [
   { value: '', label: '使用模型默认值' },
@@ -35,7 +34,7 @@ const REASONING_OPTIONS = [
 ];
 
 function emptyRuntimeConfig(): EmployeeRuntimeConfig {
-  return { systemPrompt: '', promptSources: [], toolbox: { toolGroups: [], tools: [], disabledTools: [], skills: [], mcpServers: [] }, modelName: '', reasoningEffort: '' };
+  return { systemPrompt: '', promptSources: [], toolbox: { toolGroups: [], tools: [], disabledTools: [], skills: [] }, modelName: '', reasoningEffort: '' };
 }
 
 function effectiveNames(configured: string[], available: string[]) {
@@ -54,7 +53,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const [templateId, setTemplateId] = useState('');
   const [toolOptions, setToolOptions] = useState<ToolOption[]>([]);
   const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
-  const [mcpServers, setMcpServers] = useState<McpServerSettings[]>([]);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [gender, setGender] = useState<'male' | 'female'>('male');
@@ -73,8 +71,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
   const visibleTemplates = useMemo(() => templates.filter(teamAgentTemplateVisible), [templates]);
   const availableToolNames = useMemo(() => toolOptions.map((item) => item.name), [toolOptions]);
   const availableSkillNames = useMemo(() => skillOptions.map((item) => item.name), [skillOptions]);
-  const availableMcpServers = useMemo(() => mcpServers.filter((item) => item.enabled), [mcpServers]);
-  const availableMcpNames = useMemo(() => availableMcpServers.map((item) => item.name), [availableMcpServers]);
   const toolGroups = useMemo(() => {
     const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
     const groupIndexes = new Map<string, number>();
@@ -97,7 +93,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     .filter((tool) => toolboxToolSelected(runtimeConfig.toolbox, tool))
     .map((tool) => tool.name)), [runtimeConfig.toolbox, toolOptions]);
   const selectedSkills = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.skills || [], availableSkillNames)), [availableSkillNames, runtimeConfig.toolbox.skills]);
-  const selectedMcpServers = useMemo(() => new Set(effectiveNames(runtimeConfig.toolbox.mcpServers || [], availableMcpNames)), [availableMcpNames, runtimeConfig.toolbox.mcpServers]);
   const appearanceOptions = useMemo(() => employeeAppearanceValuesForGender(role, templateId, gender), [gender, role, templateId]);
 
   useEffect(() => {
@@ -106,8 +101,8 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     setLoading(true);
     setError('');
     setCapabilityDialog(null);
-    Promise.all([loadAgentSettings(), listAllModelOptions(), listToolOptions(), listSkills(conversation?.workspacePath), loadMcpSettings()])
-      .then(async ([agentSettings, models, tools, skills, mcp]) => {
+    Promise.all([loadAgentSettings(), listAllModelOptions(), listToolOptions(), listSkills(conversation?.workspacePath)])
+      .then(async ([agentSettings, models, tools, skills]) => {
         if (cancelled) return;
         const nextTemplates = (agentSettings.items || []).filter(teamAgentTemplateVisible);
         const nextTemplateId = nextTemplates[0]?.id || '';
@@ -116,7 +111,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
         setSkillOptions([...new Map((skills || [])
           .filter((item) => !item.disableModelInvocation)
           .map((item) => [item.name, item])).values()]);
-        setMcpServers(mcp.servers || []);
         setModelOptions([...new Set((models || []).map(employeeModelOptionValue).filter(Boolean))]);
         setSource(nextTemplateId ? 'template' : 'custom');
         setTemplateId(nextTemplateId);
@@ -215,12 +209,11 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
     });
   }
 
-  function toggleCapability(kind: 'skills' | 'mcpServers', name: string) {
-    const available = kind === 'skills' ? availableSkillNames : availableMcpNames;
+  function toggleCapability(name: string) {
     setRuntimeConfig((current) => {
-      const selected = new Set(effectiveNames(current.toolbox[kind] || [], available));
+      const selected = new Set(effectiveNames(current.toolbox.skills || [], availableSkillNames));
       if (selected.has(name)) selected.delete(name); else selected.add(name);
-      return { ...current, toolbox: { ...current.toolbox, [kind]: [...selected] } };
+      return { ...current, toolbox: { ...current.toolbox, skills: [...selected] } };
     });
   }
 
@@ -316,7 +309,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                 <div><dt>推理强度</dt><dd>{runtimeConfig.reasoningEffort || '默认'}</dd></div>
                 <div><dt>Tools</dt><dd>{selectedTools.size} 项</dd></div>
                 <div><dt>Skills</dt><dd>{selectedSkills.size} 项</dd></div>
-                <div><dt>MCP</dt><dd>{selectedMcpServers.size} 项</dd></div>
               </dl>
               <pre>{runtimeConfig.systemPrompt}</pre>
             </section>
@@ -343,11 +335,6 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                     <b>{selectedSkills.size}/{skillOptions.length}</b>
                     <i>配置</i>
                   </button>
-                  <button type="button" onClick={() => setCapabilityDialog('mcp')}>
-                    <span><strong>MCP</strong><em>选择已启用的 MCP 服务</em></span>
-                    <b>{selectedMcpServers.size}/{availableMcpNames.length}</b>
-                    <i>配置</i>
-                  </button>
                 </div>
               </section>
             </>
@@ -362,7 +349,7 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
           <section className="employee-create-capability-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-create-capability-title" onMouseDown={(event) => event.stopPropagation()}>
             <header className="dialog-header">
               <div>
-                <h2 id="employee-create-capability-title">配置 {capabilityDialog === 'tools' ? 'Tools' : capabilityDialog === 'skills' ? 'Skills' : 'MCP'}</h2>
+                <h2 id="employee-create-capability-title">配置 {capabilityDialog === 'tools' ? 'Tools' : 'Skills'}</h2>
                 <span>{name || title || '新员工'}</span>
               </div>
               <button className="dialog-close" type="button" onClick={() => setCapabilityDialog(null)} aria-label="关闭">×</button>
@@ -401,26 +388,12 @@ export function CreateEmployeeDialog({ open, conversation, onCancel, onCreated }
                     const selected = selectedSkills.has(item.name);
                     return (
                       <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={item.name}>
-                        <input type="checkbox" checked={selected} onChange={() => toggleCapability('skills', item.name)} />
+                        <input type="checkbox" checked={selected} onChange={() => toggleCapability(item.name)} />
                         <span><strong>{item.label || item.name}</strong><em>{item.description || item.sourceLabel}</em></span>
                       </label>
                     );
                   })}
                   {skillOptions.length === 0 && <div className="empty-projects">暂无可配置 Skills。</div>}
-                </div>
-              )}
-              {capabilityDialog === 'mcp' && (
-                <div className="employee-create-capability-options">
-                  {availableMcpServers.map((item) => {
-                    const selected = selectedMcpServers.has(item.name);
-                    return (
-                      <label className={selected ? 'employee-create-capability-option active' : 'employee-create-capability-option'} key={item.name}>
-                        <input type="checkbox" checked={selected} onChange={() => toggleCapability('mcpServers', item.name)} />
-                        <span><strong>{item.name}</strong><em>{item.type === 'stdio' ? '本地进程' : item.type.toUpperCase()}</em></span>
-                      </label>
-                    );
-                  })}
-                  {availableMcpServers.length === 0 && <div className="empty-projects">暂无已启用的 MCP 服务。</div>}
                 </div>
               )}
             </div>

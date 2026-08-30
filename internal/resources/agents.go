@@ -35,8 +35,6 @@ type AgentDefinition struct {
 	DisabledTools []string `json:"disabledTools,omitempty"`
 	// Skills 是该 agent 默认启用的技能名。
 	Skills []string `json:"skills,omitempty"`
-	// MCPServers 是该 agent 默认启用的 MCP 服务名。
-	MCPServers []string `json:"mcpServers,omitempty"`
 	// Prompt 是 markdown 正文中的系统提示。
 	Prompt string `json:"prompt"`
 	// Source 标识来源：builtin、user 或 project。
@@ -112,7 +110,6 @@ func agentConfigFromDefinition(definition AgentDefinition) domain.AgentConfig {
 			Tools:         expandDefinitionTools(definition),
 			DisabledTools: cloneStringList(definition.DisabledTools),
 			Skills:        cloneStringList(definition.Skills),
-			MCPServers:    cloneStringList(definition.MCPServers),
 		},
 	}
 }
@@ -212,7 +209,6 @@ func scanAgentDir(agentsDir string, source string) ([]AgentDefinition, error) {
 			ToolGroups:    toolGroups,
 			DisabledTools: disabledTools,
 			Skills:        fm.getList("skills"),
-			MCPServers:    fm.getList("mcp"),
 			Prompt:        body,
 			Source:        source,
 			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),
@@ -265,7 +261,6 @@ func scanEmbeddedAgentDir(files fs.FS, agentsDir string, source string) ([]Agent
 			ToolGroups:    toolGroups,
 			DisabledTools: disabledTools,
 			Skills:        fm.getList("skills"),
-			MCPServers:    fm.getList("mcp"),
 			Prompt:        body,
 			Source:        source,
 			UserVisible:   fm.getBool(true, "userVisible", "user_visible"),

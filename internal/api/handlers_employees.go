@@ -364,7 +364,6 @@ func normalizeEmployeeToolboxOverride(toolbox domain.AgentToolboxConfig) domain.
 		Tools:         uniqueTrimmedStrings(toolbox.Tools),
 		DisabledTools: uniqueTrimmedStrings(toolbox.DisabledTools),
 		Skills:        uniqueTrimmedStrings(toolbox.Skills),
-		MCPServers:    uniqueTrimmedStrings(toolbox.MCPServers),
 	}
 }
 
