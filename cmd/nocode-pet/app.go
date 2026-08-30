@@ -1587,6 +1587,14 @@ const petHTMLTemplate = `<!doctype html>
       }
       return message;
     }
+    function isEmptyVoiceInputError(caught) {
+      const message = caught instanceof Error ? caught.message : String(caught || "");
+      return message.includes("没有识别到语音内容") || message.includes("没有录到语音内容");
+    }
+    function voiceErrorMessage(caught, fallback) {
+      if (isEmptyVoiceInputError(caught)) return "";
+      return safeUserError(caught, fallback);
+    }
     function cleanDetailText(value) {
       return String(value || "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
     }
@@ -2270,7 +2278,12 @@ const petHTMLTemplate = `<!doctype html>
       } catch (caught) {
         if (caught && caught.name === "AbortError") return;
         resetVoiceInteraction();
-        showVoiceError(caught);
+        const message = voiceErrorMessage(caught, "语音输入失败，请稍后重试");
+        if (!message) {
+          traceInteraction("voice-empty", {});
+          return;
+        }
+        showVoiceError(message);
       }
     }
     async function finishVoiceRecording() {
@@ -2282,13 +2295,20 @@ const petHTMLTemplate = `<!doctype html>
       setVoiceState("transcribing");
       try {
         const recognizedText = (await session.stop()).trim();
-        if (!recognizedText) throw new Error("没有识别到语音内容");
+        if (!recognizedText) {
+          traceInteraction("voice-empty", {});
+          return;
+        }
         replyInput.value = appendVoiceTranscript(replyInput.value, recognizedText);
         resizeReplyInput();
         replyInput.placeholder = "发给助理";
         traceInteraction("voice-transcribed", { length: recognizedText.length });
       } catch (caught) {
-        const message = safeUserError(caught, "语音识别失败，请稍后重试");
+        const message = voiceErrorMessage(caught, "语音识别失败，请稍后重试");
+        if (!message) {
+          traceInteraction("voice-empty", {});
+          return;
+        }
         if (message === "语音输入已取消") return;
         showVoiceError(message);
       } finally {

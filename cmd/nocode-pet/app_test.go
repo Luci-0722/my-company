@@ -216,6 +216,21 @@ func TestPetVoiceTranscriptionFillsInputWithoutAutoSend(t *testing.T) {
 	}
 }
 
+func TestPetEmptyVoiceInputEndsSilently(t *testing.T) {
+	html := petHTML("http://127.0.0.1:8765")
+	for _, required := range []string{
+		`function isEmptyVoiceInputError(caught)`,
+		`message.includes("没有识别到语音内容")`,
+		`message.includes("没有录到语音内容")`,
+		`if (isEmptyVoiceInputError(caught)) return ""`,
+		`traceInteraction("voice-empty", {})`,
+	} {
+		if !strings.Contains(html, required) {
+			t.Fatalf("桌宠没有录到或识别到语音时应静默结束：%s", required)
+		}
+	}
+}
+
 func TestPetVoiceErrorsUseClosableChineseDialog(t *testing.T) {
 	html := petHTML("http://127.0.0.1:8765")
 	for _, required := range []string{
