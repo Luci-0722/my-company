@@ -13,6 +13,9 @@ import (
 // PermissionMode 描述工具默认的授权要求。
 type PermissionMode string
 
+// ToolSource 描述工具由哪类能力提供方注册。
+type ToolSource string
+
 const (
 	// PermissionNone 表示工具无需授权即可执行。
 	PermissionNone PermissionMode = "none"
@@ -24,6 +27,8 @@ const (
 	ToolPermissionDefault = "default"
 	// ToolPermissionFullAccess 表示文件工具可访问当前系统用户有权限访问的任意路径。
 	ToolPermissionFullAccess = "full_access"
+	// ToolSourceMCP 表示工具由 MCP 服务动态注册。
+	ToolSourceMCP ToolSource = "mcp"
 )
 
 // Spec 是 runtime 和模型可见的工具描述。
@@ -36,6 +41,8 @@ type Spec struct {
 	Parameters map[string]any `json:"parameters"`
 	// PermissionMode 声明默认授权策略。
 	PermissionMode PermissionMode `json:"permissionMode"`
+	// Source 标识工具来源；空值表示应用内建或内部扩展工具。
+	Source ToolSource `json:"-"`
 	// CompanyWide 表示工具由公司级配置统一启用，对所有员工 Agent 可见。
 	CompanyWide bool `json:"-"`
 	// CompanyScope 标识员工可单独关闭的公司级能力来源，例如 MCP server 名。

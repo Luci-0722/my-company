@@ -1645,6 +1645,34 @@ func TestToolOptionsHideInstalledPluginTools(t *testing.T) {
 	}
 }
 
+func TestToolOptionsHideMCPTools(t *testing.T) {
+	server := newTestServer()
+	server.runtime.Tools = tools.NewStaticRegistry(tools.EchoTool{}, apiMCPTool("cua-driver__click"))
+
+	response := httptest.NewRecorder()
+	server.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/tools", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), `"name":"cua-driver__click"`) {
+		t.Fatalf("MCP 工具不应出现在普通工具编辑器中: %s", response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"name":"echo"`) {
+		t.Fatalf("内建工具应继续展示: %s", response.Body.String())
+	}
+}
+
+func TestMobileToolOptionsHideMCPTools(t *testing.T) {
+	server := newTestServer()
+	server.runtime.Tools = tools.NewStaticRegistry(tools.EchoTool{}, apiMCPTool("cua-driver__click"))
+
+	for _, item := range server.mobileToolOptions(false) {
+		if item.Name == "cua-driver__click" {
+			t.Fatalf("移动端普通工具配置不应包含 MCP 工具: %#v", item)
+		}
+	}
+}
+
 func TestTeamDefaultSettingsEndpointReturnsBundledDefaults(t *testing.T) {
 	server := newTestServer()
 	response := httptest.NewRecorder()
@@ -6352,6 +6380,8 @@ type apiAskEchoTool struct{}
 
 type apiNamedTool string
 
+type apiMCPTool string
+
 func (tool apiNamedTool) Spec() tools.Spec {
 	return tools.Spec{
 		Name:           string(tool),
@@ -6363,6 +6393,18 @@ func (tool apiNamedTool) Spec() tools.Spec {
 
 func (tool apiNamedTool) Execute(_ context.Context, exec tools.Execution) (domain.ToolResult, error) {
 	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: string(tool)}, nil
+}
+
+func (tool apiMCPTool) Spec() tools.Spec {
+	spec := apiNamedTool(tool).Spec()
+	spec.Source = tools.ToolSourceMCP
+	spec.CompanyWide = true
+	spec.CompanyScope = "cua-driver"
+	return spec
+}
+
+func (tool apiMCPTool) Execute(ctx context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	return apiNamedTool(tool).Execute(ctx, exec)
 }
 
 func (apiAskEchoTool) Spec() tools.Spec {

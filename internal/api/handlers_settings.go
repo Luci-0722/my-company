@@ -541,6 +541,9 @@ func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 			return specs[i].Name < specs[j].Name
 		})
 		for _, spec := range specs {
+			if spec.Source == tools.ToolSourceMCP {
+				continue
+			}
 			if pluginToolNames[spec.Name] {
 				continue
 			}

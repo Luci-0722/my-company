@@ -79,8 +79,8 @@ func TestLoadToolsAndCallStdioServer(t *testing.T) {
 	if spec.PermissionMode != tools.PermissionNone {
 		t.Fatalf("permission mode = %q", spec.PermissionMode)
 	}
-	if !spec.CompanyWide || spec.CompanyScope != "local" {
-		t.Fatalf("company exposure = wide:%v scope:%q", spec.CompanyWide, spec.CompanyScope)
+	if spec.Source != tools.ToolSourceMCP || !spec.CompanyWide || spec.CompanyScope != "local" {
+		t.Fatalf("MCP metadata = source:%q wide:%v scope:%q", spec.Source, spec.CompanyWide, spec.CompanyScope)
 	}
 	result, err := loaded[0].Execute(context.Background(), tools.Execution{
 		Call: domain.ToolCall{

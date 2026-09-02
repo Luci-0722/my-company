@@ -75,6 +75,7 @@ func (t Tool) Spec() tools.Spec {
 		Description:    t.definition.Description,
 		Parameters:     t.definition.InputSchema,
 		PermissionMode: t.permissionMode,
+		Source:         tools.ToolSourceMCP,
 		CompanyWide:    true,
 		CompanyScope:   t.server.Name,
 	}

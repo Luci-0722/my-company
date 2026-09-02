@@ -665,6 +665,9 @@ func (s *Server) mobileToolOptions(longMemoryEnabled bool) []toolOptionPayload {
 	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
 	items := make([]toolOptionPayload, 0, len(specs))
 	for _, spec := range specs {
+		if spec.Source == tools.ToolSourceMCP {
+			continue
+		}
 		items = append(items, toolOptionFromSpec(spec, groupsByID, longMemoryEnabled))
 	}
 	return items
