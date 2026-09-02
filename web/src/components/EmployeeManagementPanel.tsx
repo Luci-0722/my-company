@@ -4,7 +4,7 @@ import { fireEmployee, listAllModelOptions, listEmployees, listSkills, listToolO
 import type { AgentConfig, AgentToolboxConfig, Employee, McpServerSettings, MessageNoticeSummary, ModelOption, SkillOption, ToolOption } from '../types/events';
 import { agentOfficeAppearance } from '../utils/officeAppearance';
 import { EMPLOYEE_PERSONALITY_MAX_LENGTH } from '../utils/employeePersonality';
-import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
+import { systemToolStatusLabel, toolAllowedForRole, toolAvailable, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import {
   employeeAppearanceOptions,
   employeeAppearanceSuccessConfirmLabel,
@@ -758,6 +758,9 @@ export function EmployeeManagementPanel({
     setCapabilityTab(tab);
     setToolboxDraft(cloneToolbox(employeeConfiguredToolbox(selectedEmployee)));
     setCapabilityDialogOpen(true);
+    if (tab === 'tools') {
+      void listToolOptions().then(setToolOptions).catch(() => {});
+    }
   }
 
   function toggleToolboxItem(kind: CapabilityTab, name: string) {
@@ -1118,12 +1121,12 @@ export function EmployeeManagementPanel({
     );
   }
 
-  function renderToolGroups() {
+  function renderEmployeeToolSection(systemManaged: boolean) {
     const employee = selectedEmployee;
-    if (!employee) return [];
+    if (!employee) return null;
     const groups: Array<{ id: string; name: string; description: string; tools: ToolOption[] }> = [];
     const index = new Map<string, number>();
-    toolOptions.forEach((tool) => {
+    toolOptions.filter((tool) => Boolean(tool.systemManaged) === systemManaged).forEach((tool) => {
       const id = tool.groupId || 'other';
       if (!index.has(id)) {
         index.set(id, groups.length);
@@ -1141,24 +1144,39 @@ export function EmployeeManagementPanel({
       const rightRank = Math.min(...right.tools.map((tool) => employeeToolRank(employee, tool)));
       return leftRank - rightRank;
     });
-    return groups.map((group) => {
-      const editableTools = group.tools.filter((tool) => employeeToolConfigurable(employee, tool));
-      const groupChecked = editableTools.length > 0 && editableTools.every((tool) => employeeToolSelected(toolboxDraft, tool, employee));
-      return (
-        <section className="employee-capability-group" key={group.id}>
-          <label className="employee-capability-group-header">
-            <input type="checkbox" checked={groupChecked} onChange={(event) => toggleToolboxGroup(group.id, event.target.checked)} disabled={editableTools.length === 0} />
-            <span>
-              <strong>{group.name}</strong>
-              <em>{group.description}</em>
-            </span>
-          </label>
-          <div className="employee-capability-group-options">
-            {group.tools.map((tool) => renderCapabilityOption('tools', tool.name, tool.displayName || tool.name, tool.description, tool.permissionMode))}
-          </div>
-        </section>
-      );
-    });
+    if (groups.length === 0) return null;
+    const title = systemManaged ? '系统能力' : '工作工具';
+    const description = systemManaged
+      ? '系统根据员工身份和公司功能开关自动分配，不能在员工工具箱中修改。'
+      : '这些工具只对当前员工生效，可以单独调整。';
+    return (
+      <section className={`toolbox-capability-section${systemManaged ? ' system' : ''}`} aria-label={title}>
+        <header className="toolbox-capability-section-header">
+          <strong>{title}</strong>
+          <span>{description}</span>
+        </header>
+        {groups.map((group) => {
+          const editableTools = group.tools.filter((tool) => employeeToolConfigurable(employee, tool));
+          const groupChecked = editableTools.length > 0 && editableTools.every((tool) => employeeToolSelected(toolboxDraft, tool, employee));
+          const systemTools = group.tools.filter((tool) => toolAvailable(tool) && toolAllowedForRole(tool, employee.role));
+          const systemGroupChecked = systemTools.length > 0 && systemTools.every((tool) => employeeToolSelected(toolboxDraft, tool, employee));
+          return (
+            <section className="employee-capability-group" key={group.id}>
+              <label className="employee-capability-group-header">
+                <input type="checkbox" checked={systemManaged ? systemGroupChecked : groupChecked} onChange={(event) => toggleToolboxGroup(group.id, event.target.checked)} disabled={systemManaged || editableTools.length === 0} />
+                <span>
+                  <strong>{group.name}</strong>
+                  <em>{group.description}</em>
+                </span>
+              </label>
+              <div className="employee-capability-group-options">
+                {group.tools.map((tool) => renderCapabilityOption('tools', tool.name, tool.displayName || tool.name, tool.description, tool.permissionMode))}
+              </div>
+            </section>
+          );
+        })}
+      </section>
+    );
   }
 
   function renderCapabilityDialog() {
@@ -1169,7 +1187,7 @@ export function EmployeeManagementPanel({
       mcp: { title: '配置 MCP', ariaLabel: 'MCP 选项', emptyText: '还没有可配置 MCP 服务。' },
     };
     const visibleTools = toolOptions.length > 0
-      ? renderToolGroups()
+      ? <>{renderEmployeeToolSection(true)}{renderEmployeeToolSection(false)}</>
       : toolboxDraft.tools.map((tool) => renderCapabilityOption('tools', tool, tool, '当前员工已启用的工具'));
     const visibleSkills = skillOptions.length > 0
       ? skillOptions.map((skill) => renderCapabilityOption('skills', skill.name, skill.label || skill.name, skill.description, skill.sourceLabel))
@@ -1182,6 +1200,11 @@ export function EmployeeManagementPanel({
       : capabilityTab === 'skills'
         ? visibleSkills
         : visibleMcpServers;
+    const hasVisibleOptions = capabilityTab === 'tools'
+      ? toolOptions.length > 0 || toolboxDraft.tools.length > 0
+      : capabilityTab === 'skills'
+        ? visibleSkills.length > 0
+        : visibleMcpServers.length > 0;
     const currentDialogCopy = dialogCopy[capabilityTab];
     return (
       <div className="employee-model-backdrop employee-capability-backdrop" role="presentation" onMouseDown={(event) => {
@@ -1197,7 +1220,7 @@ export function EmployeeManagementPanel({
           </header>
           <div className="employee-capability-dialog-body">
             <div className="employee-capability-options" aria-label={currentDialogCopy.ariaLabel}>
-              {visibleOptions.length > 0 ? visibleOptions : <div className="team-empty-state">{currentDialogCopy.emptyText}</div>}
+              {hasVisibleOptions ? visibleOptions : <div className="team-empty-state">{currentDialogCopy.emptyText}</div>}
             </div>
             <div className="employee-capability-dialog-actions">
               <button
@@ -2173,6 +2196,7 @@ function employeeToolConfigurable(employee: Employee, tool?: ToolOption) {
 
 function employeeToolSelected(toolbox: AgentToolboxConfig, tool: ToolOption | undefined, employee: Employee | null) {
   if (!tool || !employee) return false;
+  if (!toolAvailable(tool)) return false;
   if ((employee.lockedToolNames || []).includes(tool.name) || toolRequiredForRole(tool, employee.role)) return true;
   if (!toolAllowedForRole(tool, employee.role)) return false;
   return toolboxToolSelected(toolbox, tool);
@@ -2196,6 +2220,7 @@ function capabilityCount(values: string[], total: number) {
 
 function toolboxToolSelected(toolbox: AgentToolboxConfig, tool?: ToolOption) {
   if (!tool) return false;
+  if (!toolAvailable(tool)) return false;
   if ((toolbox.disabledTools || []).includes(tool.name)) return false;
   if ((toolbox.tools || []).includes('*') || (toolbox.tools || []).includes(tool.name)) return true;
   return Boolean(tool.groupId && (toolbox.toolGroups || []).includes(tool.groupId));

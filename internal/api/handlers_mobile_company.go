@@ -623,7 +623,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 			models = appendModelOption(provider.Name, models, model)
 		}
 	}
-	toolOptions := s.mobileToolOptions()
+	toolOptions := s.mobileToolOptions(settings.Company.LongMemory.Enabled)
 	skills, err := resources.DiscoverSkills(employee.WorkspacePath)
 	if err != nil {
 		skills = []resources.SkillOption{}
@@ -651,7 +651,7 @@ func (s *Server) mobileEmployeeConfiguration(ctx context.Context, employeeID dom
 	}, nil
 }
 
-func (s *Server) mobileToolOptions() []toolOptionPayload {
+func (s *Server) mobileToolOptions(longMemoryEnabled bool) []toolOptionPayload {
 	groupsByID := map[string]toolcatalog.ToolGroup{}
 	for _, group := range toolcatalog.Groups() {
 		groupsByID[group.ID] = group
@@ -665,7 +665,7 @@ func (s *Server) mobileToolOptions() []toolOptionPayload {
 	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
 	items := make([]toolOptionPayload, 0, len(specs))
 	for _, spec := range specs {
-		items = append(items, toolOptionFromSpec(spec, groupsByID))
+		items = append(items, toolOptionFromSpec(spec, groupsByID, longMemoryEnabled))
 	}
 	return items
 }

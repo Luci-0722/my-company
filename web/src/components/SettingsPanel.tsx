@@ -2,7 +2,7 @@ import { FocusEvent, FormEvent, MouseEvent as ReactMouseEvent, useEffect, useRef
 import { connectWeixin, deleteModelProvider, deleteSkill, disconnectWeixin, fetchModelOptions, importSkillZip, listAudioDevices, listChannels, listConversations, listEmployees, listSkillMarket, listSkills, listToolOptions, listWorkspaceOptions, loadAgentSettings, loadAudioRoutingSettings, loadChannelSettings, loadCloudNodeBinding, loadCompanySettings, loadDefaultAgentSettings, loadDefaultTeamSettings, loadMcpSettings, loadModelSettings, loadOpenAICodexModels, loadOpenAICodexStatus, loadProxySettings, loadTeamSettings, loadTextToSpeechSettings, loadTranscriptionSettings, loadWebSearchSettings, logoutOpenAICodex, openDesktopPet, pickWorkspaceDirectory, pollCloudNodeBinding, pollOpenAICodexLogin, pollWeixinLogin, purchaseSkill, revealWebSearchApiKey, saveAgentSettings, saveAudioRoutingSettings, saveChannelSettings, saveCompanySettings, saveMcpSettings, saveModelSettings, saveProxySettings, saveTeamSettings, saveTextToSpeechSettings, saveTranscriptionSettings, saveWebSearchSettings, startCloudNodeBinding, startCloudNodeDeviceReconnect, startOpenAICodexLogin, testWebSearchSettings, updateCompanyName, updateCompanyOfficeWorkspace, updateCompanyOwnerAppearance, type CloudNodeBindingStatus } from '../api/client';
 import type { AgentConfig, AgentSettings, AudioDevices, AudioRoutingSettings, ChannelConnection, CompanySettings, Conversation, McpServerSettings, ModelOption, ModelSettings, ModelType, OpenAICodexLogin, OpenAICodexModel, OpenAICodexStatus, ProviderSettings, ProxySettings, SkillMarketItem, SkillOption, TeamConfig, TeamSettings, TextToSpeechSettings, ToolOption, TranscriptionSettings, WebSearchProvider, WebSearchSettings, WorkspaceOption } from '../types/events';
 import { settingsHaveUnsavedChanges } from '../utils/keyboardShortcuts';
-import { systemToolStatusLabel, toolAllowedForRole, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
+import { systemToolStatusLabel, toolAllowedForRole, toolAvailable, toolConfigurableForRole, toolRequiredForRole } from '../utils/systemToolPolicy';
 import { OFFICE_BACKGROUND_STYLE_OPTIONS, normalizeOfficeBackgroundStyle, type OfficeBackgroundStyle } from '../utils/officeBackgroundStyles';
 import { CHAIRMAN_APPEARANCES } from '../utils/officeAppearance';
 import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
@@ -2187,6 +2187,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         setProjectOfficeStyle(projectStyle);
       }
       onCompanySaved(normalized);
+      void listToolOptions().then(setToolOptions).catch(() => {});
     } catch (caught) {
       throw new Error(userFacingError(caught, '公司设置暂时保存失败，请稍后再试。'));
     } finally {
@@ -2548,6 +2549,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
     if (!tool) {
       return false;
     }
+    if (!toolAvailable(tool)) return false;
     if (toolRequiredForRole(tool, 'employee')) return true;
     if (!toolAllowedForRole(tool, 'employee')) return false;
     const disabled = toolbox.disabledTools || [];
@@ -2600,7 +2602,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
         {groups.map((group) => {
           const editableTools = group.tools.filter((tool) => toolConfigurableForRole(tool, 'employee'));
           const groupChecked = editableTools.length > 0 && editableTools.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
-          const systemToolsForEmployee = group.tools.filter((tool) => toolAllowedForRole(tool, 'employee'));
+          const systemToolsForEmployee = group.tools.filter((tool) => toolAvailable(tool) && toolAllowedForRole(tool, 'employee'));
           const systemGroupChecked = systemToolsForEmployee.length > 0 && systemToolsForEmployee.every((tool) => toolSelected(activeAgentConfig.toolbox, tool));
           return (
             <section className="toolbox-tool-group" key={`${systemManaged ? 'system' : 'work'}-${group.id}`}>

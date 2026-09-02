@@ -9,12 +9,14 @@ type ToolGroup struct {
 	Description string `json:"description"`
 }
 
-// ToolMeta 描述一个内置工具的产品化元数据。
+// ToolMeta 描述一个系统已知工具的产品化元数据。
 type ToolMeta struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
 	GroupID     string `json:"groupId"`
+	// ExtensionManaged 表示工具由内建扩展注册，而不是由 tools.Builtins 提供。
+	ExtensionManaged bool `json:"-"`
 }
 
 // Toolbox 是工具目录展开时需要的最小工具箱结构。
@@ -41,6 +43,7 @@ var groups = []ToolGroup{
 	{ID: "audio_recording", Name: "听", Description: "通过语音设置中选定的输入设备录音，并读取分段转写内容。"},
 	{ID: "audio_speaking", Name: "说", Description: "把指定文字合成为语音，并播放到语音设置中选定的输出设备。"},
 	{ID: "business_circle", Name: "商务圈", Description: "浏览、发布和评论全服商务动态，并对动态或评论点赞点踩。"},
+	{ID: "memory", Name: "记忆", Description: "检索和读取全公司共享的长期记忆。"},
 	{ID: "other", Name: "其他工具", Description: "尚未归类的工具。"},
 }
 
@@ -105,6 +108,9 @@ var toolMetas = []ToolMeta{
 	{Name: "comment_business_circle_post", DisplayName: "评论商务动态", Description: "对指定商务动态发表评论。", GroupID: "business_circle"},
 	{Name: "react_business_circle_content", DisplayName: "赞踩商务内容", Description: "对商务动态或评论点赞、点踩或取消反应。", GroupID: "business_circle"},
 	{Name: "delete_business_circle_content", DisplayName: "删除商务内容", Description: "删除自己发布的商务动态或评论。", GroupID: "business_circle"},
+	{Name: "memory_list", DisplayName: "查看记忆目录", Description: "列出全公司当前可读取的长期记忆文件。", GroupID: "memory", ExtensionManaged: true},
+	{Name: "memory_read", DisplayName: "读取长期记忆", Description: "读取指定长期记忆文件的内容。", GroupID: "memory", ExtensionManaged: true},
+	{Name: "memory_search", DisplayName: "搜索长期记忆", Description: "搜索全公司共享的长期记忆、整理摘要和记忆技能。", GroupID: "memory", ExtensionManaged: true},
 }
 
 // Groups 返回所有内置工具组。

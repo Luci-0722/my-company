@@ -95,6 +95,9 @@ func TestCatalogToolsAreRegisteredBuiltins(t *testing.T) {
 		registered[tool.Spec().Name] = true
 	}
 	for _, meta := range toolcatalog.Tools() {
+		if meta.ExtensionManaged {
+			continue
+		}
 		if !registered[meta.Name] {
 			t.Fatalf("catalog tool %q is not registered in tools.Builtins()", meta.Name)
 		}

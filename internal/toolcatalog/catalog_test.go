@@ -81,6 +81,15 @@ func TestAudioSpeakingGroupExpandsSpeakText(t *testing.T) {
 	}
 }
 
+func TestMemoryToolsHaveDedicatedExtensionManagedGroup(t *testing.T) {
+	for _, name := range []string{"memory_list", "memory_read", "memory_search"} {
+		meta := Meta(name)
+		if meta.GroupID != "memory" || !meta.ExtensionManaged || meta.DisplayName == name || meta.Description == name {
+			t.Fatalf("memory tool %q metadata = %#v", name, meta)
+		}
+	}
+}
+
 func TestTeamManagementGroupExpandsTeamTools(t *testing.T) {
 	tools := ExpandTools(Toolbox{ToolGroups: []string{"team_management"}})
 	for _, want := range []string{"list_team_templates", "list_teams", "create_team", "delete_team"} {

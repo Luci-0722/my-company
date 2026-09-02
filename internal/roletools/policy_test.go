@@ -61,6 +61,17 @@ func TestReminderToolsAreRequiredForEveryEmployeeRole(t *testing.T) {
 	}
 }
 
+func TestMemoryToolsAreRequiredForEveryEmployeeRole(t *testing.T) {
+	memoryTools := []string{"memory_list", "memory_read", "memory_search"}
+	for _, role := range []domain.EmployeeRole{domain.EmployeeRoleEmployee, domain.EmployeeRoleTeamLeader, domain.EmployeeRoleExecutiveAssistant} {
+		effective := EffectiveToolbox(domain.AgentToolboxConfig{
+			DisabledTools: append([]string(nil), memoryTools...),
+		}, role)
+		assertContains(t, effective.Tools, memoryTools...)
+		assertExcludes(t, effective.DisabledTools, memoryTools...)
+	}
+}
+
 func TestEffectiveToolboxAppliesAssistantPolicy(t *testing.T) {
 	effective := EffectiveToolbox(domain.AgentToolboxConfig{
 		Tools:         []string{"read", "recruit_employee", "team_task_claim", "team_task_accept"},
@@ -99,12 +110,12 @@ func TestConfigurableKeepsWorkToolsEditable(t *testing.T) {
 func TestEditableToolboxRemovesSystemToolsAndKeepsExtensions(t *testing.T) {
 	editable := EditableToolbox(domain.AgentToolboxConfig{
 		ToolGroups:         []string{"team", "team_board_work", "workspace_read", "command"},
-		Tools:              []string{"company_team_task_create", "edit"},
+		Tools:              []string{"company_team_task_create", "memory_search", "edit"},
 		Skills:             []string{"frontend-design"},
 		DisabledMCPServers: []string{"github"},
 	}, domain.EmployeeRoleEmployee)
 	assertContains(t, editable.Tools, "read", "glob", "grep", "bash", "edit")
-	assertExcludes(t, editable.Tools, "send_message", "recruit_employee", "team_task_list", "team_task_claim", "company_team_task_create")
+	assertExcludes(t, editable.Tools, "send_message", "recruit_employee", "team_task_list", "team_task_claim", "company_team_task_create", "memory_search")
 	assertContains(t, editable.Skills, "frontend-design")
 	assertContains(t, editable.DisabledMCPServers, "github")
 }

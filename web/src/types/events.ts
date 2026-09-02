@@ -788,6 +788,8 @@ export type ToolOption = {
   systemManaged?: boolean;
   requiredRoles?: string[];
   allowedRoles?: string[];
+  available?: boolean;
+  unavailableReason?: string;
 };
 
 export type ModelOption = {

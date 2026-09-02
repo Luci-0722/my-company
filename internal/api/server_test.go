@@ -1560,6 +1560,63 @@ func TestToolOptionsIncludeCatalogMetadata(t *testing.T) {
 	}
 }
 
+func TestToolOptionsExposeMemoryAsAvailabilityGatedSystemTools(t *testing.T) {
+	server := newTestServer()
+	server.runtime.Tools = tools.NewStaticRegistry(
+		apiNamedTool("memory_list"),
+		apiNamedTool("memory_read"),
+		apiNamedTool("memory_search"),
+	)
+
+	readOptions := func() map[string]toolOptionPayload {
+		t.Helper()
+		response := httptest.NewRecorder()
+		server.Routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/tools", nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+		}
+		var body struct {
+			Tools []toolOptionPayload `json:"tools"`
+		}
+		decodeBody(t, response, &body)
+		items := make(map[string]toolOptionPayload, len(body.Tools))
+		for _, item := range body.Tools {
+			items[item.Name] = item
+		}
+		return items
+	}
+
+	disabled := readOptions()
+	for _, name := range []string{"memory_list", "memory_read", "memory_search"} {
+		item := disabled[name]
+		if item.GroupID != "memory" || item.GroupName != "记忆" || !item.SystemManaged {
+			t.Fatalf("disabled memory tool %q metadata = %#v", name, item)
+		}
+		if item.Available || item.UnavailableReason != "长期记忆未开启" {
+			t.Fatalf("disabled memory tool %q availability = %#v", name, item)
+		}
+		if len(item.RequiredRoles) != 3 || len(item.AllowedRoles) != 3 {
+			t.Fatalf("memory tool %q roles = required %v allowed %v", name, item.RequiredRoles, item.AllowedRoles)
+		}
+	}
+	if disabled["memory_list"].DisplayName != "查看记忆目录" || disabled["memory_search"].Description == "memory_search" {
+		t.Fatalf("memory tool localized metadata missing: %#v", disabled)
+	}
+
+	_, err := server.store.UpdateSettings(context.Background(), func(settings domain.Settings) (domain.Settings, error) {
+		settings.Company.LongMemory.Enabled = true
+		return settings, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, item := range readOptions() {
+		if !item.Available || item.UnavailableReason != "" {
+			t.Fatalf("enabled memory tool %q availability = %#v", name, item)
+		}
+	}
+}
+
 func TestToolOptionsHideInstalledPluginTools(t *testing.T) {
 	server := newTestServer()
 	server.runtime.Tools = tools.NewStaticRegistry(tools.EchoTool{}, apiAskEchoTool{})
@@ -6292,6 +6349,21 @@ func waitToolCompletedWithoutPermission(t *testing.T, service *permissions.Inter
 }
 
 type apiAskEchoTool struct{}
+
+type apiNamedTool string
+
+func (tool apiNamedTool) Spec() tools.Spec {
+	return tools.Spec{
+		Name:           string(tool),
+		Description:    string(tool),
+		PermissionMode: tools.PermissionReadonly,
+		Parameters:     map[string]any{"type": "object", "properties": map[string]any{}},
+	}
+}
+
+func (tool apiNamedTool) Execute(_ context.Context, exec tools.Execution) (domain.ToolResult, error) {
+	return domain.ToolResult{ToolCallID: exec.Call.ID, Name: string(tool)}, nil
+}
 
 func (apiAskEchoTool) Spec() tools.Spec {
 	return tools.Spec{

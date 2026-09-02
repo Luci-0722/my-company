@@ -428,6 +428,16 @@
   background: #e7efc9;
 }
 
+.employee-create-capability-option.locked {
+  cursor: not-allowed;
+}
+
+.employee-create-capability-option.locked:not(.active) {
+  border-color: #c8bdad;
+  background: #eee8dd;
+  color: #74695d;
+}
+
 .employee-create-capability-option input {
   margin-top: 2px;
 }

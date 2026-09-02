@@ -1804,7 +1804,20 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 	}
 	enabledTools := map[string]bool{}
 	extensionTools := map[string]bool{}
+	extensionToolNames := map[string]bool{}
 	if r.Extensions != nil {
+		registeredExtensionTools, err := r.Extensions.Tools()
+		if err != nil {
+			return err
+		}
+		for _, tool := range registeredExtensionTools {
+			if tool == nil {
+				continue
+			}
+			if name := strings.TrimSpace(tool.Spec().Name); name != "" {
+				extensionToolNames[name] = true
+			}
+		}
 		extensionTools = r.Extensions.EnabledToolNames(ctx, extensions.ToolRequest{
 			Conversation: state.Conversation,
 			Agent:        state.AgentConfig,
@@ -1814,7 +1827,12 @@ func (r *Runtime) prepareRunSnapshot(ctx context.Context, state *domain.AgentSta
 	var specs []tools.Spec
 	if r.Tools != nil {
 		for _, spec := range r.Tools.List() {
-			if agentAllowsToolSpec(state.AgentConfig.Toolbox, spec) || extensionTools[spec.Name] {
+			allowed := agentAllowsToolSpec(state.AgentConfig.Toolbox, spec)
+			if extensionToolNames[spec.Name] {
+				// 扩展工具只能由扩展自己的功能开关启停，员工工具箱不能覆盖。
+				allowed = extensionTools[spec.Name]
+			}
+			if allowed {
 				enabledTools[spec.Name] = true
 				specs = append(specs, spec)
 			}

@@ -32,16 +32,18 @@ import (
 const companyOfficeTeamID = "company_office"
 
 type toolOptionPayload struct {
-	Name             string                `json:"name"`
-	DisplayName      string                `json:"displayName"`
-	Description      string                `json:"description"`
-	PermissionMode   string                `json:"permissionMode"`
-	GroupID          string                `json:"groupId"`
-	GroupName        string                `json:"groupName"`
-	GroupDescription string                `json:"groupDescription"`
-	SystemManaged    bool                  `json:"systemManaged"`
-	RequiredRoles    []domain.EmployeeRole `json:"requiredRoles,omitempty"`
-	AllowedRoles     []domain.EmployeeRole `json:"allowedRoles,omitempty"`
+	Name              string                `json:"name"`
+	DisplayName       string                `json:"displayName"`
+	Description       string                `json:"description"`
+	PermissionMode    string                `json:"permissionMode"`
+	GroupID           string                `json:"groupId"`
+	GroupName         string                `json:"groupName"`
+	GroupDescription  string                `json:"groupDescription"`
+	SystemManaged     bool                  `json:"systemManaged"`
+	RequiredRoles     []domain.EmployeeRole `json:"requiredRoles,omitempty"`
+	AllowedRoles      []domain.EmployeeRole `json:"allowedRoles,omitempty"`
+	Available         bool                  `json:"available"`
+	UnavailableReason string                `json:"unavailableReason,omitempty"`
 }
 
 func (s *Server) handleCompatModelSettings(w http.ResponseWriter, r *http.Request) {
@@ -542,7 +544,7 @@ func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 			if pluginToolNames[spec.Name] {
 				continue
 			}
-			items = append(items, toolOptionFromSpec(spec, groupsByID))
+			items = append(items, toolOptionFromSpec(spec, groupsByID, settings.Company.LongMemory.Enabled))
 		}
 	} else {
 		specs := tools.NewStaticRegistry(tools.Builtins()...).List()
@@ -550,13 +552,13 @@ func (s *Server) handleToolOptions(w http.ResponseWriter, r *http.Request) {
 			return specs[i].Name < specs[j].Name
 		})
 		for _, spec := range specs {
-			items = append(items, toolOptionFromSpec(spec, groupsByID))
+			items = append(items, toolOptionFromSpec(spec, groupsByID, settings.Company.LongMemory.Enabled))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tools": items})
 }
 
-func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolGroup) toolOptionPayload {
+func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolGroup, longMemoryEnabled bool) toolOptionPayload {
 	meta := toolcatalog.Meta(spec.Name)
 	group := groupsByID[meta.GroupID]
 	displayName := strings.TrimSpace(meta.DisplayName)
@@ -575,6 +577,11 @@ func toolOptionFromSpec(spec tools.Spec, groupsByID map[string]toolcatalog.ToolG
 		GroupID:          meta.GroupID,
 		GroupName:        group.Name,
 		GroupDescription: group.Description,
+		Available:        true,
+	}
+	if meta.GroupID == "memory" && !longMemoryEnabled {
+		payload.Available = false
+		payload.UnavailableReason = "长期记忆未开启"
 	}
 	if policy, ok := roletools.Lookup(spec.Name); ok {
 		payload.SystemManaged = true

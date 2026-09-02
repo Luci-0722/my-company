@@ -10,6 +10,7 @@ import (
 )
 
 type runtimeTestExtension struct{}
+type runtimeDisabledToolExtension struct{}
 
 type runtimeThreadContextExtension struct {
 	calls int
@@ -28,6 +29,14 @@ func (runtimeTestExtension) Tools() []tools.Tool { return []tools.Tool{tools.Ech
 
 func (runtimeTestExtension) ToolEnabled(context.Context, extensions.ToolRequest, string) bool {
 	return true
+}
+
+func (runtimeDisabledToolExtension) ID() string { return "runtime-disabled-tool-test" }
+
+func (runtimeDisabledToolExtension) Tools() []tools.Tool { return []tools.Tool{tools.EchoTool{}} }
+
+func (runtimeDisabledToolExtension) ToolEnabled(context.Context, extensions.ToolRequest, string) bool {
+	return false
 }
 
 func (extension *runtimeThreadContextExtension) ID() string { return "runtime-thread-test" }
@@ -82,6 +91,34 @@ func TestRuntimeExtensionContextAndSystemToolBypassAgentToolboxSnapshot(t *testi
 	}
 	if !foundBlock {
 		t.Fatalf("扩展上下文账本缺失: %#v", state.RunContextSnapshot.Blocks)
+	}
+}
+
+func TestRuntimeDisabledExtensionToolCannotBeRestoredByAgentToolbox(t *testing.T) {
+	registry := extensions.NewRegistry()
+	if err := registry.Register(runtimeDisabledToolExtension{}); err != nil {
+		t.Fatal(err)
+	}
+	runtime := &Runtime{
+		Tools:      tools.NewStaticRegistry(tools.EchoTool{}),
+		Extensions: registry,
+	}
+	state := &domain.AgentState{
+		Conversation: domain.Conversation{ID: "conv", WorkspacePath: "/workspace"},
+		AgentConfig: domain.AgentConfig{
+			ID: "agent",
+			Toolbox: domain.AgentToolboxConfig{
+				Tools: []string{"*"},
+			},
+		},
+		Run: domain.Run{ID: "run-disabled-extension"},
+	}
+	if err := runtime.prepareRunSnapshot(t.Context(), state); err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.runSnapshots.Delete(state.Run.ID)
+	if runtime.agentAllowsTool(state, "echo") {
+		t.Fatal("关闭的扩展系统工具不能被员工通配工具箱或显式配置重新启用")
 	}
 }
 

@@ -8,6 +8,8 @@ import { systemToolStatusLabel, toolConfigurableForRole, toolRequiredForRole } f
 import appearanceGenderManifest from '../utils/officeAppearance.generated.json';
 
 const employeeManagementPanelSource = readFileSync(new URL('./EmployeeManagementPanel.tsx', import.meta.url), 'utf8');
+const settingsPanelSource = readFileSync(new URL('./SettingsPanel.tsx', import.meta.url), 'utf8');
+const createEmployeeDialogSource = readFileSync(new URL('./CreateEmployeeDialog.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const newConversationDialogSource = readFileSync(new URL('./NewConversationDialog.tsx', import.meta.url), 'utf8');
 const teamHomeCssSource = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
@@ -22,10 +24,37 @@ const reminderSystemTool = {
   allowedRoles: ['employee', 'team_leader', 'executive_assistant'],
 };
 
+const disabledMemorySystemTool = {
+  name: 'memory_search',
+  description: '搜索长期记忆',
+  permissionMode: 'readonly',
+  systemManaged: true,
+  requiredRoles: ['employee', 'team_leader', 'executive_assistant'],
+  allowedRoles: ['employee', 'team_leader', 'executive_assistant'],
+  available: false,
+  unavailableReason: '长期记忆未开启',
+};
+
 for (const [role, label] of [['employee', '普通员工能力'], ['team_leader', '负责人能力'], ['executive_assistant', '秘书能力']] as const) {
   if (!toolRequiredForRole(reminderSystemTool, role) || toolConfigurableForRole(reminderSystemTool, role) || systemToolStatusLabel(reminderSystemTool, role) !== label) {
     throw new Error(`提醒管理必须为 ${role} 的锁定系统能力`);
   }
+}
+
+if (toolRequiredForRole(disabledMemorySystemTool, 'employee')
+  || toolConfigurableForRole(disabledMemorySystemTool, 'employee')
+  || systemToolStatusLabel(disabledMemorySystemTool, 'employee') !== '长期记忆未开启') {
+  throw new Error('关闭长期记忆后，记忆工具必须保持系统锁定并显示未开启状态');
+}
+
+if (!employeeManagementPanelSource.includes('if (!toolAvailable(tool)) return false;')
+  || !employeeManagementPanelSource.includes('void listToolOptions().then(setToolOptions).catch(() => {});')
+  || !employeeManagementPanelSource.includes('renderEmployeeToolSection(true)')
+  || !employeeManagementPanelSource.includes('renderEmployeeToolSection(false)')
+  || !settingsPanelSource.includes('void listToolOptions().then(setToolOptions).catch(() => {});')
+  || !createEmployeeDialogSource.includes('renderToolSections()')
+  || !createEmployeeDialogSource.includes('systemToolStatusLabel(tool, role)')) {
+  throw new Error('岗位与员工能力入口必须同步长期记忆工具的系统可用状态');
 }
 
 if (employeeDirectoryPanelWidth(120, 1280) !== 200
