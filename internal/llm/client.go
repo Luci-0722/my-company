@@ -6,6 +6,11 @@ import (
 	"nocode_go/internal/domain"
 )
 
+const (
+	// ProviderMetadataOpenAICodexReasoningItems 保存 Responses API 要求在后续请求中回放的加密推理项。
+	ProviderMetadataOpenAICodexReasoningItems = "openai_codex_reasoning_items"
+)
+
 // ToolSpec 描述一个可以暴露给模型的工具。
 type ToolSpec struct {
 	// Name 是模型可见的函数或工具名称。

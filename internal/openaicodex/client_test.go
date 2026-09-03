@@ -101,7 +101,7 @@ func TestStreamBuildsPiRequestAndDecodesTextThinkingToolAndUsage(t *testing.T) {
 	if done.Usage["prompt_tokens"] != 12 || done.Usage["cache_read_input_tokens"] != 4 || done.Usage["reasoning_tokens"] != 2 {
 		t.Fatalf("usage = %#v", done.Usage)
 	}
-	if !strings.Contains(done.Metadata[reasoningMetadataKey], "encrypted") {
+	if !strings.Contains(done.Metadata[llm.ProviderMetadataOpenAICodexReasoningItems], "encrypted") {
 		t.Fatalf("metadata = %#v", done.Metadata)
 	}
 	if done.Metadata[messagePhaseMetadataKey] != "commentary" {
@@ -121,7 +121,7 @@ func TestStreamBuildsPiRequestAndDecodesTextThinkingToolAndUsage(t *testing.T) {
 func TestBuildResponsesRequestReplaysReasoningAndToolPair(t *testing.T) {
 	reasoning := `[{"type":"reasoning","id":"rs_1","encrypted_content":"secret","summary":[]}]`
 	request, err := buildResponsesRequest(llm.Request{Model: "gpt-live", Messages: []domain.Message{
-		{Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "调用工具"}}, ProviderMetadata: map[string]string{reasoningMetadataKey: reasoning, messagePhaseMetadataKey: "commentary"}, ToolCalls: []domain.ToolCall{{ID: "call_1|fc_1", Name: "read", Arguments: map[string]any{"path": "."}}}},
+		{Role: domain.RoleAssistant, Content: []domain.ContentBlock{{Type: domain.ContentText, Text: "调用工具"}}, ProviderMetadata: map[string]string{llm.ProviderMetadataOpenAICodexReasoningItems: reasoning, messagePhaseMetadataKey: "commentary"}, ToolCalls: []domain.ToolCall{{ID: "call_1|fc_1", Name: "read", Arguments: map[string]any{"path": "."}}}},
 		{Role: domain.RoleTool, ToolResult: &domain.ToolResult{ToolCallID: "call_1|fc_1", Name: "read", Content: "内容"}},
 	}})
 	if err != nil {

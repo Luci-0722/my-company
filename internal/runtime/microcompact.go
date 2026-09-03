@@ -2,10 +2,12 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"nocode_go/internal/domain"
+	"nocode_go/internal/llm"
 )
 
 const (
@@ -13,6 +15,8 @@ const (
 	prunedMaxChars       = 500
 	prunedHeadTailLines  = 2
 	prunedHeadTailChars  = 200
+	// Codex 加密推理载荷包含约 650 字节固定封装；其余 base64 内容按解码后的字节数估算。
+	codexReasoningEnvelopeBytes = 650
 )
 
 func collectToolIDsToPrune(ctx context.Context, messages []domain.Message, compressible map[string]bool, keepRecent int) (map[domain.ID]bool, error) {
@@ -94,6 +98,13 @@ func estimateMessageTokens(ctx context.Context, messages []domain.Message) (int,
 		for _, block := range message.Content {
 			chars += len(block.Text) + len(block.ImageURL) + len(block.FilePath) + len(block.FileName)
 		}
+		if reasoningBytes, ok := estimateCodexReasoningBytes(message.ProviderMetadata); ok {
+			// Codex 请求会回放加密推理项，不会同时发送 ReasoningContent，避免重复估算。
+			chars += reasoningBytes
+		} else {
+			// Chat Completions 适配器会把 reasoning_content 原样带回下一轮。
+			chars += len(message.ReasoningContent)
+		}
 		if message.ToolResult != nil {
 			chars += len(message.ToolResult.Content)
 		}
@@ -114,6 +125,33 @@ func estimateMessageTokens(ctx context.Context, messages []domain.Message) (int,
 		return 0, nil
 	}
 	return chars/4 + 1, nil
+}
+
+func estimateCodexReasoningBytes(metadata map[string]string) (int, bool) {
+	raw := strings.TrimSpace(metadata[llm.ProviderMetadataOpenAICodexReasoningItems])
+	if raw == "" {
+		return 0, false
+	}
+	var items []struct {
+		Type             string `json:"type"`
+		EncryptedContent string `json:"encrypted_content"`
+	}
+	if json.Unmarshal([]byte(raw), &items) != nil {
+		return 0, false
+	}
+	total := 0
+	found := false
+	for _, item := range items {
+		if item.Type != "reasoning" || item.EncryptedContent == "" {
+			continue
+		}
+		found = true
+		decodedBytes := len(item.EncryptedContent) * 3 / 4
+		if decodedBytes > codexReasoningEnvelopeBytes {
+			total += decodedBytes - codexReasoningEnvelopeBytes
+		}
+	}
+	return total, found
 }
 
 func messagePlainText(message domain.Message) string {

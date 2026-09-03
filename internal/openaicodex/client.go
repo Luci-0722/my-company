@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	reasoningMetadataKey    = "openai_codex_reasoning_items"
 	messagePhaseMetadataKey = "openai_codex_message_phase"
 )
 
@@ -107,7 +106,7 @@ func buildResponsesRequest(request llm.Request) (responsesRequest, error) {
 				input = append(input, map[string]any{"role": "user", "content": content})
 			}
 		case domain.RoleAssistant:
-			if raw := strings.TrimSpace(message.ProviderMetadata[reasoningMetadataKey]); raw != "" {
+			if raw := strings.TrimSpace(message.ProviderMetadata[llm.ProviderMetadataOpenAICodexReasoningItems]); raw != "" {
 				var reasoningItems []any
 				if json.Unmarshal([]byte(raw), &reasoningItems) == nil {
 					input = append(input, reasoningItems...)
@@ -346,7 +345,7 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 		metadata := map[string]string{}
 		if len(s.reasoning) > 0 {
 			if raw, err := json.Marshal(s.reasoning); err == nil {
-				metadata[reasoningMetadataKey] = string(raw)
+				metadata[llm.ProviderMetadataOpenAICodexReasoningItems] = string(raw)
 			}
 		}
 		if s.messagePhase == "" {
