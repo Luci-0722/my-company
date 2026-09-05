@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
 import { composerDraftKey, readComposerDraft, writeComposerDraft } from '../utils/composerDrafts';
-import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerPrimaryAction, composerSuggestionsKey, composerSuggestionText, composerVoiceErrorMessage, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText } from './Composer';
+import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidates, composerPrimaryAction, composerSuggestionsKey, composerSuggestionText, composerVoiceErrorMessage, formatComposerAttachmentSize, formatContextPercent, localFileParentPath, permissionArgumentsPreview, permissionArgumentsText, permissionResourceText } from './Composer';
 
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
@@ -71,7 +71,7 @@ for (const value of ['queued.pluginMentions', 'pluginMentions: options.pluginMen
   }
 }
 
-for (const value of ['onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve')", "resolvePendingPermission('reject')", 'aria-expanded={permissionExpanded}', 'composer-permission-detail', '调用参数']) {
+for (const value of ['onApprovePermission', 'onRejectPermission', "resolvePendingPermission('approve', 'once')", "resolvePendingPermission('approve', 'run')", "resolvePendingPermission('reject')", 'aria-expanded={permissionExpanded}', 'composer-permission-detail', '调用参数', '申请权限', '申请说明']) {
   if (!composerSource.includes(value)) {
     throw new Error(`Composer 缺少输入区审批交互：${value}`);
   }
@@ -127,6 +127,12 @@ if (permissionArgumentsPreview(permissionRecord as never) !== 'command: echo tes
 }
 if (!permissionArgumentsText(permissionRecord as never).includes('"command": "echo test"')) {
   throw new Error('展开权限申请必须展示完整结构化参数');
+}
+if (permissionResourceText({ kind: 'filesystem', path: '/tmp/example', access: 'write', recursive: true }) !== '写入目录：/tmp/example') {
+  throw new Error('权限申请必须清楚展示文件访问范围');
+}
+if (permissionResourceText({ kind: 'network', domain: '*.example.com' }) !== '访问网络：*.example.com') {
+  throw new Error('权限申请必须清楚展示网络域名范围');
 }
 
 if (!slashCommandSource.includes("name: 'compress'") || !slashCommandSource.includes("label: '压缩上下文'")) {

@@ -70,7 +70,7 @@ func (ReadTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 
 // resolveReadablePath 限制项目目录外读取只能命中当前会话明确附带的单个本地文件。
 func resolveReadablePath(ctx context.Context, exec Execution, requestedPath string) (string, error) {
-	target, workspaceErr := resolveExecutionPath(exec, requestedPath)
+	target, workspaceErr := resolveExecutionPathForAccess(exec, requestedPath, domain.PermissionFilesystemRead, requestedReadPathIsDirectory(exec, requestedPath))
 	if workspaceErr == nil {
 		return target, nil
 	}
@@ -99,7 +99,29 @@ func resolveReadablePath(ctx context.Context, exec Execution, requestedPath stri
 			}
 		}
 	}
+	if _, _, required := RequiredPermissions(workspaceErr); required {
+		return "", workspaceErr
+	}
 	return "", fmt.Errorf("该绝对路径不在授权项目目录内，也不是当前会话明确附带的本地文件")
+}
+
+func requestedReadPathIsDirectory(exec Execution, requestedPath string) bool {
+	roots, err := canonicalWorkspaceRoots(exec.WorkspacePath, nil)
+	if err != nil {
+		return false
+	}
+	candidate := strings.TrimSpace(requestedPath)
+	if candidate == "" {
+		candidate = roots[0]
+	} else if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(roots[0], candidate)
+	}
+	target, err := canonicalWorkspaceTarget(candidate)
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(target)
+	return err == nil && info.IsDir()
 }
 
 func sameReadPath(left string, right string) bool {
@@ -117,7 +139,7 @@ func (WriteTool) Spec() Spec {
 	return Spec{
 		Name:           "write",
 		Description:    "覆盖写入允许访问的文本文件。该工具会创建缺失的父目录。",
-		PermissionMode: PermissionAsk,
+		PermissionMode: PermissionNone,
 		Parameters: objectSchema(map[string]any{
 			"file_path": map[string]any{"type": "string", "description": "文件路径，支持相对路径和绝对路径；受限模式仅允许授权项目目录。"},
 			"content":   map[string]any{"type": "string", "description": "完整文件内容。"},
@@ -141,7 +163,7 @@ func (EditTool) Spec() Spec {
 	return Spec{
 		Name:           "edit",
 		Description:    "在文件中查找 old_string 并替换为 new_string。old_string 必须包含足够上下文以唯一定位目标，或显式使用 replace_all 替换全部匹配。",
-		PermissionMode: PermissionAsk,
+		PermissionMode: PermissionNone,
 		Parameters: objectSchema(map[string]any{
 			"file_path":   map[string]any{"type": "string", "description": "文件路径；受限模式仅允许授权项目目录。"},
 			"old_string":  map[string]any{"type": "string", "description": "要查找的旧文本（必填，不能为空）。必须包含足够上下文确保唯一匹配。"},
@@ -157,7 +179,7 @@ func (EditTool) Execute(ctx context.Context, exec Execution) (domain.ToolResult,
 	if err := ctx.Err(); err != nil {
 		return domain.ToolResult{}, err
 	}
-	target, err := resolveExecutionPath(exec, stringArg(exec.Call.Arguments, "file_path"))
+	target, err := resolveExecutionPathForAccesses(exec, stringArg(exec.Call.Arguments, "file_path"), false, domain.PermissionFilesystemRead, domain.PermissionFilesystemWrite)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -565,21 +587,52 @@ func (BashTool) Spec() Spec {
 	return Spec{
 		Name:           "bash",
 		Description:    "在当前工作区执行 shell 命令并返回输出。",
-		PermissionMode: PermissionAsk,
+		PermissionMode: PermissionNone,
 		Parameters: objectSchema(map[string]any{
 			"command": map[string]any{"type": "string", "description": "要执行的 shell 命令。"},
 			"timeout": map[string]any{"type": "integer", "description": "超时时间，单位秒，默认 30。"},
+			"requested_permissions": map[string]any{
+				"type":        "object",
+				"description": "仅当命令确实需要越过当前沙箱时声明最小权限申请；这只是申请，最终由用户决定。",
+				"properties": map[string]any{
+					"filesystem": map[string]any{
+						"type": "array",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"path":      map[string]any{"type": "string", "description": "需要访问的绝对路径或相对主工作区的路径。"},
+								"access":    map[string]any{"type": "string", "enum": []any{"read", "write"}},
+								"recursive": map[string]any{"type": "boolean", "description": "是否需要访问整个目录子树。"},
+							},
+							"required": []any{"path", "access"},
+						},
+					},
+					"network": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "需要访问的精确域名、*.example.com 子域通配符或 *。",
+					},
+				},
+			},
+			"justification": map[string]any{"type": "string", "description": "向用户解释为什么需要上述越界权限；说明本身不产生授权。"},
 		}, []string{"command"}),
 	}
 }
 
 // Execute 执行工具。
 func (BashTool) Execute(ctx context.Context, execCtx Execution) (domain.ToolResult, error) {
+	requested, justification, err := requestedBashPermissions(execCtx)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	if len(requested) > 0 {
+		return domain.ToolResult{}, &PermissionRequiredError{Resources: requested, Justification: justification}
+	}
 	return runShellCommand(ctx, execCtx, stringArg(execCtx.Call.Arguments, "command"), time.Duration(intArg(execCtx.Call.Arguments, "timeout", 30))*time.Second)
 }
 
 func writeWorkspaceFile(exec Execution, requested string, content string) (domain.ToolResult, error) {
-	target, err := resolveExecutionPath(exec, requested)
+	target, err := resolveExecutionPathForAccess(exec, requested, domain.PermissionFilesystemWrite, false)
 	if err != nil {
 		return domain.ToolResult{}, err
 	}
@@ -602,18 +655,24 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := newShellCommand(command)
+	cmd, cleanup, err := newExecutionShellCommand(runCtx, command, execCtx, workspace)
+	if err != nil {
+		return domain.ToolResult{}, err
+	}
+	defer cleanup()
 	cmd.Dir = workspace
-	// 把 UI 设置的代理写入 shell 环境变量，使 git/curl/npm 等命令也能走代理。
-	if execCtx.Proxy.HTTP != "" {
-		cmd.Env = append(cmd.Env, "HTTP_PROXY="+execCtx.Proxy.HTTP, "http_proxy="+execCtx.Proxy.HTTP)
-	}
-	if execCtx.Proxy.HTTPS != "" {
-		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+execCtx.Proxy.HTTPS, "https_proxy="+execCtx.Proxy.HTTPS)
-	}
-	if len(execCtx.Proxy.NoProxy) > 0 {
-		noProxy := strings.Join(execCtx.Proxy.NoProxy, ",")
-		cmd.Env = append(cmd.Env, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
+	if execCtx.FullAccessEnabled() {
+		// 完全访问模式保留用户配置的宿主机代理。
+		if execCtx.Proxy.HTTP != "" {
+			cmd.Env = append(cmd.Env, "HTTP_PROXY="+execCtx.Proxy.HTTP, "http_proxy="+execCtx.Proxy.HTTP)
+		}
+		if execCtx.Proxy.HTTPS != "" {
+			cmd.Env = append(cmd.Env, "HTTPS_PROXY="+execCtx.Proxy.HTTPS, "https_proxy="+execCtx.Proxy.HTTPS)
+		}
+		if len(execCtx.Proxy.NoProxy) > 0 {
+			noProxy := strings.Join(execCtx.Proxy.NoProxy, ",")
+			cmd.Env = append(cmd.Env, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
+		}
 	}
 	configureShellCommand(cmd)
 	stdoutPipe, err := cmd.StdoutPipe()
@@ -623,6 +682,10 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
 		return domain.ToolResult{}, fmt.Errorf("启动命令失败: %w", err)
+	}
+	if !execCtx.FullAccessEnabled() {
+		// 受限命令退出时清理同一进程组，避免后台子进程把临时授权带出工具调用生命周期。
+		defer killShellCommand(cmd)
 	}
 	capture := newLimitedOutputCapture(readToolOutputLimit)
 	defer capture.Close()
@@ -650,6 +713,9 @@ func runShellCommand(ctx context.Context, execCtx Execution, command string, tim
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content + "\n\n[命令执行超时: " + timeout.String() + "]", IsError: true}, nil
 	}
 	if waitErr != nil {
+		if strings.TrimSpace(content) == "" {
+			content = waitErr.Error()
+		}
 		return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content, IsError: true}, nil
 	}
 	return domain.ToolResult{ToolCallID: execCtx.Call.ID, Name: execCtx.Call.Name, Content: content}, nil
@@ -931,7 +997,7 @@ func globWorkspace(execCtx Execution, requestedPath string, pattern string) ([]s
 	if err != nil {
 		return nil, err
 	}
-	base, err := resolveExecutionPath(execCtx, requestedPath)
+	base, err := resolveExecutionPathForAccess(execCtx, requestedPath, domain.PermissionFilesystemRead, true)
 	if err != nil {
 		return nil, err
 	}
@@ -1007,7 +1073,7 @@ func listWorkspaceEntries(workspace string, target string, recursive bool, maxEn
 	}
 	lines := []string{}
 	appendPath := func(path string, isDir bool) {
-		rel := renderWorkspacePath(root, path)
+		rel := renderFileToolPath(root, path)
 		if isDir {
 			rel += "/"
 		}
@@ -1079,7 +1145,7 @@ func grepWorkspaceRipgrep(ctx context.Context, execCtx Execution, opts grepOptio
 	if err != nil {
 		return "", true, err
 	}
-	base, err := resolveExecutionPath(execCtx, opts.Path)
+	base, err := resolveExecutionPathForAccess(execCtx, opts.Path, domain.PermissionFilesystemRead, true)
 	if err != nil {
 		return "", true, err
 	}
@@ -1089,7 +1155,7 @@ func grepWorkspaceRipgrep(ctx context.Context, execCtx Execution, opts grepOptio
 		}
 		return "", true, err
 	}
-	target := renderWorkspacePath(root, base)
+	target := renderFileToolPath(root, base)
 	if target == "." {
 		target = "."
 	}
@@ -1252,7 +1318,7 @@ func grepWorkspaceFallback(ctx context.Context, execCtx Execution, opts grepOpti
 	if err != nil {
 		return "", err
 	}
-	base, err := resolveExecutionPath(execCtx, opts.Path)
+	base, err := resolveExecutionPathForAccess(execCtx, opts.Path, domain.PermissionFilesystemRead, true)
 	if err != nil {
 		return "", err
 	}
@@ -1277,7 +1343,7 @@ func grepWorkspaceFallback(ctx context.Context, execCtx Execution, opts grepOpti
 		if len(results) >= opts.MaxMatches {
 			return filepath.SkipAll
 		}
-		rel := renderWorkspacePath(root, path)
+		rel := renderFileToolPath(root, path)
 		nameOK := nameGlob.MatchString(filepath.ToSlash(entry.Name()))
 		relOK := nameGlob.MatchString(filepath.ToSlash(rel))
 		if !nameOK && !relOK {

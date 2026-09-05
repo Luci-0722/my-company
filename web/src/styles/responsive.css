@@ -882,6 +882,14 @@ button.composer-voice:not(:disabled):hover {
   line-height: 1.45;
 }
 
+.composer-permission-resources {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}
+
 .composer-permission-arguments {
   min-width: 0;
 }

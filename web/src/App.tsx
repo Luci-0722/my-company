@@ -3385,9 +3385,9 @@ function App() {
     }
   }, []);
 
-  async function approveToolPermission(permissionId: string) {
+  async function approveToolPermission(permissionId: string, scope: 'once' | 'run' = 'once') {
     try {
-      await approvePermission(permissionId);
+      await approvePermission(permissionId, scope);
       await refreshApprovalCenter();
     } catch {
       setError('权限审批失败，请稍后重试。');

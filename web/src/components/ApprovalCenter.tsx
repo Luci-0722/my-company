@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PermissionRecord } from '../types/events';
+import type { PermissionGrantScope, PermissionRecord, PermissionResource } from '../types/events';
 
 type Props = {
   open: boolean;
@@ -9,7 +9,7 @@ type Props = {
   loading: boolean;
   onClose: () => void;
   onRefresh: () => Promise<void>;
-  onApprove: (permissionId: string) => Promise<void>;
+  onApprove: (permissionId: string, scope: PermissionGrantScope) => Promise<void>;
   onReject: (permissionId: string) => Promise<void>;
 };
 
@@ -42,6 +42,15 @@ function permissionArguments(record: PermissionRecord) {
   return JSON.stringify(record.request.toolCall.arguments, null, 2);
 }
 
+function permissionResourceLabel(resource: PermissionResource) {
+  if (resource.kind === 'filesystem') {
+    const operation = resource.access === 'write' ? '写入' : '读取';
+    return `${operation}${resource.recursive ? '目录' : '路径'}：${resource.path || '未知路径'}`;
+  }
+  if (resource.kind === 'network') return `访问网络：${resource.domain || '未知域名'}`;
+  return `执行工具：${resource.tool || '未知工具'}`;
+}
+
 function PermissionCard({
   record,
   busy,
@@ -50,7 +59,7 @@ function PermissionCard({
 }: {
   record: PermissionRecord;
   busy: boolean;
-  onApprove?: () => void;
+  onApprove?: (scope: PermissionGrantScope) => void;
   onReject?: () => void;
 }) {
   const source = permissionSource(record);
@@ -72,7 +81,17 @@ function PermissionCard({
         <div><dt>申请时间</dt><dd>{permissionTime(record.request.createdAt)}</dd></div>
         {handled && <div><dt>处理时间</dt><dd>{permissionTime(record.resolvedAt)}</dd></div>}
         {record.reason && <div><dt>处理说明</dt><dd>{record.reason}</dd></div>}
+        {record.grantedScope && <div><dt>授权范围</dt><dd>{record.grantedScope === 'run' ? '当前 Run' : '仅本次'}</dd></div>}
       </dl>
+      {record.request.justification && <p className="approval-justification">申请说明：{record.request.justification}</p>}
+      {Boolean(record.request.resources?.length) && (
+        <div className="approval-resource-group">
+          <strong>申请权限</strong>
+          <ul className="approval-resources">
+            {record.request.resources?.map((resource, index) => <li key={`${resource.kind}-${index}`}>{permissionResourceLabel(resource)}</li>)}
+          </ul>
+        </div>
+      )}
       {argumentsText && (
         <details>
           <summary>查看工具参数</summary>
@@ -82,8 +101,11 @@ function PermissionCard({
       {!handled && (
         <footer>
           <button type="button" className="approval-reject" onClick={onReject} disabled={busy}>拒绝</button>
-          <button type="button" className="approval-approve" onClick={onApprove} disabled={busy}>
-            {busy ? '处理中…' : '允许本次'}
+          <button type="button" className="approval-approve" onClick={() => onApprove?.('once')} disabled={busy}>
+            {busy ? '处理中…' : '仅本次允许'}
+          </button>
+          <button type="button" className="approval-approve approval-approve-run" onClick={() => onApprove?.('run')} disabled={busy}>
+            当前 Run 允许
           </button>
         </footer>
       )}
@@ -107,10 +129,10 @@ export function ApprovalCenter({ open, pendingCount, pending, handled, loading, 
 
   if (!open) return null;
 
-  async function resolve(record: PermissionRecord, action: 'approve' | 'reject') {
+  async function resolve(record: PermissionRecord, action: 'approve' | 'reject', scope: PermissionGrantScope = 'once') {
     setBusyId(record.request.id);
     try {
-      if (action === 'approve') await onApprove(record.request.id);
+      if (action === 'approve') await onApprove(record.request.id, scope);
       else await onReject(record.request.id);
     } finally {
       setBusyId('');
@@ -152,7 +174,7 @@ export function ApprovalCenter({ open, pendingCount, pending, handled, loading, 
               key={record.request.id}
               record={record}
               busy={busyId === record.request.id}
-              onApprove={() => resolve(record, 'approve')}
+              onApprove={(scope) => resolve(record, 'approve', scope)}
               onReject={() => resolve(record, 'reject')}
             />
           ))}

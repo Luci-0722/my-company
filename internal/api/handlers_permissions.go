@@ -25,11 +25,12 @@ type permissionRecordContext struct {
 }
 
 type permissionRecordResponse struct {
-	Request    domain.PermissionRequest      `json:"request"`
-	Status     domain.PermissionRecordStatus `json:"status"`
-	Reason     string                        `json:"reason,omitempty"`
-	ResolvedAt *time.Time                    `json:"resolvedAt,omitempty"`
-	Context    permissionRecordContext       `json:"context"`
+	Request      domain.PermissionRequest      `json:"request"`
+	Status       domain.PermissionRecordStatus `json:"status"`
+	Reason       string                        `json:"reason,omitempty"`
+	GrantedScope domain.PermissionGrantScope   `json:"grantedScope,omitempty"`
+	ResolvedAt   *time.Time                    `json:"resolvedAt,omitempty"`
+	Context      permissionRecordContext       `json:"context"`
 }
 
 func (s *Server) handleListPermissions(w http.ResponseWriter, r *http.Request) {
@@ -98,12 +99,23 @@ func (s *Server) resolvePermission(w http.ResponseWriter, r *http.Request, id st
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	decision := permissions.Decision{Reason: req.Reason}
+	decision := permissions.Decision{Reason: req.Reason, Scope: req.Scope}
 	switch action {
 	case "approve":
 		decision.Allowed = true
+		if decision.Scope == "" {
+			decision.Scope = domain.PermissionGrantOnce
+		}
+		if decision.Scope != domain.PermissionGrantOnce && decision.Scope != domain.PermissionGrantRun {
+			writeError(w, http.StatusBadRequest, errors.New("权限有效范围无效"))
+			return
+		}
 		if decision.Reason == "" {
-			decision.Reason = "用户允许本次执行"
+			if decision.Scope == domain.PermissionGrantRun {
+				decision.Reason = "用户允许当前运行使用该权限"
+			} else {
+				decision.Reason = "用户允许本次执行"
+			}
 		}
 	case "reject":
 		decision.Allowed = false
@@ -132,7 +144,7 @@ func (s *Server) resolvePermission(w http.ResponseWriter, r *http.Request, id st
 
 func (s *Server) permissionRecordResponse(r *http.Request, record domain.PermissionRecord) permissionRecordResponse {
 	response := permissionRecordResponse{
-		Request: record.Request, Status: record.Status, Reason: record.Reason,
+		Request: record.Request, Status: record.Status, Reason: record.Reason, GrantedScope: record.GrantedScope,
 		Context: permissionRecordContext{ConversationID: record.Request.ConversationID, AgentID: record.Request.AgentID},
 	}
 	if !record.ResolvedAt.IsZero() {

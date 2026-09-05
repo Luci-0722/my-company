@@ -22,16 +22,16 @@ func TestInteractiveServicePersistsApprovalOnce(t *testing.T) {
 	}()
 	waitForPermissionStatus(t, st, request.ID, domain.PermissionRecordPending)
 
-	record, err := service.ResolveRecord(context.Background(), request.ID, Decision{Allowed: true, Reason: "允许本次"})
+	record, err := service.ResolveRecord(context.Background(), request.ID, Decision{Allowed: true, Reason: "当前 Run 允许", Scope: domain.PermissionGrantRun})
 	if err != nil {
 		t.Fatalf("ResolveRecord() error = %v", err)
 	}
-	if record.Status != domain.PermissionRecordApproved || record.Reason != "允许本次" || record.ResolvedAt.IsZero() {
+	if record.Status != domain.PermissionRecordApproved || record.Reason != "当前 Run 允许" || record.GrantedScope != domain.PermissionGrantRun || record.ResolvedAt.IsZero() {
 		t.Fatalf("record = %#v", record)
 	}
 	select {
 	case decision := <-done:
-		if !decision.Allowed {
+		if !decision.Allowed || decision.Scope != domain.PermissionGrantRun {
 			t.Fatalf("decision.Allowed = false")
 		}
 	case <-time.After(time.Second):

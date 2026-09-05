@@ -2,8 +2,12 @@ package tools
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -152,8 +156,12 @@ func TestReadToolOnlyAllowsExplicitReferencedPathOutsideWorkspace(t *testing.T) 
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
 	execution.Call = domain.ToolCall{ID: "read-blocked", Name: "read", Arguments: map[string]any{"file_path": siblingPath}}
-	if _, err := (ReadTool{}).Execute(ctx, execution); err == nil || !strings.Contains(err.Error(), "不是当前会话明确附带") {
-		t.Fatalf("err=%v", err)
+	if _, err := (ReadTool{}).Execute(ctx, execution); err == nil {
+		t.Fatal("未附带的相邻文件应触发权限申请")
+	} else if resources, _, ok := RequiredPermissions(err); !ok || len(resources) != 1 {
+		t.Fatalf("err=%v resources=%#v", err, resources)
+	} else if expected, resolveErr := canonicalWorkspaceTarget(siblingPath); resolveErr != nil || resources[0].Path != expected {
+		t.Fatalf("resource path=%q expected=%q resolveErr=%v", resources[0].Path, expected, resolveErr)
 	}
 }
 
@@ -283,10 +291,274 @@ func TestRestrictedFileToolsRejectOutsideWorkspace(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			execution := baseExecution
 			execution.Call = testCase.call
-			if err := testCase.run(execution); err == nil || !strings.Contains(err.Error(), "授权") {
+			if err := testCase.run(execution); err == nil || (!strings.Contains(err.Error(), "边界外") && !strings.Contains(err.Error(), "明确附带")) {
 				t.Fatalf("err=%v, want authorized-root rejection", err)
 			}
 		})
+	}
+}
+
+func TestRestrictedBashUsesSeatbeltFilesystemBoundary(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	insideFile := filepath.Join(workspace, "inside.txt")
+	outsideFile := filepath.Join(outside, "outside.txt")
+	if err := os.WriteFile(outsideFile, []byte("secret"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	writeResult, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-write-workspace", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("printf allowed > %q", insideFile),
+		}},
+	})
+	if err != nil || writeResult.IsError {
+		t.Fatalf("workspace write error=%v result=%#v", err, writeResult)
+	}
+	if content, err := os.ReadFile(insideFile); err != nil || string(content) != "allowed" {
+		t.Fatalf("workspace content=%q error=%v", content, err)
+	}
+
+	readResult, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-read-outside", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("/bin/sh -c 'cat %q'", outsideFile),
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !readResult.IsError || strings.Contains(readResult.Content, "secret") {
+		t.Fatalf("outside read should be blocked: %#v", readResult)
+	}
+
+	escapeLink := filepath.Join(workspace, "escape")
+	if err := os.Symlink(outside, escapeLink); err != nil {
+		t.Fatal(err)
+	}
+	symlinkResult, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-read-symlink-escape", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("cat %q", filepath.Join(escapeLink, "outside.txt")),
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !symlinkResult.IsError || strings.Contains(symlinkResult.Content, "secret") {
+		t.Fatalf("symlink escape should be blocked: %#v", symlinkResult)
+	}
+}
+
+func TestFullAccessBashBypassesWorkspaceSandbox(t *testing.T) {
+	workspace := t.TempDir()
+	external := t.TempDir()
+	source := filepath.Join(external, "source.txt")
+	target := filepath.Join(external, "target.txt")
+	if err := os.WriteFile(source, []byte("full-access"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionFullAccess,
+		Call: domain.ToolCall{ID: "bash-full-access", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("cat %q | tee %q", source, target),
+		}},
+	})
+	if err != nil || result.IsError || !strings.Contains(result.Content, "full-access") {
+		t.Fatalf("full access bash error=%v result=%#v", err, result)
+	}
+	content, err := os.ReadFile(target)
+	if err != nil || string(content) != "full-access" {
+		t.Fatalf("target content=%q error=%v", content, err)
+	}
+}
+
+func TestRestrictedBashDoesNotInheritSecretEnvironment(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	t.Setenv("NOCODE_TEST_SECRET_TOKEN", "must-not-leak")
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      t.TempDir(),
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-env", Name: "bash", Arguments: map[string]any{
+			"command": `printf '%s' "${NOCODE_TEST_SECRET_TOKEN:-filtered}"`,
+		}},
+	})
+	if err != nil || result.IsError || strings.TrimSpace(result.Content) != "filtered" {
+		t.Fatalf("restricted environment error=%v result=%#v", err, result)
+	}
+}
+
+func TestRestrictedBashRunsRoutineDeveloperCommands(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	workspace := t.TempDir()
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-developer-commands", Name: "bash", Arguments: map[string]any{
+			"command": "git init -q && git status --short && go version",
+		}},
+	})
+	if err != nil || result.IsError || !strings.Contains(result.Content, "go version") {
+		t.Fatalf("developer commands error=%v result=%#v", err, result)
+	}
+}
+
+func TestRestrictedBashUsesApprovedExternalFilePermissions(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	workspace := t.TempDir()
+	external := t.TempDir()
+	source := filepath.Join(external, "source.txt")
+	target := filepath.Join(external, "target.txt")
+	if err := os.WriteFile(source, []byte("approved-external"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		PermissionGrants: []domain.PermissionResource{
+			{Kind: domain.PermissionResourceFilesystem, Path: source, Access: domain.PermissionFilesystemRead},
+			{Kind: domain.PermissionResourceFilesystem, Path: target, Access: domain.PermissionFilesystemWrite},
+		},
+		Call: domain.ToolCall{ID: "bash-approved-external", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("cat %q > %q", source, target),
+		}},
+	})
+	if err != nil || result.IsError {
+		t.Fatalf("approved external file access error=%v result=%#v", err, result)
+	}
+	content, err := os.ReadFile(target)
+	if err != nil || string(content) != "approved-external" {
+		t.Fatalf("target content=%q error=%v", content, err)
+	}
+}
+
+func TestRestrictedBashStopsBackgroundChildrenAfterCall(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	workspace := t.TempDir()
+	marker := filepath.Join(workspace, "background-finished")
+	result, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-background", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("(sleep 0.2; touch %q) >/dev/null 2>&1 &", marker),
+		}},
+	})
+	if err != nil || result.IsError {
+		t.Fatalf("background command error=%v result=%#v", err, result)
+	}
+	time.Sleep(400 * time.Millisecond)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("工具调用结束后后台子进程仍在运行: %v", err)
+	}
+}
+
+func TestRestrictedBashRoutesApprovedDomainThroughProxy(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt 仅在 macOS 可用")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("approved-network"))
+	}))
+	defer server.Close()
+	workspace := t.TempDir()
+	command := fmt.Sprintf("curl -fsS %q", server.URL)
+
+	blocked, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call:               domain.ToolCall{ID: "bash-network-blocked", Name: "bash", Arguments: map[string]any{"command": command}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !blocked.IsError {
+		t.Fatalf("network should be blocked: %#v", blocked)
+	}
+
+	allowed, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		PermissionGrants:   []domain.PermissionResource{{Kind: domain.PermissionResourceNetwork, Domain: "127.0.0.1"}},
+		Call:               domain.ToolCall{ID: "bash-network-allowed", Name: "bash", Arguments: map[string]any{"command": command}},
+	})
+	if err != nil || allowed.IsError || !strings.Contains(allowed.Content, "approved-network") {
+		t.Fatalf("approved network error=%v result=%#v", err, allowed)
+	}
+
+	tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("approved-connect"))
+	}))
+	defer tlsServer.Close()
+	connected, err := BashTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		PermissionGrants:   []domain.PermissionResource{{Kind: domain.PermissionResourceNetwork, Domain: "127.0.0.1"}},
+		Call: domain.ToolCall{ID: "bash-network-connect", Name: "bash", Arguments: map[string]any{
+			"command": fmt.Sprintf("curl -kfsS %q", tlsServer.URL),
+		}},
+	})
+	if err != nil || connected.IsError || !strings.Contains(connected.Content, "approved-connect") {
+		t.Fatalf("approved CONNECT error=%v result=%#v", err, connected)
+	}
+}
+
+func TestBashRequestedPermissionsAreRequestsNotModeChanges(t *testing.T) {
+	workspace := t.TempDir()
+	external := filepath.Join(t.TempDir(), "shared")
+	exec := Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		Call: domain.ToolCall{ID: "bash-request", Name: "bash", Arguments: map[string]any{
+			"command": "true",
+			"requested_permissions": map[string]any{
+				"filesystem": []any{map[string]any{"path": external, "access": "read", "recursive": true}},
+				"network":    []any{"registry.npmjs.org"},
+			},
+			"justification": "读取共享依赖并下载缺失包",
+		}},
+	}
+	_, err := BashTool{}.Execute(context.Background(), exec)
+	resources, justification, ok := RequiredPermissions(err)
+	if !ok || len(resources) != 2 || justification != "读取共享依赖并下载缺失包" {
+		t.Fatalf("resources=%#v justification=%q error=%v", resources, justification, err)
+	}
+	if exec.FullAccessEnabled() {
+		t.Fatal("权限申请不应改变用户选择的受限模式")
+	}
+}
+
+func TestRestrictedReadAcceptsExactApprovedExternalPath(t *testing.T) {
+	workspace := t.TempDir()
+	external := filepath.Join(t.TempDir(), "approved.txt")
+	if err := os.WriteFile(external, []byte("approved"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := ReadTool{}.Execute(context.Background(), Execution{
+		WorkspacePath:      workspace,
+		ToolPermissionMode: ToolPermissionDefault,
+		PermissionGrants: []domain.PermissionResource{{
+			Kind: domain.PermissionResourceFilesystem, Path: external, Access: domain.PermissionFilesystemRead,
+		}},
+		Call: domain.ToolCall{ID: "read-approved", Name: "read", Arguments: map[string]any{"file_path": external}},
+	})
+	if err != nil || result.IsError || !strings.Contains(result.Content, "approved") {
+		t.Fatalf("approved read error=%v result=%#v", err, result)
 	}
 }
 

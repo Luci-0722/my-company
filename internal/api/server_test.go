@@ -3720,17 +3720,18 @@ func TestCompatProjectGitCanCommitSwitchAndPush(t *testing.T) {
 	}
 }
 
-func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
+func TestCompatRunExplicitDefaultExternalWriteWaitsForApproval(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	seedAPITestSettings(t, memStore)
 	bus := events.NewMemoryBus()
 	service := permissions.NewInteractiveService()
+	externalPath := filepath.Join(t.TempDir(), "permission.txt")
 	rt := &runtime.Runtime{
 		LLM: llm.FakeClient{Chunks: []llm.Chunk{
 			{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{
 				ID:        "write-1",
 				Name:      "write",
-				Arguments: map[string]any{"file_path": "permission.txt", "content": "blocked"},
+				Arguments: map[string]any{"file_path": externalPath, "content": "blocked"},
 			}},
 			{Type: llm.ChunkDone},
 		}},
@@ -3781,7 +3782,7 @@ func TestCompatRunExplicitDefaultPermissionWaitsForApproval(t *testing.T) {
 		t.Fatalf("tool should not complete before approval: %#v", events)
 	}
 	service.Resolve(pending.Request.ID, permissions.Decision{Allowed: false, Reason: "test done"})
-	if _, err := os.Stat(filepath.Join(workspacePath, "permission.txt")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(externalPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("rejected tool created file, stat error = %v", err)
 	}
 	_ = performJSON(t, handler, http.MethodPost, "/api/runs/"+runID+"/cancel", map[string]any{})
@@ -3872,13 +3873,13 @@ func TestPermissionApprove(t *testing.T) {
 	if summary.Code != http.StatusOK || !strings.Contains(summary.Body.String(), `"pendingCount":1`) {
 		t.Fatalf("summary status=%d body=%s", summary.Code, summary.Body.String())
 	}
-	response := performJSON(t, server.Routes(), http.MethodPost, "/v1/permissions/perm-1/approve", map[string]any{})
+	response := performJSON(t, server.Routes(), http.MethodPost, "/v1/permissions/perm-1/approve", map[string]any{"scope": "run"})
 	if response.Code != http.StatusOK {
 		t.Fatalf("approve status = %d", response.Code)
 	}
 	select {
 	case decision := <-done:
-		if !decision.Allowed {
+		if !decision.Allowed || decision.Scope != domain.PermissionGrantRun {
 			t.Fatalf("decision.Allowed = false")
 		}
 	case <-time.After(time.Second):
@@ -3895,13 +3896,32 @@ func TestPermissionApprove(t *testing.T) {
 	}
 	history := httptest.NewRecorder()
 	server.Routes().ServeHTTP(history, httptest.NewRequest(http.MethodGet, "/api/permissions?state=handled", nil))
-	if history.Code != http.StatusOK || !strings.Contains(history.Body.String(), `"status":"approved"`) {
+	if history.Code != http.StatusOK || !strings.Contains(history.Body.String(), `"status":"approved"`) || !strings.Contains(history.Body.String(), `"grantedScope":"run"`) {
 		t.Fatalf("handled permissions status=%d body=%s", history.Code, history.Body.String())
 	}
 	invalidState := httptest.NewRecorder()
 	server.Routes().ServeHTTP(invalidState, httptest.NewRequest(http.MethodGet, "/api/permissions?state=unknown", nil))
 	if invalidState.Code != http.StatusBadRequest {
 		t.Fatalf("invalid permission state status=%d body=%s", invalidState.Code, invalidState.Body.String())
+	}
+}
+
+func TestPermissionApproveRejectsInvalidScope(t *testing.T) {
+	service := permissions.NewInteractiveService()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_, _ = service.Decide(ctx, permissions.Request{ID: "perm-invalid-scope", RunID: "run-1", CreatedAt: time.Now().UTC()})
+	}()
+	waitPermission(t, service, "perm-invalid-scope")
+
+	server := NewServer(store.NewMemoryStore(), events.NewMemoryBus(), &runtime.Runtime{}, service)
+	response := performJSON(t, server.Routes(), http.MethodPost, "/api/permissions/perm-invalid-scope/approve", map[string]any{"scope": "forever"})
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid scope status=%d body=%s", response.Code, response.Body.String())
+	}
+	if pending := service.List(); len(pending) != 1 || pending[0].Request.ID != "perm-invalid-scope" {
+		t.Fatalf("无效授权范围不应消费待审批记录: %#v", pending)
 	}
 }
 

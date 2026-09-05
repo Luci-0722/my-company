@@ -209,6 +209,36 @@
   padding-top: 9px;
 }
 
+.approval-justification,
+.approval-resource-group {
+  margin-top: 10px;
+}
+
+.approval-resource-group > strong {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.approval-resources {
+  margin: 10px 0 0;
+  color: #5f4932;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.approval-resources {
+  padding-left: 20px;
+}
+
+.approval-resources li {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.approval-record footer .approval-approve-run {
+  background: #3f6742;
+}
+
 .approval-record summary {
   color: #74502d;
   cursor: pointer;

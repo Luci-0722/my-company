@@ -1,7 +1,7 @@
 import { ChangeEvent, ClipboardEvent, FormEvent, Fragment, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { listPluginMentions, listSkills, readDesktopClipboardFiles, streamingTranscriptionSocketURL } from '../api/client';
-import type { ImageAttachment, LocalFileAttachment, MessageAttachment, MessageSubmitOptions, ModelOption, PermissionRecord, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
+import type { ImageAttachment, LocalFileAttachment, MessageAttachment, MessageSubmitOptions, ModelOption, PermissionGrantScope, PermissionRecord, PermissionResource, PluginMentionCatalog, SkillOption, ToolPermissionMode } from '../types/events';
 import { employeeModelOptionValue, employeeModelSupportsReasoningEffort, employeeReasoningEffortLabel } from './EmployeeManagementPanel.helpers';
 import { readComposerDraft, writeComposerDraft, type ComposerDraft } from '../utils/composerDrafts';
 import { composerVoiceShortcutAction } from '../utils/keyboardShortcuts';
@@ -29,7 +29,7 @@ type Props = {
   modelConfigurationDisabled?: boolean;
   onModelConfigChange?: (modelName: string, reasoningEffort: string) => Promise<void>;
   onToolPermissionModeChange: (mode: ToolPermissionMode) => void;
-  onApprovePermission: (permissionId: string) => Promise<void>;
+  onApprovePermission: (permissionId: string, scope: PermissionGrantScope) => Promise<void>;
   onRejectPermission: (permissionId: string) => Promise<void>;
   onSendQueuedNow?: (messageId: string) => void;
   onRemoveQueuedMessage?: (messageId: string) => void;
@@ -85,6 +85,15 @@ export function permissionArgumentsPreview(record?: PermissionRecord) {
   }).join(' · ');
   if (!text) return '无参数';
   return [...text].length > 140 ? `${[...text].slice(0, 140).join('')}…` : text;
+}
+
+export function permissionResourceText(resource: PermissionResource) {
+  if (resource.kind === 'filesystem') {
+    const operation = resource.access === 'write' ? '写入' : '读取';
+    return `${operation}${resource.recursive ? '目录' : '路径'}：${resource.path || '未知路径'}`;
+  }
+  if (resource.kind === 'network') return `访问网络：${resource.domain || '未知域名'}`;
+  return `执行工具：${resource.tool || '未知工具'}`;
 }
 
 export type ComposerQueueItem = {
@@ -177,8 +186,8 @@ function matchesSkill(skill: SkillOption, query: string) {
 }
 
 const TOOL_PERMISSION_OPTIONS: Array<{ value: ToolPermissionMode; label: string; detail: string; icon: string }> = [
-  { value: 'full_access', label: '完全访问权限', detail: '本次运行自动允许所有工具调用', icon: 'shield' },
-  { value: 'default', label: '默认权限', detail: '写文件、Shell 等高风险工具需要批准', icon: 'hand' },
+  { value: 'full_access', label: '完全访问权限', detail: '文件和命令不受工作区沙箱限制', icon: 'shield' },
+  { value: 'default', label: '请求审批', detail: '工作区内直接执行，越界文件和网络需要批准', icon: 'hand' },
 ];
 
 type PickerItem =
@@ -712,12 +721,12 @@ export function Composer({
     }
   }
 
-  async function resolvePendingPermission(action: 'approve' | 'reject') {
+  async function resolvePendingPermission(action: 'approve' | 'reject', scope: PermissionGrantScope = 'once') {
     if (!pendingPermission || resolvingPermissionId) return;
     setResolvingPermissionId(pendingPermission.request.id);
     try {
       if (action === 'approve') {
-        await onApprovePermission(pendingPermission.request.id);
+        await onApprovePermission(pendingPermission.request.id, scope);
       } else {
         await onRejectPermission(pendingPermission.request.id);
       }
@@ -1256,9 +1265,17 @@ export function Composer({
                 type="button"
                 className="composer-permission-approve"
                 disabled={Boolean(resolvingPermissionId)}
-                onClick={() => resolvePendingPermission('approve')}
+                onClick={() => resolvePendingPermission('approve', 'once')}
               >
-                {resolvingPermissionId ? '处理中' : '允许'}
+                {resolvingPermissionId ? '处理中' : '仅本次'}
+              </button>
+              <button
+                type="button"
+                className="composer-permission-approve composer-permission-approve-run"
+                disabled={Boolean(resolvingPermissionId)}
+                onClick={() => resolvePendingPermission('approve', 'run')}
+              >
+                当前 Run
               </button>
               </div>
             )}
@@ -1268,6 +1285,19 @@ export function Composer({
               <dl>
                 <div><dt>申请人</dt><dd>{pendingPermissionApplicant}</dd></div>
                 <div><dt>工具用途</dt><dd>{pendingPermission.request.toolSpec.description || '此工具需要批准后才能执行。'}</dd></div>
+                {pendingPermission.request.justification && <div><dt>申请说明</dt><dd>{pendingPermission.request.justification}</dd></div>}
+                {Boolean(pendingPermission.request.resources?.length) && (
+                  <div>
+                    <dt>申请权限</dt>
+                    <dd>
+                      <ul className="composer-permission-resources">
+                        {pendingPermission.request.resources?.map((resource, index) => (
+                          <li key={`${resource.kind}-${index}`}>{permissionResourceText(resource)}</li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
               </dl>
               <div className="composer-permission-arguments">
                 <span>调用参数</span>

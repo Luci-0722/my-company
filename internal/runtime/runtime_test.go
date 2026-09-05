@@ -2222,6 +2222,100 @@ func TestRunMarksWaitingPermission(t *testing.T) {
 	}
 }
 
+func TestRunScopedToolPermissionIsReusedOnlyWithinCurrentRun(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	bus := events.NewMemoryBus()
+	service := permissions.NewInteractiveService()
+	service.AttachStore(st)
+	conversation, userMessage := seedConversation(t, ctx, st)
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{ID: "tool-run-1", Name: "ask_echo", Arguments: map[string]any{"text": "first"}}}, {Type: llm.ChunkDone}},
+			{{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{ID: "tool-run-2", Name: "ask_echo", Arguments: map[string]any{"text": "second"}}}, {Type: llm.ChunkDone}},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(askEchoTool{}),
+		Store:       st,
+		Events:      bus,
+		Permissions: service,
+		Limits:      Limits{MaxIterations: 4, MaxToolCalls: 4},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID, ToolPermissionMode: ToolPermissionDefault})
+		done <- err
+	}()
+	waitRuntimePermission(t, service)
+	for _, pending := range service.List() {
+		service.Resolve(pending.Request.ID, permissions.Decision{Allowed: true, Scope: domain.PermissionGrantRun})
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("Run 权限未复用，pending=%#v", service.List())
+	}
+	records, err := st.ListPermissionRecords(ctx, domain.PermissionRecordStateHandled)
+	if err != nil || len(records) != 1 || records[0].GrantedScope != domain.PermissionGrantRun {
+		t.Fatalf("handled records error=%v records=%#v", err, records)
+	}
+	runs, err := st.ListRunsByConversation(ctx, conversation.ID)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs error=%v runs=%#v", err, runs)
+	}
+	if grants := runtime.permissionGrantsForRun(runs[0].ID); len(grants) != 0 {
+		t.Fatalf("Run 完成后不应保留临时授权: %#v", grants)
+	}
+}
+
+func TestOnceToolPermissionDoesNotAuthorizeNextCall(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewMemoryStore()
+	service := permissions.NewInteractiveService()
+	service.AttachStore(st)
+	conversation, userMessage := seedConversation(t, ctx, st)
+	runtime := Runtime{
+		LLM: &scriptedClient{streams: [][]llm.Chunk{
+			{{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{ID: "tool-once-1", Name: "ask_echo"}}, {Type: llm.ChunkDone}},
+			{{Type: llm.ChunkToolCall, ToolCall: &domain.ToolCall{ID: "tool-once-2", Name: "ask_echo"}}, {Type: llm.ChunkDone}},
+			{{Type: llm.ChunkText, Text: "done"}, {Type: llm.ChunkDone}},
+		}},
+		Tools:       tools.NewStaticRegistry(askEchoTool{}),
+		Store:       st,
+		Events:      events.NewMemoryBus(),
+		Permissions: service,
+		Limits:      Limits{MaxIterations: 4, MaxToolCalls: 4},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := runtime.Run(ctx, RunInput{ConversationID: conversation.ID, MessageID: userMessage.ID, ToolPermissionMode: ToolPermissionDefault})
+		done <- err
+	}()
+	for expected := 1; expected <= 2; expected++ {
+		waitRuntimePermission(t, service)
+		items := service.List()
+		if len(items) != 1 {
+			t.Fatalf("approval %d pending=%#v", expected, items)
+		}
+		service.Resolve(items[0].Request.ID, permissions.Decision{Allowed: true, Scope: domain.PermissionGrantOnce})
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run() timed out")
+	}
+	records, err := st.ListPermissionRecords(ctx, domain.PermissionRecordStateHandled)
+	if err != nil || len(records) != 2 {
+		t.Fatalf("handled records error=%v records=%#v", err, records)
+	}
+}
+
 func TestRunDefaultSkipsToolPermission(t *testing.T) {
 	ctx := context.Background()
 	store := store.NewMemoryStore()

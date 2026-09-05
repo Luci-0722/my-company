@@ -132,8 +132,50 @@ func resolveWorkspacePath(workspace string, workspaceRoots []string, requested s
 
 // resolveExecutionPath 按本次工具权限解析路径；完全访问模式只做路径规范化，不限制授权根。
 func resolveExecutionPath(exec Execution, requested string) (string, error) {
+	return resolveExecutionPathForAccess(exec, requested, domain.PermissionFilesystemRead, false)
+}
+
+// resolveExecutionPathForAccess 按读写类型解析路径；受限模式缺少外部路径授权时返回可审批错误。
+func resolveExecutionPathForAccess(exec Execution, requested string, access domain.PermissionFilesystemAccess, recursive bool) (string, error) {
+	return resolveExecutionPathForAccesses(exec, requested, recursive, access)
+}
+
+func resolveExecutionPathForAccesses(exec Execution, requested string, recursive bool, accesses ...domain.PermissionFilesystemAccess) (string, error) {
 	if !exec.FullAccessEnabled() {
-		return resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requested)
+		target, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, requested)
+		if err == nil {
+			return target, nil
+		}
+		roots, rootsErr := canonicalWorkspaceRoots(exec.WorkspacePath, nil)
+		if rootsErr != nil {
+			return "", rootsErr
+		}
+		trimmed := strings.TrimSpace(requested)
+		candidate := roots[0]
+		if trimmed != "" {
+			if filepath.IsAbs(trimmed) {
+				candidate = trimmed
+			} else {
+				candidate = filepath.Join(roots[0], trimmed)
+			}
+		}
+		target, targetErr := canonicalWorkspaceTarget(candidate)
+		if targetErr != nil {
+			return "", targetErr
+		}
+		missing := make([]domain.PermissionResource, 0, len(accesses))
+		for _, access := range accesses {
+			if !hasFilesystemPermission(exec, target, access) {
+				missing = append(missing, filesystemPermission(target, access, recursive))
+			}
+		}
+		if len(missing) == 0 {
+			return target, nil
+		}
+		return "", &PermissionRequiredError{
+			Resources:     missing,
+			Justification: "访问当前会话授权项目目录之外的本地路径",
+		}
 	}
 	roots, err := canonicalWorkspaceRoots(exec.WorkspacePath, nil)
 	if err != nil {

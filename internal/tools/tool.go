@@ -67,6 +67,8 @@ type Execution struct {
 	ExplicitSkillNames []string
 	// ToolPermissionMode 是当前 run 的工具授权策略，供工具启动后续 run 时继承。
 	ToolPermissionMode string
+	// PermissionGrants 是当前工具调用已经获得的精确资源授权快照。
+	PermissionGrants []domain.PermissionResource
 	// RunID 将工具事件和输出关联到当前 run。
 	RunID domain.ID
 	// Proxy 保存工具发起网络请求时应使用的应用代理配置。

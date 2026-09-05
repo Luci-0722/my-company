@@ -30,7 +30,8 @@ type createRunRequest struct {
 }
 
 type permissionDecisionRequest struct {
-	Reason string `json:"reason"`
+	Reason string                      `json:"reason"`
+	Scope  domain.PermissionGrantScope `json:"scope"`
 }
 
 type compatSaveModelSettingsRequest struct {

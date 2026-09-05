@@ -678,30 +678,76 @@ type PermissionToolSpec struct {
 	PermissionMode string         `json:"permissionMode"`
 }
 
+// PermissionResourceKind 标识一次授权申请所针对的资源类型。
+type PermissionResourceKind string
+
+const (
+	// PermissionResourceTool 表示一个无法进一步拆分的高风险工具动作。
+	PermissionResourceTool PermissionResourceKind = "tool"
+	// PermissionResourceFilesystem 表示本地文件系统路径。
+	PermissionResourceFilesystem PermissionResourceKind = "filesystem"
+	// PermissionResourceNetwork 表示网络目标域名。
+	PermissionResourceNetwork PermissionResourceKind = "network"
+)
+
+// PermissionFilesystemAccess 描述文件系统授权允许的操作。
+type PermissionFilesystemAccess string
+
+const (
+	// PermissionFilesystemRead 只允许读取目标路径。
+	PermissionFilesystemRead PermissionFilesystemAccess = "read"
+	// PermissionFilesystemWrite 允许修改目标路径；需要读取时仍应单独申请读取权限。
+	PermissionFilesystemWrite PermissionFilesystemAccess = "write"
+)
+
+// PermissionResource 是审批界面和执行器共同使用的最小资源授权单元。
+type PermissionResource struct {
+	Kind      PermissionResourceKind     `json:"kind"`
+	Tool      string                     `json:"tool,omitempty"`
+	Path      string                     `json:"path,omitempty"`
+	Access    PermissionFilesystemAccess `json:"access,omitempty"`
+	Recursive bool                       `json:"recursive,omitempty"`
+	Domain    string                     `json:"domain,omitempty"`
+}
+
+// PermissionGrantScope 描述批准结果的有效期。
+type PermissionGrantScope string
+
+const (
+	// PermissionGrantOnce 只对触发申请的这一条工具调用生效一次。
+	PermissionGrantOnce PermissionGrantScope = "once"
+	// PermissionGrantRun 对当前 Run 的后续匹配操作持续生效。
+	PermissionGrantRun PermissionGrantScope = "run"
+)
+
 // PermissionRequest 是一次工具执行前的授权请求快照。
 type PermissionRequest struct {
-	ID             ID                 `json:"id"`
-	RunID          ID                 `json:"runId"`
-	ConversationID ID                 `json:"conversationId,omitempty"`
-	AgentID        string             `json:"agentId,omitempty"`
-	ToolCall       ToolCall           `json:"toolCall"`
-	ToolSpec       PermissionToolSpec `json:"toolSpec"`
-	WorkspacePath  string             `json:"workspacePath"`
-	CreatedAt      time.Time          `json:"createdAt"`
+	ID             ID                   `json:"id"`
+	RunID          ID                   `json:"runId"`
+	ConversationID ID                   `json:"conversationId,omitempty"`
+	AgentID        string               `json:"agentId,omitempty"`
+	ToolCall       ToolCall             `json:"toolCall"`
+	ToolSpec       PermissionToolSpec   `json:"toolSpec"`
+	Resources      []PermissionResource `json:"resources,omitempty"`
+	Justification  string               `json:"justification,omitempty"`
+	WorkspacePath  string               `json:"workspacePath"`
+	CreatedAt      time.Time            `json:"createdAt"`
 }
 
 // PermissionDecision 是用户对一次权限申请的决定。
 type PermissionDecision struct {
-	Allowed bool   `json:"allowed"`
-	Reason  string `json:"reason,omitempty"`
+	Allowed bool                 `json:"allowed"`
+	Reason  string               `json:"reason,omitempty"`
+	Scope   PermissionGrantScope `json:"scope,omitempty"`
 }
 
 // PermissionRecord 是审批中心持久化的一条权限申请。
 type PermissionRecord struct {
-	Request    PermissionRequest      `json:"request"`
-	Status     PermissionRecordStatus `json:"status"`
-	Reason     string                 `json:"reason,omitempty"`
-	ResolvedAt time.Time              `json:"resolvedAt,omitempty"`
+	Request      PermissionRequest      `json:"request"`
+	Status       PermissionRecordStatus `json:"status"`
+	Reason       string                 `json:"reason,omitempty"`
+	GrantedScope PermissionGrantScope   `json:"grantedScope,omitempty"`
+	ResolvedAt   time.Time              `json:"resolvedAt,omitempty"`
 }
 
 // MessageNoticeScope 表示提醒归属的入口范围。

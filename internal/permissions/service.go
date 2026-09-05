@@ -215,6 +215,10 @@ func (s *InteractiveService) ResolveRecord(ctx context.Context, id domain.ID, de
 	}
 	if decision.Allowed {
 		record.Status = domain.PermissionRecordApproved
+		if decision.Scope == "" {
+			decision.Scope = domain.PermissionGrantOnce
+		}
+		record.GrantedScope = decision.Scope
 	} else {
 		record.Status = domain.PermissionRecordRejected
 	}

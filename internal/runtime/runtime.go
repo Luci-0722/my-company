@@ -102,9 +102,10 @@ type Runtime struct {
 	// ContextManager 负责 run 上下文组装和模型调用前上下文治理。
 	ContextManager ContextManager
 	// Extensions 保存长期记忆等内部同进程扩展点。
-	Extensions         *extensions.Registry
-	runConversationIDs sync.Map
-	runSnapshots       sync.Map
+	Extensions          *extensions.Registry
+	runConversationIDs  sync.Map
+	runSnapshots        sync.Map
+	runPermissionGrants sync.Map
 }
 
 // AssistantOutbound 接收最终 assistant 消息的外部投递通知。
@@ -236,6 +237,7 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
 	defer r.runSnapshots.Delete(run.ID)
+	defer r.runPermissionGrants.Delete(run.ID)
 	if existingRun, err := r.Store.GetRun(durableContext(ctx), run.ID); err == nil {
 		run = existingRun
 	} else if errors.Is(err, store.ErrNotFound) {
@@ -1293,8 +1295,9 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 		return toolError(call, fmt.Sprintf("Agent %s 未启用工具 %q", state.AgentConfig.ID, call.Name))
 	}
 	spec := tool.Spec()
-	if spec.PermissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess {
-		decision, err := r.decideTool(ctx, state, coordinator, call, spec)
+	if spec.PermissionMode == tools.PermissionAsk && state.ToolPermissionMode != ToolPermissionFullAccess && !r.hasRunToolGrant(state.Run.ID, call.Name) {
+		resources := []domain.PermissionResource{{Kind: domain.PermissionResourceTool, Tool: call.Name}}
+		decision, err := r.decideTool(ctx, state, coordinator, call, spec, resources, spec.Description)
 		if err != nil {
 			return toolError(call, err.Error())
 		}
@@ -1305,12 +1308,33 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 			}
 			return toolError(call, reason)
 		}
+		if decision.Scope == domain.PermissionGrantRun {
+			r.addRunPermissionGrants(state.Run.ID, resources)
+		}
 	}
 	exec, err := r.toolExecution(ctx, state, call)
 	if err != nil {
 		return toolError(call, err.Error())
 	}
 	result, err := tool.Execute(ctx, exec)
+	if resources, justification, required := tools.RequiredPermissions(err); required && state.ToolPermissionMode != ToolPermissionFullAccess {
+		decision, decisionErr := r.decideTool(ctx, state, coordinator, call, spec, resources, justification)
+		if decisionErr != nil {
+			return toolError(call, decisionErr.Error())
+		}
+		if !decision.Allowed {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "资源访问未被授权"
+			}
+			return toolError(call, reason)
+		}
+		if decision.Scope == domain.PermissionGrantRun {
+			r.addRunPermissionGrants(state.Run.ID, resources)
+		}
+		exec.PermissionGrants = mergePermissionResources(exec.PermissionGrants, resources)
+		result, err = tool.Execute(ctx, exec)
+	}
 	if err != nil {
 		return toolError(call, err.Error())
 	}
@@ -1339,6 +1363,7 @@ func (r *Runtime) toolExecution(ctx context.Context, state *domain.AgentState, c
 		SkillEntries:           skillEntries,
 		ExplicitSkillNames:     explicitSkillNames(state),
 		ToolPermissionMode:     state.ToolPermissionMode,
+		PermissionGrants:       r.permissionGrantsForRun(state.Run.ID),
 		RunID:                  state.Run.ID,
 		Proxy:                  settings.Proxy,
 		Store:                  r.Store,
@@ -1383,7 +1408,7 @@ func normalizeToolPermissionMode(mode string) string {
 	}
 }
 
-func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall, spec tools.Spec) (permissions.Decision, error) {
+func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall, spec tools.Spec, resources []domain.PermissionResource, justification string) (permissions.Decision, error) {
 	request := permissions.Request{
 		ID:             domain.NewID("perm"),
 		RunID:          state.Run.ID,
@@ -1391,15 +1416,19 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 		AgentID:        state.AgentConfig.ID,
 		ToolCall:       call,
 		ToolSpec:       permissionToolSpec(spec),
+		Resources:      append([]domain.PermissionResource(nil), resources...),
+		Justification:  strings.TrimSpace(justification),
 		WorkspacePath:  state.Conversation.WorkspacePath,
 		CreatedAt:      time.Now().UTC(),
 	}
 	if err := r.publish(ctx, domain.EventToolPermissionRequired, state.Run.ID, map[string]any{
-		"permissionId": request.ID,
-		"toolCallId":   call.ID,
-		"name":         call.Name,
-		"arguments":    call.Arguments,
-		"toolSpec":     spec,
+		"permissionId":  request.ID,
+		"toolCallId":    call.ID,
+		"name":          call.Name,
+		"arguments":     call.Arguments,
+		"toolSpec":      spec,
+		"resources":     resources,
+		"justification": strings.TrimSpace(justification),
 	}); err != nil {
 		return permissions.Decision{}, err
 	}
@@ -1414,6 +1443,9 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 		err = restoreErr
 	}
 	if err == nil {
+		if decision.Allowed && decision.Scope == "" {
+			decision.Scope = domain.PermissionGrantOnce
+		}
 		eventType := domain.EventToolPermissionRejected
 		if decision.Allowed {
 			eventType = domain.EventToolPermissionApproved
@@ -1423,6 +1455,7 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 			"toolCallId":   call.ID,
 			"name":         call.Name,
 			"reason":       decision.Reason,
+			"scope":        decision.Scope,
 		}); publishErr != nil {
 			return permissions.Decision{}, publishErr
 		}

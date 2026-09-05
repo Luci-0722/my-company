@@ -20,6 +20,16 @@ export type MessageAttachment = ImageAttachment | LocalFileAttachment;
 export type ToolPermissionMode = 'default' | 'full_access';
 
 export type PermissionRecordStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type PermissionGrantScope = 'once' | 'run';
+
+export type PermissionResource = {
+  kind: 'tool' | 'filesystem' | 'network';
+  tool?: string;
+  path?: string;
+  access?: 'read' | 'write';
+  recursive?: boolean;
+  domain?: string;
+};
 
 export type PermissionRecord = {
   request: {
@@ -38,11 +48,14 @@ export type PermissionRecord = {
       parameters?: Record<string, unknown>;
       permissionMode: string;
     };
+    resources?: PermissionResource[];
+    justification?: string;
     workspacePath: string;
     createdAt: string;
   };
   status: PermissionRecordStatus;
   reason?: string;
+  grantedScope?: PermissionGrantScope;
   resolvedAt?: string;
   context: {
     conversationId?: string;

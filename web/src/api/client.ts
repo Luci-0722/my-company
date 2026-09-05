@@ -1120,10 +1120,10 @@ export async function loadPermissionSummary(): Promise<PermissionSummary> {
   return request<PermissionSummary>('/api/permissions/summary');
 }
 
-export async function approvePermission(permissionId: string): Promise<void> {
+export async function approvePermission(permissionId: string, scope: 'once' | 'run' = 'once'): Promise<void> {
   await request(`/api/permissions/${permissionId}/approve`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ scope }),
   });
 }
 
