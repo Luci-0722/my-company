@@ -13,25 +13,60 @@ func requestedBashPermissions(exec Execution) ([]domain.PermissionResource, stri
 	if exec.FullAccessEnabled() {
 		return nil, "", nil
 	}
-	raw, _ := exec.Call.Arguments["requested_permissions"].(map[string]any)
-	if len(raw) == 0 {
+	justification := ""
+	if value, exists := exec.Call.Arguments["justification"]; exists {
+		var ok bool
+		justification, ok = value.(string)
+		if !ok {
+			return nil, "", bashPermissionArgumentError("justification", "必须是字符串")
+		}
+		justification = strings.TrimSpace(justification)
+	}
+	value, exists := exec.Call.Arguments["requested_permissions"]
+	if !exists {
 		return nil, "", nil
 	}
+	raw, ok := value.(map[string]any)
+	if !ok || raw == nil {
+		return nil, "", bashPermissionArgumentError("requested_permissions", `必须是对象，不能用数组包装；正确结构为 {"filesystem":[{"path":"/path/to/project","access":"read","recursive":true}],"network":[]}`)
+	}
+	for key := range raw {
+		if key != "filesystem" && key != "network" {
+			return nil, "", bashPermissionArgumentError("requested_permissions."+key, "不是已定义字段；可用字段为 filesystem 和 network")
+		}
+	}
 	requested := make([]domain.PermissionResource, 0)
-	if entries, ok := raw["filesystem"].([]any); ok {
-		for _, entry := range entries {
+	if value, exists := raw["filesystem"]; exists {
+		entries, ok := value.([]any)
+		if !ok {
+			return nil, "", bashPermissionArgumentError("requested_permissions.filesystem", "必须是数组")
+		}
+		for index, entry := range entries {
+			field := fmt.Sprintf("requested_permissions.filesystem[%d]", index)
 			item, ok := entry.(map[string]any)
-			if !ok {
-				return nil, "", fmt.Errorf("Bash 文件权限申请格式无效")
+			if !ok || item == nil {
+				return nil, "", bashPermissionArgumentError(field, "必须是对象")
 			}
-			pathValue, _ := item["path"].(string)
-			if strings.TrimSpace(pathValue) == "" {
-				return nil, "", fmt.Errorf("Bash 文件权限申请缺少路径")
+			for key := range item {
+				if key != "path" && key != "access" && key != "recursive" {
+					return nil, "", bashPermissionArgumentError(field+"."+key, "不是已定义字段；可用字段为 path、access 和 recursive")
+				}
+			}
+			pathValue, ok := item["path"].(string)
+			if !ok || strings.TrimSpace(pathValue) == "" {
+				return nil, "", bashPermissionArgumentError(field+".path", "必须是非空路径字符串")
 			}
 			accessValue, _ := item["access"].(string)
-			access := domain.PermissionFilesystemAccess(strings.TrimSpace(accessValue))
+			access := domain.PermissionFilesystemAccess(accessValue)
 			if access != domain.PermissionFilesystemRead && access != domain.PermissionFilesystemWrite {
-				return nil, "", fmt.Errorf("Bash 文件权限申请必须指定 read 或 write")
+				return nil, "", bashPermissionArgumentError(field+".access", "必须是 read 或 write")
+			}
+			recursive := false
+			if value, exists := item["recursive"]; exists {
+				recursive, ok = value.(bool)
+				if !ok {
+					return nil, "", bashPermissionArgumentError(field+".recursive", "必须是布尔值 true 或 false")
+				}
 			}
 			roots, err := canonicalWorkspaceRoots(exec.WorkspacePath, nil)
 			if err != nil {
@@ -48,29 +83,36 @@ func requestedBashPermissions(exec Execution) ([]domain.PermissionResource, stri
 			if _, err := resolveWorkspacePath(exec.WorkspacePath, exec.WorkspaceRoots, target); err == nil {
 				continue
 			}
-			recursive, _ := item["recursive"].(bool)
 			requested = append(requested, filesystemPermission(target, access, recursive))
 		}
 	}
-	if entries, ok := raw["network"].([]any); ok {
-		for _, entry := range entries {
+	if value, exists := raw["network"]; exists {
+		entries, ok := value.([]any)
+		if !ok {
+			return nil, "", bashPermissionArgumentError("requested_permissions.network", "必须是域名字符串数组")
+		}
+		for index, entry := range entries {
+			field := fmt.Sprintf("requested_permissions.network[%d]", index)
 			value, ok := entry.(string)
 			if !ok {
-				return nil, "", fmt.Errorf("Bash 网络权限申请格式无效")
+				return nil, "", bashPermissionArgumentError(field, "必须是域名字符串")
 			}
 			domainName, err := normalizePermissionDomain(value)
 			if err != nil {
-				return nil, "", err
+				return nil, "", bashPermissionArgumentError(field, err.Error())
 			}
 			requested = append(requested, domain.PermissionResource{Kind: domain.PermissionResourceNetwork, Domain: domainName})
 		}
 	}
-	justification, _ := exec.Call.Arguments["justification"].(string)
-	justification = strings.TrimSpace(justification)
 	if len(requested) > 0 && justification == "" {
 		justification = "运行命令需要访问当前沙箱边界之外的资源"
 	}
 	return missingPermissions(exec, requested), justification, nil
+}
+
+// bashPermissionArgumentError 让模型区分格式错误与权限被拒绝；格式错误绝不执行命令。
+func bashPermissionArgumentError(field string, reason string) error {
+	return fmt.Errorf("Bash 参数错误：%s %s。命令尚未执行，请按工具 schema 修正后重新调用", field, reason)
 }
 
 // PermissionRequiredError 表示工具在产生副作用前发现缺少精确的资源授权。

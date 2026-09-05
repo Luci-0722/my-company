@@ -592,13 +592,15 @@ func (BashTool) Spec() Spec {
 			"command": map[string]any{"type": "string", "description": "要执行的 shell 命令。"},
 			"timeout": map[string]any{"type": "integer", "description": "超时时间，单位秒，默认 30。"},
 			"requested_permissions": map[string]any{
-				"type":        "object",
-				"description": "仅当命令确实需要越过当前沙箱时声明最小权限申请；这只是申请，最终由用户决定。",
+				"type":                 "object",
+				"additionalProperties": false,
+				"description":          `仅当命令确实需要越过当前沙箱时声明最小权限申请；这只是申请，最终由用户决定。必须传对象 {"filesystem": [...], "network": [...]}，不得在外层包数组。`,
 				"properties": map[string]any{
 					"filesystem": map[string]any{
 						"type": "array",
 						"items": map[string]any{
-							"type": "object",
+							"type":                 "object",
+							"additionalProperties": false,
 							"properties": map[string]any{
 								"path":      map[string]any{"type": "string", "description": "需要访问的绝对路径或相对主工作区的路径。"},
 								"access":    map[string]any{"type": "string", "enum": []any{"read", "write"}},
