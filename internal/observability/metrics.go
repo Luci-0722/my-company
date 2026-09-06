@@ -281,38 +281,52 @@ func (s *Service) Metrics(ctx context.Context, filter MetricFilter) (MetricsResu
 		counts map[int64][]uint64
 	}
 	groups := map[string]*aggregate{}
+	// 分钟桶会重复相同维度和直方图编码；有界缓存避免 90 天查询逐行复制相同 JSON。
+	sources := map[string]map[string]*aggregate{}
+	decodedBuckets := map[string][]uint64{}
+	cachedSources := 0
 	scanned, totalPoints := 0, 0
+	var ns, count int64
+	var name, unit, dimensions, buckets string
+	var sum float64
 	for rows.Next() {
 		scanned++
 		if scanned > 500000 {
 			return out, errors.New("指标数据量过大，请缩小时间范围")
 		}
-		var ns, count int64
-		var name, unit, dimensions, buckets string
-		var sum float64
 		if err = rows.Scan(&ns, &name, &unit, &dimensions, &count, &sum, &buckets); err != nil {
 			return out, err
 		}
-		dims := map[string]string{}
-		if err = json.Unmarshal([]byte(dimensions), &dims); err != nil {
-			return out, err
-		}
-		groupDims := map[string]string{}
-		if filter.GroupBy != "" {
-			groupDims[filter.GroupBy] = dims[filter.GroupBy]
-			if groupDims[filter.GroupBy] == "" {
-				groupDims[filter.GroupBy] = "unknown"
-			}
-		}
-		groupJSON, _ := json.Marshal(groupDims)
-		key := name + string(groupJSON)
-		g := groups[key]
+		g := sources[name][dimensions]
 		if g == nil {
-			if len(groups) >= 512 {
-				return out, errors.New("指标分组过多，请取消分组或缩小时间范围")
+			dims := map[string]string{}
+			if err = json.Unmarshal([]byte(dimensions), &dims); err != nil {
+				return out, err
 			}
-			g = &aggregate{series: MetricSeries{Name: name, Unit: unit, Attributes: groupDims, Points: []MetricPoint{}}, points: map[int64]*MetricPoint{}, counts: map[int64][]uint64{}}
-			groups[key] = g
+			groupDims := map[string]string{}
+			if filter.GroupBy != "" {
+				groupDims[filter.GroupBy] = dims[filter.GroupBy]
+				if groupDims[filter.GroupBy] == "" {
+					groupDims[filter.GroupBy] = "unknown"
+				}
+			}
+			groupJSON, _ := json.Marshal(groupDims)
+			key := name + string(groupJSON)
+			g = groups[key]
+			if g == nil {
+				if len(groups) >= 512 {
+					return out, errors.New("指标分组过多，请取消分组或缩小时间范围")
+				}
+				g = &aggregate{series: MetricSeries{Name: name, Unit: unit, Attributes: groupDims, Points: []MetricPoint{}}, points: map[int64]*MetricPoint{}, counts: map[int64][]uint64{}}
+				groups[key] = g
+			}
+			if cachedSources < 4096 {
+				if sources[name] == nil {
+					sources[name] = map[string]*aggregate{}
+				}
+				sources[name][dimensions] = g
+				cachedSources++
+			}
 		}
 		bucketSeconds := int64(filter.BucketSeconds)
 		slot := (ns / int64(time.Second)) / bucketSeconds * bucketSeconds
@@ -328,9 +342,14 @@ func (s *Service) Metrics(ctx context.Context, filter MetricFilter) (MetricsResu
 		}
 		point.Count += count
 		point.Sum += sum
-		var bucketCounts []uint64
-		if err = json.Unmarshal([]byte(buckets), &bucketCounts); err != nil {
-			return out, err
+		bucketCounts, known := decodedBuckets[buckets]
+		if !known {
+			if err = json.Unmarshal([]byte(buckets), &bucketCounts); err != nil {
+				return out, err
+			}
+			if len(decodedBuckets) < 4096 {
+				decodedBuckets[buckets] = bucketCounts
+			}
 		}
 		for i, n := range bucketCounts {
 			if i < len(g.counts[slot]) {
