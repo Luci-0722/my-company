@@ -139,7 +139,7 @@ export function TimelineProcess({
           <span aria-hidden="true" className="timeline-process-arrow">›</span>
         </summary>
         <div className="timeline-process-details">
-          {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>查看 Trace</button>}
+          {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>观测</button>}
           <ProcessVisibleEntries
             entries={visibleEntries}
             onBeforeLayoutChange={onBeforeLayoutChange}
@@ -157,7 +157,7 @@ export function TimelineProcess({
         <span aria-hidden="true" className="timeline-process-arrow">›</span>
       </summary>
       <div className="timeline-process-details">
-        {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>查看 Trace</button>}
+        {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>观测</button>}
         <ProcessVisibleEntries
           entries={visibleEntries}
           latestOnlyActionTitle

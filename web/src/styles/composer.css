@@ -222,6 +222,8 @@
 
 .message-actions {
   display: flex;
+  align-items: center;
+  gap: 4px;
   justify-content: flex-end;
   margin-top: 10px;
 }
