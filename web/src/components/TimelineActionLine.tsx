@@ -229,7 +229,7 @@ function ToolDetail({ item }: { item: ToolItem }) {
           {entries.map(([key, value]) => (
             <div key={key}>
               <dt>{key}</dt>
-              <dd>{typeof value === 'string' ? value : compact(value, 240)}</dd>
+              <dd>{typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)}</dd>
             </div>
           ))}
         </dl>
