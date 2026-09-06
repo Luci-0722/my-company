@@ -59,6 +59,8 @@ const teamMarkup = renderToStaticMarkup(<ObservabilityPanel teamScope={{ convers
 assert(teamMarkup.includes('团队运行记录') && teamMarkup.includes('产品团队 · 仅显示当前团队的观测数据'), '团队工作区应明确展示当前团队的运行记录范围');
 assert(teamMarkup.includes('全部员工') && teamMarkup.includes('苏晚 · 团队负责人') && teamMarkup.includes('小林'), '团队观测页必须能按成员姓名筛选');
 assert(teamMarkup.includes('data-observation-conversation="conversation-1"'), '团队观测页必须绑定当前会话作用域');
+assert(teamMarkup.indexOf('时间') < teamMarkup.indexOf('筛选记录') && teamMarkup.includes('清除筛选'), '团队观测的时间与刷新应位于标题操作区，筛选区应具有独立层级');
+assert(!teamMarkup.includes('可查询的 Trace 从'), '团队观测页不应展示内部数据保留起点提示');
 assert(!teamMarkup.includes('Metrics') && !teamMarkup.includes('采集设置'), '团队页不得把公司级匿名 Metrics 或采集设置伪装成团队数据');
 const timeline = renderToStaticMarkup(<TimelineProcess process={{ id: 'process', runId: 'run-1', status: 'completed', entries: [] }} />);
 assert(timeline.includes('查看 Trace'), '聊天处理详情必须具有运行诊断入口');

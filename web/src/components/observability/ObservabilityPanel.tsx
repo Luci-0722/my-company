@@ -15,13 +15,14 @@ type Props = { runId?: string; teamScope?: TeamObservationScope };
 type TimeRange = { from: string; to: string };
 const presetRange = (days: number): TimeRange => ({ from: new Date(Date.now() - days * 86400000).toISOString(), to: new Date().toISOString() });
 const errorText = (error: unknown) => error instanceof Error && error.message.startsWith('运行诊断仅') ? error.message : '运行诊断暂时不可用，请稍后重试。';
+const defaultTraceFilters = () => ({ kind: 'execution', status: '', purpose: '', model: '', agentId: '' });
 
 export function ObservabilityPanel({ runId, teamScope }: Props) {
   const [focusedRunId, setFocusedRunId] = useState(runId);
   const [tab, setTab] = useState<'traces' | 'metrics' | 'settings'>('traces');
   const [range, setRange] = useState<TimeRange>(() => presetRange(1));
   const [rangePreset, setRangePreset] = useState('1');
-  const [filters, setFilters] = useState({ kind: 'execution', status: '', purpose: '', model: '', agentId: '' });
+  const [filters, setFilters] = useState(defaultTraceFilters);
   const [traces, setTraces] = useState<ObservationTrace[]>([]);
   const [cursor, setCursor] = useState('');
   const [traceId, setTraceId] = useState('');
@@ -69,6 +70,7 @@ export function ObservabilityPanel({ runId, teamScope }: Props) {
   }
 
   function selectRange(next: TimeRange) { setFocusedRunId(undefined); setRange(next); setRangePreset('custom'); setTraceId(''); setTab('traces'); }
+  const teamFiltersChanged = filters.kind !== 'execution' || Boolean(filters.status || filters.purpose || filters.model || filters.agentId);
 
   return <div className={`obs-panel ${teamScope ? 'obs-team-panel' : ''}`} data-autosave-scope="ignore" data-observation-conversation={teamScope?.conversationId}>
     <div className="obs-heading">
@@ -76,28 +78,37 @@ export function ObservabilityPanel({ runId, teamScope }: Props) {
         <h3>{teamScope ? '团队运行记录' : '运行诊断'}</h3>
         {teamScope && <p>{teamScope.teamName} · 仅显示当前团队的观测数据</p>}
       </div>
-      <button type="button" onClick={() => { if (rangePreset !== 'custom') setRange(presetRange(Number(rangePreset))); setRevision(value => value + 1); }}>刷新</button>
+      <div className="obs-heading-actions">
+        {teamScope && !focusedRunId && <>
+          <label className="obs-heading-range">时间<select value={rangePreset} onChange={event => { setRangePreset(event.target.value); if (event.target.value !== 'custom') setRange(presetRange(Number(event.target.value))); }}><option value="0.0416667">最近 1 小时</option><option value="1">最近 24 小时</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option>{rangePreset === 'custom' && <option value="custom">图表选区</option>}</select></label>
+          <span className="obs-heading-dates">{observationDate(range.from)} — {observationDate(range.to)}</span>
+        </>}
+        <button type="button" onClick={() => { if (rangePreset !== 'custom') setRange(presetRange(Number(rangePreset))); setRevision(value => value + 1); }}>刷新</button>
+      </div>
     </div>
     {!teamScope && <div className="obs-tabs" role="tablist" aria-label="运行诊断视图">
       <button type="button" role="tab" aria-selected={tab === 'traces'} onClick={() => setTab('traces')}>运行记录</button>
       <button type="button" role="tab" aria-selected={tab === 'metrics'} onClick={() => setTab('metrics')}>Metrics</button>
       <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>采集设置</button>
     </div>}
-    {(tab === 'metrics' || tab === 'traces' && !traceId && !focusedRunId) && <div className="obs-toolbar obs-range">
+    {!teamScope && (tab === 'metrics' || tab === 'traces' && !traceId && !focusedRunId) && <div className="obs-toolbar obs-range">
       <label>时间<select value={rangePreset} onChange={event => { setRangePreset(event.target.value); if (event.target.value !== 'custom') setRange(presetRange(Number(event.target.value))); }}><option value="0.0416667">最近 1 小时</option><option value="1">最近 24 小时</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option>{rangePreset === 'custom' && <option value="custom">图表选区</option>}</select></label>
       <span>{observationDate(range.from)} — {observationDate(range.to)}</span>
     </div>}
     {tab === 'traces' && (traceId ? <TraceView key={traceId} traceId={traceId} onBack={() => setTraceId('')} onOpenTrace={setTraceId} onError={onError} /> : <>
       {focusedRunId && <p className="obs-notice">当前运行：<code>{focusedRunId}</code></p>}
-      <div className={`obs-filters ${teamScope ? 'obs-team-filters' : ''}`}>
-        {teamScope && <label>员工<select aria-label="观测员工" value={filters.agentId} onChange={event => setFilters(current => ({ ...current, agentId: event.target.value }))}><option value="">全部员工</option>{teamScope.agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}{agent.title ? ` · ${agent.title}` : ''}</option>)}</select></label>}
-        <label>类型<select value={filters.kind} onChange={event => setFilters(current => ({ ...current, kind: event.target.value }))}><option value="execution">后端执行</option><option value="http">HTTP 请求</option><option value="">全部</option></select></label>
-        <label>结果<select value={filters.status} onChange={event => setFilters(current => ({ ...current, status: event.target.value }))}><option value="">全部</option>{['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].map(value => <option key={value} value={value}>{observationStatusLabel(value)}</option>)}</select></label>
-        <label>用途<input placeholder="如 chat、compaction" value={filters.purpose} onChange={event => setFilters(current => ({ ...current, purpose: event.target.value }))} /></label>
-        <label>模型<input placeholder="实际模型名" value={filters.model} onChange={event => setFilters(current => ({ ...current, model: event.target.value }))} /></label>
-        {!teamScope && <label>员工<input placeholder="员工 ID" value={filters.agentId} onChange={event => setFilters(current => ({ ...current, agentId: event.target.value }))} /></label>}
-      </div>
-      {status?.effectiveTraceFrom && Date.parse(range.from) < Date.parse(status.effectiveTraceFrom) && !focusedRunId && <p className="obs-notice">可查询的 Trace 从 {observationDate(status.effectiveTraceFrom)} 开始。更早日期可能只有聚合指标。</p>}
+      <section className={teamScope ? 'obs-team-filter-section' : undefined} aria-label={teamScope ? '筛选团队运行记录' : undefined}>
+        {teamScope && <div className="obs-filter-heading"><strong>筛选记录</strong><button type="button" disabled={!teamFiltersChanged} onClick={() => setFilters(defaultTraceFilters())}>清除筛选</button></div>}
+        <div className={`obs-filters ${teamScope ? 'obs-team-filters' : ''}`}>
+          {teamScope && <label>员工<select aria-label="观测员工" value={filters.agentId} onChange={event => setFilters(current => ({ ...current, agentId: event.target.value }))}><option value="">全部员工</option>{teamScope.agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}{agent.title ? ` · ${agent.title}` : ''}</option>)}</select></label>}
+          <label>类型<select value={filters.kind} onChange={event => setFilters(current => ({ ...current, kind: event.target.value }))}><option value="execution">后端执行</option><option value="http">HTTP 请求</option><option value="">全部</option></select></label>
+          <label>结果<select value={filters.status} onChange={event => setFilters(current => ({ ...current, status: event.target.value }))}><option value="">全部</option>{['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].map(value => <option key={value} value={value}>{observationStatusLabel(value)}</option>)}</select></label>
+          <label>用途<input placeholder="如 chat、compaction" value={filters.purpose} onChange={event => setFilters(current => ({ ...current, purpose: event.target.value }))} /></label>
+          <label>模型<input placeholder="实际模型名" value={filters.model} onChange={event => setFilters(current => ({ ...current, model: event.target.value }))} /></label>
+          {!teamScope && <label>员工<input placeholder="员工 ID" value={filters.agentId} onChange={event => setFilters(current => ({ ...current, agentId: event.target.value }))} /></label>}
+        </div>
+      </section>
+      {teamScope && <div className="obs-list-heading"><strong>运行记录</strong><span>{loading ? '正在读取…' : `${traces.length} 条`}</span></div>}
       <div className="obs-table-scroll"><table className="obs-table"><thead><tr><th>开始时间</th>{teamScope && <th>员工</th>}<th>运行 / 用途</th><th>结果</th><th>耗时</th><th>采集情况</th></tr></thead><tbody>
         {traces.map(trace => <tr key={trace.traceId}>
           <td>{observationDate(trace.startTime)}</td>
