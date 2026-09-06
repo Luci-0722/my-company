@@ -20,6 +20,7 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { tab: 'proxy', label: '公司网络', description: '代理和联网出口', artworkSrc: '/assets/settings-nav/proxy.png' },
   { tab: 'channels', label: '远程办公', description: '微信等外部通道', artworkSrc: '/assets/settings-nav/channels.png' },
   { tab: 'mcp', label: 'MCP', description: '连接外部工具服务', artworkSrc: '/assets/settings-nav/mcp.png' },
+  { tab: 'observability', label: '运行诊断', description: '执行链路、用量和性能', artworkSrc: '/assets/settings-nav/observability.svg' },
 ];
 
 type Props = {

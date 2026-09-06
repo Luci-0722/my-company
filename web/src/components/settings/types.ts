@@ -1,6 +1,6 @@
 import type { WorkspaceOption, SkillOption } from '../../types/events';
 
-export type SettingsTab = 'companyInfo' | 'longMemory' | 'appearance' | 'model' | 'speech' | 'agents' | 'teams' | 'channels' | 'mcp' | 'plugins' | 'proxy' | 'skillMarket';
+export type SettingsTab = 'companyInfo' | 'longMemory' | 'appearance' | 'model' | 'speech' | 'agents' | 'teams' | 'channels' | 'mcp' | 'plugins' | 'proxy' | 'skillMarket' | 'observability';
 export type AgentToolboxTab = 'tools' | 'skills' | 'mcpServers';
 export type DeleteConfirmation = { kind: 'agent' | 'team'; id: string; name: string };
 export type InstalledProjectSkillGroup = { workspace: WorkspaceOption; skills: SkillOption[] };

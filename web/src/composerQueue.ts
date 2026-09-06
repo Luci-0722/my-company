@@ -9,6 +9,7 @@ export type ComposerQueuedMessage = {
   text: string;
   attachments: MessageAttachment[];
   pluginMentions: PluginMention[];
+  diagnostics?: { capture: 'summary' | 'detail' };
   status: ComposerQueuedMessageStatus;
   createdAt: string;
   error?: string;
@@ -21,11 +22,12 @@ function nextComposerQueueId() {
 }
 
 export function createComposerQueuedMessage(
-  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'> & Partial<Pick<ComposerQueuedMessage, 'pluginMentions'>>,
+  input: Pick<ComposerQueuedMessage, 'conversationId' | 'agentId' | 'text' | 'attachments'> & Partial<Pick<ComposerQueuedMessage, 'pluginMentions' | 'diagnostics'>>,
 ): ComposerQueuedMessage {
   return {
     ...input,
     pluginMentions: input.pluginMentions ? input.pluginMentions.map((item) => ({ ...item })) : [],
+    diagnostics: { capture: input.diagnostics?.capture === 'detail' ? 'detail' : 'summary' },
     id: nextComposerQueueId(),
     status: 'queued',
     createdAt: new Date().toISOString(),

@@ -9,6 +9,7 @@ import { teamAgentTemplateVisible } from '../utils/teamEmployeeUx';
 import { SettingsNav } from './settings/SettingsNav';
 import { PluginCenter } from './settings/PluginCenter';
 import { LongMemoryPanel } from './settings/LongMemoryPanel';
+import { ObservabilityPanel } from './observability/ObservabilityPanel';
 import { chairmanAppearanceLabel, chairmanAppearanceSrc, companyInfoView, companyNameCanSave, normalizeCompanyName } from './settings/companyInfo';
 import { desktopPetAutoStartLabel, desktopPetLaunchButtonLabel, desktopPetPreviewImage } from './settings/desktopPet';
 import { shouldLoadAudioDevices, SPEECH_SETTINGS_TABS, type SpeechSettingsTab } from './settings/speechSettings';
@@ -2689,6 +2690,7 @@ export function SettingsPanel({ chatFontSize, onChatFontSizeChange, onClose, ini
           />
 
           <div className="settings-content">
+            {tab === 'observability' && <ObservabilityPanel />}
             {tab === 'plugins' && <PluginCenter />}
             {tab === 'longMemory' && (
               <LongMemoryPanel

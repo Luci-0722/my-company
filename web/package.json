@@ -3,6 +3,7 @@
   "version": "1.4.8",
   "type": "module",
   "scripts": {
+    "test:observability": "node scripts/test-observability.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
     "build:official-site": "node scripts/build-official-site.mjs",
@@ -16,6 +17,7 @@
     "qa:workstation:report": "node scripts/qa-workstation-animations.mjs"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.10",
     "@vitejs/plugin-react": "^5.0.0",
     "phaser": "^3.90.0",
     "react": "^19.0.0",
@@ -23,6 +25,7 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "typescript": "^5.8.0",
+    "uplot": "^1.6.32",
     "vite": "^7.0.0"
   },
   "devDependencies": {

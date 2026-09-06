@@ -67,6 +67,7 @@ import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { ApprovalCenter } from './components/ApprovalCenter';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
+import { ObservationDialogHost } from './components/observability/ObservabilityPanel';
 import { FriendsPanel } from './components/FriendsPanel';
 import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
@@ -3070,7 +3071,7 @@ function App() {
     sendingComposerQueueIds.current.add(messageId);
     updateComposerQueue((current) => markQueuedMessageSending(current, messageId));
     try {
-      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments, sessionReasoningEffort.trim(), toolPermissionMode, queued.pluginMentions);
+      const message = await createPendingInput(queued.conversationId, queued.agentId, queued.text, queued.attachments, sessionReasoningEffort.trim(), toolPermissionMode, queued.pluginMentions, queued.diagnostics);
       const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       if (queued.conversationId === activeIdRef.current) {
         setItemsWithWindow((current) => appendUniqueMessageItem(current, message));
@@ -3105,7 +3106,7 @@ function App() {
     updateComposerQueue((current) => markQueuedMessageSending(current, queued.id));
     try {
       const selectedEffort = sessionReasoningEffort.trim();
-      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode, queued.pluginMentions);
+      const delivery = await createMessage(queued.conversationId, queued.agentId, queued.text, queued.attachments, selectedEffort, toolPermissionMode, queued.pluginMentions, queued.diagnostics);
       const isExternalOfficeChat = queued.conversationId !== activeIdRef.current && officeChatTarget?.conversationId === queued.conversationId;
       updateComposerQueue((current) => removeQueuedMessage(current, queued.id));
       if (queued.conversationId === activeIdRef.current) {
@@ -3211,7 +3212,7 @@ function App() {
       }
       try {
         const selectedEffort = sessionReasoningEffort.trim();
-        const run = await createContextCompressionRun(targetConversationId, requestedAgentId, selectedEffort);
+        const run = await createContextCompressionRun(targetConversationId, requestedAgentId, selectedEffort, options.diagnostics);
         runAgentIds.current.set(run.id, run.agentId || requestedAgentId);
         if (!terminalRunIds.current.has(run.id)) {
           if (isExternalOfficeChat) {
@@ -3242,7 +3243,7 @@ function App() {
       const selectedEffort = sessionReasoningEffort.trim();
       // 提取 /self-review 后面的文字作为自审提示词
       const prompt = text.trim().length > '/self-review'.length ? text.trim().slice('/self-review'.length).trim() : '';
-      const run = await createSelfReviewRun(activeId, requestedAgentId, selectedEffort, prompt);
+      const run = await createSelfReviewRun(activeId, requestedAgentId, selectedEffort, prompt, options.diagnostics);
       runAgentIds.current.set(run.id, run.agentId || requestedAgentId);
       setConversations((current) =>
         current.map((conversation) =>
@@ -3273,6 +3274,7 @@ function App() {
         text,
         attachments,
         pluginMentions: options.pluginMentions,
+        diagnostics: options.diagnostics,
       });
       updateComposerQueue((current) => enqueueComposerMessage(current, queuedMessage));
       if (shouldInterruptVoiceSubmission(activeRunId, options.source, officeSpeechSettings?.voiceSendMode || 'queue')) {
@@ -3284,7 +3286,7 @@ function App() {
       }
       return;
     }
-    const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode, options.pluginMentions);
+    const delivery = await createMessage(conversationId, targetAgentId, text, attachments, selectedEffort, toolPermissionMode, options.pluginMentions, options.diagnostics);
     const message = delivery.message;
     if (isActiveConversation) {
       setItemsWithWindow((current) => targetAgentId === GROUP_CHAT_ID
@@ -4355,6 +4357,7 @@ function App() {
         </div>
       )}
       {settingsPanel}
+      <ObservationDialogHost />
       {employeeManagementPanel}
     </>
   );

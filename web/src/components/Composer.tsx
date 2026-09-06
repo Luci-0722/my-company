@@ -314,6 +314,9 @@ export function Composer({
 }: Props) {
   const [draft, setDraftState] = useState<ComposerDraft>(() => readComposerDraft(draftKey));
   const [error, setError] = useState('');
+  const [captureDetails, setCaptureDetails] = useState(false);
+  const captureDetailsRef = useRef(false);
+  captureDetailsRef.current = captureDetails;
   const [skills, setSkills] = useState<SkillOption[]>([]);
   const [skillPickerOpen, setSkillPickerOpen] = useState(false);
   const [skillQuery, setSkillQuery] = useState('');
@@ -353,6 +356,8 @@ export function Composer({
   const voiceStartTimerRef = useRef<number | null>(null);
   const contextUsagePopoverId = useId();
   const text = draft.text;
+  // 正文采集仅属于下一次提交，不写进持久草稿，也不跨会话继承。
+  useEffect(() => { setCaptureDetails(false); }, [draftKey]);
   const attachments = draft.attachments;
   const hasDraftContent = Boolean(text.trim() || attachments.length > 0);
   const primaryAction = composerPrimaryAction(running, hasDraftContent);
@@ -865,12 +870,14 @@ export function Composer({
     const submittedAttachments = attachments;
     const submittedBindings = pluginMentionBindings;
     const submittedMentions = activePluginMentions(text, submittedBindings);
+    const diagnostics = { capture: captureDetailsRef.current ? 'detail' as const : 'summary' as const };
+    setCaptureDetails(false);
     setDraft({ text: '', attachments: [], pluginMentions: [] });
     setError('');
     closeSkillPicker();
     closePluginPicker();
     try {
-      await onSubmit(submittedText, submittedAttachments, { source: 'text', pluginMentions: submittedMentions });
+      await onSubmit(submittedText, submittedAttachments, { source: 'text', pluginMentions: submittedMentions, diagnostics });
     } catch (caught) {
       setDraft({ text: submittedText, attachments: submittedAttachments, pluginMentions: submittedBindings });
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -918,7 +925,9 @@ export function Composer({
         setDraft((current) => ({ ...current, text: appendVoiceTranscript(current.text, recognizedText) }));
         window.setTimeout(() => textareaRef.current?.focus(), 0);
       } else {
-        await onSubmit(recognizedText, [], { source: 'voice' });
+        const diagnostics = { capture: captureDetailsRef.current ? 'detail' as const : 'summary' as const };
+        setCaptureDetails(false);
+        await onSubmit(recognizedText, [], { source: 'voice', diagnostics });
       }
     } catch (caught) {
       const message = composerVoiceErrorMessage(caught);
@@ -1542,6 +1551,10 @@ export function Composer({
             +
           </button>
           {speechControl}
+          <label className="composer-diagnostics" title="只记录本次运行的脱敏模型输入输出及工具详情；默认保留7天。脱敏无法保证识别所有敏感内容，发送后自动关闭。">
+            <input type="checkbox" checked={captureDetails} disabled={disabled} onChange={(event) => setCaptureDetails(event.target.checked)} />
+            记录本次详情
+          </label>
           <div className="composer-permission-control">
             <button
               className={`composer-permission-trigger permission-${activePermission.value}`}

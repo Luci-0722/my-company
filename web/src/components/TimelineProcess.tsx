@@ -9,6 +9,7 @@ import { MarkdownContent } from './MarkdownContent';
 import type { SocialImagePreview } from './SocialAttachments';
 import { TimelineActionBatch } from './TimelineActionLine';
 import { TimelineProcessInboxBatch } from './TimelineProcessInboxBatch';
+import { openRunTrace } from './observability/helpers';
 
 function formatDuration(durationMs: number | undefined) {
   if (durationMs === undefined) {
@@ -138,6 +139,7 @@ export function TimelineProcess({
           <span aria-hidden="true" className="timeline-process-arrow">›</span>
         </summary>
         <div className="timeline-process-details">
+          {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>查看 Trace</button>}
           <ProcessVisibleEntries
             entries={visibleEntries}
             onBeforeLayoutChange={onBeforeLayoutChange}
@@ -155,6 +157,7 @@ export function TimelineProcess({
         <span aria-hidden="true" className="timeline-process-arrow">›</span>
       </summary>
       <div className="timeline-process-details">
+        {process.runId && <button className="timeline-trace-link" type="button" onClick={() => openRunTrace(process.runId)}>查看 Trace</button>}
         <ProcessVisibleEntries
           entries={visibleEntries}
           latestOnlyActionTitle

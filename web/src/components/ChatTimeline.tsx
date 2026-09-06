@@ -13,6 +13,7 @@ import { SocialImagePreviewDialog, SocialMessageAttachments, type SocialImagePre
 import { TimelineActionLine } from './TimelineActionLine';
 import { TimelineFileSummaryCard, type TimelineFileChangeSelection } from './TimelineFileSummary';
 import { TimelineProcess } from './TimelineProcess';
+import { openRunTrace } from './observability/helpers';
 import type { ParsedWorkspaceFileReference } from './MarkdownContent';
 
 type Props = {
@@ -251,6 +252,7 @@ function TimelineMessageBubble({
           {item.role === 'assistant' && item.content && (
             <div className="message-actions">
               <MessageCopyButton content={item.content} />
+              {item.runId && item.responseCompleted && <button className="message-trace-link" type="button" onClick={() => openRunTrace(item.runId!)}>查看 Trace</button>}
             </div>
           )}
           {canEdit && (

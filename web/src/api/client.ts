@@ -948,6 +948,7 @@ export async function createMessage(
   reasoningEffort = '',
   toolPermissionMode: ToolPermissionMode = 'full_access',
   pluginMentions: PluginMention[] = [],
+  diagnostics: { capture: 'summary' | 'detail' } = { capture: 'summary' },
 ): Promise<{ message: Message; run?: { id: string; status: string; agentId: string } }> {
   return request<{ message: Message; run?: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
@@ -957,6 +958,7 @@ export async function createMessage(
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
       plugin_mentions: pluginMentions,
+      diagnostics,
       attachments: attachments.map(messageAttachmentRequest),
     }),
   });
@@ -978,7 +980,7 @@ export function streamingTranscriptionSocketURL() {
   return endpoint.toString();
 }
 
-export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: MessageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = []): Promise<Message> {
+export async function createPendingInput(conversationId: string, agentId: string, content: string, attachments: MessageAttachment[] = [], reasoningEffort = '', toolPermissionMode: ToolPermissionMode = 'full_access', pluginMentions: PluginMention[] = [], diagnostics: { capture: 'summary' | 'detail' } = { capture: 'summary' }): Promise<Message> {
   const payload = await request<{ message: Message }>(`/api/conversations/${conversationId}/pending-inputs`, {
     method: 'POST',
     body: JSON.stringify({
@@ -987,6 +989,7 @@ export async function createPendingInput(conversationId: string, agentId: string
       reasoning_effort: reasoningEffort,
       tool_permission_mode: toolPermissionMode,
       plugin_mentions: pluginMentions,
+      diagnostics,
       attachments: attachments.map(messageAttachmentRequest),
     }),
   });
@@ -1077,6 +1080,7 @@ export async function createSelfReviewRun(
   agentId: string,
   reasoningEffort = '',
   prompt = '',
+  diagnostics: { capture: 'summary' | 'detail' } = { capture: 'summary' },
 ): Promise<{ id: string; status: string; agentId: string }> {
   const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/self-review`, {
     method: 'POST',
@@ -1084,6 +1088,7 @@ export async function createSelfReviewRun(
       agent_id: agentId,
       reasoning_effort: reasoningEffort,
       prompt: prompt,
+      diagnostics,
     }),
   });
   return payload.run;
@@ -1093,12 +1098,14 @@ export async function createContextCompressionRun(
   conversationId: string,
   agentId: string,
   reasoningEffort = '',
+  diagnostics: { capture: 'summary' | 'detail' } = { capture: 'summary' },
 ): Promise<{ id: string; status: string; agentId: string }> {
   const payload = await request<{ run: { id: string; status: string; agentId: string } }>(`/api/conversations/${conversationId}/compress`, {
     method: 'POST',
     body: JSON.stringify({
       agent_id: agentId,
       reasoning_effort: reasoningEffort,
+      diagnostics,
     }),
   });
   return payload.run;

@@ -559,6 +559,7 @@ export type TextToSpeechVoiceSendMode = 'queue' | 'interrupt';
 export type MessageSubmitOptions = {
   source?: 'text' | 'voice';
   pluginMentions?: PluginMention[];
+  diagnostics?: { capture: 'summary' | 'detail' };
 };
 
 export type AudioDevice = {

@@ -1,8 +1,10 @@
 import { SETTINGS_NAV_ITEMS } from './SettingsNav';
 
-if (SETTINGS_NAV_ITEMS.length !== 12) {
-  throw new Error('设置侧栏必须包含 12 个导航选项');
+if (SETTINGS_NAV_ITEMS.length !== 13) {
+  throw new Error('设置侧栏必须包含 13 个导航选项');
 }
+
+if (!SETTINGS_NAV_ITEMS.some(item => item.tab === 'observability' && item.label === '运行诊断')) throw new Error('公司管理必须包含运行诊断入口');
 
 if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label !== '公司信息') {
   throw new Error('公司信息必须作为独立设置栏目放在公司形象之前');

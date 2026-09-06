@@ -11,3 +11,5 @@
 @import './styles/official-homepage.css';
 @import './styles/friends.css';
 @import './styles/approval-center.css';
+@import 'uplot/dist/uPlot.min.css';
+@import './styles/observability.css';
