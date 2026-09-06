@@ -5,6 +5,7 @@ if (SETTINGS_NAV_ITEMS.length !== 13) {
 }
 
 if (!SETTINGS_NAV_ITEMS.some(item => item.tab === 'observability' && item.label === '运行诊断')) throw new Error('公司管理必须包含运行诊断入口');
+if (SETTINGS_NAV_ITEMS.find(item => item.tab === 'observability')?.artworkSrc !== '/assets/settings-nav/observability.png') throw new Error('运行诊断应使用与其他设置项一致的像素插画 PNG');
 
 if (SETTINGS_NAV_ITEMS[0]?.tab !== 'companyInfo' || SETTINGS_NAV_ITEMS[0]?.label !== '公司信息') {
   throw new Error('公司信息必须作为独立设置栏目放在公司形象之前');
