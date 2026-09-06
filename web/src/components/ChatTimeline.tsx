@@ -252,7 +252,7 @@ function TimelineMessageBubble({
           {item.role === 'assistant' && item.content && (
             <div className="message-actions">
               <MessageCopyButton content={item.content} />
-              {item.runId && item.responseCompleted && <button className="message-trace-link" type="button" onClick={() => openRunTrace(item.runId!)}>观测</button>}
+              {item.runId && item.responseCompleted && <button className="message-copy-button idle message-trace-link" type="button" onClick={() => openRunTrace(item.runId!)}>观测</button>}
             </div>
           )}
           {canEdit && (

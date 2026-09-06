@@ -72,7 +72,7 @@ assert(traceMarkup.includes('自动更新') && traceMarkup.includes('连接中')
 const timeline = renderToStaticMarkup(<TimelineProcess process={{ id: 'process', runId: 'run-1', status: 'completed', entries: [] }} />);
 assert(timeline.includes('>观测</button>') && timeline.includes('timeline-trace-link'), '聊天处理详情必须具有按钮形态的观测入口');
 const plainReply = renderToStaticMarkup(<ChatTimeline items={[{ kind: 'message', id: 'reply', role: 'assistant', content: '已完成', runId: 'run-plain', responseCompleted: true }]} />);
-assert(plainReply.includes('>观测</button>') && plainReply.includes('message-trace-link') && !plainReply.includes('查看 Trace'), '纯文本回复必须提供名为“观测”的按钮入口');
+assert(plainReply.includes('>观测</button>') && plainReply.includes('message-copy-button idle message-trace-link') && !plainReply.includes('查看 Trace'), '纯文本回复的“观测”入口必须复用“复制”按钮样式');
 
 async function requestContracts() {
   const originalFetch = globalThis.fetch;
