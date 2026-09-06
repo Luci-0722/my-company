@@ -16,7 +16,7 @@
 - 运行诊断入口可滚动访问，默认“后端执行”列表不混入普通 HTTP 噪声。
 - 正常聊天 Trace 显示 7 个执行阶段及父子关系；纯文本完成回复也有查看 Trace 入口。
 - 模拟流在 finish 后追加 usage 并重复一次，界面显示 input=120、output=24、cache=40、reasoning=7，没有重复累计。
-- 勾选的一次发送存在 `model.request/model.response` 详情；下一次未勾选发送为 `summary/not_captured`，没有跨次继承授权。
+- 在公司管理开启的一次发送存在 `model.request/model.response` 详情；下一次发送为 `summary/not_captured`，没有跨次继承授权。
 - Trace 弹窗 Escape 关闭后保留底层聊天、滚动位置并恢复触发按钮焦点。
 - Metrics 使用实际 uPlot 数据，设置保存显示重启要求；390 px 窄屏检查通过。
 

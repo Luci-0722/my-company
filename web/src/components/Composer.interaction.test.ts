@@ -6,6 +6,12 @@ import { appendVoiceTranscript, cacheUsageFromContext, clipboardHasFileCandidate
 const teamHomeCss = readFileSync(new URL('../styles/team-home.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/responsive.css', import.meta.url), 'utf8');
 const composerSource = readFileSync(new URL('./Composer.tsx', import.meta.url), 'utf8');
+if (composerSource.includes('记录本次详情') || composerSource.includes('composer-diagnostics')) {
+  throw new Error('诊断详情开关不能占用聊天输入工具栏，应放在公司管理');
+}
+if ((composerSource.match(/consumeNextRunDiagnostics\(\)/g) || []).length !== 2) {
+  throw new Error('文字发送和快捷语音发送都必须消费公司管理中设置的一次性诊断授权');
+}
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const slashCommandSource = readFileSync(new URL('../utils/composerSlashCommands.ts', import.meta.url), 'utf8');
 const pixelOfficeSource = readFileSync(new URL('./PixelOfficeScene.tsx', import.meta.url), 'utf8');

@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ObservabilityPanel } from './ObservabilityPanel';
+import { ObservabilityPanel, ObservationSettings } from './ObservabilityPanel';
 import { TimelineProcess } from '../TimelineProcess';
 import { ChatTimeline } from '../ChatTimeline';
 import { createComposerQueuedMessage } from '../../composerQueue';
 import { observationQuery } from '../../api/observability';
 import { observationRequest } from '../../api/observability';
 import { createContextCompressionRun, createMessage, createPendingInput, createSelfReviewRun } from '../../api/client';
-import { mergeObservationSpans, metricAlignedData, observationBar, observationCoverageLabel, observationDuration, observationNumber, observationTree } from './helpers';
+import { consumeNextRunDiagnostics, mergeObservationSpans, metricAlignedData, nextRunDetailCaptureEnabled, observationBar, observationCoverageLabel, observationDuration, observationNumber, observationTree, setNextRunDetailCapture } from './helpers';
 import type { ObservationSpan } from '../../types/observability';
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
@@ -43,9 +43,16 @@ assert(observationQuery({ model: 'a/b', cursor: 'x+y', status: '', limit: 50 }) 
 const queued = createComposerQueuedMessage({ conversationId: 'conv', agentId: 'agent', text: '问候', attachments: [], diagnostics: { capture: 'detail' } });
 assert(queued.diagnostics?.capture === 'detail', '排队消息必须保留本次详情选择');
 assert(createComposerQueuedMessage({ conversationId: 'conv', agentId: 'agent', text: '下一条', attachments: [] }).diagnostics?.capture === 'summary', '后续消息不能继承详情选择');
+const captureMemory = new Map<string, string>();
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key: string) => captureMemory.get(key) ?? null, setItem: (key: string, value: string) => captureMemory.set(key, value), removeItem: (key: string) => captureMemory.delete(key) } });
+setNextRunDetailCapture(true);
+assert(nextRunDetailCaptureEnabled(), '公司管理应能开启下一次详情采集');
+assert(consumeNextRunDiagnostics().capture === 'detail' && !nextRunDetailCaptureEnabled(), '详情授权必须只消费一次并自动关闭');
+assert(consumeNextRunDiagnostics().capture === 'summary', '下一条消息必须恢复结构化摘要');
 const markup = renderToStaticMarkup(<ObservabilityPanel />);
 assert(markup.includes('运行记录') && markup.includes('Metrics') && markup.includes('采集设置'), '公司诊断页必须提供记录、指标和设置');
 assert(markup.includes('data-autosave-scope="ignore"'), '诊断过滤器不能触发公司设置自动保存');
+assert(renderToStaticMarkup(<ObservationSettings status={null} onError={() => {}} />).includes('下一次消息记录诊断详情'), '详情采集入口必须位于公司管理的运行诊断设置中');
 assert(!markup.includes('<canvas'), '没有指标时不得构造装饰性图表');
 const timeline = renderToStaticMarkup(<TimelineProcess process={{ id: 'process', runId: 'run-1', status: 'completed', entries: [] }} />);
 assert(timeline.includes('查看 Trace'), '聊天处理详情必须具有运行诊断入口');

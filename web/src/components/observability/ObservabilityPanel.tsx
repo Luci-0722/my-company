@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type uPlot from 'uplot';
 import { listObservationTraces, loadObservationMetrics, loadObservationSettings, loadObservationStatus, saveObservationSettings } from '../../api/observability';
 import type { ObservationConfig, ObservationFilters, ObservationMetricSeries, ObservationMetrics, ObservationStatus, ObservationTrace } from '../../types/observability';
-import { metricAlignedData, OBSERVATION_OPEN_EVENT, observationCoverageLabel, observationDate, observationDuration, observationMetricLabel, observationNumber, observationPurposeLabel, observationStatusLabel } from './helpers';
+import { metricAlignedData, nextRunDetailCaptureEnabled, OBSERVATION_CAPTURE_EVENT, OBSERVATION_OPEN_EVENT, observationCoverageLabel, observationDate, observationDuration, observationMetricLabel, observationNumber, observationPurposeLabel, observationStatusLabel, setNextRunDetailCapture } from './helpers';
 import { TraceView } from './TraceView';
 
 type Props = { runId?: string };
@@ -180,11 +180,17 @@ function MetricChart({ series, percentile, onSelectRange, onError }: { series: O
   return <div className="obs-chart" ref={element} aria-label="指标时间图，拖动选择时间范围" />;
 }
 
-function ObservationSettings({ status, onError }: { status: ObservationStatus | null; onError: (message: string) => void }) {
+export function ObservationSettings({ status, onError }: { status: ObservationStatus | null; onError: (message: string) => void }) {
   const [settings, setSettings] = useState<ObservationConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [restart, setRestart] = useState(false);
+  const [captureNext, setCaptureNext] = useState(nextRunDetailCaptureEnabled);
   useEffect(() => { let active = true; loadObservationSettings().then(result => { if (active) { setSettings(result.settings); setRestart(result.restartRequired); } }).catch(error => { if (active) onError(errorText(error)); }); return () => { active = false; }; }, [onError]);
+  useEffect(() => {
+    const update = () => setCaptureNext(nextRunDetailCaptureEnabled());
+    window.addEventListener(OBSERVATION_CAPTURE_EVENT, update);
+    return () => window.removeEventListener(OBSERVATION_CAPTURE_EVENT, update);
+  }, []);
   async function save() {
     if (!settings) return;
     setSaving(true);
@@ -193,6 +199,11 @@ function ObservationSettings({ status, onError }: { status: ObservationStatus | 
     finally { setSaving(false); }
   }
   return <section className="obs-settings" aria-label="采集设置">
+    <div className="obs-capture-once">
+      <label className="obs-checkbox"><input type="checkbox" checked={captureNext} onChange={event => setNextRunDetailCapture(event.target.checked)} />下一次消息记录诊断详情</label>
+      <p className="obs-muted">仅对下一次发送产生的运行生效，发送后自动关闭。会额外保存脱敏后的模型输入输出和工具详情，默认保留 {settings?.detailRetentionDays ?? status?.config.detailRetentionDays ?? 7} 天。</p>
+      <p className="obs-muted">脱敏不能保证识别所有敏感内容；不排查问题时请保持关闭。</p>
+    </div>
     {!settings ? <p>正在读取采集设置…</p> : <>
       <label className="obs-checkbox"><input type="checkbox" checked={settings.enabled} onChange={event => setSettings({ ...settings, enabled: event.target.checked })} />启用本地观测</label>
       <label className="obs-checkbox"><input type="checkbox" checked={settings.remoteEnabled} onChange={event => setSettings({ ...settings, remoteEnabled: event.target.checked })} />允许导出元数据到配置的 OTLP 服务</label>
@@ -201,7 +212,7 @@ function ObservationSettings({ status, onError }: { status: ObservationStatus | 
       <button type="button" disabled={saving || [settings.detailRetentionDays, settings.traceRetentionDays, settings.metricRetentionDays, settings.maxStorageMiB].some(value => !Number.isInteger(value) || value < 1) || settings.detailRetentionDays > settings.traceRetentionDays || settings.traceRetentionDays > settings.metricRetentionDays || settings.metricRetentionDays > 365 || settings.maxStorageMiB < 64 || settings.maxStorageMiB > 10240} onClick={() => void save()}>{saving ? '正在保存…' : '保存设置'}</button>
       <p className="obs-muted">详情保留天数 ≤ Trace 保留天数 ≤ 指标保留天数（最多 365 天）；配额为 64–10240 MiB。</p>
       {restart && <p role="status">设置已保存，下次启动应用生效。</p>}
-      <p className="obs-muted">默认仅保存结构化摘要。单次正文详情须在发送前开启，脱敏不能保证识别所有敏感内容；磁盘配额不足时可能提前清理。此数据库没有额外加密。</p>
+      <p className="obs-muted">默认仅保存结构化摘要；磁盘配额不足时可能提前清理。此数据库没有额外加密。</p>
     </>}
     {status && <dl className="obs-facts">
       <div><dt>文件大小</dt><dd>{observationNumber(status.storageBytes / 1048576)} MiB</dd></div><div><dt>排队字节</dt><dd>{observationNumber(status.queueBytes)}</dd></div>

@@ -194,7 +194,7 @@ function SpanDetails({ detail, onOpenTrace }: { detail: ObservationDetail; onOpe
     </dl>
     <dl className="obs-attributes">{Object.entries(span.attributes || {}).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd></div>)}</dl>
     <TraceLinks links={span.links} onOpenTrace={onOpenTrace} />
-    {detail.detailStatus === 'expired' ? <p>详情已过期；运行摘要仍保留。</p> : span.capture !== 'detail' ? <p>本次未开启正文详情。可在下一次发送前勾选“记录本次详情”。</p> : !detail.details?.length ? <p>尚无可用正文详情，可能仍在采集或记录缺失。</p> : detail.details.map((item, index) => <details className="obs-content" key={`${item.kind}:${index}`}>
+    {detail.detailStatus === 'expired' ? <p>详情已过期；运行摘要仍保留。</p> : span.capture !== 'detail' ? <p>本次未开启正文详情。可在公司管理 → 运行诊断 → 采集设置中，为下一次消息开启。</p> : !detail.details?.length ? <p>尚无可用正文详情，可能仍在采集或记录缺失。</p> : detail.details.map((item, index) => <details className="obs-content" key={`${item.kind}:${index}`}>
       <summary>{item.kind}{item.truncated ? ' · 已截断' : ''} · 保留至 {observationDate(item.expiresAt)}</summary>
       <pre>{typeof item.value === 'string' ? item.value : JSON.stringify(item.value, null, 2)}</pre>
     </details>)}

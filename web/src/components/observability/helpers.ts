@@ -1,6 +1,28 @@
 import type { ObservationMetricSeries, ObservationSpan } from '../../types/observability';
 
 export const OBSERVATION_OPEN_EVENT = 'nocode:open-run-trace';
+export const OBSERVATION_CAPTURE_EVENT = 'nocode:observation-capture-changed';
+const OBSERVATION_CAPTURE_KEY = 'nocode.observability.capture-next-detail';
+
+export function nextRunDetailCaptureEnabled() {
+  try { return globalThis.sessionStorage?.getItem(OBSERVATION_CAPTURE_KEY) === '1'; }
+  catch { return false; }
+}
+
+export function setNextRunDetailCapture(enabled: boolean) {
+  try {
+    if (enabled) globalThis.sessionStorage?.setItem(OBSERVATION_CAPTURE_KEY, '1');
+    else globalThis.sessionStorage?.removeItem(OBSERVATION_CAPTURE_KEY);
+  } catch { /* 会话存储不可用时保持默认摘要。 */ }
+  globalThis.dispatchEvent?.(new Event(OBSERVATION_CAPTURE_EVENT));
+}
+
+// 详情授权只消费一次；后续消息恢复结构化摘要。
+export function consumeNextRunDiagnostics(): { capture: 'summary' | 'detail' } {
+  const detail = nextRunDetailCaptureEnabled();
+  if (detail) setNextRunDetailCapture(false);
+  return { capture: detail ? 'detail' : 'summary' };
+}
 export const observationStatusLabel = (status: string) => ({ running: '进行中', completed: '成功', succeeded: '成功', ok: '成功', failed: '失败', error: '失败', cancelled: '已取消', interrupted: '已中断', unknown: '结果未知' }[status] || status);
 export const observationCoverageLabel = (coverage: string) => ({ recording: '采集中', complete: '未检测到缺口', partial: '记录有缺口', unavailable: '未采集', expired: '已过期' }[coverage] || coverage);
 export const observationPurposeLabel = (purpose: string) => ({ chat: '聊天', compaction: '上下文压缩', compression: '上下文压缩', memory_extract: '记忆提取', memory_consolidate: '记忆整理', internal_agent: '内部任务', team_naming: '团队命名', model_test: '连接测试', http: 'HTTP' }[purpose] || purpose || '未分类');
