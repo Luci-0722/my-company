@@ -486,27 +486,39 @@ func reasoningItemsFromResponse(raw json.RawMessage) []json.RawMessage {
 
 func parseResponsesUsage(raw json.RawMessage) map[string]int64 {
 	var response struct {
-		Usage struct {
-			InputTokens  int64 `json:"input_tokens"`
-			OutputTokens int64 `json:"output_tokens"`
-			TotalTokens  int64 `json:"total_tokens"`
+		Usage *struct {
+			InputTokens  *int64 `json:"input_tokens"`
+			OutputTokens *int64 `json:"output_tokens"`
+			TotalTokens  *int64 `json:"total_tokens"`
 			InputDetails struct {
-				CachedTokens int64 `json:"cached_tokens"`
+				CachedTokens *int64 `json:"cached_tokens"`
 			} `json:"input_tokens_details"`
 			OutputDetails struct {
-				ReasoningTokens int64 `json:"reasoning_tokens"`
+				ReasoningTokens *int64 `json:"reasoning_tokens"`
 			} `json:"output_tokens_details"`
 		} `json:"usage"`
 	}
-	if json.Unmarshal(raw, &response) != nil {
+	if json.Unmarshal(raw, &response) != nil || response.Usage == nil {
 		return nil
 	}
-	usage := map[string]int64{
-		"prompt_tokens":           response.Usage.InputTokens,
-		"completion_tokens":       response.Usage.OutputTokens,
-		"total_tokens":            response.Usage.TotalTokens,
-		"cache_read_input_tokens": response.Usage.InputDetails.CachedTokens,
-		"reasoning_tokens":        response.Usage.OutputDetails.ReasoningTokens,
+	// 供应商没有返回的字段保持未知；明确返回的 0 仍然是已知用量。
+	usage := make(map[string]int64)
+	for _, field := range []struct {
+		key   string
+		value *int64
+	}{
+		{"prompt_tokens", response.Usage.InputTokens},
+		{"completion_tokens", response.Usage.OutputTokens},
+		{"total_tokens", response.Usage.TotalTokens},
+		{"cache_read_input_tokens", response.Usage.InputDetails.CachedTokens},
+		{"reasoning_tokens", response.Usage.OutputDetails.ReasoningTokens},
+	} {
+		if field.value != nil {
+			usage[field.key] = *field.value
+		}
+	}
+	if len(usage) == 0 {
+		return nil
 	}
 	return usage
 }

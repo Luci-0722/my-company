@@ -24,6 +24,34 @@ func configureTestOTLP(t *testing.T, endpoint string) {
 	}
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_INSECURE", "OTEL_EXPORTER_OTLP_METRICS_INSECURE"} {
+		t.Setenv(key, "")
+	}
+}
+
+func TestOTLPRejectsRemoteHTTPSDowngradeAndImplicitEndpoints(t *testing.T) {
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_INSECURE", "OTEL_EXPORTER_OTLP_METRICS_INSECURE"} {
+		t.Run(key, func(t *testing.T) {
+			configureTestOTLP(t, "https://collector.example.test")
+			t.Setenv(key, "TRUE")
+			if err := validateOTLPEndpoints(); err == nil {
+				t.Fatal("INSECURE不能绕过远端HTTPS要求")
+			}
+			t.Setenv(key, "false")
+			if err := validateOTLPEndpoints(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	configureTestOTLP(t, "")
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "https://collector.example.test/v1/metrics")
+	if err := validateOTLPEndpoints(); err == nil {
+		t.Fatal("不应将未配置的Trace发送到SDK默认地址")
+	}
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "https://collector.example.test/v1/traces")
+	if err := validateOTLPEndpoints(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestOTLPHTTPExportsTraceAndMetricsWithoutLocalContent(t *testing.T) {

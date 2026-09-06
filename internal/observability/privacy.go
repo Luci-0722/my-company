@@ -14,12 +14,15 @@ const maxDetailBytes = 256 << 10
 const maxTraceDetailBytes = 10 << 20
 
 var credentialPattern = regexp.MustCompile(`(?i)(bearer\s+[^\s"',;]+|(?:sk-|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9_\-]{8,}|(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]\s*[^\s,;]+)`)
+var jsonCredentialPattern = regexp.MustCompile(`(?i)("(?:[^"\\]*(?:authorization|api[_-]?key|cookie|password|secret|access[_-]?token|refresh[_-]?token|private[_-]?key)[^"\\]*)"\s*:\s*)("(?:\\.|[^"\\])*"|[^,}\s]+)`)
 var absolutePathPattern = regexp.MustCompile(`(^|[\s"'=:])(?:/[A-Za-z0-9_.-]+(?:/[^\s"'<>]*)?|[A-Za-z]:[\\/][^\s"'<>]+)`)
 var urlPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)
 var identifierPattern = regexp.MustCompile(`^[a-zA-Z0-9_.:/ -]{1,160}$`)
 var routePattern = regexp.MustCompile(`^(?:[A-Z]+ )?/[a-zA-Z0-9_/{}.*$-]{0,150}$`)
 
 func safeText(value string) string {
+	// 工具结果和模型 arguments 常把 JSON 放在字符串内，不能只依赖结构化键过滤。
+	value = jsonCredentialPattern.ReplaceAllString(value, `${1}"[已脱敏]"`)
 	value = credentialPattern.ReplaceAllString(value, "[已脱敏]")
 	value = absolutePathPattern.ReplaceAllString(value, "${1}[本地路径]")
 	return urlPattern.ReplaceAllStringFunc(value, func(v string) string {

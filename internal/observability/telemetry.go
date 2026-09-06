@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,7 @@ func remoteAttributeAllowed(key string) bool {
 
 func validateOTLPEndpoints() error {
 	found := false
+	hasRemote := false
 	for _, key := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
 		value := os.Getenv(key)
 		if value == "" {
@@ -52,16 +54,31 @@ func validateOTLPEndpoints() error {
 		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return errors.New("OTLP 地址无效")
 		}
+		ip := net.ParseIP(u.Hostname())
+		loopback := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+		if !loopback {
+			hasRemote = true
+		}
 		if u.Scheme == "https" {
 			continue
 		}
-		ip := net.ParseIP(u.Hostname())
-		if u.Scheme != "http" || (u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())) {
+		if u.Scheme != "http" || !loopback {
 			return errors.New("远程 OTLP 必须使用 HTTPS")
 		}
 	}
 	if !found {
 		return errors.New("远程导出需要显式配置 OTLP 地址")
+	}
+	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && (os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" || os.Getenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT") == "") {
+		return errors.New("Trace 和 Metrics 均需要显式配置 OTLP 地址")
+	}
+	// SDK 会在 URL 解析后应用 INSECURE 环境变量，必须阻止遗留配置将 HTTPS 降为明文。
+	if hasRemote {
+		for _, key := range []string{"OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_INSECURE", "OTEL_EXPORTER_OTLP_METRICS_INSECURE"} {
+			if insecure, _ := strconv.ParseBool(os.Getenv(key)); insecure {
+				return errors.New("远程 OTLP 不允许 INSECURE 覆盖 HTTPS")
+			}
+		}
 	}
 	for _, key := range []string{"OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL"} {
 		if v := os.Getenv(key); v != "" && v != "http/protobuf" {
