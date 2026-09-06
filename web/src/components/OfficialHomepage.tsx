@@ -1,20 +1,7 @@
-import { useEffect, useState } from 'react';
-
-const releaseVersion = '1.4.8';
+const releaseVersion = '1.5.0';
 const releaseBaseUrl = `/downloads/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
-
-type DownloadPlatform = 'macos' | 'windows';
-
-function recordDownload(platform: DownloadPlatform) {
-  void fetch('/api/downloads', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ platform, version: releaseVersion }),
-    keepalive: true,
-  }).catch(() => undefined);
-}
 
 const workScenes = [
   {
@@ -40,10 +27,10 @@ const workScenes = [
   },
   {
     number: '04',
-    title: '交付过程随时可以验收',
-    text: '运行状态、Token 消耗、Git 状态、审查、终端和项目文件集中展示，结果不是一句“已完成”。',
-    image: '/assets/official-home/mc-team-overview.jpg',
-    alt: 'My Company 团队项目概览',
+    title: '每次运行都有 Trace 可以回看',
+    text: '按员工筛选团队运行记录，从模型、工具和审批节点追踪耗时与结果；公司级 Metrics 汇总用量和性能。',
+    image: '/assets/official-home/mc-team-observability.png',
+    alt: 'My Company 运行诊断 Trace 瀑布详情',
   },
 ];
 
@@ -75,21 +62,6 @@ const companySystems = [
 ];
 
 export function OfficialHomepage() {
-  const [downloadCount, setDownloadCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void fetch('/api/downloads')
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error('下载统计不可用')))
-      .then((payload: { data?: { total?: unknown } }) => {
-        if (active && typeof payload.data?.total === 'number' && payload.data.total >= 0) {
-          setDownloadCount(payload.data.total);
-        }
-      })
-      .catch(() => undefined);
-    return () => { active = false; };
-  }, []);
-
   return (
     <main className="official-homepage">
       <nav className="official-nav" aria-label="官方主页导航">
@@ -100,6 +72,7 @@ export function OfficialHomepage() {
         <div className="official-nav-links">
           <a href="#product">产品</a>
           <a href="#task-board">团队看板</a>
+          <a href="#observability">运行观测</a>
           <a href="#business-circle">商务圈</a>
           <a href="#friends">多人协作</a>
           <a href="#systems">公司能力</a>
@@ -117,6 +90,7 @@ export function OfficialHomepage() {
             <span>本地优先</span>
             <span>多 Agent 协作</span>
             <span>团队看板</span>
+            <span>Trace 与 Metrics</span>
             <span>真实工作区</span>
             <span>全球商务圈</span>
             <span>多人多 Agent 群聊</span>
@@ -141,7 +115,7 @@ export function OfficialHomepage() {
       <div className="official-proof-strip" aria-label="产品能力概览">
         <span><b>01</b> 本机保存公司数据</span>
         <span><b>02</b> 团队看板驱动交付</span>
-        <span><b>03</b> 文件和终端真实执行</span>
+        <span><b>03</b> Trace / Metrics 本地观测</span>
         <span><b>04</b> 全球商务圈互动</span>
       </div>
 
@@ -242,6 +216,27 @@ export function OfficialHomepage() {
         </div>
       </section>
 
+      <section className="official-observability" id="observability">
+        <header className="official-section-heading">
+          <p>运行观测</p>
+          <h2>从一次回答，追到每个模型与工具节点</h2>
+        </header>
+        <figure className="official-observability-window">
+          <div className="official-window-bar"><i /><i /><i /><span>项目团队 · 观测</span></div>
+          <img loading="lazy" src="/assets/official-home/mc-team-observability.png" alt="My Company 运行诊断 Trace 瀑布详情" />
+          <figcaption><strong>Trace 瀑布详情</strong><span>模型调用 · 工具执行 · 节点耗时 · 实时更新</span></figcaption>
+        </figure>
+        <div className="official-observability-copy">
+          <p>观测数据默认保存在本机独立数据库，不让高频诊断写入阻塞业务状态。团队页只显示当前团队的记录，公司管理集中提供全公司 Metrics 与采集设置。</p>
+          <ol>
+            <li><b>01</b><span><strong>按员工定位</strong>查看谁在什么时候执行了什么，以及最终结果和耗时。</span></li>
+            <li><b>02</b><span><strong>展开 Trace</strong>逐层检查模型调用、工具执行、权限等待、重试与压缩。</span></li>
+            <li><b>03</b><span><strong>汇总 Metrics</strong>比较运行次数、延迟、Token 用量、工具和系统指标。</span></li>
+            <li><b>04</b><span><strong>按需记录详情</strong>默认只留结构化摘要，正文诊断需要为下一次消息单独开启。</span></li>
+          </ol>
+        </div>
+      </section>
+
       <section className="official-scenes" id="workflow">
         <header className="official-section-heading">
           <p>从办公室进入每一次真实执行</p>
@@ -313,19 +308,14 @@ export function OfficialHomepage() {
         <header>
           <p>准备好开始经营了吗？</p>
           <h2>下载 My Company</h2>
-          {downloadCount !== null && (
-            <p className="official-download-count" aria-live="polite">
-              <span aria-hidden="true">↘</span> 已累计下载 <strong>{downloadCount.toLocaleString('zh-CN')}</strong> 次
-            </p>
-          )}
         </header>
         <div className="official-download-grid">
-          <a href={macosDownloadUrl} download onClick={() => recordDownload('macos')}>
+          <a href={macosDownloadUrl} download>
             <span>macOS 12+ · Apple Silicon</span>
             <strong>Mac</strong>
             <b>下载 DMG ↓</b>
           </a>
-          <a href={windowsDownloadUrl} download onClick={() => recordDownload('windows')}>
+          <a href={windowsDownloadUrl} download>
             <span>Windows 10/11 · x64</span>
             <strong>Windows</strong>
             <b>下载安装程序 ↓</b>

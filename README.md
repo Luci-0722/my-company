@@ -24,6 +24,10 @@ My Company（MC）是一个用 Go 实现的本地多 Agent Runtime，也是一�
 
 ![MC 团队项目概览](docs/images/mc-team-overview.png)
 
+团队工作区提供独立“观测”页签，可以按员工筛选运行记录并展开 Trace；公司管理中的“运行诊断”还提供全公司 Metrics 与按需详情采集设置。
+
+![MC 团队运行观测](web/public/assets/official-home/mc-team-observability.png)
+
 公司管理覆盖公司资料与形象、模型、语音、岗位、团队模板、技能市场、网络代理、远程办公和 MCP。
 
 ![MC 公司管理](docs/images/mc-company-settings.png)
@@ -68,6 +72,7 @@ Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通
 - 群聊与私聊：既能让团队共同讨论需求、拆分任务和同步进展，也能单独找某位员工调查、评审或追问结果。
 - 自由聊天：员工不只会执行命令，也能在团队里自然接话、互相回应；你可以把它当成一个能干活的办公室群。
 - 可视化工作流：在团队面板查看运行状态、Token 消耗和 Git 状态，并从审查、终端、项目文件等入口验收真实产出。
+- 本地运行观测：按团队和员工查看运行记录、Trace 瀑布、模型与工具节点，使用 Metrics 比较延迟和 Token 趋势；默认只保存结构化摘要。
 - 办公室游戏：让员工玩谁是卧底、狼人杀、剧本杀、投票淘汰、角色扮演都可以；群聊负责公开发言，私聊负责分发身份和线索。
 - 权限可控：新任务默认使用完全访问权限，也可以切换为审批模式，让写文件、执行 shell 等高风险动作逐次等待确认。
 - 桌面与移动端：网页端负责完整的公司经营和项目管理，iPhone 手机秘书负责查看待办与公司动态、接收定时提醒和远程下达指令。
@@ -82,7 +87,7 @@ Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通
 从官网下载 Windows x64 安装程序：
 
 ```text
-https://usemycompany.com/downloads/v1.4.8/MyCompany-Setup-v1.4.8-windows-amd64.exe
+https://usemycompany.com/downloads/v1.5.0/MyCompany-Setup-v1.5.0-windows-amd64.exe
 ```
 
 双击安装后，从桌面或开始菜单打开“My Company”。主程序会自动打开本地管理页面，桌宠组件会随安装程序一起安装，不需要单独下载。当前安装程序尚未配置 Windows 代码签名；如果 SmartScreen 弹出保护提示，请选择“更多信息 → 仍要运行”。
@@ -92,7 +97,7 @@ https://usemycompany.com/downloads/v1.4.8/MyCompany-Setup-v1.4.8-windows-amd64.e
 从官网下载 Apple Silicon 版本：
 
 ```text
-https://usemycompany.com/downloads/v1.4.8/MyCompany-v1.4.8-macos-arm64.dmg
+https://usemycompany.com/downloads/v1.5.0/MyCompany-v1.5.0-macos-arm64.dmg
 ```
 
 打开 DMG 后，把 `My Company.app` 拖入“应用程序”。当前公开安装包尚未完成 Apple Developer ID 公证，首次启动时请在应用程序目录右键 My Company 并选择“打开”。安装包已包含桌宠组件。
@@ -169,6 +174,7 @@ NOCODE_RUN_TIMEOUT       单次 run 超时时间，默认不限制
 - 权限模式：支持完全访问和逐次审批两种模式，新任务默认使用完全访问权限。
 - 审批中心：全公司逐次审批请求统一进入待审批和已处理列表，记录申请人、团队、工具参数与最终决定；运行中的权限闸门仅保存在内存中。
 - 事件流：通过 SSE 推送模型输出、工具执行、权限等待和 run 状态。
+- 运行观测：提供团队员工筛选、Trace 瀑布、节点详情、自动更新、公司 Metrics 和下一次消息详情采集。
 - 远程办公：支持 iPhone 手机秘书扫码配对和微信等外部渠道，由网页端统一管理连接。
 - MCP 与技能：支持连接外部 MCP 工具服务，并通过技能市场采购公司级或项目级 Agent Skill。
 
@@ -284,15 +290,15 @@ dist/darwin-arm64/nocode-pet
 正式发布时在 macOS 上运行统一打包脚本：
 
 ```bash
-./scripts/release/build-release.sh 1.4.8
+./scripts/release/build-release.sh 1.5.0
 ```
 
 脚本会完成前端构建、Go 测试、四个二进制编译，并生成用户只需下载一次的安装包：
 
 ```text
-dist/releases/v1.4.8/MyCompany-Setup-v1.4.8-windows-amd64.exe
-dist/releases/v1.4.8/MyCompany-v1.4.8-macos-arm64.dmg
-dist/releases/v1.4.8/SHA256SUMS.txt
+dist/releases/v1.5.0/MyCompany-Setup-v1.5.0-windows-amd64.exe
+dist/releases/v1.5.0/MyCompany-v1.5.0-macos-arm64.dmg
+dist/releases/v1.5.0/SHA256SUMS.txt
 ```
 
 ## 项目结构

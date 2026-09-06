@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="My Company 使用文档：安装、自定义模型、员工与团队、多人多 Agent 协作、在线聊天、能力配置、权限和手机秘书。" />
+    <meta name="description" content="My Company 使用文档：安装、自定义模型、员工与团队、运行观测、Trace、Metrics、权限和手机秘书。" />
     <meta name="theme-color" content="#f4f1e9" />
     <link rel="canonical" href="https://usemycompany.com/docs/" />
     <link rel="icon" type="image/png" href="/favicon.png" />
@@ -43,6 +43,7 @@
 
         <p>执行与扩展</p>
         <a href="#timeline">执行过程</a>
+        <a href="#observability">运行观测</a>
         <a href="#permissions">权限与审批</a>
         <a href="#skills">Tools、Skills 与 MCP</a>
         <a href="#mobile">手机秘书</a>
@@ -88,7 +89,7 @@
               </ol>
             </article>
           </div>
-          <aside class="docs-note"><strong>当前版本</strong><span>v1.4.8。升级应用不会删除用户目录中的公司配置、会话或工作区。</span></aside>
+          <aside class="docs-note"><strong>当前版本</strong><span>v1.5.0。升级应用不会删除用户目录中的公司配置、会话或工作区。</span></aside>
         </section>
 
         <section id="model">
@@ -242,8 +243,37 @@
           </ul>
         </section>
 
+        <section id="observability">
+          <p class="docs-section-label">11 / 运行观测</p>
+          <h2>用 Trace 看清一次运行发生了什么</h2>
+          <p>团队工作区的“观测”页签会列出当前团队的运行记录。你可以按员工、时间、类型、结果、用途和模型筛选，再打开一条 Trace 查看模型调用、工具执行、权限等待、重试、压缩等节点的顺序、耗时和结果。</p>
+          <figure class="docs-figure docs-figure-wide">
+            <img loading="lazy" src="/assets/official-home/mc-team-observability.png" alt="My Company 运行诊断 Trace 瀑布详情" />
+            <figcaption>Trace 按时间展开模型与工具节点；团队观测页还可以按员工筛选并自动更新运行记录。</figcaption>
+          </figure>
+          <div class="docs-columns">
+            <article>
+              <h3>三个常用入口</h3>
+              <ol>
+                <li>团队工作区 → “观测”：查看团队和不同员工的运行记录。</li>
+                <li>Agent 回复右下角 → “观测”：直接打开本次运行的 Trace。</li>
+                <li>公司管理 → “运行诊断”：查看全公司记录、Metrics 和采集设置。</li>
+              </ol>
+            </article>
+            <article>
+              <h3>如何理解结果</h3>
+              <ul>
+                <li><strong>运行结果</strong>表示业务执行成功、失败或取消。</li>
+                <li><strong>采集情况</strong>表示诊断记录是否完整，两者不是同一件事。</li>
+                <li><strong>Metrics</strong>适合比较次数、延迟和 Token 趋势，不代替账单。</li>
+              </ul>
+            </article>
+          </div>
+          <aside class="docs-note"><strong>隐私默认值</strong><span>默认只记录结构化摘要，不保存 prompt、工具正文和原始错误。需要排查正文时，请在“公司管理 → 运行诊断 → 采集设置”开启“下一次消息记录诊断详情”；它只对下一次消息生效，发送后自动关闭。</span></aside>
+        </section>
+
         <section id="permissions">
-          <p class="docs-section-label">11 / 安全</p>
+          <p class="docs-section-label">12 / 安全</p>
           <h2>完全访问与逐次审批</h2>
           <p>新任务可以选择完全访问，或启用逐次审批。审批模式下，写文件、编辑和执行高风险命令会暂停并展示申请人、操作摘要和参数，等你批准后再继续。</p>
           <div class="docs-columns">
@@ -253,7 +283,7 @@
         </section>
 
         <section id="skills">
-          <p class="docs-section-label">12 / 扩展能力</p>
+          <p class="docs-section-label">13 / 扩展能力</p>
           <h2>Tools、Skills 与 MCP 有什么区别</h2>
           <div class="docs-table-wrap">
             <table>
@@ -273,7 +303,7 @@
         </section>
 
         <section id="mobile">
-          <p class="docs-section-label">13 / 离开电脑</p>
+          <p class="docs-section-label">14 / 离开电脑</p>
           <h2>桌宠、语音与 iPhone 手机秘书</h2>
           <div class="docs-gallery docs-gallery-mobile">
             <div>
@@ -289,7 +319,7 @@
         </section>
 
         <section id="data">
-          <p class="docs-section-label">14 / 数据</p>
+          <p class="docs-section-label">15 / 数据</p>
           <h2>本地优先的数据与隐私</h2>
           <p>公司设置保存在 <code>~/.nocode/config.yaml</code>；会话、消息、Run 和事件按工作区与会话拆分保存在 <code>~/.nocode/workspaces/</code>。项目文件仍位于你选择的本地工作区。</p>
           <ul>
@@ -300,7 +330,7 @@
         </section>
 
         <section id="troubleshooting">
-          <p class="docs-section-label">15 / 排查</p>
+          <p class="docs-section-label">16 / 排查</p>
           <h2>常见问题</h2>
           <details><summary>发送消息后模型没有回复</summary><p>先确认公司默认模型已配置，API Key 有效，Base URL 与模型 ID 正确；再查看员工是否处于等待审批或正在重试状态。</p></details>
           <details><summary>工具没有执行或一直等待</summary><p>检查该岗位是否启用了对应 Tool、Skill 或 MCP；若当前任务使用逐次审批，请在当前会话或审批中心处理申请。</p></details>
@@ -311,7 +341,7 @@
 
         <footer class="docs-footer">
           <div><strong>现在开始经营</strong><p>下载 My Company，创建你的第一支 Agent 团队。</p></div>
-          <a href="/#download">下载 v1.4.8 →</a>
+          <a href="/#download">下载 v1.5.0 →</a>
         </footer>
       </main>
 
@@ -323,6 +353,7 @@
         <a href="#communication">员工通讯</a>
         <a href="#collaboration">多人多 Agent</a>
         <a href="#timeline">执行过程</a>
+        <a href="#observability">运行观测</a>
         <a href="#skills">Skills 与 MCP</a>
         <a href="#troubleshooting">故障排查</a>
       </aside>

@@ -18,6 +18,7 @@
 | [frontend-backend-communication-architecture.md](frontend-backend-communication-architecture.md) | 前后端通信架构：SSE/WebSocket 通道、反代注意事项 |
 | [agent-mailbox-runtime-inbox.md](agent-mailbox-runtime-inbox.md) | Agent Mailbox 与运行时 Inbox：跨会话消息投递、steer/silent 模式 |
 | [logging.md](logging.md) | 日志治理规范 |
+| [observability.md](observability.md) | 运行观测使用指南：团队记录、Trace 瀑布、公司 Metrics、隐私与采集设置 |
 | [long-memory.md](long-memory.md) | 长期记忆的设计与运行流程 |
 | [plugin-system-v0.1.md](plugin-system-v0.1.md) | 插件机制 v0.1 |
 

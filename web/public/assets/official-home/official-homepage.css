@@ -484,6 +484,108 @@
   line-height: 1.7;
 }
 
+.official-observability {
+  scroll-margin-top: 72px;
+  border-bottom: 1px solid #2e3237;
+  background: #151716;
+  padding: clamp(78px, 10vw, 148px) clamp(22px, 5vw, 76px);
+}
+
+.official-observability-window {
+  max-width: 1460px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid #3a3e42;
+  border-radius: 12px;
+  background: #111313;
+}
+
+.official-observability-window > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #f5f0e6;
+}
+
+.official-observability-window figcaption {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid #35393e;
+  color: #929694;
+  font-size: 12px;
+  padding: 12px 16px;
+}
+
+.official-observability-window figcaption strong {
+  color: #e7e9e5;
+  font-size: 13px;
+}
+
+.official-observability-copy {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.72fr) minmax(540px, 1.28fr);
+  gap: clamp(36px, 6vw, 88px);
+  max-width: 1380px;
+  margin: 42px auto 0;
+}
+
+.official-observability-copy > p {
+  margin: 0;
+  color: #c6c9c6;
+  font-size: clamp(17px, 1.4vw, 20px);
+  line-height: 1.75;
+}
+
+.official-observability-copy ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid #35393e;
+  list-style: none;
+}
+
+.official-observability-copy li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  padding: 20px;
+  border-right: 1px solid #35393e;
+  border-bottom: 1px solid #35393e;
+}
+
+.official-observability-copy li:nth-child(2n) {
+  border-right: 0;
+}
+
+.official-observability-copy li:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.official-observability-copy li > b {
+  color: var(--mc-accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.official-observability-copy li span {
+  color: #9fa3a0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.official-observability-copy li strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #eceeea;
+  font-size: 15px;
+}
+
 .official-scenes,
 .official-systems,
 .official-business-circle,
@@ -509,36 +611,6 @@
   font-weight: 820;
   letter-spacing: -0.045em;
   line-height: 1.08;
-}
-
-.official-download .official-download-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  width: fit-content;
-  margin: 18px auto 0;
-  padding: 8px 12px;
-  border: 1px solid rgba(233, 192, 111, 0.34);
-  background: rgba(235, 198, 127, 0.08);
-  color: #c8c1b4;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.official-download .official-download-count[hidden] {
-  display: none;
-}
-
-.official-download-count span {
-  color: #e7b85c;
-  font-size: 14px;
-}
-
-.official-download-count strong {
-  color: #f3dfb7;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
 }
 
 .official-scene-grid {
@@ -1156,6 +1228,10 @@
     border-bottom: 1px solid #35393e;
   }
 
+  .official-observability-copy {
+    grid-template-columns: 1fr;
+  }
+
   .official-scene {
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(260px, 0.78fr);
@@ -1204,6 +1280,10 @@
 
 @media (max-width: 680px) {
   .official-task-board {
+    scroll-margin-top: 64px;
+  }
+
+  .official-observability {
     scroll-margin-top: 64px;
   }
 
@@ -1295,6 +1375,7 @@
   .official-business-circle,
   .official-friends,
   .official-task-board,
+  .official-observability,
   .official-employee,
   .official-mobile-office,
   .official-download {
@@ -1352,6 +1433,26 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 4px;
+  }
+
+  .official-observability-window figcaption {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .official-observability-copy ol {
+    grid-template-columns: 1fr;
+  }
+
+  .official-observability-copy li,
+  .official-observability-copy li:nth-child(2n) {
+    border-right: 0;
+    border-bottom: 1px solid #35393e;
+  }
+
+  .official-observability-copy li:last-child {
+    border-bottom: 0;
   }
 
   .official-task-board-copy {
