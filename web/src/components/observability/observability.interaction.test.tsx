@@ -30,7 +30,11 @@ assert(mergeObservationSpans([fast], [newer, newer]).length === 1, '重复事件
 assert(observationNumber(null) === '未提供' && observationNumber(undefined) === '未提供', '未知 token 不得显示为零');
 assert(observationNumber(0) === '0', '可信零值必须正常显示');
 assert(observationDuration(undefined) === '未提供', '不可靠耗时不得伪造');
-assert(observationCoverageLabel('partial') === '记录有缺口', '记录完整性与执行结果必须分别展示');
+assert(observationCoverageLabel('recording') === '记录中'
+  && observationCoverageLabel('complete') === '记录完整'
+  && observationCoverageLabel('partial') === '记录不完整'
+  && observationCoverageLabel('unavailable') === '无记录'
+  && observationCoverageLabel('expired') === '详情已过期', '记录完整性必须使用用户可理解的状态文案');
 assert(observationBar(fast, 0, 1000, 2000).left === '20%', '瀑布起点应使用真实开始时间');
 assert(observationBar({ ...fast, coverage: 'partial', endTime: undefined, durationMs: undefined }, 0, 1000, 900000).width === '0.3%', '中断后未知结束时间不能画成持续执行到当前时间');
 const aligned = metricAlignedData([
