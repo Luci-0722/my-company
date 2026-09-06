@@ -16,7 +16,7 @@ export function TraceView({ traceId, onBack, onOpenTrace, onError }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [follow, setFollow] = useState(true);
-  const [connection, setConnection] = useState('正在连接');
+  const [connection, setConnection] = useState('连接中');
   const [deleted, setDeleted] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -74,7 +74,7 @@ export function TraceView({ traceId, onBack, onOpenTrace, onError }: Props) {
     };
     const connect = () => {
       source = new EventSource(observationStreamURL(traceId, sequence.current));
-      source.onopen = () => setConnection('实时更新');
+      source.onopen = () => setConnection('已连接');
       source.onerror = () => setConnection('连接暂时中断，正在重连');
       source.addEventListener('trace.changed', event => {
         try { void consume(JSON.parse((event as MessageEvent).data)).catch(() => setConnection('增量读取失败，正在重连')); }
@@ -129,8 +129,8 @@ export function TraceView({ traceId, onBack, onOpenTrace, onError }: Props) {
     <div className="obs-toolbar">
       <button type="button" onClick={onBack}>← 运行记录</button>
       <strong>{trace?.name || 'Trace 详情'}</strong>
-      <label className="obs-follow"><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} />自动跟随</label>
-      <span role="status">{follow ? connection : '已暂停，恢复后补读增量'}</span>
+      <label className="obs-follow"><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} />自动更新</label>
+      <span role="status">{follow ? connection : '已暂停'}</span>
     </div>
     {deleted ? <p className="obs-empty">对应会话或诊断记录已删除。</p> : !trace ? <p className="obs-empty">{unavailable ? '记录不可用或已清理，请返回运行列表。' : '正在读取运行记录…'}</p> : <>
       <dl className="obs-facts">

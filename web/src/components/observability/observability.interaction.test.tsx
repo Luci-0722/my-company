@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ObservabilityPanel, ObservationSettings } from './ObservabilityPanel';
+import { TraceView } from './TraceView';
 import { TimelineProcess } from '../TimelineProcess';
 import { ChatTimeline } from '../ChatTimeline';
 import { createComposerQueuedMessage } from '../../composerQueue';
@@ -62,6 +63,8 @@ assert(teamMarkup.includes('data-observation-conversation="conversation-1"'), '�
 assert(teamMarkup.indexOf('时间') < teamMarkup.indexOf('筛选记录') && teamMarkup.includes('清除筛选'), '团队观测的时间与刷新应位于标题操作区，筛选区应具有独立层级');
 assert(!teamMarkup.includes('可查询的 Trace 从'), '团队观测页不应展示内部数据保留起点提示');
 assert(!teamMarkup.includes('Metrics') && !teamMarkup.includes('采集设置'), '团队页不得把公司级匿名 Metrics 或采集设置伪装成团队数据');
+const traceMarkup = renderToStaticMarkup(<TraceView traceId="trace-1" onBack={() => {}} onOpenTrace={() => {}} onError={() => {}} />);
+assert(traceMarkup.includes('自动更新') && traceMarkup.includes('连接中') && !traceMarkup.includes('自动跟随'), 'Trace 增量开关和连接状态必须使用用户能区分的文案');
 const timeline = renderToStaticMarkup(<TimelineProcess process={{ id: 'process', runId: 'run-1', status: 'completed', entries: [] }} />);
 assert(timeline.includes('查看 Trace'), '聊天处理详情必须具有运行诊断入口');
 const plainReply = renderToStaticMarkup(<ChatTimeline items={[{ kind: 'message', id: 'reply', role: 'assistant', content: '已完成', runId: 'run-plain', responseCompleted: true }]} />);
