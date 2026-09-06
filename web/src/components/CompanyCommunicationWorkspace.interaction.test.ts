@@ -75,8 +75,8 @@ const company = {
   updatedAt: '2026-08-20T03:00:00Z',
 };
 
-if (TEAM_WORKSPACE_TABS.map((tab) => tab.id).join(',') !== 'chat,board,git,files,terminal') {
-  throw new Error('团队工作区一级页签必须固定为聊天、看板、Git、文件和终端');
+if (TEAM_WORKSPACE_TABS.map((tab) => tab.id).join(',') !== 'chat,board,git,files,terminal,observability') {
+  throw new Error('团队工作区一级页签必须固定为聊天、看板、Git、文件、终端和观测');
 }
 
 if (communicationTeams([older, company, newer]).map((item) => item.id).join(',') !== 'company,newer,older') {
@@ -331,6 +331,9 @@ if (!workspaceSource.includes('memberPanelOpen')
 
 if (!appSource.includes("const communicationToolPanel = activeConversation && communicationWorkspaceTab !== 'chat'")
   || !appSource.includes('communicationEmployeeDetail && activeConversation ?')
+  || !appSource.includes("communicationWorkspaceTab === 'observability'")
+  || !appSource.includes('conversationId: activeConversation.id')
+  || !appSource.includes('agents: communicationTeamMembers(activeConversation).map')
   || !appSource.includes("&& communicationScope === 'internal'\n    ) {\n      setCommunicationWorkspaceTab('files');")
   || appSource.includes("&& activeConversation?.kind !== 'company'\n    ) {\n      setCommunicationWorkspaceTab('files');")) {
   throw new Error('公司会话必须在通讯页内复用工具面板、秘书资料和代码引用文件页签');

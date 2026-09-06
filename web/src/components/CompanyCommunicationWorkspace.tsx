@@ -1171,7 +1171,7 @@ export function CompanyCommunicationWorkspace({
           {target === 'team' && !teamConversation && (
             <div className="communication-no-selection">
               <strong>选择一个团队</strong>
-              <span>聊天、看板、Git、文件和终端都会显示在这里。</span>
+              <span>聊天、看板、Git、文件、终端和观测都会显示在这里。</span>
             </div>
           )}
         </section>

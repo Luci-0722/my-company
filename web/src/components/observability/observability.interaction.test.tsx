@@ -40,6 +40,7 @@ assert(JSON.stringify(aligned) === '[[1,2],[0,null],[null,4]]', '图表必须对
 const missingP95 = metricAlignedData([{ name: 'duration', unit: 's', attributes: {}, points: [{ time: new Date(1000).toISOString(), value: 1, count: 1, sum: 1 }] }], 'p95');
 assert(missingP95[1][0] === null, '未提供百分位不能使用均值冒充');
 assert(observationQuery({ model: 'a/b', cursor: 'x+y', status: '', limit: 50 }) === 'model=a%2Fb&cursor=x%2By&limit=50', '查询参数必须编码且忽略空过滤条件');
+assert(observationQuery({ conversationId: 'team/a+b', agentId: 'employee/1' }) === 'conversationId=team%2Fa%2Bb&agentId=employee%2F1', '团队和员工观测过滤条件必须独立编码');
 const queued = createComposerQueuedMessage({ conversationId: 'conv', agentId: 'agent', text: '问候', attachments: [], diagnostics: { capture: 'detail' } });
 assert(queued.diagnostics?.capture === 'detail', '排队消息必须保留本次详情选择');
 assert(createComposerQueuedMessage({ conversationId: 'conv', agentId: 'agent', text: '下一条', attachments: [] }).diagnostics?.capture === 'summary', '后续消息不能继承详情选择');
@@ -54,6 +55,11 @@ assert(markup.includes('运行记录') && markup.includes('Metrics') && markup.i
 assert(markup.includes('data-autosave-scope="ignore"'), '诊断过滤器不能触发公司设置自动保存');
 assert(renderToStaticMarkup(<ObservationSettings status={null} onError={() => {}} />).includes('下一次消息记录诊断详情'), '详情采集入口必须位于公司管理的运行诊断设置中');
 assert(!markup.includes('<canvas'), '没有指标时不得构造装饰性图表');
+const teamMarkup = renderToStaticMarkup(<ObservabilityPanel teamScope={{ conversationId: 'conversation-1', teamName: '产品团队', agents: [{ id: 'agent-1', name: '苏晚', title: '团队负责人' }, { id: 'agent-2', name: '小林' }] }} />);
+assert(teamMarkup.includes('团队运行记录') && teamMarkup.includes('产品团队 · 仅显示当前团队的观测数据'), '团队工作区应明确展示当前团队的运行记录范围');
+assert(teamMarkup.includes('全部员工') && teamMarkup.includes('苏晚 · 团队负责人') && teamMarkup.includes('小林'), '团队观测页必须能按成员姓名筛选');
+assert(teamMarkup.includes('data-observation-conversation="conversation-1"'), '团队观测页必须绑定当前会话作用域');
+assert(!teamMarkup.includes('Metrics') && !teamMarkup.includes('采集设置'), '团队页不得把公司级匿名 Metrics 或采集设置伪装成团队数据');
 const timeline = renderToStaticMarkup(<TimelineProcess process={{ id: 'process', runId: 'run-1', status: 'completed', entries: [] }} />);
 assert(timeline.includes('查看 Trace'), '聊天处理详情必须具有运行诊断入口');
 const plainReply = renderToStaticMarkup(<ChatTimeline items={[{ kind: 'message', id: 'reply', role: 'assistant', content: '已完成', runId: 'run-plain', responseCompleted: true }]} />);

@@ -57,6 +57,7 @@ import { CompanyCommunicationWorkspace, type CommunicationFileChangeSelection } 
 import {
   communicationPreferredConversation,
   communicationTeamLeader,
+  communicationTeamMembers,
   type TeamWorkspaceTab,
 } from './components/CompanyCommunicationWorkspace.helpers';
 import { CreateEmployeeDialog } from './components/CreateEmployeeDialog';
@@ -67,7 +68,7 @@ import { OnboardingModelDialog } from './components/OnboardingModelDialog';
 import { PixelOfficeScene } from './components/PixelOfficeScene';
 import { ApprovalCenter } from './components/ApprovalCenter';
 import { SettingsPanel, normalizeCompanyDecorationTheme } from './components/SettingsPanel';
-import { ObservationDialogHost } from './components/observability/ObservabilityPanel';
+import { ObservabilityPanel, ObservationDialogHost } from './components/observability/ObservabilityPanel';
 import { FriendsPanel } from './components/FriendsPanel';
 import { socialSession, type SocialProfile } from './api/socialClient';
 import type { SettingsTab } from './components/SettingsPanel';
@@ -3906,6 +3907,21 @@ function App() {
           conversations={conversations}
         />
       )
+      : communicationWorkspaceTab === 'observability'
+        ? (
+          <ObservabilityPanel
+            key={`team-observability-${activeConversation.id}`}
+            teamScope={{
+              conversationId: activeConversation.id,
+              teamName: appTeamName(activeConversation),
+              agents: communicationTeamMembers(activeConversation).map((agent) => ({
+                id: agent.id,
+                name: agent.name || agent.title || agent.id,
+                title: agent.title,
+              })),
+            }}
+          />
+        )
       : (
         <TeamContextPanel
           conversation={activeConversation}

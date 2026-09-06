@@ -18,7 +18,7 @@ export type ObservationDetail = {
 export type ObservationFact = { sequence: number; factId: string; traceId: string; spanId: string; type: string; occurredAt: string; span?: ObservationSpan; name?: string; attributes?: Record<string, unknown> };
 export type ObservationEvents = { events: ObservationFact[]; lastSequence: number; hasMore: boolean; resetRequired: boolean };
 export type ObservationSnapshot = { trace: ObservationTrace; spans: ObservationSpan[]; nextCursor?: string; lastSequence: number };
-export type ObservationFilters = { from?: string; to?: string; runId?: string; kind?: string; status?: string; purpose?: string; model?: string; agentId?: string; cursor?: string; limit?: number };
+export type ObservationFilters = { from?: string; to?: string; runId?: string; conversationId?: string; kind?: string; status?: string; purpose?: string; model?: string; agentId?: string; cursor?: string; limit?: number };
 export type ObservationConfig = { enabled: boolean; remoteEnabled: boolean; detailRetentionDays: number; traceRetentionDays: number; metricRetentionDays: number; maxStorageMiB: number };
 export type ObservationStatus = {
   enabled: boolean; remoteEnabled: boolean; localHealthy: boolean; startedAt: string;

@@ -2,7 +2,7 @@ import type { Conversation, ConversationAgent, MessageNoticeSummary } from '../t
 
 export type CommunicationTarget = 'external' | 'team';
 
-export type TeamWorkspaceTab = 'chat' | 'board' | 'git' | 'files' | 'terminal';
+export type TeamWorkspaceTab = 'chat' | 'board' | 'git' | 'files' | 'terminal' | 'observability';
 
 export type CommunicationProjectGroup = {
   key: string;
@@ -19,6 +19,7 @@ export const TEAM_WORKSPACE_TABS: ReadonlyArray<{ id: TeamWorkspaceTab; label: s
   { id: 'git', label: 'Git' },
   { id: 'files', label: '文件' },
   { id: 'terminal', label: '终端' },
+  { id: 'observability', label: '观测' },
 ];
 
 function timestamp(value: string | undefined) {
