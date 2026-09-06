@@ -1,0 +1,60 @@
+{
+  "uid": "nocode-observability",
+  "title": "nocode 运行观测",
+  "description": "只展示导出的结构化元数据；Trace 在 Explore 中选择 nocode Traces 查看。",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "tags": ["nocode", "OpenTelemetry"],
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "每分钟完成运行数（按结果）",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum by (status) (rate(nocode_run_calls_total[$__rate_interval])) * 60", "legendFormat": "{{status}}"}],
+      "fieldConfig": {"defaults": {"min": 0, "unit": "short"}, "overrides": []}
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "运行成功率（不含取消和中断）",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [{"refId": "A", "expr": "sum(rate(nocode_run_calls_total{status=\"succeeded\"}[$__rate_interval])) / sum(rate(nocode_run_calls_total{status=~\"succeeded|failed\"}[$__rate_interval]))", "legendFormat": "成功率"}],
+      "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit"}, "overrides": []}
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "模型请求 p95（按模型）",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, model) (rate(nocode_llm_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "{{model}}"}],
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "首个可见文本 p95（按模型）",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, model) (rate(nocode_llm_first_text_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "{{model}}"}],
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}, "overrides": []}
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "每分钟 Token 用量（未知用量不填零）",
+      "description": "输入含缓存输入，输出含推理子集；不把这些子集再次相加。",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "sum(rate(nocode_llm_tokens_input_total[$__rate_interval])) * 60", "legendFormat": "输入"},
+        {"refId": "B", "expr": "sum(rate(nocode_llm_tokens_output_total[$__rate_interval])) * 60", "legendFormat": "输出"}
+      ],
+      "fieldConfig": {"defaults": {"min": 0, "unit": "short"}, "overrides": []}
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "工具实际执行 p95（不含审批等待）",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "nocode-prometheus"},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, tool) (rate(nocode_tool_execution_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "{{tool}}"}],
+      "fieldConfig": {"defaults": {"min": 0, "unit": "s"}, "overrides": []}
+    }
+  ]
+}

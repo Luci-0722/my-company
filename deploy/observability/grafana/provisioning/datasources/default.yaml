@@ -1,0 +1,19 @@
+apiVersion: 1
+
+datasources:
+  - name: nocode Metrics
+    uid: nocode-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 10s
+  - name: nocode Traces
+    uid: nocode-tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
