@@ -144,6 +144,8 @@ type ConversationTurn struct {
 	Status             RunStatus              `json:"status"`
 	ReasoningEffort    string                 `json:"reasoningEffort,omitempty"`
 	ToolPermissionMode string                 `json:"toolPermissionMode,omitempty"`
+	Diagnostics        Diagnostics            `json:"diagnostics"`
+	TraceOrigin        TraceOrigin            `json:"traceOrigin,omitempty"`
 	CreatedAt          time.Time              `json:"createdAt"`
 	StartedAt          time.Time              `json:"startedAt,omitempty"`
 	FinishedAt         time.Time              `json:"finishedAt,omitempty"`
@@ -633,7 +635,9 @@ type Run struct {
 	// AgentID 标识本次运行的目标 Agent。
 	AgentID string `json:"agentId"`
 	// TurnID 是本次执行所属的会话轮次。
-	TurnID ID `json:"turnId"`
+	TurnID      ID          `json:"turnId"`
+	Diagnostics Diagnostics `json:"diagnostics"`
+	TraceOrigin TraceOrigin `json:"traceOrigin,omitempty"`
 	// Status 是当前生命周期状态。
 	Status RunStatus `json:"status"`
 	// CreatedAt 记录 run 入队时间。

@@ -11,15 +11,23 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/tools"
 )
 
 // RunInternalAgent 运行一个不进入普通会话、事件流和 Extension 生命周期的受限 Agent。
 // 调用方必须显式提供全部工具；该方法不会混入 Runtime 的全局工具注册表。
-func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.InternalAgentRequest) (extensions.InternalAgentResult, error) {
+func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.InternalAgentRequest) (finalResult extensions.InternalAgentResult, returnErr error) {
 	if r == nil || r.LLM == nil {
 		return extensions.InternalAgentResult{}, ErrMissingDependency
 	}
+	purpose := internalPurpose(request.Purpose)
+	if inherited := observability.PurposeFromContext(ctx); purpose == "internal_agent" && (inherited == "memory_consolidation" || inherited == "self_review") {
+		purpose = inherited
+	}
+	ctx = observability.WithPurpose(ctx, purpose)
+	ctx, agentSpan := r.Observer.Start(ctx, "agent.internal", observability.Meta{Kind: "internal_agent", Purpose: purpose})
+	defer func() { agentSpan.End(observedOutcome(returnErr)) }()
 	if request.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, request.Timeout)
@@ -68,7 +76,12 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "agent.started"})
 	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "system.message", Text: request.SystemPrompt})
 	emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "user.message", Text: request.Prompt})
+	agentCtx := ctx
+	var iterationSpan *observability.Span
+	defer func() { iterationSpan.End(observedOutcome(returnErr)) }()
 	for iteration := 1; maxIterations <= 0 || iteration <= maxIterations; iteration++ {
+		iterationSpan.End(observability.Outcome{Status: "succeeded"})
+		ctx, iterationSpan = r.Observer.Start(agentCtx, "agent.iteration", observability.Meta{Kind: "iteration", Attributes: map[string]any{"nocode.iteration": iteration}})
 		result.Iterations = iteration
 		if request.AutoCompact {
 			var compacted bool
@@ -78,7 +91,7 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 				emitInternalAgentEvent(request, extensions.InternalAgentEvent{Type: "context.compacted", Iteration: iteration})
 			}
 		}
-		turn, err := runInternalModelTurnWithRetry(ctx, r.LLM, llm.Request{
+		turn, err := r.runInternalModelTurnWithRetry(ctx, llm.Request{
 			Model: model, ReasoningEffort: strings.TrimSpace(request.ReasoningEffort),
 			Messages: messages, Tools: llmToolSpecs(toolSpecs),
 		}, maxRetries)
@@ -107,11 +120,15 @@ func (r *Runtime) RunInternalAgent(ctx context.Context, request extensions.Inter
 			if !ok {
 				return result, fmt.Errorf("内部 Agent 请求了未授权工具 %q", call.Name)
 			}
-			toolResult, err := tool.Execute(ctx, tools.Execution{
+			toolCtx, toolSpan := r.Observer.Start(withModelOrigin(ctx, turn.ModelTraceparent), "tool.call", observability.Meta{Kind: "tool", Links: modelOriginLinks(withModelOrigin(ctx, turn.ModelTraceparent)), Attributes: map[string]any{"nocode.tool_name": call.Name, "nocode.tool_call_id": string(call.ID)}})
+			toolSpan.Detail("tool.arguments", call.Arguments)
+			toolResult, err := r.executeObservedTool(toolCtx, tool, tools.Execution{
 				Call: call, WorkspacePath: request.WorkspacePath,
 				AgentConfig:        domain.AgentConfig{ID: "internal:" + strings.TrimSpace(request.Purpose)},
 				ToolPermissionMode: ToolPermissionFullAccess,
-			})
+			}, 1)
+			toolSpan.Detail("tool.result", map[string]any{"text": toolResult.Content})
+			toolSpan.End(observedToolOutcome(toolCtx, toolResult, err))
 			if err != nil {
 				toolResult = domain.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: err.Error(), IsError: true}
 			}
@@ -149,20 +166,29 @@ func emitInternalAgentEvent(request extensions.InternalAgentRequest, event exten
 	}()
 }
 
-func runInternalModelTurnWithRetry(ctx context.Context, client llm.Client, request llm.Request, maxRetries int) (modelTurn, error) {
+func (r *Runtime) runInternalModelTurnWithRetry(ctx context.Context, request llm.Request, maxRetries int) (result modelTurn, returnErr error) {
+	ctx, span := r.Observer.Start(ctx, "model.turn", observability.Meta{Kind: "model_turn", Attributes: map[string]any{"nocode.logical_call_id": string(domain.NewID("model"))}})
+	defer func() { span.End(observedOutcome(returnErr)) }()
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries+1; attempt++ {
-		turn, err := runInternalModelTurn(ctx, client, request)
+		attemptCtx, attemptSpan := r.Observer.Start(ctx, "model.attempt", observability.Meta{Kind: "model_attempt", Attributes: map[string]any{"nocode.attempt": attempt}})
+		turn, err := runInternalModelTurn(attemptCtx, r.LLM, request)
+		turn.ModelTraceparent = observability.Traceparent(ctx)
+		attemptSpan.End(observedOutcome(err))
 		if err == nil || isContextCancelled(err) || isModelContentRejectedError(err.Error()) || attempt > maxRetries {
 			return turn, err
 		}
 		lastErr = err
-		timer := time.NewTimer(modelRetryDelay(attempt))
+		delay := modelRetryDelay(attempt)
+		timer := time.NewTimer(delay)
+		_, retrySpan := r.Observer.Start(ctx, "retry.wait", observability.Meta{Kind: "retry", Attributes: map[string]any{"nocode.attempt": attempt, "nocode.retry_delay_ms": delay.Milliseconds()}})
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+			retrySpan.End(observedOutcome(ctx.Err()))
 			return modelTurn{}, ctx.Err()
 		case <-timer.C:
+			retrySpan.End(observability.Outcome{Status: "succeeded"})
 		}
 	}
 	return modelTurn{}, lastErr
@@ -189,7 +215,10 @@ func (r *Runtime) compactInternalAgentContext(ctx context.Context, request exten
 			{ID: "internal-compact-input", Role: domain.RoleUser, Content: textContent(transcript.String())},
 		},
 	}
-	turn, err := runInternalModelTurnWithRetry(ctx, r.LLM, summaryRequest, maxRetries)
+	ctx = observability.WithPurpose(ctx, "compaction")
+	ctx, compactSpan := r.Observer.Start(ctx, "context.compaction", observability.Meta{Kind: "compaction", Purpose: "compaction"})
+	turn, err := r.runInternalModelTurnWithRetry(ctx, summaryRequest, maxRetries)
+	compactSpan.End(observedOutcome(err))
 	if err != nil || strings.TrimSpace(turn.Text) == "" {
 		return internalAgentFreshContext(messages), true
 	}
@@ -224,12 +253,13 @@ func internalAgentFreshContext(messages []domain.Message) []domain.Message {
 	return out
 }
 
-func runInternalModelTurn(ctx context.Context, client llm.Client, request llm.Request) (modelTurn, error) {
+func runInternalModelTurn(ctx context.Context, client llm.Client, request llm.Request) (result modelTurn, returnErr error) {
 	stream, err := client.Stream(ctx, request)
 	if err != nil {
 		return modelTurn{}, err
 	}
 	defer stream.Close()
+	defer func() { llm.FailStream(stream, returnErr) }()
 	var text strings.Builder
 	var toolCalls []domain.ToolCall
 	for {

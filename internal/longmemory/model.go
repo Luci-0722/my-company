@@ -10,13 +10,14 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/observability"
 )
 
-func complete(ctx context.Context, client llm.Client, modelName, reasoningEffort, systemPrompt, userPrompt string) (string, error) {
+func complete(ctx context.Context, client llm.Client, modelName, reasoningEffort, systemPrompt, userPrompt string) (result string, returnErr error) {
 	if client == nil {
 		return "", fmt.Errorf("长期记忆缺少模型客户端")
 	}
-	stream, err := client.Stream(ctx, llm.Request{
+	stream, err := client.Stream(observability.WithPurpose(ctx, "memory_extraction"), llm.Request{
 		Model:           strings.TrimSpace(modelName),
 		ReasoningEffort: strings.TrimSpace(reasoningEffort),
 		Messages: []domain.Message{
@@ -28,6 +29,7 @@ func complete(ctx context.Context, client llm.Client, modelName, reasoningEffort
 		return "", err
 	}
 	defer stream.Close()
+	defer func() { llm.FailStream(stream, returnErr) }()
 	var builder strings.Builder
 	for {
 		chunk, err := recvMemoryChunk(ctx, stream)
@@ -47,6 +49,16 @@ func complete(ctx context.Context, client llm.Client, modelName, reasoningEffort
 	return strings.TrimSpace(builder.String()), nil
 }
 
+func memoryObservedOutcome(err error) observability.Outcome {
+	if err == nil {
+		return observability.Outcome{Status: "succeeded"}
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return observability.Outcome{Status: "cancelled", ErrorType: "cancelled"}
+	}
+	return observability.Outcome{Status: "failed", ErrorType: "internal"}
+}
+
 func recvMemoryChunk(ctx context.Context, stream llm.Stream) (llm.Chunk, error) {
 	type result struct {
 		chunk llm.Chunk
@@ -59,6 +71,7 @@ func recvMemoryChunk(ctx context.Context, stream llm.Stream) (llm.Chunk, error) 
 	}()
 	select {
 	case <-ctx.Done():
+		llm.FailStream(stream, ctx.Err())
 		_ = stream.Close()
 		return llm.Chunk{}, ctx.Err()
 	case value := <-done:

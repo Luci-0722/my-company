@@ -46,6 +46,7 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 	if client == nil {
 		client = http.DefaultClient
 	}
+	llm.ObserveRequest(ctx, c.buildRequest(req))
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, err
@@ -59,6 +60,7 @@ func (c Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error)
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	return &stream{
+		ctx:     ctx,
 		body:    resp.Body,
 		scanner: scanner,
 		tools:   make(map[int]*toolAccumulator),
@@ -85,6 +87,7 @@ func (c Client) chatCompletionsURL() string {
 }
 
 type stream struct {
+	ctx     context.Context
 	body    io.ReadCloser
 	scanner *bufio.Scanner
 	queue   []llm.Chunk
@@ -140,6 +143,9 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		return llm.Chunk{}, false, err
 	}
+	if s.ctx != nil {
+		llm.ObserveResponseModel(s.ctx, chunk.Model)
+	}
 	if len(chunk.Choices) == 0 {
 		if len(chunk.Usage) > 0 {
 			return llm.Chunk{Type: llm.ChunkDone, Usage: chunk.Usage.asMap()}, true, nil
@@ -147,6 +153,16 @@ func (s *stream) decode(data string) (llm.Chunk, bool, error) {
 		return llm.Chunk{}, false, nil
 	}
 	choice := chunk.Choices[0]
+	if s.ctx != nil {
+		switch {
+		case choice.Delta.Content != "":
+			llm.ObserveOutput(s.ctx, llm.ChunkText)
+		case choice.Delta.ReasoningContent != "":
+			llm.ObserveOutput(s.ctx, llm.ChunkThinking)
+		case len(choice.Delta.ToolCalls) > 0:
+			llm.ObserveOutput(s.ctx, llm.ChunkToolCall)
+		}
+	}
 	if choice.Delta.ReasoningContent != "" {
 		if choice.Delta.Content != "" {
 			s.queue = append(s.queue, llm.Chunk{Type: llm.ChunkText, Text: choice.Delta.Content})
@@ -263,6 +279,7 @@ type chatToolDefinition struct {
 }
 
 type chatStreamChunk struct {
+	Model   string   `json:"model,omitempty"`
 	Usage   usageMap `json:"usage,omitempty"`
 	Choices []struct {
 		Delta struct {
@@ -311,6 +328,17 @@ func (u *usageMap) UnmarshalJSON(data []byte) error {
 			}
 			if err := json.Unmarshal(raw, &details); err == nil && details.CachedTokens != nil {
 				out["cache_read_input_tokens"] = *details.CachedTokens
+			}
+		}
+	}
+	if _, exists := out["reasoning_tokens"]; !exists {
+		for _, key := range []string{"completion_tokens_details", "output_tokens_details"} {
+			var details struct {
+				ReasoningTokens *int64 `json:"reasoning_tokens"`
+			}
+			if raw, ok := fields[key]; ok && json.Unmarshal(raw, &details) == nil && details.ReasoningTokens != nil {
+				out["reasoning_tokens"] = *details.ReasoningTokens
+				break
 			}
 		}
 	}

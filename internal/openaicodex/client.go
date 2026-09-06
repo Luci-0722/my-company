@@ -53,6 +53,7 @@ func (m *Manager) startStream(ctx context.Context, request llm.Request, credenti
 		httpRequest.Header.Set("session-id", payload.PromptCacheKey)
 	}
 
+	llm.ObserveRequest(ctx, payload)
 	response, err := m.httpClient(ctx).Do(httpRequest)
 	if err != nil {
 		return nil, userError("request_failed", "无法连接 Codex 服务，请检查网络后重试。", http.StatusBadGateway, err)
@@ -73,7 +74,7 @@ func (m *Manager) startStream(ctx context.Context, request llm.Request, credenti
 	m.updateRateLimits(response.Header)
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	return &responseStream{body: response.Body, scanner: scanner, slots: make(map[int]*responseSlot)}, nil
+	return &responseStream{ctx: ctx, body: response.Body, scanner: scanner, slots: make(map[int]*responseSlot)}, nil
 }
 
 type responsesRequest struct {
@@ -237,6 +238,7 @@ type responseSlot struct {
 }
 
 type responseStream struct {
+	ctx          context.Context
 	body         io.ReadCloser
 	scanner      *bufio.Scanner
 	slots        map[int]*responseSlot
@@ -300,6 +302,14 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 	if err := json.Unmarshal(data, &envelope); err != nil {
 		return llm.Chunk{}, false, userError("stream_format_changed", "Codex 响应格式已经变化，请更新应用后重试。", http.StatusBadGateway, err)
 	}
+	if s.ctx != nil && len(envelope.Response) > 0 {
+		var response struct {
+			Model string `json:"model"`
+		}
+		if json.Unmarshal(envelope.Response, &response) == nil {
+			llm.ObserveResponseModel(s.ctx, response.Model)
+		}
+	}
 	switch envelope.Type {
 	case "response.output_item.added":
 		var item struct {
@@ -316,6 +326,9 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 		slot := &responseSlot{Type: item.Type, ID: item.ID, Phase: item.Phase, CallID: item.CallID, Name: item.Name}
 		slot.Arguments.WriteString(item.Arguments)
 		s.slots[envelope.OutputIndex] = slot
+		if s.ctx != nil && item.Type == "function_call" {
+			llm.ObserveOutput(s.ctx, llm.ChunkToolCall)
+		}
 	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 		if envelope.Delta != "" {
 			return llm.Chunk{Type: llm.ChunkThinking, Text: envelope.Delta}, true, nil
@@ -327,6 +340,9 @@ func (s *responseStream) decode(data []byte) (llm.Chunk, bool, error) {
 			return llm.Chunk{Type: llm.ChunkText, Text: envelope.Delta}, true, nil
 		}
 	case "response.function_call_arguments.delta":
+		if s.ctx != nil && envelope.Delta != "" {
+			llm.ObserveOutput(s.ctx, llm.ChunkToolCall)
+		}
 		if slot := s.slots[envelope.OutputIndex]; slot != nil {
 			slot.Arguments.WriteString(envelope.Delta)
 		}

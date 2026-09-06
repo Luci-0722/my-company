@@ -10,6 +10,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/observability"
 )
 
 // ContextCompressor 负责在模型调用前压缩和裁剪上下文消息。
@@ -74,7 +75,7 @@ type ModelCallWindow struct {
 }
 
 // Compress 返回压缩后模型视图和 checkpoint 持久化所需的完整结果。
-func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (ContextCompressionResult, error) {
+func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime, state *domain.AgentState, messages []domain.Message, config ContextCompressionConfig) (finalResult ContextCompressionResult, returnErr error) {
 	if err := ctx.Err(); err != nil {
 		return ContextCompressionResult{}, err
 	}
@@ -100,6 +101,16 @@ func (c DefaultContextCompressor) Compress(ctx context.Context, runtime *Runtime
 			return overall, nil
 		}
 	}
+	ctx = observability.WithPurpose(ctx, "compaction")
+	var observer *observability.Service
+	if runtime != nil {
+		observer = runtime.Observer
+	}
+	ctx, span := observer.Start(ctx, "context.compaction", observability.Meta{Kind: "compaction", Purpose: "compaction", Attributes: map[string]any{"nocode.context_tokens_before": preTokens, "nocode.forced": config.Force}})
+	defer func() {
+		span.SetAttributes(map[string]any{"nocode.context_tokens_after": finalResult.PostTokens, "nocode.compaction_strategy": finalResult.Strategy})
+		span.End(observedOutcome(returnErr))
+	}()
 	for _, strategy := range c.contextCompressionStrategies() {
 		window := splitMessagesBeforeRecentModelCalls(ctx, current, config.KeepRecentModelCalls)
 		strategyName := strategy.Name()
@@ -297,7 +308,7 @@ func (DropOldMessagesStrategy) Compress(ctx context.Context, input CompressionSt
 	return CompressionStrategyResult{Messages: out, Done: true, Changed: true, PostTokens: postTokens}, nil
 }
 
-func summarizeOlderContextWithLLM(ctx context.Context, runtime *Runtime, state *domain.AgentState, older []domain.Message) (string, error) {
+func summarizeOlderContextWithLLM(ctx context.Context, runtime *Runtime, state *domain.AgentState, older []domain.Message) (result string, returnErr error) {
 	prompt := domain.Message{
 		ID:             domain.NewID("msg"),
 		ConversationID: state.Conversation.ID,
@@ -312,7 +323,7 @@ func summarizeOlderContextWithLLM(ctx context.Context, runtime *Runtime, state *
 	}
 	requestMessages := append([]domain.Message(nil), older...)
 	requestMessages = append(requestMessages, prompt)
-	stream, err := runtime.LLM.Stream(ctx, llm.Request{
+	stream, err := runtime.LLM.Stream(observability.WithPurpose(ctx, "compaction"), llm.Request{
 		Model:           runtime.modelName(state),
 		ReasoningEffort: runtime.reasoningEffort(state),
 		Messages:        requestMessages,
@@ -321,6 +332,7 @@ func summarizeOlderContextWithLLM(ctx context.Context, runtime *Runtime, state *
 		return "", err
 	}
 	defer stream.Close()
+	defer func() { llm.FailStream(stream, returnErr) }()
 	var builder strings.Builder
 	for {
 		chunk, err := stream.Recv()

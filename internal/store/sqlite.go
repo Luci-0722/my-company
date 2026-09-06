@@ -244,6 +244,13 @@ func (s *SQLiteStore) init() error {
 			value_json TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS observability_cleanup_outbox (
+			id TEXT PRIMARY KEY,
+			run_id TEXT NOT NULL,
+			turn_id TEXT NOT NULL,
+			conversation_id TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS friend_messages (
 			id TEXT PRIMARY KEY,
 			account_user_id TEXT NOT NULL,
@@ -761,6 +768,9 @@ func (s *SQLiteStore) DeleteConversation(ctx context.Context, id domain.ID) erro
 		return err
 	}
 	defer tx.Rollback()
+	if err := appendObservabilityCleanup(ctx, tx, ObservabilityScope{ConversationID: string(id)}); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE conversation_id = ?`, id); err != nil {
 		return err
 	}
@@ -1098,6 +1108,9 @@ func (s *SQLiteStore) RewriteCancelledTurn(ctx context.Context, conversationID d
 	}
 
 	// 删除关联数据。
+	if err := appendObservabilityCleanup(ctx, tx, ObservabilityScope{TurnID: string(turnID)}); err != nil {
+		return err
+	}
 	for _, id := range messageIDs {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, id); err != nil {
 			return err

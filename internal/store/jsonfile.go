@@ -2025,6 +2025,7 @@ func sortAgentInboxMessages(messages []domain.AgentInboxMessage) {
 }
 
 func normalizeSettings(settings domain.Settings) domain.Settings {
+	settings.Observability = domain.NormalizeObservabilitySettings(settings.Observability)
 	defaults := domain.DefaultSettings()
 	if settings.Model.Temperature == 0 {
 		settings.Model.Temperature = defaults.Model.Temperature

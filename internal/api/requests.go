@@ -11,14 +11,16 @@ type createConversationRequest struct {
 }
 
 type createMessageRequest struct {
-	Text string `json:"text"`
+	Text        string             `json:"text"`
+	Diagnostics domain.Diagnostics `json:"diagnostics"`
 }
 
 type createPendingInputRequest struct {
-	AgentID            string `json:"agent_id"`
-	Text               string `json:"text"`
-	ReasoningEffort    string `json:"reasoning_effort"`
-	ToolPermissionMode string `json:"tool_permission_mode"`
+	Diagnostics        domain.Diagnostics `json:"diagnostics"`
+	AgentID            string             `json:"agent_id"`
+	Text               string             `json:"text"`
+	ReasoningEffort    string             `json:"reasoning_effort"`
+	ToolPermissionMode string             `json:"tool_permission_mode"`
 }
 
 type createRunRequest struct {
@@ -154,14 +156,16 @@ type compatCreateRunRequest struct {
 }
 
 type compatCreateSelfReviewRequest struct {
-	AgentID         string `json:"agent_id"`
-	ReasoningEffort string `json:"reasoning_effort"`
-	Prompt          string `json:"prompt"`
+	AgentID         string             `json:"agent_id"`
+	ReasoningEffort string             `json:"reasoning_effort"`
+	Prompt          string             `json:"prompt"`
+	Diagnostics     domain.Diagnostics `json:"diagnostics"`
 }
 
 type compatCreateContextCompressionRequest struct {
-	AgentID         string `json:"agent_id"`
-	ReasoningEffort string `json:"reasoning_effort"`
+	AgentID         string             `json:"agent_id"`
+	ReasoningEffort string             `json:"reasoning_effort"`
+	Diagnostics     domain.Diagnostics `json:"diagnostics"`
 }
 
 type compatCreateMessageRequest struct {
@@ -171,9 +175,11 @@ type compatCreateMessageRequest struct {
 	PluginMentions     []domain.PluginMention `json:"plugin_mentions"`
 	ReasoningEffort    string                 `json:"reasoning_effort"`
 	ToolPermissionMode string                 `json:"tool_permission_mode"`
+	Diagnostics        domain.Diagnostics     `json:"diagnostics"`
 }
 
 type compatCreatePendingInputRequest struct {
+	Diagnostics        domain.Diagnostics     `json:"diagnostics"`
 	AgentID            string                 `json:"agent_id"`
 	Content            string                 `json:"content"`
 	Attachments        []compatAttachment     `json:"attachments"`

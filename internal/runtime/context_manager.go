@@ -219,7 +219,7 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 			Settings:     settings,
 		})
 		if err != nil {
-			runLogger(state).Warn("扩展上下文组装失败，本次 run 跳过该扩展", "operation", "extension_context", "error", err)
+			runLogger(ctx, state).Warn("扩展上下文组装失败，本次 run 跳过该扩展", "operation", "extension_context", "error", err)
 		} else {
 			for index, contribution := range contributions {
 				messages = append(messages, domain.Message{
@@ -240,7 +240,7 @@ func (m DefaultContextManager) assembleRunContext(ctx context.Context, runtime *
 	if !state.ThreadContextInitialized {
 		threadContext, err := loadThreadContext(ctx, runtime, state)
 		if err != nil {
-			runLogger(state).Warn("扩展线程上下文组装失败，本 Session 暂不注入", "operation", "extension_thread_context", "error", err)
+			runLogger(ctx, state).Warn("扩展线程上下文组装失败，本 Session 暂不注入", "operation", "extension_thread_context", "error", err)
 		} else {
 			state.ThreadContextMessages = threadContext
 			state.ThreadContextInitialized = true
@@ -316,7 +316,7 @@ func (m DefaultContextManager) refreshThreadContext(ctx context.Context, runtime
 	}
 	threadContext, err := loadThreadContext(ctx, runtime, state)
 	if err != nil {
-		runLogger(state).Warn("上下文压缩后刷新线程上下文失败，继续使用原快照", "operation", "extension_thread_context_refresh", "error", err)
+		runLogger(ctx, state).Warn("上下文压缩后刷新线程上下文失败，继续使用原快照", "operation", "extension_thread_context_refresh", "error", err)
 		threadContext = append([]domain.Message(nil), state.ThreadContextMessages...)
 	}
 	state.ThreadContextMessages = append([]domain.Message(nil), threadContext...)

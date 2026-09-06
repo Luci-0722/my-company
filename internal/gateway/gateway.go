@@ -96,7 +96,7 @@ func (s *Service) runInboxWakeGuard(key string, conversation domain.Conversation
 			continue
 		}
 		trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
-		_, err = s.deliverToAgentWithOptions(context.Background(), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{
+		_, err = s.deliverToAgentWithOptions(inboxDiagnosticsContext(context.Background(), batch), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{
 			rejectActiveAgent: true,
 			source: inboxBatchTurnSource(batch, domain.ConversationTurnSource{
 				Kind: domain.ConversationTurnSourceExternal, Channel: "inbox", SourceMessageID: trigger.ID,
@@ -311,6 +311,8 @@ func (s *Service) RewriteTurn(ctx context.Context, conversationID domain.ID, tur
 		Status:             domain.RunQueued,
 		ReasoningEffort:    target.ReasoningEffort,
 		ToolPermissionMode: target.ToolPermissionMode,
+		Diagnostics:        diagnosticsFromContext(ctx),
+		TraceOrigin:        traceOriginFromContext(ctx),
 		CreatedAt:          newMessage.CreatedAt,
 	}
 
@@ -400,6 +402,7 @@ func (s *Service) DeliverUserSteerInputWithPluginMentions(ctx context.Context, c
 			"source_message_id": message.ID,
 		},
 	}
+	entry.Metadata = diagnosticsInboxMetadata(ctx, entry.Metadata)
 	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 		return UserMessageResult{}, err
 	}
@@ -875,6 +878,7 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 			}
 			inbox := *options.groupInbox
 			inbox.ConversationID, inbox.AgentID = conversation.ID, agentID
+			inbox.Metadata = diagnosticsInboxMetadata(ctx, inbox.Metadata)
 			if err := s.Inbox.AddInboxMessage(ctx, inbox); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 				return "", err
 			}
@@ -899,6 +903,7 @@ func (s *Service) deliverToAgentWithOptions(ctx context.Context, conversation do
 		ID: turnID, ConversationID: conversation.ID, AgentID: agentID,
 		TriggerMessageID: message.ID, Source: options.source, Status: domain.RunQueued,
 		ReasoningEffort: reasoningEffort, ToolPermissionMode: toolPermissionMode, CreatedAt: message.CreatedAt,
+		Diagnostics: diagnosticsFromContext(ctx), TraceOrigin: traceOriginFromContext(ctx),
 	}
 	message.TurnID = turn.ID
 	if message.Notice == nil && isAgentMessageNotice(message) {
@@ -947,6 +952,7 @@ func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation d
 		Role: domain.RoleUser, Content: string(hint), Source: source, Mode: mode, ContextOnly: true,
 		AvailableAt: now, CreatedAt: now, Metadata: metadata,
 	}
+	entry.Metadata = diagnosticsInboxMetadata(ctx, entry.Metadata)
 	if err := s.Inbox.AddInboxMessage(ctx, entry); err != nil {
 		return "", err
 	}
@@ -968,7 +974,7 @@ func (s *Service) enqueueMailboxNotification(ctx context.Context, conversation d
 		return "", nil
 	}
 	trigger := inboxBatchTrigger(conversation.ID, agentID, batch)
-	runID, err := s.deliverToAgentWithOptions(ctx, conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{rejectActiveAgent: true, source: turnSource})
+	runID, err := s.deliverToAgentWithOptions(inboxDiagnosticsContext(ctx, batch), conversation, agentID, trigger, "", toolPermissionMode, deliveryOptions{rejectActiveAgent: true, source: turnSource})
 	if err != nil {
 		_ = s.Inbox.Release(context.Background(), batch.ClaimID)
 		s.WakeAgentInbox(conversation, agentID, toolPermissionMode, mode)
@@ -1128,7 +1134,7 @@ func (s *Service) startNextTurnLocked(ctx context.Context, conversation domain.C
 		return "", err
 	}
 	runID := domain.NewID("run")
-	run := domain.Run{ID: runID, ConversationID: conversation.ID, AgentID: agentID, TurnID: turn.ID, Status: domain.RunQueued, CreatedAt: time.Now().UTC()}
+	run := domain.Run{ID: runID, ConversationID: conversation.ID, AgentID: agentID, TurnID: turn.ID, Status: domain.RunQueued, CreatedAt: time.Now().UTC(), Diagnostics: turn.Diagnostics, TraceOrigin: turn.TraceOrigin}
 	if err := s.Store.CreateRun(ctx, run); err != nil {
 		turn.Status, turn.FinishedAt, turn.Error = domain.RunFailed, time.Now().UTC(), err.Error()
 		_ = s.Store.UpdateConversationTurn(context.WithoutCancel(ctx), turn)
@@ -1138,6 +1144,7 @@ func (s *Service) startNextTurnLocked(ctx context.Context, conversation domain.C
 		RunID: runID, ConversationID: conversation.ID, AgentID: domain.ID(agentID),
 		TurnID: turn.ID, MessageID: turn.TriggerMessageID,
 		ReasoningEffort: turn.ReasoningEffort, ToolPermissionMode: turn.ToolPermissionMode,
+		Diagnostics: turn.Diagnostics, TraceOrigin: turn.TraceOrigin,
 	}
 	if s.StartRun != nil {
 		s.StartRun(runID, input)

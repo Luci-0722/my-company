@@ -14,6 +14,7 @@ import (
 	"nocode_go/internal/application/teamcreation"
 	"nocode_go/internal/application/teamdeletion"
 	"nocode_go/internal/domain"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/store"
 	"nocode_go/internal/teammanager"
 )
@@ -435,6 +436,11 @@ func (s *Server) handleCompatCreateMessage(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
+		return
+	}
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
@@ -482,6 +488,11 @@ func (s *Server) handleCompatCreatePendingInput(w http.ResponseWriter, r *http.R
 	var req compatCreatePendingInputRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
 		return
 	}
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
@@ -574,6 +585,11 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
+		return
+	}
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
@@ -613,6 +629,7 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		ID: domain.NewID("turn"), ConversationID: conversationID, AgentID: agentID, TriggerMessageID: trigger.ID,
 		Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSystemAction, Channel: "self_review", SourceMessageID: trigger.ID},
 		Status: domain.RunRunning, ReasoningEffort: req.ReasoningEffort, CreatedAt: now, StartedAt: now,
+		Diagnostics: req.Diagnostics.Normalized(), TraceOrigin: domain.TraceOrigin{Traceparent: observability.Traceparent(r.Context())},
 	}
 	if err := s.store.CreateConversationTurnWithMessage(r.Context(), turn, trigger); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -627,13 +644,10 @@ func (s *Server) handleCompatCreateSelfReview(w http.ResponseWriter, r *http.Req
 		ReasoningEffort:  req.ReasoningEffort,
 		Prompt:           req.Prompt,
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	s.setRunCancel(runID, cancel)
-	go func() {
-		defer s.clearRunCancel(runID)
-		defer s.gateway.WakeNextTurn(conversationID, agentID)
+	s.startManagedRun(runID, turn.TraceOrigin, func(runCtx context.Context) {
+		defer s.wakeNextTurnWhileRunning(conversationID, agentID)
 		_, _ = selfreview.Run(runCtx, s.runtime, input)
-	}()
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             runID,
 		"conversationId": conversationID,
@@ -646,6 +660,11 @@ func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *
 	var req compatCreateContextCompressionRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
 		return
 	}
 	if s.runtime == nil {
@@ -687,6 +706,7 @@ func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *
 		ID: domain.NewID("turn"), ConversationID: conversationID, AgentID: agentID, TriggerMessageID: trigger.ID,
 		Source: domain.ConversationTurnSource{Kind: domain.ConversationTurnSourceSystemAction, Channel: "context_compression", SourceMessageID: trigger.ID},
 		Status: domain.RunRunning, ReasoningEffort: req.ReasoningEffort, CreatedAt: now, StartedAt: now,
+		Diagnostics: req.Diagnostics.Normalized(), TraceOrigin: domain.TraceOrigin{Traceparent: observability.Traceparent(r.Context())},
 	}
 	if err := s.store.CreateConversationTurnWithMessage(r.Context(), turn, trigger); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -699,18 +719,16 @@ func (s *Server) handleCompatCreateContextCompression(w http.ResponseWriter, r *
 		TurnID:         turn.ID,
 		Status:         domain.RunQueued,
 		CreatedAt:      now,
+		Diagnostics:    turn.Diagnostics, TraceOrigin: turn.TraceOrigin,
 	}
 	if err := s.store.CreateRun(r.Context(), run); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	s.setRunCancel(run.ID, cancel)
-	go func() {
-		defer s.clearRunCancel(run.ID)
-		defer s.gateway.WakeNextTurn(conversationID, agentID)
+	s.startManagedRun(run.ID, turn.TraceOrigin, func(runCtx context.Context) {
+		defer s.wakeNextTurnWhileRunning(conversationID, agentID)
 		_, _ = s.runtime.CompressAgentContext(runCtx, run, req.ReasoningEffort)
-	}()
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"run": map[string]any{
 		"id":             run.ID,
 		"conversationId": conversationID,

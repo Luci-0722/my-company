@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nocode_go/internal/logging"
+	"nocode_go/internal/observability"
 )
 
 type loggingResponseWriter struct {
@@ -68,6 +69,12 @@ func withRequestLogging(next http.Handler) http.Handler {
 			slog.Int("bytes", recorder.bytes),
 			logging.DurationMS(start),
 			slog.String("remote_addr", r.RemoteAddr),
+		}
+		if traceparent := observability.Traceparent(r.Context()); traceparent != "" {
+			parts := strings.Split(traceparent, "-")
+			if len(parts) == 4 {
+				attrs = append(attrs, slog.String("trace_id", parts[1]), slog.String("span_id", parts[2]))
+			}
 		}
 		switch {
 		case status >= http.StatusInternalServerError:

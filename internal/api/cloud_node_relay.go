@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"nocode_go/internal/cloudnode"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/store"
 )
 
@@ -20,6 +21,18 @@ var errCloudNodeRelayResponseTooLarge = errors.New("云端中继响应内容过�
 // 这里使用硬编码分派，不经过通用 Routes，避免暴露文件、终端或完整设置接口。
 func (s *Server) HandleCloudNodeRequest(ctx context.Context, request cloudnode.RelayRequest) cloudnode.RelayResponse {
 	w := newCloudNodeRelayWriter(cloudNodeRelayResponseLimit)
+	if s.observability != nil {
+		var span *observability.Span
+		ctx, span = s.observability.Start(ctx, "HTTP cloud.relay", observability.Meta{Kind: "http", Purpose: "cloud_relay", Attributes: map[string]any{"http.request.method": request.Method, "http.route": "cloud_relay"}})
+		defer func() {
+			span.SetAttributes(map[string]any{"http.response.status_code": w.status})
+			outcome := observability.Outcome{Status: "succeeded"}
+			if w.status >= 500 {
+				outcome.Status, outcome.ErrorType = "failed", "internal"
+			}
+			span.End(outcome)
+		}()
+	}
 	r, err := http.NewRequestWithContext(ctx, request.Method, "http://local"+request.Path, bytes.NewReader(request.Body))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("云端请求内容无效"))

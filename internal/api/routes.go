@@ -13,7 +13,15 @@ func (s *Server) Routes() http.Handler {
 	s.registerChannelRoutes(mux)
 	s.registerCompatConversationRoutes(mux)
 	s.registerStaticRoutes(mux)
-	return withRequestLogging(withCORS(mux))
+	application := withCORS(mux)
+	diagnostics := s.observabilityRoutes()
+	return s.withHTTPObservability(withRequestLogging(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isObservabilityPath(r.URL.Path) {
+			diagnostics.ServeHTTP(w, r)
+			return
+		}
+		application.ServeHTTP(w, r)
+	})))
 }
 
 // registerCoreRoutes 注册新 Go runtime 的基础 API。

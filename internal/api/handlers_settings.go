@@ -19,6 +19,7 @@ import (
 	"nocode_go/internal/groups"
 	"nocode_go/internal/llm"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/roletools"
@@ -927,6 +928,7 @@ func sameOwnerProfile(left domain.OwnerProfile, right domain.OwnerProfile) bool 
 }
 
 func (s *Server) generateAssistantProfile(ctx context.Context, settings domain.Settings) (domain.AssistantProfile, error) {
+	ctx = observability.WithPurpose(ctx, "assistant_profile")
 	if s.runtime == nil || s.runtime.LLM == nil {
 		return domain.AssistantProfile{}, fmt.Errorf("missing model runtime")
 	}

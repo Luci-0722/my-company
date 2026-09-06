@@ -10,6 +10,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
+	"nocode_go/internal/observability"
 )
 
 // Consolidate 使用“已有记忆 + 当前保留的 Phase 1 原料”生成一代新的语义记忆。
@@ -34,6 +35,9 @@ func (m *Manager) consolidate(ctx context.Context, force bool) (returnErr error)
 	if err := m.store.StartJob(ctx, jobID, "phase2", "global", now); err != nil {
 		return err
 	}
+	ctx = observability.WithCapture(observability.WithPurpose(ctx, "memory_consolidation"), "summary")
+	ctx, jobSpan := m.Observer.Start(ctx, "memory.consolidate", observability.Meta{Kind: "memory", Purpose: "memory_consolidation", Root: true, JobID: jobID, Capture: "summary"})
+	defer func() { jobSpan.End(memoryObservedOutcome(returnErr)) }()
 	jobStatus := "failed"
 	attemptRecorded := false
 	defer func() {

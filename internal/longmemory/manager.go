@@ -15,6 +15,7 @@ import (
 	"nocode_go/internal/domain"
 	"nocode_go/internal/extensions"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/store"
 )
 
@@ -29,6 +30,8 @@ type Source interface {
 
 // Manager 协调空闲扫描、两阶段提炼、召回和引用记账。
 type Manager struct {
+	// Observer 在后台扫描启动前设置，任务只上传结构化元数据。
+	Observer      *observability.Service
 	source        Source
 	store         *Store
 	workspace     *Workspace
@@ -333,7 +336,10 @@ func (m *Manager) extractConversationWithOptions(ctx context.Context, settings d
 			return created, attempted, err
 		}
 		attempted++
-		rolloutCreated, extractErr := m.extractStream(ctx, settings, conversation, agentID, pending, now)
+		jobCtx := observability.WithCapture(observability.WithPurpose(ctx, "memory_extraction"), "summary")
+		jobCtx, jobSpan := m.Observer.Start(jobCtx, "memory.extract", observability.Meta{Kind: "memory", Purpose: "memory_extraction", Root: true, ConversationID: string(conversation.ID), AgentID: agentID, JobID: jobID, Capture: "summary"})
+		rolloutCreated, extractErr := m.extractStream(jobCtx, settings, conversation, agentID, pending, now)
+		jobSpan.End(memoryObservedOutcome(extractErr))
 		jobStatus := "completed"
 		if extractErr != nil {
 			jobStatus = "failed"

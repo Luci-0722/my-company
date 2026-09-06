@@ -16,6 +16,7 @@ type rewriteTurnRequest struct {
 	Content        string                 `json:"content"`
 	Attachments    []compatAttachment     `json:"attachments"`
 	PluginMentions []domain.PluginMention `json:"plugin_mentions"`
+	Diagnostics    domain.Diagnostics     `json:"diagnostics"`
 }
 
 // handleRewriteTurn 原子重写一个已取消的人类聊天轮次并启动新 run。
@@ -29,6 +30,11 @@ func (s *Server) handleRewriteTurn(w http.ResponseWriter, r *http.Request) {
 	var req rewriteTurnRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
 		return
 	}
 	content, err := messageContent(req.Content, req.Attachments)

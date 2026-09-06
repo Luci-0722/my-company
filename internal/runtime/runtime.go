@@ -20,6 +20,7 @@ import (
 	"nocode_go/internal/llm"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/resources"
 	"nocode_go/internal/session"
@@ -47,6 +48,8 @@ const sensitiveTurnClearedMessage = "<system message> 内容存在敏感，已�
 
 // RunInput 标识一次 run 使用的用户消息和模型设置。
 type RunInput struct {
+	Diagnostics domain.Diagnostics `json:"diagnostics"`
+	TraceOrigin domain.TraceOrigin `json:"traceOrigin"`
 	// RunID 是本次 run 的外部可见 ID；为空时 runtime 自动生成。
 	RunID domain.ID `json:"runId"`
 	// ConversationID 标识正在执行的会话。
@@ -65,6 +68,8 @@ type RunInput struct {
 
 // Runtime 协调 agent loop 及其适配器依赖。
 type Runtime struct {
+	// Observer 采集执行边界，失败不得影响业务。
+	Observer *observability.Service
 	// LLM 负责流式输出模型结果。
 	LLM llm.Client
 	// Tools 负责解析并执行 runtime 工具。
@@ -119,6 +124,7 @@ type RunNoticeSink interface {
 }
 
 type modelTurn struct {
+	ModelTraceparent string
 	Text             string
 	Thinking         string
 	ToolCalls        []domain.ToolCall
@@ -172,6 +178,12 @@ var (
 
 // Run 从一条用户消息开始执行一次 agent run，直到进入终态。
 func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
+	if input.Diagnostics.Capture != "" {
+		ctx = observability.WithCapture(ctx, input.Diagnostics.Capture)
+	}
+	if input.TraceOrigin.Traceparent != "" {
+		ctx = observability.WithOrigin(ctx, input.TraceOrigin.Traceparent)
+	}
 	if input.TurnID == "" && input.MessageID != "" && r != nil && r.Store != nil {
 		messages, err := r.Store.ListMessages(durableContext(ctx), input.ConversationID)
 		if err != nil {
@@ -200,7 +212,7 @@ func (r *Runtime) Run(ctx context.Context, input RunInput) (domain.Run, error) {
 }
 
 // RunAgent 执行指定 agent 的 loop。Agent.Run 是业务门面，实际执行由这里负责。
-func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input agent.RunInput) (domain.Run, error) {
+func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input agent.RunInput) (finalRun domain.Run, returnErr error) {
 	if r == nil || r.Store == nil || r.LLM == nil || runAgent == nil {
 		return domain.Run{}, ErrMissingDependency
 	}
@@ -234,6 +246,20 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	if run.ID == "" {
 		run.ID = domain.NewID("run")
 	}
+	purpose := observability.PurposeFromContext(ctx)
+	if purpose == "" {
+		purpose = "chat"
+	}
+	meta := observability.Meta{Kind: "run", Purpose: purpose, Root: true, RunID: string(run.ID), TurnID: string(run.TurnID), ConversationID: string(run.ConversationID), AgentID: string(run.AgentID), Attributes: map[string]any{}}
+	if turn, err := r.Store.GetConversationTurn(durableContext(ctx), run.TurnID); err == nil {
+		if observability.CaptureFromContext(ctx) == "" {
+			ctx = observability.WithCapture(ctx, turn.Diagnostics.Capture)
+		}
+		if observability.OriginFromContext(ctx) == "" {
+			ctx = observability.WithOrigin(ctx, turn.TraceOrigin.Traceparent)
+		}
+		meta.Attributes["nocode.queue_wait_ms"] = float64(max(time.Since(turn.CreatedAt).Microseconds(), 0)) / 1000
+	}
 	r.runConversationIDs.Store(run.ID, conversation.ID)
 	defer r.runConversationIDs.Delete(run.ID)
 	defer r.runSnapshots.Delete(run.ID)
@@ -247,6 +273,14 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 	} else {
 		return run, err
 	}
+	// 先确保业务对象存在，再入队诊断事实，避免可见性检查把创建中的运行当作已删除。
+	ctx, runSpan := r.Observer.Start(ctx, "run.execute", meta)
+	waits := &permissionWaitTracker{}
+	ctx = context.WithValue(ctx, permissionWaitKey{}, waits)
+	defer func() {
+		runSpan.SetAttributes(map[string]any{"nocode.permission_wait_ms": waits.milliseconds()})
+		runSpan.End(observedOutcome(returnErr))
+	}()
 	state = &domain.AgentState{
 		Conversation:             conversation,
 		AgentConfig:              agentConfig,
@@ -257,21 +291,21 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		ThreadContextInitialized: threadContextInitialized,
 		ToolPermissionMode:       normalizeToolPermissionMode(input.ToolPermissionMode),
 	}
-	runLogger(state).Info("Agent run 已创建",
+	runLogger(ctx, state).Info("Agent run 已创建",
 		"operation", "run_create",
 		"initial_messages", len(messages),
 		"tool_permission_mode", state.ToolPermissionMode,
 	)
 	if err := ctx.Err(); err != nil {
-		return state.Run, r.cancelRun(context.Background(), state, err)
+		return state.Run, r.cancelRun(durableContext(ctx), state, err)
 	}
 	if err := r.prepareRunSnapshot(ctx, state); err != nil {
-		runLogger(state).Error("准备 run 快照失败", "operation", "run_prepare", logging.ErrorAttr(err))
+		runLogger(ctx, state).Error("准备 run 快照失败", "operation", "run_prepare", logging.ErrorAttr(err))
 		return state.Run, err
 	}
 	r.freezeRunModel(ctx, state)
 	if err := r.prepareRunContext(ctx, state); err != nil {
-		runLogger(state).Error("组装 run 上下文失败", "operation", "run_context", logging.ErrorAttr(err))
+		runLogger(ctx, state).Error("组装 run 上下文失败", "operation", "run_context", logging.ErrorAttr(err))
 		return state.Run, err
 	}
 	if err := r.startRun(durableContext(ctx), state); err != nil {
@@ -285,12 +319,17 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 		return state.Run, r.failRun(ctx, state, err)
 	}
 
+	runCtx := ctx
+	var iterationSpan *observability.Span
+	defer func() { iterationSpan.End(observedOutcome(returnErr)) }()
 	for state.Iteration = 0; limits.MaxIterations <= 0 || state.Iteration < limits.MaxIterations; state.Iteration++ {
+		iterationSpan.End(observability.Outcome{Status: "succeeded"})
+		ctx, iterationSpan = r.Observer.Start(runCtx, "agent.iteration", observability.Meta{Kind: "iteration", Attributes: map[string]any{"nocode.iteration": state.Iteration}})
 		turn, err := r.runModelTurn(ctx, state)
 		if err != nil {
 			messages = state.Messages
 			if isContextCancelled(err) {
-				return state.Run, r.cancelRun(context.Background(), state, err)
+				return state.Run, r.cancelRun(durableContext(ctx), state, err)
 			}
 			if isModelContentRejectedError(err.Error()) {
 				if scrubErr := r.clearSensitiveUserTurn(ctx, state); scrubErr != nil {
@@ -329,10 +368,10 @@ func (r *Runtime) RunAgent(ctx context.Context, runAgent *agent.Agent, input age
 			messages = state.Messages
 			return state.Run, r.failRun(ctx, state, err)
 		}
-		if err := r.runTools(ctx, state, turn.ToolCalls); err != nil {
+		if err := r.runTools(withModelOrigin(ctx, turn.ModelTraceparent), state, turn.ToolCalls); err != nil {
 			messages = state.Messages
 			if isContextCancelled(err) {
-				return state.Run, r.cancelRun(context.Background(), state, err)
+				return state.Run, r.cancelRun(durableContext(ctx), state, err)
 			}
 			return state.Run, r.failRun(ctx, state, err)
 		}
@@ -371,7 +410,7 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 	if err := r.syncTurnState(ctx, state.Run); err != nil {
 		return err
 	}
-	runLogger(state).Info("Agent run 开始", "operation", "run_start")
+	runLogger(ctx, state).Info("Agent run 开始", "operation", "run_start")
 	if err := r.publish(ctx, domain.EventRunStarted, state.Run.ID, map[string]any{
 		"runId":   state.Run.ID,
 		"turnId":  state.Run.TurnID,
@@ -382,12 +421,14 @@ func (r *Runtime) startRun(ctx context.Context, state *domain.AgentState) error 
 	return nil
 }
 
-func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
+func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (result modelTurn, returnErr error) {
+	ctx, span := r.Observer.Start(ctx, "model.turn", observability.Meta{Kind: "model_turn", Attributes: map[string]any{"nocode.logical_call_id": string(domain.NewID("model")), "nocode.iteration": state.Iteration}})
+	defer func() { span.End(observedOutcome(returnErr)) }()
 	maxRetries := r.limits().MaxModelRetries
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries+1; attempt++ {
 		start := time.Now()
-		logger := runLogger(state).With(
+		logger := runLogger(ctx, state).With(
 			"operation", "model_turn",
 			"iteration", state.Iteration,
 			"attempt", attempt,
@@ -395,7 +436,10 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 			"reasoning_effort", r.reasoningEffort(state),
 		)
 		logger.Debug("模型轮次开始")
-		turn, err := r.runModelTurnOnce(ctx, state)
+		attemptCtx, attemptSpan := r.Observer.Start(ctx, "model.attempt", observability.Meta{Kind: "model_attempt", Attributes: map[string]any{"nocode.attempt": attempt}})
+		turn, err := r.runModelTurnOnce(attemptCtx, state)
+		turn.ModelTraceparent = observability.Traceparent(ctx)
+		attemptSpan.End(observedOutcome(err))
 		if err == nil || isContextCancelled(err) || attempt > maxRetries {
 			if err == nil {
 				logger.Info("模型轮次完成",
@@ -432,11 +476,14 @@ func (r *Runtime) runModelTurn(ctx context.Context, state *domain.AgentState) (m
 			return modelTurn{}, publishErr
 		}
 		timer := time.NewTimer(delay)
+		_, retrySpan := r.Observer.Start(ctx, "retry.wait", observability.Meta{Kind: "retry", Attributes: map[string]any{"nocode.attempt": attempt, "nocode.retry_delay_ms": delay.Milliseconds()}})
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+			retrySpan.End(observedOutcome(ctx.Err()))
 			return modelTurn{}, ctx.Err()
 		case <-timer.C:
+			retrySpan.End(observability.Outcome{Status: "succeeded"})
 		}
 	}
 	return modelTurn{}, lastErr
@@ -477,8 +524,10 @@ func randomModelRetryJitter(minDelay, maxDelay time.Duration) time.Duration {
 	return minDelay + time.Duration(rand.Int64N(int64(maxDelay-minDelay)+1))
 }
 
-func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (modelTurn, error) {
-	messages, err := r.modelMessages(ctx, state)
+func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState) (result modelTurn, returnErr error) {
+	contextCtx, contextSpan := r.Observer.Start(ctx, "context.prepare", observability.Meta{Kind: "context"})
+	messages, err := r.modelMessages(contextCtx, state)
+	contextSpan.End(observedOutcome(err))
 	if err != nil {
 		return modelTurn{}, err
 	}
@@ -492,6 +541,7 @@ func (r *Runtime) runModelTurnOnce(ctx context.Context, state *domain.AgentState
 		return modelTurn{}, err
 	}
 	defer stream.Close()
+	defer func() { llm.FailStream(stream, returnErr) }()
 	var streamFilter extensions.AssistantStreamFilter
 	if r.Extensions != nil {
 		settings := domain.DefaultSettings()
@@ -625,6 +675,7 @@ func recvStreamChunk(ctx context.Context, stream llm.Stream, timeout time.Durati
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
+		llm.FailStream(stream, ctx.Err())
 		_ = stream.Close()
 		return llm.Chunk{}, false, ctx.Err()
 	case res := <-done:
@@ -636,6 +687,7 @@ func recvStreamChunk(ctx context.Context, stream llm.Stream, timeout time.Durati
 		}
 		return res.chunk, true, nil
 	case <-timer.C:
+		llm.FailStream(stream, errModelStreamIdleTimeout)
 		_ = stream.Close()
 		return llm.Chunk{}, false, nil
 	}
@@ -750,13 +802,15 @@ func (r *Runtime) modelMessages(ctx context.Context, state *domain.AgentState) (
 	return r.contextManager().ModelMessages(ctx, r, state)
 }
 
-func (r *Runtime) prepareRunContext(ctx context.Context, state *domain.AgentState) error {
+func (r *Runtime) prepareRunContext(ctx context.Context, state *domain.AgentState) (returnErr error) {
+	ctx, span := r.Observer.Start(ctx, "context.prepare", observability.Meta{Kind: "context"})
+	defer func() { span.End(observedOutcome(returnErr)) }()
 	return r.contextManager().PrepareRunContext(ctx, r, state)
 }
 
 func (r *Runtime) finishRunContext(ctx context.Context, state *domain.AgentState) {
 	if err := r.contextManager().FinishRunContext(durableContext(ctx), r, state); err != nil {
-		runLogger(state).Error("结束 run 上下文治理失败", "operation", "run_context_finish", logging.ErrorAttr(err))
+		runLogger(ctx, state).Error("结束 run 上下文治理失败", "operation", "run_context_finish", logging.ErrorAttr(err))
 	}
 }
 
@@ -901,7 +955,7 @@ func (r *Runtime) finishRun(ctx context.Context, state *domain.AgentState) error
 		return err
 	}
 	r.createRunNotice(ctx, state)
-	runLogger(state).Info("Agent run 完成",
+	runLogger(ctx, state).Info("Agent run 完成",
 		"operation", "run_finish",
 		"iterations", state.Iteration+1,
 		"tool_calls", state.ToolCalls,
@@ -1122,11 +1176,13 @@ func (r *Runtime) persistAssistantTurn(ctx context.Context, state *domain.AgentS
 	return nil
 }
 
-func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls []domain.ToolCall) error {
+func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls []domain.ToolCall) (returnErr error) {
 	if len(calls) == 0 {
 		return nil
 	}
-	runLogger(state).Info("开始执行工具批次", "operation", "tool_batch", "tool_calls", len(calls))
+	ctx, batchSpan := r.Observer.Start(ctx, "tool.batch", observability.Meta{Kind: "tool_batch", Links: modelOriginLinks(ctx), Attributes: map[string]any{"nocode.tool_count": len(calls)}})
+	defer func() { batchSpan.End(observedOutcome(returnErr)) }()
+	runLogger(ctx, state).Info("开始执行工具批次", "operation", "tool_batch", "tool_calls", len(calls))
 	if maxToolCalls := r.limits().MaxToolCalls; maxToolCalls > 0 && state.ToolCalls+len(calls) > maxToolCalls {
 		return ErrMaxToolCalls
 	}
@@ -1157,12 +1213,16 @@ func (r *Runtime) runTools(ctx context.Context, state *domain.AgentState, calls 
 			go func(index int, call domain.ToolCall) {
 				defer wg.Done()
 				start := time.Now()
+				toolCtx, toolSpan := r.Observer.Start(ctx, "tool.call", observability.Meta{Kind: "tool", Links: modelOriginLinks(ctx), Attributes: map[string]any{"nocode.tool_name": call.Name, "nocode.tool_call_id": string(call.ID)}})
+				toolSpan.Detail("tool.arguments", call.Arguments)
 				results[index] = toolExecutionResult{
 					Call:   call,
-					Result: r.executeTool(ctx, state, coordinator, call),
+					Result: r.executeTool(toolCtx, state, coordinator, call),
 				}
 				result := results[index].Result
-				logger := runLogger(state).With(
+				toolSpan.Detail("tool.result", map[string]any{"text": result.Content})
+				toolSpan.End(observedToolOutcome(toolCtx, result, nil))
+				logger := runLogger(toolCtx, state).With(
 					"operation", "tool_call",
 					"tool_call_id", call.ID,
 					"tool_name", call.Name,
@@ -1277,10 +1337,13 @@ func transientImageMessage(state *domain.AgentState, call domain.ToolCall, resul
 }
 
 func durableContext(ctx context.Context) context.Context {
-	if ctx != nil && ctx.Err() == nil {
+	if ctx == nil {
+		return context.Background()
+	}
+	if ctx.Err() == nil {
 		return ctx
 	}
-	return context.Background()
+	return context.WithoutCancel(ctx)
 }
 
 func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coordinator *toolRunCoordinator, call domain.ToolCall) domain.ToolResult {
@@ -1316,7 +1379,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 	if err != nil {
 		return toolError(call, err.Error())
 	}
-	result, err := tool.Execute(ctx, exec)
+	result, err := r.executeObservedTool(ctx, tool, exec, 1)
 	if resources, justification, required := tools.RequiredPermissions(err); required && state.ToolPermissionMode != ToolPermissionFullAccess {
 		decision, decisionErr := r.decideTool(ctx, state, coordinator, call, spec, resources, justification)
 		if decisionErr != nil {
@@ -1333,7 +1396,7 @@ func (r *Runtime) executeTool(ctx context.Context, state *domain.AgentState, coo
 			r.addRunPermissionGrants(state.Run.ID, resources)
 		}
 		exec.PermissionGrants = mergePermissionResources(exec.PermissionGrants, resources)
-		result, err = tool.Execute(ctx, exec)
+		result, err = r.executeObservedTool(ctx, tool, exec, 2)
 	}
 	if err != nil {
 		return toolError(call, err.Error())
@@ -1438,7 +1501,16 @@ func (r *Runtime) decideTool(ctx context.Context, state *domain.AgentState, coor
 	if err := r.enterPermissionWait(ctx, state, coordinator); err != nil {
 		return permissions.Decision{}, err
 	}
-	decision, err := r.Permissions.Decide(ctx, request)
+	permissionCtx, permissionSpan := r.Observer.Start(ctx, "permission.wait", observability.Meta{Kind: "permission", Attributes: map[string]any{"nocode.tool_name": call.Name, "nocode.tool_call_id": string(call.ID)}})
+	finishWait := beginObservedPermissionWait(ctx)
+	decision, err := r.Permissions.Decide(permissionCtx, request)
+	finishWait()
+	permissionOutcome := observedOutcome(err)
+	if err == nil && !decision.Allowed {
+		permissionOutcome.Status, permissionOutcome.ErrorType = "failed", "permission_denied"
+	}
+	permissionSpan.SetAttributes(map[string]any{"nocode.permission_allowed": decision.Allowed, "nocode.permission_scope": string(decision.Scope)})
+	permissionSpan.End(permissionOutcome)
 	if restoreErr := r.leavePermissionWait(ctx, state, coordinator); restoreErr != nil && err == nil {
 		err = restoreErr
 	}
@@ -1582,7 +1654,7 @@ func (r *Runtime) failRun(ctx context.Context, state *domain.AgentState, cause e
 		}
 	}
 	r.createRunNotice(ctx, state)
-	runLogger(state).Error("Agent run 失败",
+	runLogger(ctx, state).Error("Agent run 失败",
 		"operation", "run_fail",
 		"iterations", state.Iteration+1,
 		"tool_calls", state.ToolCalls,
@@ -1612,7 +1684,7 @@ func (r *Runtime) cancelRun(ctx context.Context, state *domain.AgentState, cause
 		}
 	}
 	r.createRunNotice(ctx, state)
-	runLogger(state).Warn("Agent run 已取消",
+	runLogger(ctx, state).Warn("Agent run 已取消",
 		"operation", "run_cancel",
 		"duration_ms", runDurationMilliseconds(state.Run),
 		logging.ErrorAttr(cause),
@@ -1633,11 +1705,18 @@ func (r *Runtime) createRunNotice(ctx context.Context, state *domain.AgentState)
 	_ = r.Notices.RunFinished(durableContext(ctx), state.Conversation, state.Run)
 }
 
-func runLogger(state *domain.AgentState) *slog.Logger {
-	if state == nil {
-		return logging.Component("runtime")
+func runLogger(ctx context.Context, state *domain.AgentState) *slog.Logger {
+	logger := logging.Component("runtime")
+	if ctx != nil {
+		fields := strings.Split(observability.Traceparent(ctx), "-")
+		if len(fields) == 4 {
+			logger = logger.With("trace_id", fields[1], "span_id", fields[2])
+		}
 	}
-	return logging.Component("runtime").With(
+	if state == nil {
+		return logger
+	}
+	return logger.With(
 		"run_id", state.Run.ID,
 		"conversation_id", state.Conversation.ID,
 		"agent_id", state.AgentConfig.ID,

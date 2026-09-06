@@ -14,6 +14,7 @@ import (
 	openai "nocode_go/internal/llm/openai"
 	"nocode_go/internal/logging"
 	"nocode_go/internal/modelcatalog"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/store"
 )
@@ -22,10 +23,12 @@ import (
 type Client struct {
 	Store       store.Store
 	OpenAICodex llm.Client
+	Observer    *observability.Service
 }
 
 // Stream 按 provider/model 解析配置，并发起真实模型请求。
 func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
+	requestedModel := req.Model
 	if c.Store == nil {
 		return nil, fmt.Errorf("model settings store is not configured")
 	}
@@ -55,16 +58,35 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 		"reasoning_effort", req.ReasoningEffort,
 	)
 	var stream llm.Stream
+	// 先验证本地配置，避免把未发送的请求计入供应商请求数。
 	if resolved.ProviderName == openaicodex.ProviderName {
 		if c.OpenAICodex == nil {
 			return nil, fmt.Errorf("openai codex oauth manager is not configured")
 		}
-		stream, err = c.OpenAICodex.Stream(ctx, req)
 	} else {
 		resolved.APIKey = resolveAPIKey(resolved)
 		if strings.TrimSpace(resolved.APIKey) == "" {
 			return nil, fmt.Errorf("model api key is not configured for provider %q", resolved.ProviderName)
 		}
+	}
+	parentCtx := ctx
+	ctx, span := c.Observer.Start(ctx, "gen_ai.request", observability.Meta{Kind: "model", Attributes: map[string]any{
+		"gen_ai.provider.name": resolved.ProviderName, "gen_ai.request.model": resolved.Model,
+		"nocode.requested_model": requestedModel, "gen_ai.operation.name": "chat",
+		"nocode.message_count": len(req.Messages), "nocode.tool_count": len(req.Tools),
+	}})
+	ctx, cancel := context.WithCancel(ctx)
+	if fields := strings.Split(observability.Traceparent(ctx), "-"); len(fields) == 4 {
+		logger = logger.With("trace_id", fields[1], "span_id", fields[2])
+	}
+	observed := &observedStream{ctx: ctx, parentCtx: parentCtx, cancel: cancel, span: span, started: time.Now(), usage: map[string]int64{}, capture: observability.CaptureFromContext(ctx) == "detail"}
+	ctx = llm.WithObservationHooks(ctx, llm.ObservationHooks{
+		RequestStarted: observed.requestStarted, OutputReceived: observed.outputReceived,
+		ResponseModel: func(model string) { span.SetAttributes(map[string]any{"gen_ai.response.model": model}) },
+	})
+	if resolved.ProviderName == openaicodex.ProviderName {
+		stream, err = c.OpenAICodex.Stream(ctx, req)
+	} else {
 		stream, err = openai.Client{
 			APIKey:     resolved.APIKey,
 			BaseURL:    resolved.BaseURL,
@@ -72,11 +94,15 @@ func (c *Client) Stream(ctx context.Context, req llm.Request) (llm.Stream, error
 		}.Stream(ctx, req)
 	}
 	if err != nil {
+		observed.Fail(err)
+		cancel()
 		logger.Error("模型流创建失败", logging.DurationMS(start), logging.ErrorAttr(err))
 		return nil, err
 	}
 	logger.Info("模型流已创建", logging.DurationMS(start))
-	return stream, nil
+	span.SetAttributes(map[string]any{"nocode.headers_ms": float64(time.Since(observed.started).Microseconds()) / 1000})
+	observed.stream = stream
+	return observed, nil
 }
 
 // ResolvedModel 是一次模型请求最终使用的供应商参数。

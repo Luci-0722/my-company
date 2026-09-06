@@ -10,6 +10,7 @@ import (
 
 	"nocode_go/internal/domain"
 	"nocode_go/internal/llm"
+	"nocode_go/internal/observability"
 )
 
 const automaticTeamNameTimeout = 30 * time.Second
@@ -32,13 +33,13 @@ func (s *Server) scheduleAutomaticTeamName(conversationID domain.ID, firstUserMe
 	s.teamNameGenerations[conversationID] = struct{}{}
 	s.mu.Unlock()
 
-	go func() {
+	started := s.startManagedRun(domain.NewID("job-team-name"), domain.TraceOrigin{}, func(parent context.Context) {
 		defer func() {
 			s.mu.Lock()
 			delete(s.teamNameGenerations, conversationID)
 			s.mu.Unlock()
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), automaticTeamNameTimeout)
+		ctx, cancel := context.WithTimeout(parent, automaticTeamNameTimeout)
 		defer cancel()
 		name, err := s.generateAutomaticTeamName(ctx, firstUserMessage)
 		if err != nil {
@@ -69,10 +70,16 @@ func (s *Server) scheduleAutomaticTeamName(conversationID domain.ID, firstUserMe
 				CreatedAt:      latest.UpdatedAt,
 			})
 		}
-	}()
+	})
+	if !started {
+		s.mu.Lock()
+		delete(s.teamNameGenerations, conversationID)
+		s.mu.Unlock()
+	}
 }
 
 func (s *Server) generateAutomaticTeamName(ctx context.Context, firstUserMessage string) (string, error) {
+	ctx = observability.WithPurpose(ctx, "team_name")
 	model := strings.TrimSpace(s.runtime.DefaultModel)
 	if model == "" {
 		settings, err := s.store.GetSettings(ctx)

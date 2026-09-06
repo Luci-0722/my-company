@@ -19,6 +19,7 @@ const (
 
 // Settings 保存 Web 后端的用户配置。
 type Settings struct {
+	Observability ObservabilitySettings `json:"observability" yaml:"observability"`
 	Model         ModelSettings         `json:"model" yaml:"model"`
 	Transcription TranscriptionSettings `json:"transcription" yaml:"transcription"`
 	TextToSpeech  TextToSpeechSettings  `json:"textToSpeech" yaml:"textToSpeech"`
@@ -594,6 +595,7 @@ type ChannelSeenMessage struct {
 // DefaultSettings 返回默认 Web 配置。
 func DefaultSettings() Settings {
 	return Settings{
+		Observability: DefaultObservabilitySettings(),
 		Model: ModelSettings{
 			Temperature:     0.7,
 			MaxOutputTokens: 16384,

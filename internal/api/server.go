@@ -15,6 +15,7 @@ import (
 	"nocode_go/internal/events"
 	"nocode_go/internal/gateway"
 	"nocode_go/internal/notices"
+	"nocode_go/internal/observability"
 	"nocode_go/internal/openaicodex"
 	"nocode_go/internal/permissions"
 	"nocode_go/internal/plugins"
@@ -26,31 +27,36 @@ import (
 
 // Server 承载 NoCode Go 后端的 HTTP API。
 type Server struct {
-	store                 store.Store
-	events                *events.MemoryBus
-	permissions           *permissions.InteractiveService
-	runtime               *runtime.Runtime
-	inbox                 runtime.AgentInbox
-	gateway               *gateway.Service
-	notices               notices.Service
-	speechTranscriber     speechTranscriber
-	speechSynthesizer     speechSynthesizer
-	audioDevices          audioDeviceCatalog
-	staticFiles           fs.FS
-	weixinPoller          *channels.Poller
-	cloudNodeManager      *cloudnode.Manager
-	friendEvents          *localFriendEventBroker
-	teamTaskEvents        *teamTaskEventBroker
-	friendLoopOnce        sync.Once
-	socialAttachmentCache *socialattachment.Cache
-	attachmentDownloads   map[string]struct{}
-	secretaryDeliveries   map[string]struct{}
-	teamNameGenerations   map[domain.ID]struct{}
-	openAICodex           *openaicodex.Manager
-	plugins               *plugins.Service
-	clipboardFiles        clipboardfiles.Reader
-	mu                    sync.Mutex
-	runCancels            map[domain.ID]context.CancelFunc
+	store                      store.Store
+	events                     *events.MemoryBus
+	permissions                *permissions.InteractiveService
+	runtime                    *runtime.Runtime
+	inbox                      runtime.AgentInbox
+	gateway                    *gateway.Service
+	notices                    notices.Service
+	speechTranscriber          speechTranscriber
+	speechSynthesizer          speechSynthesizer
+	audioDevices               audioDeviceCatalog
+	staticFiles                fs.FS
+	weixinPoller               *channels.Poller
+	cloudNodeManager           *cloudnode.Manager
+	friendEvents               *localFriendEventBroker
+	teamTaskEvents             *teamTaskEventBroker
+	friendLoopOnce             sync.Once
+	socialAttachmentCache      *socialattachment.Cache
+	attachmentDownloads        map[string]struct{}
+	secretaryDeliveries        map[string]struct{}
+	teamNameGenerations        map[domain.ID]struct{}
+	openAICodex                *openaicodex.Manager
+	plugins                    *plugins.Service
+	clipboardFiles             clipboardfiles.Reader
+	mu                         sync.Mutex
+	runCancels                 map[domain.ID]context.CancelFunc
+	observability              *observability.Service
+	observabilityCleanupCancel context.CancelFunc
+	lifecycleContext           context.Context
+	shuttingDown               bool
+	runWorkers                 sync.WaitGroup
 
 	launchDesktopPet func(context.Context, string) error
 }
@@ -173,14 +179,9 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 	if input.RunID == "" {
 		input.RunID = runID
 	}
-	runCtx, cancel := context.WithCancel(context.Background())
-	s.setRunCancel(input.RunID, cancel)
-	go func() {
-		defer s.clearRunCancel(input.RunID)
+	s.startManagedRun(input.RunID, input.TraceOrigin, func(runCtx context.Context) {
 		defer func() {
-			if s.gateway != nil {
-				s.gateway.WakeNextTurn(input.ConversationID, string(input.AgentID))
-			}
+			s.wakeNextTurnWhileRunning(input.ConversationID, string(input.AgentID))
 		}()
 		run, err := s.runtime.Run(runCtx, input)
 		if err == nil && run.Status == domain.RunCompleted {
@@ -190,7 +191,7 @@ func (s *Server) StartTrackedRun(runID domain.ID, input runtime.RunInput) {
 		} else if err != nil {
 			_ = s.finishUnstartedRun(context.Background(), input.RunID, err)
 		}
-	}()
+	})
 }
 
 func (s *Server) finishUnstartedRun(ctx context.Context, runID domain.ID, runErr error) error {

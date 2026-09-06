@@ -105,6 +105,11 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request, conver
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
+		return
+	}
 	conversation, err := s.store.GetConversation(r.Context(), conversationID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err)
@@ -131,6 +136,11 @@ func (s *Server) handleAddPendingInput(w http.ResponseWriter, r *http.Request, c
 	var req createPendingInputRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var valid bool
+	r, valid = requestDiagnostics(w, r, req.Diagnostics)
+	if !valid {
 		return
 	}
 	if strings.TrimSpace(req.Text) == "" {
