@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test:observability": "node scripts/test-observability.mjs",
+    "test:official-site": "node scripts/test-official-site-assets.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
     "build:official-site": "node scripts/build-official-site.mjs",
