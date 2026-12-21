@@ -102,7 +102,7 @@ https://usemycompany.com/downloads/v1.5.0/MyCompany-Setup-v1.5.0-windows-amd64.e
 https://usemycompany.com/downloads/v1.5.0/MyCompany-v1.5.0-macos-arm64.dmg
 ```
 
-打开 DMG 后，把 `My Company.app` 拖入“应用程序”。当前公开安装包尚未完成 Apple Developer ID 公证，首次启动时请在应用程序目录右键 My Company 并选择“打开”。安装包已包含桌宠组件。
+打开 DMG 后，把 `My Company.app` 拖入“应用程序”。当前公开安装包尚未完成 Apple Developer ID 签名和公证。首次打开时，如果 macOS 提示无法验证开发者，请先核对 Release 中的 SHA-256 校验文件。确认下载来源可信后，可在“系统设置 → 隐私与安全性”中选择“仍要打开”。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。安装包已包含桌宠组件。
 
 如果需要手动启动 Windows 版主程序，可以进入默认安装目录：
 
