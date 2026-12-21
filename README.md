@@ -82,6 +82,8 @@ Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通
 
 ## 快速开始
 
+[GitHub Release 下载页](https://github.com/Luci-0722/my-company/releases/latest) 提供 Windows 和 macOS 安装包、SHA-256 校验文件以及随包分发的第三方组件源码。
+
 ### Windows 安装
 
 从官网下载 Windows x64 安装程序：
@@ -327,4 +329,6 @@ docs/go-runtime-architecture.md
 - 默认只监听 `127.0.0.1`，适合本机使用。
 - 如果要给局域网其他机器访问，请显式设置 `NOCODE_HOST=0.0.0.0`，并注意 API key 和工作区文件安全。
 - `dist/`、`web/dist/` 和 `web/node_modules/` 默认不提交到 Git，只在构建和发布时生成。
-- 当前仓库是私有仓库时，下载 Release 附件需要有对应 GitHub 访问权限。
+## 开源许可
+
+本项目原创代码采用 [MIT 许可证](LICENSE)。第三方组件及资源遵循各自的许可证和署名要求，相关声明随源码和安装包提供。
