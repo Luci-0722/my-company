@@ -86,20 +86,20 @@ Mac 常驻 WSS 通道、云端中继服务和 iOS 云端公司模式已经接通
 
 ### Windows 安装
 
-从官网下载 Windows x64 安装程序：
+从 GitHub Release 下载 Windows x64 安装程序：
 
 ```text
-https://usemycompany.com/downloads/v1.5.0/MyCompany-Setup-v1.5.0-windows-amd64.exe
+https://github.com/Luci-0722/my-company/releases/download/v1.5.1/MyCompany-Setup-v1.5.1-windows-amd64.exe
 ```
 
 双击安装后，从桌面或开始菜单打开“My Company”。主程序会自动打开本地管理页面，桌宠组件会随安装程序一起安装，不需要单独下载。当前安装程序尚未配置 Windows 代码签名；如果 SmartScreen 弹出保护提示，请选择“更多信息 → 仍要运行”。
 
 ### macOS 安装
 
-从官网下载 Apple Silicon 版本：
+从 GitHub Release 下载 Apple Silicon 版本：
 
 ```text
-https://usemycompany.com/downloads/v1.5.0/MyCompany-v1.5.0-macos-arm64.dmg
+https://github.com/Luci-0722/my-company/releases/download/v1.5.1/MyCompany-v1.5.1-macos-arm64.dmg
 ```
 
 打开 DMG 后，把 `My Company.app` 拖入“应用程序”。当前公开安装包尚未完成 Apple Developer ID 签名和公证。首次打开时，如果 macOS 提示无法验证开发者，请先核对 Release 中的 SHA-256 校验文件。确认下载来源可信后，可在“系统设置 → 隐私与安全性”中选择“仍要打开”。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。安装包已包含桌宠组件。
@@ -292,15 +292,15 @@ dist/darwin-arm64/nocode-pet
 正式发布时在 macOS 上运行统一打包脚本：
 
 ```bash
-./scripts/release/build-release.sh 1.5.0
+./scripts/release/build-release.sh 1.5.1
 ```
 
 脚本会完成前端构建、Go 测试、四个二进制编译，并生成用户只需下载一次的安装包：
 
 ```text
-dist/releases/v1.5.0/MyCompany-Setup-v1.5.0-windows-amd64.exe
-dist/releases/v1.5.0/MyCompany-v1.5.0-macos-arm64.dmg
-dist/releases/v1.5.0/SHA256SUMS.txt
+dist/releases/v1.5.1/MyCompany-Setup-v1.5.1-windows-amd64.exe
+dist/releases/v1.5.1/MyCompany-v1.5.1-macos-arm64.dmg
+dist/releases/v1.5.1/SHA256SUMS.txt
 ```
 
 ## 项目结构

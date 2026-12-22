@@ -1,5 +1,5 @@
-const releaseVersion = '1.5.0';
-const releaseBaseUrl = `/downloads/v${releaseVersion}`;
+const releaseVersion = '1.5.1';
+const releaseBaseUrl = `https://github.com/Luci-0722/my-company/releases/download/v${releaseVersion}`;
 const macosDownloadUrl = `${releaseBaseUrl}/MyCompany-v${releaseVersion}-macos-arm64.dmg`;
 const windowsDownloadUrl = `${releaseBaseUrl}/MyCompany-Setup-v${releaseVersion}-windows-amd64.exe`;
 
@@ -321,7 +321,7 @@ export function OfficialHomepage() {
             <b>下载安装程序 ↓</b>
           </a>
         </div>
-        <p className="official-download-note">macOS 首次启动请右键 My Company 并选择“打开”；Windows 如显示 SmartScreen，请选择“更多信息 → 仍要运行”。</p>
+        <p className="official-download-note">macOS 首次启动如无法验证开发者，请核对校验和后在“系统设置 → 隐私与安全性”确认打开；Windows 如显示 SmartScreen，请选择“更多信息 → 仍要运行”。</p>
       </section>
 
       <footer className="official-footer">

@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f4f1e9" />
     <link rel="canonical" href="https://usemycompany.com/docs/" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="stylesheet" href="/assets/official-home/official-docs.css?v=1.5.0" />
+    <link rel="stylesheet" href="/assets/official-home/official-docs.css?v=1.5.1" />
     <title>使用文档｜My Company</title>
   </head>
   <body>
@@ -77,7 +77,7 @@
               <ol>
                 <li>下载 Apple Silicon 版 DMG。</li>
                 <li>将 My Company 拖入“应用程序”。</li>
-                <li>首次启动时右键应用，选择“打开”。</li>
+                <li>首次启动如无法验证开发者，请核对校验和后在“系统设置 → 隐私与安全性”确认打开。</li>
               </ol>
             </article>
             <article>
@@ -89,7 +89,7 @@
               </ol>
             </article>
           </div>
-          <aside class="docs-note"><strong>当前版本</strong><span>v1.5.0。升级应用不会删除用户目录中的公司配置、会话或工作区。</span></aside>
+          <aside class="docs-note"><strong>当前版本</strong><span>v1.5.1。升级应用不会删除用户目录中的公司配置、会话或工作区。</span></aside>
         </section>
 
         <section id="model">
@@ -335,13 +335,13 @@
           <details><summary>发送消息后模型没有回复</summary><p>先确认公司默认模型已配置，API Key 有效，Base URL 与模型 ID 正确；再查看员工是否处于等待审批或正在重试状态。</p></details>
           <details><summary>工具没有执行或一直等待</summary><p>检查该岗位是否启用了对应 Tool、Skill 或 MCP；若当前任务使用逐次审批，请在当前会话或审批中心处理申请。</p></details>
           <details><summary>在线好友或手机秘书收不到消息</summary><p>确认远程办公显示在线、网络代理配置正确，并检查对方或手机是否完成绑定。在线能力不会自动暴露本地端口。</p></details>
-          <details><summary>macOS 提示应用无法验证</summary><p>在“应用程序”中右键 My Company，选择“打开”。如果系统仍阻止启动，到“系统设置 → 隐私与安全性”确认本次打开。</p></details>
+          <details><summary>macOS 提示应用无法验证</summary><p>确认安装包来源可信并核对 SHA-256 后，在“系统设置 → 隐私与安全性”中选择“仍要打开”。</p></details>
           <details><summary>如何备份公司数据</summary><p>退出应用后备份整个 <code>~/.nocode</code> 目录；项目工作区请继续使用 Git 或自己的备份方案。</p></details>
         </section>
 
         <footer class="docs-footer">
           <div><strong>现在开始经营</strong><p>下载 My Company，创建你的第一支 Agent 团队。</p></div>
-          <a href="/#download">下载 v1.5.0 →</a>
+          <a href="/#download">下载 v1.5.1 →</a>
         </footer>
       </main>
 
