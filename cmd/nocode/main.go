@@ -218,7 +218,7 @@ func runMain() int {
 	}
 	if distributionMode == "desktop" {
 		appURL := desktopPetServerURL(cfg.Host, cfg.Port)
-		if err := runDesktopWindow(appURL); err != nil {
+		if err := runDesktopWindow(appCtx, appURL); err != nil {
 			logger.Error("桌面窗口启动失败", logging.ErrorAttr(err), "version", releaseVersion)
 			return 1
 		}
